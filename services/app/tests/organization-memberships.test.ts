@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 
 import type { PostApiV1OrganizationMembershipsListResponse } from "#lib/api/generated/types.gen.js";
 
@@ -20,6 +21,101 @@ test.beforeEach(async ({ page }) => {
   await page.route(received, (route) =>
     route.fulfill({ json: { invitations: [] } }),
   );
+});
+
+test("creation suggests a handle, preserves edits and opens the profile only after claiming it", async ({
+  page,
+}) => {
+  const writes: unknown[] = [];
+  await page.route(memberships, (route) =>
+    route.fulfill({ json: { organizations: [] } }),
+  );
+  await page.route(ownership, (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/organization/handle/suggest", (route) => {
+    expectBearerToken(route.request());
+    const { organizationHandle } = z
+      .object({ organizationHandle: z.string() })
+      .parse(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        organizationHandle:
+          organizationHandle === "cafe-central"
+            ? "cafe-central-2"
+            : organizationHandle === "corner" && writes.length
+              ? "corner-2"
+              : organizationHandle,
+      },
+    });
+  });
+  await page.route("**/api/v1/organization/management/create", (route) => {
+    const body = z
+      .object({
+        organizationSlugId: z.string(),
+        organizationHandle: z.string(),
+        displayName: z.string(),
+      })
+      .parse(route.request().postDataJSON());
+    writes.push(body);
+    return writes.length === 1
+      ? route.fulfill({ status: 422, json: {} })
+      : route.fulfill({
+          json: {
+            organizationSlugId: body.organizationSlugId,
+            organizationHandle: body.organizationHandle,
+          },
+        });
+  });
+  await page.route("**/api/v1/organization/handle/get", (route) =>
+    route.fulfill({ json: { organizationHandle: "corner-2" } }),
+  );
+  await page.route("**/api/v1/organization/profile/edit/get", (route) =>
+    route.fulfill({
+      json: {
+        organizationHandle: "corner-2",
+        defaultLanguageCode: "en",
+        original: { displayName: "Corner Café", description: "" },
+        localizations: [],
+        revision: "initial",
+        uploadsEnabled: true,
+      },
+    }),
+  );
+  await page.goto("/organizations");
+  await page.getByRole("button", { name: messages.org_create }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByRole("textbox", { name: messages.org_name });
+  const handle = dialog.getByRole("textbox", { name: messages.org_handle });
+  const create = dialog.getByRole("button", { name: messages.org_create });
+  await name.fill("Café Central");
+  await expect(handle).toHaveValue("cafe-central-2");
+  await expect(
+    dialog.getByText(/\/explore\/organizations\/cafe-central-2$/),
+  ).toBeVisible();
+  await handle.fill("corner");
+  await name.fill("Corner Café");
+  await expect(handle).toHaveValue("corner");
+  await create.click();
+  await expect(dialog.getByText(messages.org_handle_taken)).toBeVisible();
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("button", { name: /@corner-2/ }).click();
+  await create.click();
+  await expect(page).toHaveURL(/\/organizations\/[\w-]{22}\/profile$/);
+  expect(writes).toEqual([
+    expect.objectContaining({
+      displayName: "Corner Café",
+      organizationHandle: "corner",
+    }),
+    expect.objectContaining({
+      displayName: "Corner Café",
+      organizationHandle: "corner-2",
+    }),
+  ]);
+  await expect(
+    page.getByRole("textbox", { name: messages.org_handle }),
+  ).toHaveValue("corner-2");
+  await expect(
+    page.getByRole("textbox", { name: messages.org_name }),
+  ).toHaveValue("Corner Café");
 });
 
 test("filtered memberships keep the saved default, batch, focus and scroll on Back", async ({
@@ -247,7 +343,7 @@ test("recipient and co-ownership invitations are counted separately from members
   await page.goto(review);
   const back = page
     .getByRole("banner")
-    .getByRole("link", { name: fr.org_mine });
+    .getByRole("link", { name: fr.org_invitations_tab });
   await expect(back).toHaveAttribute("href", list);
   await main.getByRole("button", { name: fr.org_decline }).click();
   await expect(main.getByText(fr.org_declined)).toBeFocused();

@@ -21,6 +21,7 @@ import {
     managedMediaUrl,
     resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
+import { optionalHttpsUrl } from "@/utils/url.js";
 import { lockAuthorizedOrganization } from "./organizationHandles.js";
 import { lockStagedMedia, type createManagedMedia } from "./managedMedia.js";
 
@@ -33,7 +34,13 @@ const fingerprint = (value: unknown) =>
     createHash("sha256")
         .update(JSON.stringify(value ?? null))
         .digest("base64url");
-const slots = ["original", "localizations", "logo", "cover"] as const;
+const slots = [
+    "original",
+    "localizations",
+    "logo",
+    "cover",
+    "websiteUrl",
+] as const;
 
 export function createOrganizationProfileEditor({
     db,
@@ -59,6 +66,7 @@ export function createOrganizationProfileEditor({
                 organizationHandle: handles.handle,
                 defaultLanguageCode: org.defaultLanguageCode,
                 displayName: org.displayName,
+                websiteUrl: org.websiteUrl,
                 description: org.description,
                 imagePath: org.imagePath,
                 isFullImagePath: org.isFullImagePath,
@@ -98,6 +106,7 @@ export function createOrganizationProfileEditor({
         });
         const state = {
             organizationHandle: row.organizationHandle,
+            websiteUrl: optionalHttpsUrl(row.websiteUrl),
             defaultLanguageCode: row.defaultLanguageCode,
             original: {
                 displayName: row.displayName,
@@ -192,11 +201,19 @@ export function createOrganizationProfileEditor({
                 const coverMediaAssetId =
                     input.cover && (await resolveChange(input.cover));
                 const removeLogo = input.logo?.kind === "remove";
-                if (input.original || input.logo || input.cover) {
+                const websiteUrl =
+                    input.websiteUrl === "" ? null : input.websiteUrl;
+                if (
+                    input.original ||
+                    input.logo ||
+                    input.cover ||
+                    websiteUrl !== undefined
+                ) {
                     await tx
                         .update(org)
                         .set({
                             ...input.original,
+                            websiteUrl,
                             logoMediaAssetId,
                             coverMediaAssetId,
                             ...(removeLogo
@@ -206,11 +223,12 @@ export function createOrganizationProfileEditor({
                         })
                         .where(eq(org.id, organizationId));
                 }
-                if (input.original || removeLogo) {
+                if (input.original || removeLogo || websiteUrl !== undefined) {
                     await tx
                         .update(locale)
                         .set({
                             ...input.original,
+                            websiteUrl,
                             ...(removeLogo
                                 ? {
                                       logoMediaAssetId: null,

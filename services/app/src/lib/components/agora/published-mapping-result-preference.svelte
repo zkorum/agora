@@ -9,9 +9,9 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import type { ResultInputMode } from "$logic/agora/conversation-settings.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import {
     getPublishedPreviewSettings,
@@ -139,16 +139,9 @@
         onclick={() => (edit = undefined)}>{m.mapping_draft_use_saved()}</Button
       >
     {/if}
-  {:else if !query.isError && query.data !== "unavailable"}
-    <Skeleton class="h-20 w-full" />
   {/if}
-  {#if query.isError}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="quiet"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  {/if}
+  <ActivityReadFeedback
+    {query}
+    message={m.conversation_settings_load_error()}
+  />
 </section>

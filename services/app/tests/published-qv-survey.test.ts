@@ -11,18 +11,418 @@ import {
 
 const conversationSlugId = "qvParks";
 const projectSlugId = "mEiwYH9";
+const setupPath = `/manage/conversation/${conversationSlugId}`;
+const resolvePath = "**/conversation/management/resolve";
+const setupReadPath = "**/conversation/management/qv/setup";
+const sectionRequest = z.object({ section: z.string() });
 const version = "a".repeat(64);
 const original = "Where do you live?";
 const correction = "What area do you live in?";
 const concurrent = "Which area do you call home?";
 const latest = "Which district do you live in?";
 
-test("published QV reviews Settings together and confirms a lost save only by receipt", async ({
-  page,
-}) => {
+const publishedSetup = {
+  conversationSlugId,
+  projectSlugId,
+  sourceVersion: "e6a558a1-656f-4352-bcff-7d37e9d68002",
+  conversationTitle: "Park improvements",
+  allowOpposition: true,
+  isClosed: false,
+  itemSet: { revision: 1, editing: { allowed: true }, items: [] },
+  surveyConfig: null,
+};
+
+function participation(isIndexed: boolean) {
+  return {
+    defaults: {
+      directoryVisibility: "listed",
+      language: {
+        additionalLanguageCodes: [],
+        dynamicTranslationEnabled: false,
+      },
+      emailUpdatesEnabled: false,
+      hasContactEmail: false,
+      canConfigureEmailUpdates: true,
+    },
+    preferences: {
+      language: { languageSettingsSource: "project_inherited" },
+      conversationEmailUpdateEnabledOverride: null,
+      isIndexed,
+    },
+    choice: { participationModeSettingsSource: "project_inherited" },
+    effectiveParticipationMode: "guest",
+    projectParticipationMode: "guest",
+    isLocked: false,
+  };
+}
+
+test.beforeEach(async ({ page }) => {
   // Keep unrelated workspace requests off the network; an actual 404 on
   // project navigation would revoke this synthetic manager's access.
   await page.route("**/api/v1/**", (route) => route.abort());
+  await provisionSignedInDevice(page);
+  await mockManagedProject({ page, projectSlugId });
+  await page.route(resolvePath, (route) =>
+    route.fulfill({ json: { method: "qv", projectSlugId } }),
+  );
+  await page.route("**/management/moderation/changes", (route) =>
+    route.fulfill({ json: { count: 0, reported: 0 } }),
+  );
+  await page.route("**/management/moderation/feed", (route) =>
+    route.fulfill({
+      json: {
+        isQv: true,
+        isClosed: false,
+        reviews: [],
+        submissions: [],
+        published: {
+          kind: "comparisons",
+          title: "Park improvements",
+          canEditConversation: true,
+          items: [],
+        },
+      },
+    }),
+  );
+  await page.route(setupReadPath, (route) =>
+    route.fulfill({ json: publishedSetup }),
+  );
+});
+
+test("activity Share confirms the live status by read and links only to the standalone activity", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const writes: string[] = [];
+  let isClosed = false;
+  let offline = false;
+  await page.route(setupReadPath, (route) =>
+    offline
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { ...publishedSetup, isClosed } }),
+  );
+  await page.route("**/api/v1/conversation/{open,close}", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({ conversationSlugId });
+    isClosed = route.request().url().endsWith("/close");
+    writes.push(isClosed ? "close" : "open");
+    offline = isClosed;
+    return isClosed
+      ? route.abort("connectionreset")
+      : route.fulfill({ json: { success: true } });
+  });
+  await page.goto(`${setupPath}?from=management`);
+  const share = page.getByRole("banner").getByRole("button", {
+    name: messages.project_detail_share,
+    exact: true,
+  });
+  const menu = page.getByRole("dialog", {
+    name: messages.project_detail_share,
+    exact: true,
+  });
+  const accepting = menu.getByRole("switch", {
+    name: messages.activity_accepting,
+  });
+  await expect(share).toHaveAccessibleDescription(
+    messages.conversation_status_open,
+  );
+  await share.press("Enter");
+  await expect(accepting).toBeFocused();
+  await expect(accepting).toBeChecked();
+  await accepting.press("Space");
+  await page
+    .getByRole("button", {
+      name: messages.project_conversation_actions_close,
+      exact: true,
+    })
+    .click();
+  const check = page
+    .getByRole("dialog")
+    .getByRole("button", { name: messages.project_create_check_again });
+  await expect(check).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
+  await share.press("Enter");
+  await expect(accepting).toHaveCount(0);
+  await menu
+    .getByRole("button", { name: messages.project_create_check_again })
+    .click();
+  await expect(menu).toBeHidden();
+  offline = false;
+  await check.click();
+  await expect(share).toBeFocused();
+  await expect(share).toHaveAccessibleDescription(
+    messages.conversation_status_closed,
+  );
+  expect(writes).toEqual(["close"]);
+  await share.click();
+  await expect(accepting).not.toBeChecked();
+  const standalone = `/conversation/${conversationSlugId}`;
+  await expect(
+    menu.getByRole("link", { name: messages.project_workspace_view_live_page }),
+  ).toHaveAttribute("href", standalone);
+  await menu
+    .getByRole("button", { name: messages.project_workspace_copy_link })
+    .click();
+  await expect(share).toBeFocused();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    new URL(standalone, page.url()).href,
+  );
+  await share.click();
+  await accepting.click();
+  await page
+    .getByRole("button", {
+      name: messages.project_conversation_actions_reopen,
+      exact: true,
+    })
+    .click();
+  await expect(share).toHaveAccessibleDescription(
+    messages.conversation_status_open,
+  );
+  expect(writes).toEqual(["close", "open"]);
+});
+
+test("mobile Share opens discovery, shows the standalone activity link in Settings and returns focus", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const delay = Promise.withResolvers<undefined>();
+  await page.route("**/management/participation-mode/get", async (route) => {
+    await delay.promise;
+    return route.fulfill({ json: participation(true) });
+  });
+  await page.goto(`${setupPath}/moderation`);
+  const share = page
+    .getByRole("banner")
+    .getByRole("button", { name: messages.project_detail_share, exact: true });
+  await share.press("Enter");
+  await page
+    .getByRole("link", { name: messages.activity_visibility_settings })
+    .click();
+  const settings = page.getByRole("dialog", {
+    name: messages.conversation_settings_title,
+  });
+  await expect(settings).toBeVisible();
+  delay.resolve(undefined);
+  const discovery = settings.getByRole("switch", {
+    name: messages.conversation_settings_discovery,
+  });
+  await expect(discovery).toBeFocused();
+  await expect(discovery).toBeInViewport();
+  await settings
+    .getByRole("button", { name: messages.management_link_and_slug })
+    .click();
+  const standalone = `/conversation/${conversationSlugId}`;
+  const url = new URL(standalone, page.url()).href;
+  await expect(settings.getByRole("link", { name: url })).toHaveAttribute(
+    "href",
+    standalone,
+  );
+  await expect(
+    settings.getByText(conversationSlugId, { exact: true }),
+  ).toBeVisible();
+  await settings
+    .getByRole("button", { name: messages.project_workspace_copy_link })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(url);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`${setupPath}/moderation`);
+  await expect(share).toBeFocused();
+});
+
+test("a manager can retry both Settings reads without leaving Moderation", async ({
+  page,
+}) => {
+  let admissions = 0;
+  let reads = 0;
+  await page.route(resolvePath, (route) => {
+    const { section } = sectionRequest.parse(route.request().postDataJSON());
+    if (section === "setup" && ++admissions <= 2)
+      return route.fulfill({ status: 503 });
+    return route.fallback();
+  });
+  await page.route(setupReadPath, (route) =>
+    ++reads <= 2 ? route.fulfill({ status: 503 }) : route.fallback(),
+  );
+  await page.goto(`${setupPath}/moderation`);
+  const retry = page
+    .getByRole("main")
+    .getByRole("button", { name: messages.auth_retry, exact: true });
+  await expect(retry).toBeVisible();
+  await expect(
+    page.getByText(messages.conversation_settings_load_error),
+  ).toBeVisible();
+  expect(admissions).toBe(2);
+  expect(reads).toBe(0);
+  await retry.click();
+  await expect.poll(() => reads).toBe(2);
+  await retry.click();
+  await expect(
+    page.getByRole("link", { name: messages.conversation_settings_title }),
+  ).toHaveAttribute("href", `${setupPath}/settings?from=moderation`);
+  await expect(retry).toBeHidden();
+  await expect(page).toHaveURL(`${setupPath}/moderation`);
+});
+
+test("staged QV items survive a failed Moderation read while cached Setup refreshes", async ({
+  page,
+}) => {
+  await page.goto(setupPath);
+  const add = page.getByRole("button", {
+    name: messages.authoring_add_statement,
+  });
+  await expect(add).toBeEnabled();
+  await page
+    .getByRole("link", { name: messages.app_nav_projects, exact: true })
+    .click();
+  await expect(page).toHaveURL("/manage");
+  const refresh = Promise.withResolvers<undefined>();
+  await page.route(resolvePath, async (route) => {
+    const { section } = sectionRequest.parse(route.request().postDataJSON());
+    if (section === "moderation") return route.fulfill({ status: 503 });
+    await refresh.promise;
+    return route.fallback();
+  });
+  try {
+    await page.goBack();
+    await add.click();
+    const dialog = page.getByRole("dialog", {
+      name: messages.authoring_add_statement,
+    });
+    const proposal = "Plant shade trees";
+    await dialog.getByRole("textbox").fill(proposal);
+    await dialog
+      .getByRole("button", { name: messages.authoring_done, exact: true })
+      .click();
+    const tabs = page.getByRole("navigation", {
+      name: messages.draft_preview_sections,
+    });
+    await tabs.getByRole("link", { name: messages.opinion_feed_title }).click();
+    await expect(
+      page.getByText(messages.participant_conversation_load_error),
+    ).toBeVisible();
+    await tabs
+      .getByRole("link", { name: messages.draft_preview_setup })
+      .click();
+    await expect(
+      page.getByRole("button", {
+        name: `${messages.published_activity_review_undo} · ${proposal}`,
+      }),
+    ).toBeVisible();
+  } finally {
+    refresh.resolve(undefined);
+  }
+});
+
+for (const denied of ["section", "setup"]) {
+  test(`a denied ${denied} read clears staged settings even if management access returns`, async ({
+    page,
+  }) => {
+    await page.route("**/management/participation-mode/get", (route) =>
+      route.fulfill({ json: participation(true) }),
+    );
+    await page.route("**/management/qv/plural/get", (route) =>
+      route.fulfill({
+        json: {
+          revision: 1,
+          sourceVersion: version,
+          enabled: false,
+          choices: [],
+          availableSources: [],
+          canSubmit: false,
+        },
+      }),
+    );
+    await page.goto(setupPath);
+    const open = page.getByRole("link", {
+      name: messages.conversation_settings_title,
+    });
+    await open.click();
+    const settings = page.getByRole("dialog", {
+      name: messages.conversation_settings_title,
+    });
+    const discovery = settings.getByRole("switch", {
+      name: messages.conversation_settings_discovery,
+    });
+    const plural = settings.getByRole("switch", {
+      name: messages.plural_voting,
+    });
+    const title = settings.getByRole("textbox", {
+      name: messages.conversation_settings_name,
+    });
+    await title.fill("A staged title");
+    await discovery.click();
+    await plural.click();
+    const done = settings.getByRole("button", {
+      name: messages.authoring_done,
+      exact: true,
+    });
+    await done.click();
+    const staged = page.getByRole("banner").getByRole("button", {
+      name: messages.project_survey_outer_save,
+      exact: true,
+    });
+    await expect(staged).toBeEnabled();
+    await expect(
+      page.getByText(messages.plural_settings_preview),
+    ).toBeVisible();
+    const refresh = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    const discard = page.getByRole("dialog", {
+      name: messages.editor_discard_title,
+    });
+    if (denied === "setup") {
+      await page
+        .getByRole("banner")
+        .getByRole("button", { name: messages.editor_discard_changes })
+        .click();
+      await expect(discard).toBeVisible();
+    }
+    await page.route(
+      denied === "section" ? resolvePath : setupReadPath,
+      (route) => route.fulfill({ status: 403 }),
+      { times: 1 },
+    );
+    if (denied === "section")
+      await page
+        .getByRole("link", {
+          name: messages.draft_preview_analysis,
+          exact: true,
+        })
+        .click();
+    else await refresh();
+    await expect(
+      page.getByText(messages.participant_conversation_not_found),
+    ).toBeVisible();
+    await expect(staged).toBeHidden();
+    await expect(open).toBeHidden();
+    await expect(discard).toBeHidden();
+    if (denied === "section") await page.goBack();
+    else await refresh();
+    await expect(open).toBeVisible();
+    await expect(staged).toBeHidden();
+    await open.click();
+    await expect(title).toHaveValue("Park improvements");
+    await expect(discovery).toBeChecked();
+    await expect(plural).not.toBeChecked();
+    if (denied === "setup") {
+      await title.fill("A new edit");
+      await done.click();
+      await expect(page).toHaveURL(setupPath);
+      await expect(staged).toBeEnabled();
+      await expect(discard).toBeHidden();
+    }
+  });
+}
+
+test("published QV reviews Settings together and confirms a lost save only by receipt", async ({
+  page,
+}) => {
   const legacySaves: string[] = [];
   await page.route(
     "**/management/{survey,participation-mode}/save",
@@ -31,56 +431,19 @@ test("published QV reviews Settings together and confirms a lost save only by re
       return route.abort();
     },
   );
-  await provisionSignedInDevice(page);
-  await mockManagedProject({ page, projectSlugId });
-  await page.route("**/conversation/management/resolve", (route) =>
-    route.fulfill({ json: { method: "qv", projectSlugId } }),
-  );
-  await page.route("**/conversation/management/qv/setup", (route) =>
-    route.fulfill({
-      json: {
-        conversationSlugId,
-        projectSlugId,
-        sourceVersion: "e6a558a1-656f-4352-bcff-7d37e9d68002",
-        conversationTitle: "Park improvements",
-        allowOpposition: true,
-        isClosed: false,
-        itemSet: { revision: 1, editing: { allowed: true }, items: [] },
-        surveyConfig: null,
-      },
-    }),
-  );
   let isIndexed = true;
-  await page.route("**/management/participation-mode/get", (route) =>
-    route.fulfill({
-      json: {
-        defaults: {
-          directoryVisibility: "listed",
-          language: {
-            additionalLanguageCodes: [],
-            dynamicTranslationEnabled: false,
-          },
-          emailUpdatesEnabled: false,
-          hasContactEmail: false,
-          canConfigureEmailUpdates: true,
-        },
-        preferences: {
-          language: { languageSettingsSource: "project_inherited" },
-          conversationEmailUpdateEnabledOverride: null,
-          isIndexed,
-        },
-        choice: { participationModeSettingsSource: "project_inherited" },
-        effectiveParticipationMode: "guest",
-        projectParticipationMode: "guest",
-        isLocked: false,
-      },
-    }),
-  );
+  let participationReads = 0;
+  await page.route("**/management/participation-mode/get", (route) => {
+    participationReads++;
+    return route.fulfill({ json: participation(isIndexed) });
+  });
 
   const writes: string[] = [];
   const checks: string[] = [];
   let current = { questionText: original, version };
   let receiptAvailable = false;
+  let surveyRefresh: "available" | "offline" | "retrying" = "available";
+  const release = Promise.withResolvers<undefined>();
   await page.route("**/management/activity/save", async (route) => {
     const request = route.request();
     expectBearerToken(request);
@@ -125,6 +488,8 @@ test("published QV reviews Settings together and confirms a lost save only by re
     const request = route.request();
     expectBearerToken(request);
     expect(request.postDataJSON()).toEqual({ conversationSlugId });
+    if (surveyRefresh === "offline") return route.fulfill({ status: 503 });
+    if (surveyRefresh === "retrying") await release.promise;
     await route.fulfill({
       json: {
         projectSlugId,
@@ -159,8 +524,6 @@ test("published QV reviews Settings together and confirms a lost save only by re
     });
   });
 
-  const setupPath = `/manage/conversation/${conversationSlugId}`;
-  await page.goto(`${setupPath}/analysis?surveyQuestion=area&surveyVersion=3`);
   const survey = page.getByRole("region", {
     name: messages.activity_survey_title,
   });
@@ -181,6 +544,17 @@ test("published QV reviews Settings together and confirms a lost save only by re
   const discovery = settings.getByRole("switch", {
     name: messages.conversation_settings_discovery,
   });
+  // A manager landing directly on Moderation has no cached Setup admission.
+  await page.goto(`${setupPath}/moderation`);
+  await expect(
+    page.getByRole("button", { name: messages.abuse_reported }),
+  ).toBeVisible();
+  await openSettings.click();
+  await expect(discovery).toBeChecked();
+  await done.click();
+  await expect(page).toHaveURL(`${setupPath}/moderation`);
+  await expect(openSettings).toBeFocused();
+  await page.goto(`${setupPath}/analysis?surveyQuestion=area&surveyVersion=3`);
   await expect(prompt).toHaveValue(original);
   await prompt.fill(correction);
   await page
@@ -195,22 +569,49 @@ test("published QV reviews Settings together and confirms a lost save only by re
     .getByRole("option", { name: messages.project_create_email, exact: true })
     .click();
   await done.click();
-  await expect(page).toHaveURL(setupPath);
+  await expect(page).toHaveURL(`${setupPath}/analysis`);
   await expect(openSettings).toBeFocused();
-  // Only Done returning from the survey link stays inside this edit visit.
+  // Staged settings belong to the whole activity, including report moderation.
   const discard = page.getByRole("dialog", {
     name: messages.editor_discard_title,
   });
-  for (const name of [
-    messages.draft_preview_analysis,
-    messages.project_draft_back_to_project,
+  const tabs = page.getByRole("banner").getByRole("navigation", {
+    name: messages.draft_preview_sections,
+  });
+  for (const [name, path] of [
+    [messages.draft_preview_setup, ""],
+    [messages.opinion_feed_title, "/moderation"],
+    [messages.draft_preview_analysis, "/analysis"],
+    [messages.draft_preview_setup, ""],
   ]) {
-    await page.getByRole("link", { name, exact: true }).click();
-    await discard
-      .getByRole("button", { name: messages.editor_keep_editing })
-      .click();
-    await expect(page).toHaveURL(setupPath);
+    const tab = tabs.getByRole("link", { name, exact: true });
+    await tab.click();
+    await expect(page).toHaveURL(`${setupPath}${path}`);
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(discard).toBeHidden();
+    if (path === "/moderation") {
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 568 });
+      const overflow = page
+        .getByRole("banner")
+        .getByRole("button", { name: /^Actions for / });
+      await overflow.click();
+      await openSettings.click();
+      await expect(discovery).not.toBeChecked();
+      await done.click();
+      await expect(page).toHaveURL(`${setupPath}/moderation`);
+      await expect(overflow).toBeFocused();
+      if (viewport) await page.setViewportSize(viewport);
+    }
   }
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Town planning", exact: true })
+    .click();
+  await discard
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+  await expect(page).toHaveURL(setupPath);
   await openSettings.click();
   await expect(discovery).not.toBeChecked();
   await edit.click();
@@ -269,8 +670,27 @@ test("published QV reviews Settings together and confirms a lost save only by re
   // Another edit has superseded this one by the time the receipt arrives.
   current = { questionText: latest, version: "c".repeat(64) };
   receiptAvailable = true;
-  await review.getByRole("button", { name: messages.org_check_again }).click();
+  // Once the server confirms the receipt, a failed refresh must retry only
+  // the affected read, never the submission or the outcome check.
+  surveyRefresh = "offline";
+  const checkAgain = review.getByRole("button", {
+    name: messages.org_check_again,
+  });
+  await checkAgain.click();
+  await expect(
+    review.getByText(messages.published_comparison_saved_refresh),
+  ).toBeVisible();
+  const confirmedParticipationReads = participationReads;
+  surveyRefresh = "retrying";
+  try {
+    await checkAgain.press("Enter");
+    await expect(checkAgain).toHaveAttribute("aria-busy", "true");
+    await expect(checkAgain).toBeFocused();
+  } finally {
+    release.resolve(undefined);
+  }
   await expect(review).toBeHidden();
+  expect(participationReads).toBe(confirmedParticipationReads);
   await expect(save).toBeHidden();
   await openSettings.click();
   await edit.click();

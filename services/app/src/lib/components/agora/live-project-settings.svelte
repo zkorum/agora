@@ -17,6 +17,7 @@
     clearUnavailableProjectSettings,
     isProjectSettingsConflict,
     isProjectSettingsUnavailable,
+    projectDefaultsMatch,
     type ProjectManagementSettings,
     projectManagementSettingsOptions,
     projectSettingsMatches,
@@ -24,7 +25,10 @@
     saveProjectManagementSettings,
     type SaveProjectManagementSettingsRequest,
   } from "#lib/api/project-management-settings.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
@@ -42,6 +46,9 @@
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+  import Panel from "$ui/shared/panel.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
@@ -60,21 +67,25 @@
   import LiveProjectDefaults from "./live-project-defaults.svelte";
   import LiveProjectOwnershipSettings from "./live-project-ownership-settings.svelte";
   import LiveProjectSummary from "./live-project-summary.svelte";
+  import ManagementEditActions from "./management-edit-actions.svelte";
   import { managementProjectSlugHref } from "./management-navigation.js";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import { organizationBackLink } from "./organization-navigation.js";
   import ProjectConflictDialog from "./project-conflict-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import {
     getProjectBodyEditorFeedback,
     projectBodyError,
-    projectParticipationModeLabel,
+    projectParticipationModeChoices,
   } from "./project-presentation.js";
+  import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import {
     contactFields,
     contactLabels,
     createProjectSettingsDraft,
     type ProjectChoices,
     type ProjectConflictReview,
+    type ProjectDefaults,
     type ProjectSettingsDraft,
     reviewProjectSettings,
   } from "./project-settings-review.js";
@@ -88,25 +99,37 @@
     pinnedQuestion,
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
+  import { createSettingsSectionScroller } from "./settings-section-scroller.js";
 
   let {
     projectSlugId,
     userId,
     focusOpener,
     overviewHeading,
+    overviewReady,
+    settingsOpen,
+    openingSettings,
+    openSettings,
+    actions,
+    linkSettings,
+    settingsTrigger,
     editField,
   }: {
     projectSlugId: string;
     userId: string;
     focusOpener: () => void;
-  } & (
-    | {
-        overviewHeading: Snippet<[save: Snippet]>;
-        editField: ProjectSettingsLink;
-      }
-    | { overviewHeading?: never; editField?: never }
-  ) = $props();
+    overviewHeading: Snippet<[stagedTitle?: string]>;
+    overviewReady: boolean;
+    settingsOpen: boolean;
+    openingSettings: boolean;
+    openSettings: (event: MouseEvent) => Promise<void>;
+    actions: Snippet;
+    linkSettings: Snippet;
+    settingsTrigger: Snippet;
+    editField: ProjectSettingsLink;
+  } = $props();
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const cache = useQueryClient();
   const locale = $derived(getDisplayLocale());
   const options = $derived(
@@ -119,6 +142,7 @@
     }),
   );
   const query = createQuery(() => options);
+  const showRetry = $derived(showReadRetry(query));
   let mustVerifyRead = $state(false);
   const saveBlockedByRead = $derived(
     mustVerifyRead || (query.isError && !isTransientReadFailure(query.error)),
@@ -146,13 +170,44 @@
   const titleId = `${id}-name`;
   const bodyId = `${id}-body`;
   const issueId = `${id}-issue`;
+  const validationId = `${id}-validation`;
   const saveButtonId = `${id}-save`;
   let surveyEditorEpoch = $state(0);
-  let open = $state(true);
+  let open = $derived(settingsOpen);
   let closeFailed = $state(false);
-  let busy = $state(false);
-  let defaultsBusy = $state(false);
-  let defaultsDirty = $state(false);
+  let operation = $state<"save" | "leave" | "check">();
+  const busy = $derived(operation !== undefined);
+  type NavigationSection =
+    | "details"
+    | "organizations"
+    | "access"
+    | "moderation"
+    | "languages"
+    | "contact"
+    | "email-updates"
+    | "danger-zone";
+  let activeSection = $state<NavigationSection>("details");
+  const navigation: { id: NavigationSection; label: string }[] = $derived([
+    { id: "details", label: m.project_create_details() },
+    { id: "organizations", label: m.app_account_organizations() },
+    { id: "access", label: m.project_detail_participation() },
+    { id: "moderation", label: m.moderation_section() },
+    { id: "languages", label: m.project_create_languages() },
+    { id: "contact", label: m.project_create_contact_heading() },
+    ...(!saveBlockedByRead
+      ? ([
+          { id: "email-updates", label: m.email_update_section() },
+          { id: "danger-zone", label: m.account_deletion_danger_zone() },
+        ] satisfies { id: NavigationSection; label: string }[])
+      : []),
+  ]);
+  const scroller = createSettingsSectionScroller<NavigationSection>({
+    id,
+    sections: () => navigation,
+    onActiveChange: (section) => {
+      activeSection = section;
+    },
+  });
   let mounted = true;
   onDestroy(() => {
     mounted = false;
@@ -165,8 +220,9 @@
   }
   async function close() {
     closeFailed = false;
+    open = false;
     await tick();
-    if (!active()) return;
+    if (!active() || !settingsOpen) return;
     try {
       const parent = managementProjectSlugHref(projectSlugId);
       const replace = (href: string) =>
@@ -252,21 +308,38 @@
     draft !== undefined &&
       !projectSurveysMatch({ from: draft.baseline.survey, to: draft.survey }),
   );
+  const dirtyDefaults = $derived(
+    draft !== undefined &&
+      !projectDefaultsMatch({
+        settings: draft.baseline,
+        defaults: draft.defaults,
+      }),
+  );
+  const blockedByEmail = $derived(
+    !!query.data?.emailUpdatesEnabled &&
+      !!draft &&
+      draft.defaults.participationMode !== draft.baseline.participationMode &&
+      draft.defaults.participationMode !== "email_verification",
+  );
+  const mode = $derived(
+    projectParticipationModeChoices().find(
+      (choice) => choice.value === values?.defaults.participationMode,
+    ),
+  );
   const dirty = $derived(
-    !unavailable && (dirtyContent || dirtyContact || dirtySurvey),
+    !unavailable &&
+      (dirtyContent || dirtyContact || dirtySurvey || dirtyDefaults),
   );
 
   const fieldsDisabled = $derived(
-    busy ||
-      defaultsBusy ||
-      issue?.kind === "checking" ||
-      issue?.kind === "conflict",
+    busy || issue?.kind === "checking" || issue?.kind === "conflict",
   );
   function edit(update: (value: Draft) => void) {
     if (!editor || !values || fieldsDisabled) return;
     editor.draft ??= values;
     editor.issue = undefined;
     update(editor.draft);
+    if (!dirty) discard();
   }
   function displayedTitle() {
     return values?.projectTitle ?? "";
@@ -337,15 +410,12 @@
     savingEditor.draft = undefined;
     savingEditor.issue = undefined;
     savingEditor.attempted = false;
-    busy = false;
+    operation = undefined;
     showSuccessToast({
       id: "project-settings-saved",
       message: m.project_workspace_settings_saved(),
     });
-    if (!exit && !overviewHeading && !defaultsDirty) {
-      open = false;
-      await close();
-    }
+    if (!exit && !settingsOpen) await focusToolbar();
   }
   async function readFresh() {
     // Neither preflight nor recovery can use a read started before Save.
@@ -361,47 +431,6 @@
       // data to a fresh confirmation or be classified as a failed write.
       return;
     }
-  }
-  function defaultsUnavailable() {
-    clearUnavailableProjectSettings({ cache, userId, projectSlugId });
-    if (active()) cache.setQueryData(options.queryKey, null);
-  }
-  async function acceptDefaults({
-    opening,
-    confirmed,
-    recovered,
-  }: {
-    opening: ProjectManagementSettings;
-    confirmed: ProjectManagementSettings;
-    recovered: boolean;
-  }) {
-    const key = options.queryKey;
-    await cache.cancelQueries({ queryKey: key, exact: true });
-    if (!active() || unavailable) return;
-    if (query.data?.editToken === opening.editToken)
-      cache.setQueryData(key, confirmed);
-    // Merge our own save into the staged text editor only when its original
-    // baseline still matches. On recovery also verify independently editable text.
-    if (
-      draft?.baseline.editToken === opening.editToken &&
-      (!recovered ||
-        (opening.projectTitle === confirmed.projectTitle &&
-          opening.body === confirmed.body &&
-          JSON.stringify(opening.contact) ===
-            JSON.stringify(confirmed.contact)))
-    ) {
-      draft.baseline = {
-        ...confirmed,
-        survey: draft.baseline.survey,
-        surveyRevision: draft.baseline.surveyRevision,
-        surveyQuestionSlugIds: draft.baseline.surveyQuestionSlugIds,
-      };
-    }
-    void refreshProjectManagementAfterSettingsSave({
-      cache,
-      userId,
-      projectSlugId,
-    });
   }
   async function reconcile(attempt: Extract<SaveIssue, { kind: "checking" }>) {
     const checkingEditor = editor;
@@ -443,17 +472,17 @@
   async function check() {
     if (busy || issue?.kind !== "checking") return;
     const originalIssue = issue;
-    busy = true;
+    operation = "check";
     try {
       await reconcile(issue);
     } finally {
-      busy = false;
+      operation = undefined;
     }
-    if (issue !== originalIssue && open) await focusIssue();
+    if (issue !== originalIssue) await focusIssue();
   }
   async function focusIssue() {
     await tick();
-    document.getElementById(issueId)?.focus();
+    if (active()) document.getElementById(issueId)?.focus();
   }
   async function resolveConflict(choices?: ProjectChoices) {
     if (!active() || !editor || issue?.kind !== "conflict" || !draft) return;
@@ -469,15 +498,26 @@
     }
     editor.issue = undefined;
     await tick();
-    document
-      .getElementById(
-        dirty ? saveButtonId : overviewHeading ? "project-survey" : titleId,
-      )
-      ?.focus();
+    if (!active()) return;
+    if (settingsOpen) document.getElementById(titleId)?.focus();
+    else if (dirty) document.getElementById(saveButtonId)?.focus();
+    else focusOpener();
   }
-  function submit(event: SubmitEvent) {
+  async function done(event: SubmitEvent) {
     event.preventDefault();
-    void save({ exit: false });
+    if (busy || !editor) return;
+    editor.attempted = true;
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      await tick();
+      if (active()) document.getElementById(firstError)?.focus();
+      return;
+    }
+    if (blockedByEmail) {
+      scroller.reveal({ section: "access" });
+      return;
+    }
+    await close();
   }
   function settingsRequest(current: Draft) {
     const request: SaveProjectManagementSettingsRequest = {
@@ -502,6 +542,17 @@
         survey: current.survey ?? null,
       };
     }
+    if (dirtyDefaults) {
+      request.defaults = {
+        participationMode: current.defaults.participationMode,
+        preModerationEnabled:
+          current.defaults.preModerationEnabled !==
+          current.baseline.preModerationEnabled
+            ? current.defaults.preModerationEnabled
+            : undefined,
+        languageSettings: $state.snapshot(current.defaults.languageSettings),
+      };
+    }
     return request;
   }
   async function save({
@@ -524,10 +575,11 @@
       !editing ||
       !active() ||
       fieldsDisabled ||
-      saveBlockedByRead
+      saveBlockedByRead ||
+      blockedByEmail
     )
       return false;
-    if (!(dirtyContent || dirtyContact || hasSurveyEdit)) {
+    if (!(dirtyContent || dirtyContact || dirtyDefaults || hasSurveyEdit)) {
       if (exit) discard();
       return exit;
     }
@@ -537,10 +589,11 @@
     if (firstError) {
       if (surveyEdit) return false;
       await tick();
-      document.getElementById(firstError)?.focus();
+      if (active())
+        document.getElementById(open ? firstError : validationId)?.focus();
       return undefined;
     }
-    busy = true;
+    operation = exit ? "leave" : "save";
     // Hold the bookmarked question's opening revision while the nested
     // editor is still responsible for a possibly cancelled leave attempt.
     if (surveyEdit) editing.draft ??= opening;
@@ -561,8 +614,10 @@
       // The mail preference can change independently while Settings is open.
       if (
         current.emailUpdatesEnabled &&
-        dirtyContact &&
-        !review.draft.contact.email.trim()
+        ((review.draft.defaults.participationMode !==
+          current.participationMode &&
+          review.draft.defaults.participationMode !== "email_verification") ||
+          (dirtyContact && !review.draft.contact.email.trim()))
       ) {
         editing.draft = review.draft;
         if (surveyEdit) surveyEditorEpoch++;
@@ -641,7 +696,7 @@
       if (issue && !exit) await focusIssue();
       return false;
     } finally {
-      busy = false;
+      operation = undefined;
     }
   }
   function issueMessage() {
@@ -651,6 +706,7 @@
     if (issue?.kind === "failed") return m.project_workspace_settings_error();
   }
   function surveyNavigationError() {
+    if (blockedByEmail) return m.project_defaults_email_guard();
     if (Object.keys(errors).length) return m.project_settings_leave_invalid();
     return issueMessage();
   }
@@ -660,6 +716,10 @@
     editor.draft = undefined;
     editor.attempted = false;
     editor.issue = undefined;
+  }
+  async function focusToolbar() {
+    await tick();
+    if (active() && !settingsOpen && !dirty) focusOpener();
   }
   function applySurvey({
     opening,
@@ -698,7 +758,11 @@
   function registerOverview() {
     return register?.({
       skipWhenClean: true,
-      needsDecision: () => dirty || busy || !!leaving,
+      // Opening the editor or returning with Done keeps this same staged copy.
+      needsDecision: () =>
+        busy ||
+        !!leaving ||
+        (dirty && !openingSettings && (!settingsOpen || open)),
       requestClose(resume) {
         if (!resume || busy || leaving) return;
         if (dirty) leaving = { resume };
@@ -735,7 +799,7 @@
       !bookmarkedQuestion,
   );
   function focusSurveyHeading(heading: HTMLElement) {
-    if (!overviewHeading || page.url.hash !== "#project-survey") return;
+    if (settingsOpen || page.url.hash !== "#project-survey") return;
     const frame = requestAnimationFrame(() => {
       heading.scrollIntoView({ block: "start" });
       if (!bookmarkedQuestion) heading.focus({ preventScroll: true });
@@ -758,8 +822,12 @@
     const target = Object.entries(selectors).find(
       ([key]) => hash === `#project-${key}`,
     );
-    if (!target) return;
     const frame = requestAnimationFrame(() => {
+      if (!active() || !open) return;
+      if (!target) {
+        activeSection = "details";
+        return;
+      }
       const field = form.querySelector<HTMLElement>(target[1]);
       if (field) revealField(field);
     });
@@ -844,29 +912,25 @@
   {@render impactConfirmation("survey-editor")}
 {/snippet}
 
-{#snippet projectSurveyField(opening: Draft, heading: boolean)}
-  <section class="grid min-w-0 gap-2" aria-labelledby="project-survey">
-    {#if heading}
-      <div class="flex items-center gap-1">
-        <h3
-          id="project-survey"
-          tabindex="-1"
-          class="font-semibold"
-          {@attach focusSurveyHeading}>{m.project_survey_heading()}</h3
-        >
-        {@render editField?.("survey", m.project_survey_heading())}
-      </div>
-    {:else}
-      <h2 id="project-survey" class="text-lg font-semibold">
-        {m.project_survey_heading()}
-      </h2>
+{#snippet projectSurveyField(opening: Draft, inSettings: boolean)}
+  {@const heading = inSettings ? `${id}-survey` : "project-survey"}
+  <section
+    data-project-survey
+    id={heading}
+    tabindex="-1"
+    class="grid min-w-0 gap-2"
+    aria-label={m.project_survey_heading()}
+    {@attach !inSettings && focusSurveyHeading}
+  >
+    {#if inSettings}
+      <h3 class="text-lg font-semibold">{m.project_survey_heading()}</h3>
     {/if}
-    {#if overviewHeading && unavailableSurveyPin}
+    {#if !inSettings && unavailableSurveyPin}
       <p role="status">{m.plural_source_unavailable()}</p>
     {:else}
-      {#key `${surveyEditorEpoch}:${overviewHeading ? page.url.search : ""}`}
+      {#key `${surveyEditorEpoch}:${inSettings ? "" : page.url.search}`}
         <ProjectSurveyDialog
-          initialQuestion={overviewHeading ? surveyPin : undefined}
+          initialQuestion={inSettings ? undefined : surveyPin}
           questionSlugIds={opening.baseline.surveyQuestionSlugIds}
           editor={stagedProjectSurveyEditor(opening)}
           dir={getTextDirection()}
@@ -878,15 +942,12 @@
 {/snippet}
 
 {#snippet settingsReadIssue()}
-  <div class="flex flex-wrap items-center gap-3">
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      variant="neutral"
-      size="control"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  </div>
+  <ReadRetry
+    message={m.project_load_error()}
+    label={m.project_create_retry()}
+    loading={query.isFetching}
+    retry={() => void query.refetch()}
+  />
 {/snippet}
 
 {#snippet saveIssue()}
@@ -897,8 +958,13 @@
       <p id={issueId} role="status" tabindex="-1">
         {issueMessage()}
       </p>
-      {#if issue.kind === "checking"}
-        <Button variant="neutral" size="control" loading={busy} onclick={check}>
+      {#if issue.kind === "checking" && (!busy || operation === "check")}
+        <Button
+          variant="neutral"
+          size="control"
+          loading={operation === "check"}
+          onclick={check}
+        >
           {m.project_create_check_again()}
         </Button>
       {/if}
@@ -906,73 +972,32 @@
   {/if}
 {/snippet}
 
-{#snippet overviewSave()}
-  <Button
-    id={saveButtonId}
-    variant="solid"
-    size="control"
-    loading={busy && !impactReview && issue?.kind !== "checking"}
-    disabled={fieldsDisabled || saveBlockedByRead || !dirty}
-    onclick={() => save({ exit: false })}
-    >{m.project_survey_outer_save()}</Button
-  >
+{#snippet edits()}
+  {@render settingsTrigger()}
+  <ManagementEditActions
+    scope="project"
+    saveId={saveButtonId}
+    saving={operation === "save" && !impactReview}
+    saveDisabled={fieldsDisabled ||
+      saveBlockedByRead ||
+      blockedByEmail ||
+      !dirty}
+    discardDisabled={fieldsDisabled}
+    onsave={() => void save({ exit: false })}
+    ondiscard={() => {
+      discard();
+      void focusToolbar();
+    }}
+  />
 {/snippet}
 
-{#if overviewHeading && editField}
-  {@render overviewHeading(overviewSave)}
-  {#if values}
-    <LiveProjectSummary settings={values.baseline} {userId} {editField} />
-  {/if}
-  <section
-    {@attach registerOverview}
-    aria-labelledby={`${id}-participation`}
-    class="grid gap-3"
-  >
-    <h2 id={`${id}-participation`} class="text-title-sm font-semibold">
-      {m.project_detail_participation()}
-    </h2>
-    {#if unavailable}
-      <p role="status">{m.project_create_not_found()}</p>
-    {:else}
-      {#if query.isError && issue?.kind !== "checking" && !busy}
-        {@render settingsReadIssue()}
-      {/if}
-      {#if values}
-        <div
-          class="
-            grid min-w-0 gap-4
-            sm:grid-cols-2
-          "
-        >
-          <div>
-            <div class="flex items-center gap-1">
-              <h3 class="font-semibold">{m.project_create_authentication()}</h3>
-              {@render editField(
-                "participation",
-                m.project_create_authentication(),
-              )}
-            </div>
-            <p class="text-sm"
-              >{projectParticipationModeLabel(
-                values.baseline.participationMode,
-              )}</p
-            >
-          </div>
-          {@render projectSurveyField(values, true)}
-        </div>
-        {@render saveIssue()}
-      {:else if !query.isError}
-        <p class="sr-only" role="status">{m.project_create_loading()}</p>
-        <Skeleton class="h-14 w-full" />
-      {/if}
-    {/if}
-  </section>
+{#snippet decisions()}
   {#if leaving}
     <EditorDecisionDialog
       mode="save-changes"
       dir={getTextDirection()}
       pending={busy}
-      saveDisabled={fieldsDisabled || saveBlockedByRead}
+      saveDisabled={fieldsDisabled || saveBlockedByRead || blockedByEmail}
       saveDescription={m.project_settings_leave_description()}
       saveConfirmation={projectImpactConfirmation}
       oncancel={() => (leaving = undefined)}
@@ -981,21 +1006,114 @@
   {:else}
     {@render projectImpactConfirmation()}
   {/if}
-{:else}
+{/snippet}
+
+<div
+  class="contents"
+  {@attach registerOverview}
+  {@attach toolbar.register({ actions, edits, dirty: () => dirty })}
+>
+  {#if overviewReady}
+    <header
+      class="
+        grid min-w-0 grid-cols-1 justify-items-start gap-1 border-b
+        border-sky-lighter pb-4
+      "
+    >
+      {@render overviewHeading(
+        draft && draft.projectTitle !== draft.baseline.projectTitle
+          ? draft.projectTitle
+          : undefined,
+      )}
+      {#if values}
+        <LiveProjectSummary
+          {projectSlugId}
+          body={bodyStatus.html}
+          {userId}
+          {editField}
+        />
+      {:else if query.isPending && !showRetry}
+        <Skeleton class="w-2/3" />
+        <Skeleton class="mt-2 h-7 w-40 max-w-full" />
+      {/if}
+    </header>
+    <Panel appearance="project" labelledby={`${id}-participation`}>
+      <h2
+        id={`${id}-participation`}
+        class="
+          border-b border-sky-lighter pb-3 text-lg font-semibold text-ink-darker
+        "
+      >
+        {m.project_detail_participation()}
+      </h2>
+      <p class="mt-4 mb-5 text-ink-dark">
+        {m.project_detail_participation_description()}
+      </p>
+      {#if unavailable}
+        <p role="status">{m.project_create_not_found()}</p>
+      {:else}
+        {#if showRetry && issue?.kind !== "checking" && !busy}
+          {@render settingsReadIssue()}
+        {/if}
+        {#if values && mode}
+          <div
+            class="
+              grid min-w-0
+              grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-4
+            "
+          >
+            <Button
+              variant="neutral"
+              size="control"
+              class="min-h-[54px] justify-start text-start whitespace-normal"
+              aria-haspopup="dialog"
+              aria-label={m.project_summary_edit({
+                field: m.project_create_authentication(),
+              })}
+              aria-describedby={`${id}-mode`}
+              href={`${managementProjectSlugHref(projectSlugId, "settings")}${projectSettingsHash("participation")}`}
+              data-project-settings-opener={projectSettingsHash(
+                "participation",
+              )}
+              onclick={openSettings}
+            >
+              <Icon name={mode.icon} size={18} />
+              <span
+                id={`${id}-mode`}
+                class="min-w-0 flex-1 wrap-anywhere whitespace-normal"
+                >{mode.label}</span
+              >
+              <Icon name="chevron" size={16} />
+            </Button>
+            {@render projectSurveyField(values, false)}
+          </div>
+        {:else if !showRetry}
+          <p class="sr-only" role="status">{m.workspace_page_loading()}</p>
+          <Skeleton class="h-14 w-full" />
+        {/if}
+      {/if}
+    </Panel>
+  {/if}
+  {#if !settingsOpen}
+    {#if blockedByEmail || Object.keys(errors).length}
+      <p id={validationId} role="alert" tabindex="-1">
+        {blockedByEmail
+          ? m.project_defaults_email_guard()
+          : m.project_settings_leave_invalid()}
+      </p>
+    {/if}
+    {@render saveIssue()}
+    {@render decisions()}
+  {/if}
+</div>
+
+{#if settingsOpen}
   <EditorDialog
     bind:open
-    dirty={dirty || defaultsDirty}
-    busy={busy || defaultsBusy}
+    dirty={false}
+    guardNavigation={false}
+    {busy}
     onLocalClose={close}
-    onNavigationDiscard={discard}
-    saveConfirmation={projectImpactConfirmation}
-    saveOnExit={{
-      save: () => save({ exit: true }),
-      disabled: fieldsDisabled || saveBlockedByRead || defaultsDirty,
-      description: m.project_settings_leave_description(),
-      includeCancel: true,
-      getErrorMessage: issueMessage,
-    }}
     title={m.project_detail_settings()}
     description={m.project_settings_editor_description()}
     closeLabel={m.project_workspace_settings_closed()}
@@ -1004,188 +1122,221 @@
     contentProps={{
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
-        focusOpener();
       },
-      escapeKeydownBehavior: busy || defaultsBusy ? "ignore" : "close",
-      interactOutsideBehavior: busy || defaultsBusy ? "ignore" : "close",
+      escapeKeydownBehavior: busy ? "ignore" : "close",
+      interactOutsideBehavior: busy ? "ignore" : "close",
     }}
   >
     {#if unavailable}
       <p role="status">{m.project_create_not_found()}</p>
     {:else if values}
+      {@const opening = values}
       <form
         {@attach focusSettingsField}
         id={formId}
         novalidate
         autocomplete="off"
         class="
-          h-full overflow-y-auto overscroll-contain [--field-radius:0.75rem]
+          relative flex h-full min-w-0 gap-4 [--field-padding:17px]
+          [--field-radius:0.75rem]
+          max-sm:flex-col max-sm:gap-3
         "
-        onsubmit={submit}
+        onsubmit={done}
         aria-busy={busy}
       >
-        <div
+        <ProjectSectionNavigation
+          {id}
+          dir={getTextDirection()}
+          label={m.project_detail_settings()}
+          sections={navigation}
+          active={activeSection}
+          onSelect={(section: NavigationSection) => {
+            scroller.reveal({ section });
+          }}
+        />
+        <fieldset
           class="
-            mx-auto grid max-w-3xl min-w-0 gap-6 pb-3
-            sm:px-2
+            flex min-h-0 min-w-0 flex-1 scroll-pt-0 flex-col gap-4
+            overflow-y-auto overscroll-contain pb-3
+            *:focus-visible:outline-2 *:focus-visible:-outline-offset-2
+            *:focus-visible:outline-primary-base
+            sm:scroll-pt-7 sm:gap-7 sm:rounded-2xl sm:border
+            sm:border-sky-lighter sm:bg-sky-white sm:p-7
           "
+          disabled={fieldsDisabled}
+          {@attach scroller.attach}
         >
-          {#if query.isError && issue?.kind !== "checking" && !busy}
+          {#if showRetry && issue?.kind !== "checking" && !busy}
             {@render settingsReadIssue()}
           {/if}
-          <fieldset disabled={fieldsDisabled} class="grid min-w-0 gap-6">
-            <section class="grid gap-4" aria-labelledby={`${id}-original`}>
-              <h2 id={`${id}-original`} class="text-lg font-semibold">
-                {m.project_create_details()}
-              </h2>
-              <Field
-                label={m.project_create_name()}
-                bind:value={
-                  displayedTitle,
-                  (value: string) => {
-                    edit((draft) => {
-                      draft.projectTitle = value;
-                    });
-                  }
-                }
-                error={errors[titleId]}
-                inputProps={{
-                  id: titleId,
-                  required: true,
-                  maxlength: MAX_LENGTH_TITLE,
-                }}
-              />
-              <RichTextEditor
-                id={bodyId}
-                onready={descriptionReady}
-                label={m.project_create_body()}
-                value={values.body}
-                onValueChange={(value: string) => {
+          <section
+            id={`${id}-details`}
+            tabindex="-1"
+            class="
+              grid shrink-0 gap-4
+              sm:gap-6
+            "
+            aria-labelledby={`${id}-original`}
+          >
+            <h2 id={`${id}-original`} class="text-lg font-semibold">
+              {m.project_create_details()}
+            </h2>
+            <Field
+              label={m.project_create_name()}
+              bind:value={
+                displayedTitle,
+                (value: string) => {
                   edit((draft) => {
-                    draft.body = value;
+                    draft.projectTitle = value;
                   });
-                }}
-                placeholder={m.project_create_body_placeholder()}
-                disabled={fieldsDisabled}
-                {...getProjectBodyEditorFeedback({ status: bodyStatus })}
-              />
-            </section>
-            {#if session.userId}
-              {#key session.userId}
-                <LiveProjectOwnershipSettings {projectSlugId} />
-              {/key}
+                }
+              }
+              error={errors[titleId]}
+              inputProps={{
+                id: titleId,
+                required: true,
+                maxlength: MAX_LENGTH_TITLE,
+              }}
+            />
+            <RichTextEditor
+              id={bodyId}
+              onready={descriptionReady}
+              label={m.project_create_body()}
+              value={values.body}
+              onValueChange={(value: string) => {
+                edit((draft) => {
+                  draft.body = value;
+                });
+              }}
+              placeholder={m.project_create_body_placeholder()}
+              disabled={fieldsDisabled}
+              {...getProjectBodyEditorFeedback({ status: bodyStatus })}
+            />
+            <LiveProjectBanner
+              {userId}
+              {projectSlugId}
+              disabled={fieldsDisabled || saveBlockedByRead}
+            />
+            {#if !saveBlockedByRead}
+              {@render linkSettings()}
             {/if}
-            {#if query.data}
-              <LiveProjectDefaults
-                saved={query.data}
-                {userId}
-                dir={getTextDirection()}
-                disabled={busy ||
-                  saveBlockedByRead ||
-                  issue?.kind === "checking"}
-                bind:busy={defaultsBusy}
-                bind:dirty={defaultsDirty}
-                {readFresh}
-                onUnavailable={defaultsUnavailable}
-                onConfirmed={acceptDefaults}
-              />
-              {#key `${userId}:${projectSlugId}`}
-                <LiveProjectBanner
-                  {userId}
-                  {projectSlugId}
-                  disabled={busy ||
-                    defaultsBusy ||
-                    saveBlockedByRead ||
-                    issue?.kind === "checking"}
-                />
-              {/key}
-            {/if}
-            <section
-              class="grid gap-4 border-t border-sky-lighter pt-6"
-              aria-labelledby={`${id}-contact`}
-            >
-              <h2 id={`${id}-contact`} class="text-lg font-semibold">
-                {m.project_create_contact_heading()}
-              </h2>
-              <p class="text-ink-light"
-                >{m.project_create_contact_description()}</p
-              >
-              <div
-                class="
-                  grid gap-4
-                  sm:grid-cols-2
-                "
-              >
-                {#each contactLabels as [field, label] (field)}
-                  <Field
-                    label={label()}
-                    bind:value={
-                      () => displayedContactField(field),
-                      (value: string) => {
-                        edit((draft) => {
-                          draft.contact[field] = value;
-                        });
-                      }
-                    }
-                    hint={field === "email"
-                      ? m.project_create_contact_email_public()
-                      : undefined}
-                    error={errors[`${id}-${field}`]}
-                    inputProps={{
-                      id: `${id}-${field}`,
-                      autocomplete: "off",
-                      type:
-                        field === "email"
-                          ? "email"
-                          : field === "websiteUrl"
-                            ? "url"
-                            : "text",
-                      maxlength:
-                        field === "firstName" || field === "lastName"
-                          ? MAX_LENGTH_NAME_CREATOR
-                          : field === "roleLabel"
-                            ? MAX_LENGTH_TITLE
-                            : undefined,
-                      required: field === "email" && contactEmailRequired,
-                    }}
-                  />
-                {/each}
-              </div>
-            </section>
-            <div data-project-survey class="border-t border-sky-lighter pt-6">
-              {@render projectSurveyField(values, false)}
-            </div>
-          </fieldset>
-          {#key `${userId}:${projectSlugId}`}
+          </section>
+          <div
+            id={`${id}-organizations`}
+            tabindex="-1"
+            class="grid shrink-0 gap-6"
+            role="group"
+            aria-label={m.app_account_organizations()}
+          >
+            <LiveProjectOwnershipSettings {projectSlugId} />
             <LiveProjectAttributions
               {userId}
               {projectSlugId}
               disabled={fieldsDisabled || saveBlockedByRead}
             />
-          {/key}
+          </div>
+          <LiveProjectDefaults
+            {id}
+            value={values.defaults}
+            dir={getTextDirection()}
+            disabled={fieldsDisabled || saveBlockedByRead}
+            {blockedByEmail}
+            onchange={(change: Partial<ProjectDefaults>) => {
+              edit((draft) => {
+                draft.defaults = { ...draft.defaults, ...change };
+              });
+            }}
+          >
+            {#snippet survey()}
+              {@render projectSurveyField(opening, true)}
+            {/snippet}
+          </LiveProjectDefaults>
+          <section
+            id={`${id}-contact`}
+            tabindex="-1"
+            class="grid shrink-0 gap-4 border-t border-sky-lighter pt-6"
+            aria-labelledby={`${id}-contact-heading`}
+          >
+            <h2 id={`${id}-contact-heading`} class="text-lg font-semibold">
+              {m.project_create_contact_heading()}
+            </h2>
+            <p class="text-ink-light"
+              >{m.project_create_contact_description()}</p
+            >
+            <div
+              class="
+                grid gap-4
+                sm:grid-cols-2
+              "
+            >
+              {#each contactLabels as [field, label] (field)}
+                <Field
+                  label={label()}
+                  bind:value={
+                    () => displayedContactField(field),
+                    (value: string) => {
+                      edit((draft) => {
+                        draft.contact[field] = value;
+                      });
+                    }
+                  }
+                  hint={field === "email"
+                    ? m.project_create_contact_email_public()
+                    : undefined}
+                  error={errors[`${id}-${field}`]}
+                  inputProps={{
+                    id: `${id}-${field}`,
+                    autocomplete: "off",
+                    type:
+                      field === "email"
+                        ? "email"
+                        : field === "websiteUrl"
+                          ? "url"
+                          : "text",
+                    maxlength:
+                      field === "firstName" || field === "lastName"
+                        ? MAX_LENGTH_NAME_CREATOR
+                        : field === "roleLabel"
+                          ? MAX_LENGTH_TITLE
+                          : undefined,
+                    required: field === "email" && contactEmailRequired,
+                  }}
+                />
+              {/each}
+            </div>
+          </section>
           {#if !saveBlockedByRead}
             <EmailUpdateSettingsSection
-              id="email-updates"
+              id={`${id}-email-updates`}
               disabled={fieldsDisabled}
               scope={{ projectSlugId }}
             />
-            <LiveDeletionSection
-              {userId}
-              target={{ kind: "project", projectSlugId }}
-              disabled={fieldsDisabled || dirty}
-            />
+            <div
+              id={`${id}-danger-zone`}
+              tabindex="-1"
+              role="group"
+              aria-label={m.account_deletion_danger_zone()}
+              class="shrink-0"
+            >
+              <LiveDeletionSection
+                {userId}
+                target={{ kind: "project", projectSlugId }}
+                disabled={fieldsDisabled || dirty}
+              />
+            </div>
           {/if}
-        </div>
+        </fieldset>
       </form>
-    {:else if query.isError}
+    {:else if showRetry}
       {@render settingsReadIssue()}
     {:else}
-      <p class="sr-only" role="status">{m.project_create_loading()}</p>
+      <p class="sr-only" role="status">{m.workspace_page_loading()}</p>
       <div aria-hidden="true" class="grid gap-4">
         <Skeleton class="h-12 w-full" />
         <Skeleton class="h-32 w-full" />
       </div>
     {/if}
+    {@render decisions()}
     {#snippet footer(requestCancel)}
       <div class="grid w-full gap-2">
         {#if closeFailed}
@@ -1193,27 +1344,24 @@
         {/if}
         {@render saveIssue()}
         <div class="flex flex-wrap justify-end gap-3">
-          <Button
-            variant="neutral"
-            size="control"
-            disabled={busy}
-            onclick={requestCancel}
-          >
-            {m.project_create_cancel()}
-          </Button>
           {#if values}
             <Button
-              id={saveButtonId}
               variant="solid"
               size="control"
               type="submit"
               form={formId}
-              loading={busy && issue?.kind !== "checking"}
-              disabled={fieldsDisabled || saveBlockedByRead || !dirty}
+              disabled={busy}
             >
-              {busy && issue?.kind !== "checking"
-                ? m.project_workspace_settings_saving()
-                : m.project_workspace_settings_save()}
+              {m.authoring_done()}
+            </Button>
+          {:else}
+            <Button
+              variant="neutral"
+              size="control"
+              disabled={busy}
+              onclick={requestCancel}
+            >
+              {m.project_create_cancel()}
             </Button>
           {/if}
         </div>

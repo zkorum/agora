@@ -158,6 +158,8 @@ export function matchesOrganizationProfileSave({
   submitted: OrganizationProfileSave;
 }) {
   return (
+    (submitted.websiteUrl === undefined ||
+      submitted.websiteUrl === (profile.websiteUrl ?? "")) &&
     (!submitted.original ||
       sameOrganizationProfileText({
         left: submitted.original,

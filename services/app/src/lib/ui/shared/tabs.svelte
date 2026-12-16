@@ -1,16 +1,70 @@
 <script module lang="ts">
   import type { IconName } from "./view-types.js";
 
+  const tabControlClass = `
+    min-h-11 cursor-pointer
+    focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base
+  `;
+
   // Routed activity links and in-place Preview tabs share one visual treatment.
   export const conversationTabClass = `
-    inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center
+    ${tabControlClass}
+    inline-flex min-w-11 items-center justify-center
     gap-1.5 border-b-3 border-transparent px-2 text-sm font-medium wrap-anywhere
     text-conversation-action hover:text-primary-dark
-    focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base
     aria-selected:border-primary-base aria-selected:text-primary-base
     aria-[current=page]:border-primary-base aria-[current=page]:text-primary-base
     contrast-more:text-ink-dark
   `;
+
+  const pillListClass = "flex max-w-full rounded-full bg-sky-lighter p-0.5";
+  const pillClass = `
+    ${tabControlClass}
+    rounded-full py-1.5 text-ink-base
+    aria-selected:bg-sky-white aria-selected:text-ink-dark
+    aria-selected:shadow-(--shadow-surface-subtle)
+    aria-[current=page]:bg-sky-white aria-[current=page]:text-ink-dark
+    aria-[current=page]:shadow-(--shadow-surface-subtle)
+  `;
+  const adaptivePillClass = `
+    ${pillClass}
+    max-w-full min-w-0 flex-auto px-1.5 wrap-break-word
+    sm:px-3
+    xl:min-w-[clamp(5rem,10cqi,7.5rem)]
+  `;
+  export const adaptivePillListClass = `${pillListClass} flex-wrap`;
+  export const adaptivePillLinkClass = `
+    ${adaptivePillClass}
+    inline-flex flex-wrap items-center justify-center gap-1 text-center text-base font-normal
+  `;
+
+  const tabClasses = {
+    underline: {
+      list: "flex max-w-full min-w-0 border-b border-sky-lighter px-3",
+      trigger: `
+        ${tabControlClass}
+        border-b-2 border-transparent px-2.5 text-sm text-ink-light
+        hover:text-ink-darker
+        aria-selected:border-current aria-selected:text-ink-darker
+      `,
+    },
+    pills: {
+      list: pillListClass,
+      trigger: `
+        ${pillClass}
+        min-w-[clamp(5rem,10cqi,7.5rem)] flex-1 px-3 wrap-anywhere
+        @max-[58rem]:min-w-0
+      `,
+    },
+    "adaptive-pills": {
+      list: adaptivePillListClass,
+      trigger: adaptivePillClass,
+    },
+    conversation: {
+      list: "flex min-w-0 items-center gap-2",
+      trigger: conversationTabClass,
+    },
+  };
 
   export interface Tab<Value extends string> {
     value: Value;
@@ -54,15 +108,12 @@
     keepMounted?: readonly NoInfer<Value>[];
     /** Display panels together without tab semantics; keep the focused panel selected for a return to tabs. */
     showAllPanels?: boolean;
-    appearance?: "underline" | "pills" | "adaptive-pills" | "conversation";
+    appearance?: keyof typeof tabClasses;
     layout?: Snippet<[Snippet, Snippet]>;
     tabsRef?: HTMLElement | null;
   } = $props();
 
   const id = $props.id();
-  const pills = $derived(
-    appearance === "pills" || appearance === "adaptive-pills",
-  );
 
   function changeValue(next: string): void {
     // Bits UI provides a string; only forward a configured tab value.
@@ -75,14 +126,7 @@
   {#if !showAllPanels}
     <Tabs.List
       bind:ref={tabsRef}
-      class={[
-        pills
-          ? "flex max-w-full rounded-full bg-sky-lighter p-0.5"
-          : appearance === "conversation"
-            ? "flex min-w-0 items-center gap-2"
-            : "flex max-w-full min-w-0 border-b border-sky-lighter px-3",
-        appearance === "adaptive-pills" && "flex-wrap",
-      ]}
+      class={tabClasses[appearance].list}
       aria-label={label}
     >
       {#each tabs as tab, index (tab.value)}
@@ -93,37 +137,7 @@
             : undefined}
         <Tabs.Trigger
           class={[
-            appearance !== "conversation" &&
-              `
-                min-h-11 cursor-pointer
-                focus-visible:outline-2 focus-visible:-outline-offset-2
-                focus-visible:outline-primary-base
-              `,
-            pills
-              ? [
-                  `
-                    rounded-full py-1.5 text-ink-base
-                    aria-selected:bg-sky-white aria-selected:text-ink-dark
-                    aria-selected:shadow-(--shadow-surface-subtle)
-                  `,
-                  appearance === "adaptive-pills"
-                    ? `
-                      max-w-full min-w-0 flex-auto px-1.5 wrap-break-word
-                      sm:px-3
-                      xl:min-w-[clamp(5rem,10cqi,7.5rem)]
-                    `
-                    : `
-                      min-w-[clamp(5rem,10cqi,7.5rem)] flex-1 px-3 wrap-anywhere
-                      @max-[58rem]:min-w-0
-                    `,
-                ]
-              : appearance === "conversation"
-                ? conversationTabClass
-                : `
-                  border-b-2 border-transparent px-2.5 text-sm text-ink-light
-                  hover:text-ink-darker
-                  aria-selected:border-current aria-selected:text-ink-darker
-                `,
+            tabClasses[appearance].trigger,
             tab.icon
               ? `inline-flex items-center justify-center gap-1.5 wrap-anywhere`
               : appearance === "underline" && "inline-flex items-center gap-2",

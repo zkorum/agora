@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet, tick } from "svelte";
 
   import {
     hasHttpStatus,
@@ -21,26 +21,64 @@
     saveProjectListing,
     type ShareSettings,
   } from "#lib/api/project-share.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { participantProjectHref } from "$logic/agora/participant-paths.js";
   import { projectInvitationAddress } from "$logic/agora/project-publication.js";
+  import Button from "$ui/shared/button.svelte";
+  import Disclosure from "$ui/shared/disclosure.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
+  import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
+  import ProjectAddressField from "./project-address-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectShareControl from "./project-share-control.svelte";
+  import SettingsLink from "./settings-link.svelte";
 
   let {
     projectSlugId,
     projectTitle,
     userId,
+    children,
   }: {
     projectSlugId: string;
     projectTitle: string;
     userId: string;
+    children: Snippet<[share: Snippet, linkSettings: Snippet]>;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const locale = $derived(getDisplayLocale());
   let open = $state<boolean>(false);
+  let linksVisible = $state(false);
+  let submitting = $state<ListingChange["kind"] | "retry">();
+  let failed = $state(false);
+  let edit = $state<{ original: string; slug: string }>();
+  const addressId = $props.id();
+
+  async function editAddress(slug?: string) {
+    // Don't steal focus if the facilitator moved on while the save was pending.
+    const focus = document
+      .getElementById(addressId)
+      ?.contains(document.activeElement);
+    edit = slug ? { original: slug, slug } : undefined;
+    failed = false;
+    if (focus) {
+      await tick();
+      const control = document.getElementById(addressId);
+      (slug ? control?.querySelector("input") : control)?.focus();
+    }
+  }
+
+  function observeLinks() {
+    linksVisible = true;
+    return () => {
+      linksVisible = false;
+      if (!submitting && !checking) edit = undefined;
+    };
+  }
   let checking = $state<
     Pick<
       Extract<ShareSettings, { shareable: true }>,
@@ -65,9 +103,17 @@
   const shareKey = $derived(options.queryKey.slice(0, -1));
   const query = createQuery(() => ({
     ...options,
-    enabled: open && !!session.client && session.userId === userId,
+    enabled:
+      (open || linksVisible) && !!session.client && session.userId === userId,
   }));
-  const settings = $derived(query.data?.shareable ? query.data : undefined);
+  const settings = $derived(
+    query.data?.shareable &&
+      query.data.projectSlugId === projectSlugId &&
+      session.userId === userId
+      ? query.data
+      : undefined,
+  );
+  const blocked = $derived(!!submitting || !!checking);
 
   function refreshViews(
     project: Extract<ShareSettings, { shareable: true }>,
@@ -210,17 +256,171 @@
       return false;
     }
   }
+
+  // Listing and address changes share a single outstanding operation, even
+  // when the facilitator closes one surface and opens the other.
+  async function submit(change?: ListingChange) {
+    if (submitting || (change && checking)) return;
+    submitting = change?.kind ?? "retry";
+    failed = false;
+    try {
+      const confirmed = change ? await save(change) : await check();
+      if (!current()) return;
+      failed = !confirmed;
+      if (confirmed && edit && edit.slug === settings?.publicSlug)
+        void editAddress();
+    } finally {
+      submitting = undefined;
+    }
+  }
+  function rename() {
+    if (!edit || !canRename) return;
+    void submit({
+      kind: "rename",
+      publicSlug: edit.slug,
+      expectedPublicSlug: edit.original,
+    });
+  }
+  const canRename = $derived(
+    !!edit &&
+      edit.original === settings?.publicSlug &&
+      edit.original !== edit.slug &&
+      publicProjectSlugSchema.safeParse(edit.slug).success,
+  );
 </script>
 
-{#if query.data !== null && query.data?.shareable !== false}
-  <ProjectShareControl
-    bind:open
-    project={settings}
-    {projectTitle}
-    direction={getTextDirection()}
-    pending={!!checking}
-    readFailed={query.isError || (!!checking && !query.isFetching)}
-    oncheck={check}
-    onDirectoryVisibilityChange={save}
-  />
-{/if}
+{#snippet feedback()}
+  {#if showReadRetry(query) || submitting === "retry" || (checking && !query.isFetching)}
+    <div class="p-3 text-sm">
+      <ReadRetry
+        message={checking
+          ? m.settings_change_unconfirmed()
+          : m.project_load_error()}
+        label={checking ? m.project_create_check_again() : m.auth_retry()}
+        loading={!!submitting || query.isFetching}
+        retry={() => void submit()}
+      />
+    </div>
+  {:else if !settings}
+    <div class="p-3"><LoadingStatus label={m.selector_loading()} /></div>
+  {:else if failed && !checking}
+    <p role="alert" class="p-3 text-sm text-red-darkest">
+      {m.project_workspace_publication_error()}
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet share()}
+  {#if query.data !== null && query.data?.shareable !== false}
+    <ProjectShareControl
+      bind:open
+      project={settings}
+      {projectTitle}
+      {feedback}
+      {blocked}
+      {submitting}
+      onopen={() => (failed = false)}
+      onDirectoryVisibilityChange={submit}
+    />
+  {/if}
+{/snippet}
+
+{#snippet linkSettings()}
+  {#if query.data !== null && query.data?.shareable !== false}
+    <Disclosure label={m.management_link_and_slug()}>
+      <div class="grid min-w-0 gap-4" {@attach observeLinks}>
+        {@render feedback()}
+        {#if settings}
+          {@const project = settings}
+          {#if project.directoryVisibility === "unlisted"}
+            <SettingsLink
+              label={m.project_workspace_invitation_link()}
+              href={participantProjectHref(
+                projectInvitationAddress(project.projectSlugId),
+              )}
+              hint={m.project_workspace_invitation_notice()}
+            />
+          {/if}
+          {#if project.publicSlug}
+            {#if edit}
+              <div
+                id={addressId}
+                class="
+                  grid min-w-0 gap-4
+                  max-sm:mx-1
+                "
+              >
+                <ProjectAddressField
+                  bind:value={edit.slug}
+                  readonly={blocked}
+                />
+                <p class="text-sm text-ink-light"
+                  >{m.project_workspace_rename_warning()}</p
+                >
+                <div
+                  class="
+                    flex flex-wrap gap-2
+                    *:scroll-my-2 *:whitespace-normal
+                  "
+                >
+                  <Button
+                    size="control"
+                    variant="solid"
+                    loading={submitting === "rename"}
+                    disabled={submitting !== "rename" &&
+                      (blocked || !canRename)}
+                    onclick={rename}>{m.project_workspace_rename()}</Button
+                  >
+                  <Button
+                    size="control"
+                    variant="neutral"
+                    disabled={blocked}
+                    onclick={() => editAddress()}
+                    >{m.project_create_cancel()}</Button
+                  >
+                  {#if project.directoryVisibility === "listed"}
+                    <Button
+                      href={participantProjectHref(project.publicSlug)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="quiet"
+                      size="control"
+                    >
+                      <span
+                        class="icon-[lucide--external-link] size-4"
+                        aria-hidden="true"
+                      ></span>
+                      {m.project_workspace_view_live_page()}
+                    </Button>
+                  {/if}
+                </div>
+              </div>
+            {:else}
+              <SettingsLink
+                label={m.project_workspace_public_address()}
+                href={project.directoryVisibility === "listed"
+                  ? participantProjectHref(project.publicSlug)
+                  : undefined}
+                slug={project.publicSlug}
+              />
+              <Button
+                id={addressId}
+                size="control"
+                variant="neutral"
+                class="
+                  scroll-my-2 justify-self-start whitespace-normal
+                  max-sm:mx-1
+                "
+                disabled={blocked}
+                onclick={() => editAddress(project.publicSlug)}
+                >{m.project_workspace_rename()}</Button
+              >
+            {/if}
+          {/if}
+        {/if}
+      </div>
+    </Disclosure>
+  {/if}
+{/snippet}
+
+{@render children(share, linkSettings)}

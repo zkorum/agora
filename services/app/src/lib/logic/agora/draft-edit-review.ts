@@ -130,17 +130,38 @@ export function reviewMappingDraft({
   });
 }
 
-/** Both Pairwise and Best–worst scaling use this same resolve and save shape. */
-export function reviewComparisonDraft({
+export function draftMethod(change: Comparison["change"] | Qv["change"]) {
+  return "allowOpposition" in change ? "qv" : change.comparisonMethod;
+}
+
+function methodSettings(change: ComparisonChange | QvChange) {
+  return {
+    allowOpposition:
+      "allowOpposition" in change ? change.allowOpposition : undefined,
+    allowParticipantStatements:
+      "allowParticipantStatements" in change
+        ? change.allowParticipantStatements
+        : undefined,
+    preModerationEnabledOverride:
+      "preModerationEnabledOverride" in change
+        ? change.preModerationEnabledOverride
+        : undefined,
+  };
+}
+
+/** Compare a single method choice across all three destinations. Only emit
+ * settings for the chosen branch; selecting a peer's method in a conflict
+ * must not carry the losing branch's switches into that peer's payload. */
+export function reviewPrioritizingDraft({
   original: { draft: original },
   current: { draft: current },
   mine,
   retiredIds,
 }: DraftEdits<
-  { draft: Comparison },
-  ComparisonChange
->): DraftReview<ComparisonChange> {
-  return compareDraft({
+  { draft: Comparison | Qv },
+  ComparisonChange | QvChange
+>): DraftReview<ComparisonChange | QvChange> {
+  return compareDraft<ComparisonChange | QvChange>({
     original,
     current,
     build(decisions) {
@@ -150,56 +171,81 @@ export function reviewComparisonDraft({
         mine,
         decisions,
       };
-      const field = draftFields(values);
+      const shared = {
+        ...textChanges(values),
+        ...reviewRankedItems({
+          original,
+          current,
+          mine,
+          retiredIds,
+          decisions,
+        }),
+      };
+      const saved = draftMethod(current.change);
+      const opening = draftMethod(original.change);
+      const settings = {
+        original: methodSettings(original.change),
+        current: methodSettings(current.change),
+        mine: methodSettings(mine),
+      };
+      const field = draftFields(settings);
+      const requested =
+        mine.switchTo ??
+        ("comparisonMethod" in mine ? mine.comparisonMethod : undefined) ??
+        opening;
+      // A peer can remove the very switch being edited by changing methods.
+      // In that case choosing the switch also chooses its method.
+      const dependent =
+        requested === opening && (requested === "qv") !== (saved === "qv")
+          ? field(
+              requested === "qv"
+                ? "allowOpposition"
+                : "allowParticipantStatements",
+            )
+          : undefined;
+      const method =
+        requested &&
+        decisions.keepMine({
+          field: "comparisonMethod",
+          original: opening,
+          current: saved,
+          mine: requested,
+          comparison: dependent,
+        })
+          ? requested
+          : saved;
+      // Other methods have no value for the winning branch's switch. Comparing
+      // it to undefined after the method choice would create a new conflict.
+      if (method === "qv") {
+        const changes: QvChange = shared;
+        if (saved !== "qv") changes.switchTo = "qv";
+        if (
+          settings.mine.allowOpposition !== undefined &&
+          (saved !== "qv" || decisions.keepMine(field("allowOpposition")))
+        )
+          changes.allowOpposition = settings.mine.allowOpposition;
+        return changes;
+      }
+      if (saved === "qv") {
+        const changes: ComparisonChange = { ...shared, switchTo: method };
+        const submissions =
+          settings.mine.allowParticipantStatements ??
+          settings.original.allowParticipantStatements;
+        if (submissions !== undefined)
+          changes.allowParticipantStatements = submissions;
+        if (settings.mine.preModerationEnabledOverride !== undefined)
+          changes.preModerationEnabledOverride =
+            settings.mine.preModerationEnabledOverride;
+        return changes;
+      }
       const changes: ComparisonChange = {
-        ...textChanges(values),
-        ...approvalChanges(values),
-        ...reviewRankedItems({
-          original,
-          current,
-          mine,
-          retiredIds,
-          decisions,
-        }),
+        ...shared,
+        ...approvalChanges({ ...settings, decisions }),
       };
-      if (decisions.keepMine(field("comparisonMethod")))
-        changes.comparisonMethod = mine.comparisonMethod;
+      if (method !== saved) changes.comparisonMethod = method;
       if (decisions.keepMine(field("allowParticipantStatements")))
-        changes.allowParticipantStatements = mine.allowParticipantStatements;
-      return changes;
-    },
-  });
-}
-
-export function reviewQvDraft({
-  original: { draft: original },
-  current: { draft: current },
-  mine,
-  retiredIds,
-}: DraftEdits<{ draft: Qv }, QvChange>): DraftReview<QvChange> {
-  return compareDraft({
-    original,
-    current,
-    build(decisions) {
-      const values = {
-        original: original.change,
-        current: current.change,
-        mine,
-        decisions,
-      };
-      const field = draftFields(values);
-      const changes: QvChange = {
-        ...textChanges(values),
-        ...reviewRankedItems({
-          original,
-          current,
-          mine,
-          retiredIds,
-          decisions,
-        }),
-      };
-      if (decisions.keepMine(field("allowOpposition")))
-        changes.allowOpposition = mine.allowOpposition;
+        changes.allowParticipantStatements =
+          settings.mine.allowParticipantStatements;
       return changes;
     },
   });

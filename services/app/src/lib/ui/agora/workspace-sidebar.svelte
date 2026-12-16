@@ -120,10 +120,8 @@
   <nav
     class={[
       `
-        flex min-h-0 flex-1 flex-col
-        [@media(max-height:480px)]:-m-1
-        [@media(max-height:480px)]:overflow-y-auto
-        [@media(max-height:480px)]:p-1
+        -m-1 flex min-h-0 flex-1 scroll-py-1 flex-col overflow-y-auto
+        overscroll-y-contain p-1
       `,
       !collapsed &&
         `
@@ -137,13 +135,7 @@
       {#if group.items.length > 0}
         <section
           class={[
-            "flex min-h-0 flex-col",
-            group.id === "facilitate" && !collapsed
-              ? `
-                shrink
-                [@media(max-height:480px)]:shrink-0
-              `
-              : "shrink-0",
+            "flex shrink-0 flex-col",
             !collapsed &&
               `
                 not-first:border-t not-first:border-sky-lighter not-first:pt-3
@@ -182,6 +174,7 @@
   <div class="h-px shrink-0 bg-sky-lighter"></div>
   <div class="shrink-0">
     <WorkspaceActionButton
+      data-workspace-settings-control
       icon="settings"
       label={m.app_account_settings()}
       compact={collapsed}

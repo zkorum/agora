@@ -6,7 +6,7 @@
   import Button from "./button.svelte";
   import ContextualHelpButton from "./contextual-help-button.svelte";
   import Dialog from "./dialog.svelte";
-  import { getDialogHelp } from "./dialog-help.js";
+  import { getDialogViews } from "./dialog-views.js";
   import type { DialogProps } from "./view-types.js";
 
   let {
@@ -29,7 +29,7 @@
       | { kind: "standard" | "index" }
       | { kind: "preview"; back: Snippet; onback: () => void };
   } = $props();
-  const showHelp = getDialogHelp();
+  const showHelp = getDialogViews();
   const dialogId = $props.id();
   let trigger = $state.raw<HTMLElement | null>(null);
   let contentRef = $state.raw<HTMLElement | null>(null);
@@ -58,6 +58,13 @@
         return description;
       },
       body,
+      reopen() {
+        if (!disabled) open = true;
+      },
+      exit(resume) {
+        resume();
+        open = false;
+      },
       get back() {
         return presentation.kind === "preview" ? presentation.back : undefined;
       },
@@ -146,6 +153,11 @@
     closeLabel={m.workspace_dialog_close()}
     contentProps={{
       id: dialogId,
+      onEscapeKeydown(event: KeyboardEvent) {
+        if (presentation.kind !== "preview") return;
+        event.preventDefault();
+        presentation.onback();
+      },
       onCloseAutoFocus: (event: Event) => {
         if (trigger?.isConnected && !disabled) {
           event.preventDefault();

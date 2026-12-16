@@ -26,6 +26,7 @@
 </script>
 
 <Button
+  data-workspace-settings-control
   size="icon"
   variant="quiet"
   aria-label={m.nav_open_menu()}

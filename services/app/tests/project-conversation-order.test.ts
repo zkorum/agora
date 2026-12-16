@@ -131,10 +131,11 @@ test("overview keeps source credit but waits for a complete order before suggest
   await page.goto(`/manage/project/${projectSlugId}`);
   await expect(page.getByRole("article")).toHaveCount(3);
   const retry = page
-    .getByRole("status")
-    .filter({ hasText: messages.linked_picker_title })
+    .getByRole("region", { name: messages.project_create_conversations })
     .getByRole("button", { name: messages.auth_retry });
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    `${messages.linked_picker_title}: ${messages.authoring_action_failed}`,
+  );
   await expect(
     page.getByRole("button", { name: "Linked from Roads" }),
   ).toBeVisible();

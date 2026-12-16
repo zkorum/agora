@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type Snippet, untrack } from "svelte";
 
-  import type { DraftType } from "#lib/api/agora/projects.js";
+  import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
   import type {
     LinkedDraftSource,
     PublishedSelection,
@@ -11,23 +11,21 @@
     compatibleLinkedSource,
     type LinkedCatalogSource,
     type LinkedConversationSource,
-    type LinkedConversationType,
   } from "$logic/agora/linked-conversation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import Button from "$ui/shared/button.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
-  import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
 
   let {
     open = $bindable(),
     direction,
-    pending,
-    availableTypes = ["polis", "prioritizing", "gathering"],
+    loadingSources,
     sources,
     initialSourceId,
     initialType,
@@ -37,8 +35,7 @@
   }: {
     open: boolean;
     direction: "ltr" | "rtl";
-    pending: boolean;
-    availableTypes?: readonly LinkedConversationType[];
+    loadingSources: boolean;
     sources: readonly LinkedCatalogSource[];
     initialSourceId?: string;
     initialType?: DraftType;
@@ -54,7 +51,7 @@
         () => void,
       ]
     >;
-    retrySources: (() => void) | undefined;
+    retrySources: { loading: boolean; retry: () => void } | undefined;
   } = $props();
 
   const id = $props.id();
@@ -104,7 +101,6 @@
     null,
   );
   let sourceTrigger = $state.raw<HTMLButtonElement | null>(null);
-  const busy = $derived(submitting || pending);
 
   function allows(targetType: DraftType): boolean {
     return (
@@ -112,11 +108,12 @@
       (!!source &&
         compatibleLinkedSource({
           sourceType: source.conversationType,
-          targetType: targetType === "qv" ? "prioritizing" : targetType,
+          targetType,
         }))
     );
   }
   const target = $derived(selected && allows(selected) ? selected : undefined);
+  const busy = $derived(submitting || loadingSources);
 
   function changeSource(id: string | undefined): void {
     sourceId = id;
@@ -167,10 +164,7 @@
         },
       });
     } else {
-      choosing = {
-        sourceId,
-        targetType: target === "qv" ? "prioritizing" : target,
-      };
+      choosing = { sourceId, targetType: target };
     }
   }
 </script>
@@ -187,8 +181,8 @@
 {/snippet}
 
 <EditorDialog
-  dirty={selected !== undefined || sourceId !== initialSourceId}
-  {busy}
+  dirty={selected !== initialType || sourceId !== initialSourceId}
+  busy={submitting}
   title={m.project_detail_new_conversation()}
   description={m.project_workspace_activity_picker_description()}
   closeLabel={m.project_workspace_activity_close()}
@@ -204,9 +198,21 @@
     class="mt-6 border-t border-sky-lighter pt-6"
     {id}
     onsubmit={handleSubmit}
-    aria-busy={busy}
+    aria-busy={submitting}
   >
-    {#if items.length > 0}
+    {#if retrySources}
+      <div class="mb-6">
+        <ReadRetry
+          message={m.linked_conversation_project_unavailable()}
+          {...retrySources}
+        />
+      </div>
+    {:else if loadingSources}
+      <div class="mb-6">
+        <LoadingStatus label={m.selector_loading()} />
+      </div>
+    {/if}
+    {#if items.length > 0 && !loadingSources}
       <div
         class="
           mb-6 grid items-center gap-3 rounded-xl border border-sky-lighter
@@ -240,7 +246,7 @@
           onValueChange={changeSource}
           placeholder={m.linked_conversation_project_none()}
           clearable
-          disabled={busy}
+          disabled={submitting}
           triggerProps={{
             "aria-labelledby": `${id}-source`,
             "aria-describedby": `${id}-source-hint`,
@@ -255,7 +261,7 @@
     {/if}
     <fieldset
       class="disabled:[--choice-card-disabled-cursor:wait]"
-      disabled={busy}
+      disabled={submitting}
     >
       <legend class="mb-2 text-base"
         >{m.project_workspace_activity_type()}</legend
@@ -266,7 +272,7 @@
           max-md:grid-cols-1
         "
       >
-        {#each availableTypes as type (type)}
+        {#each draftTypes as type (type)}
           <SelectionCard
             mode="radio"
             name="conversationType"
@@ -283,35 +289,12 @@
               : m.linked_conversation_project_incompatible()}
           </SelectionCard>
         {/each}
-        <SelectionCard
-          mode="radio"
-          name="conversationType"
-          value="qv"
-          checked={target === "qv"}
-          disabled={!allows("qv")}
-          onselect={selectType}
-        >
-          {#snippet heading()}{m.draft_preview_qv()}{/snippet}
-          {allows("qv")
-            ? m.authoring_qv_help()
-            : m.linked_conversation_project_incompatible()}
-        </SelectionCard>
       </div>
     </fieldset>
-    {#if target === "prioritizing" || target === "qv"}
-      <PrioritizationMethodGuide
-        nested
-        selectedMethod={target === "qv" ? "qv" : undefined}
-        dir={direction}
-      />
-    {/if}
     {#if failed}
       <p class="mt-3 text-red-darkest" role="alert">
         {m.project_workspace_activity_create_error()}
       </p>
-    {/if}
-    {#if retrySources}
-      <Button variant="neutral" onclick={retrySources}>{m.auth_retry()}</Button>
     {/if}
   </form>
   {#if choosingSource && choosing}
@@ -329,10 +312,10 @@
       form={id}
       variant="solid"
       size="control"
-      disabled={busy || target === undefined}
+      loading={submitting && !choosing}
+      disabled={!target || busy}
     >
-      {#if busy}<Spinner />{/if}
-      {busy
+      {submitting && !choosing
         ? m.project_workspace_activity_creating()
         : m.project_workspace_activity_create()}
     </Button>

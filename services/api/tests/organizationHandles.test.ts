@@ -13,6 +13,10 @@ import {
     organizationProfile,
 } from "../src/service/organizationHandles.js";
 import { updateOrganizationSlug } from "../src/service/administrator/organization.js";
+import {
+    createManagedOrganization,
+    suggestOrganizationHandle,
+} from "../src/service/managedOrganizationCreation.js";
 import * as schema from "../src/shared-backend/schema.js";
 
 vi.mock("../src/app.js", () => ({
@@ -47,7 +51,7 @@ it("releases renamed handles but keeps current handles through deletion and rest
             isFullImagePath: false,
             directoryVisibility: "unlisted",
         } as const;
-        const [personal, custom] = await db
+        const [personal, custom, retired, active, neighbor] = await db
             .insert(schema.organizationTable)
             .values([
                 {
@@ -57,6 +61,14 @@ it("releases renamed handles but keeps current handles through deletion and rest
                     autoProvisionedForUserId: userId,
                 },
                 { ...fields, displayName: "River custom", slug: "river" },
+                {
+                    ...fields,
+                    displayName: "Former council",
+                    slug: "council",
+                    deletedAt: new Date(),
+                },
+                { ...fields, displayName: "Council", slug: "council" },
+                { ...fields, displayName: "Neighbor", slug: "council-2" },
             ])
             .returning();
         const migration = await readFile(
@@ -77,6 +89,49 @@ it("releases renamed handles but keeps current handles through deletion and rest
         };
         const read = (organizationHandle: string) =>
             organizationProfile({ reader, organizationHandle });
+        expect(await read("council")).toMatchObject({
+            profile: { organizationSlugId: active.slugId },
+        });
+        expect(await read("council-2")).toMatchObject({
+            profile: { organizationSlugId: neighbor.slugId },
+        });
+        const handles = schema.organizationHandleTable;
+        expect(
+            await db
+                .select({ handle: handles.handle })
+                .from(handles)
+                .where(eq(handles.organizationId, retired.id)),
+        ).toEqual([{ handle: "council-3" }]);
+        expect(await read("council-3")).toEqual({ found: false });
+        const suggestion = await suggestOrganizationHandle({
+            db,
+            organizationHandle: "council",
+        });
+        expect(suggestion.organizationHandle).toBe("council-4");
+        const organizationSlugId = "gardenFixture00000001A";
+        const create = (organizationHandle: string) =>
+            createManagedOrganization({
+                db,
+                userId,
+                request: {
+                    organizationSlugId,
+                    displayName: "Community garden",
+                    defaultLanguageCode: "en",
+                    organizationHandle,
+                },
+            });
+        await expect(create("council-3")).rejects.toMatchObject({
+            statusCode: 422,
+        });
+        // A rejected handle must not consume the creation ID or publish a fallback.
+        expect(await read("community-garden")).toEqual({ found: false });
+        expect(await create(suggestion.organizationHandle)).toEqual({
+            organizationSlugId,
+            organizationHandle: "council-4",
+        });
+        expect(await read("council-4")).toMatchObject({
+            profile: { organizationSlugId },
+        });
         expect(await read("river")).toMatchObject({
             found: true,
             profile: { organizationSlugId: custom.slugId },

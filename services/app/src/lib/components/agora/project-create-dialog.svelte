@@ -2,7 +2,10 @@
   import { onDestroy, onMount, tick } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
-  import type { ProjectCreationApi } from "#lib/api/project-creation.js";
+  import type {
+    ProjectCreationApi,
+    ProjectCreationOrganization,
+  } from "#lib/api/project-creation.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
@@ -11,14 +14,14 @@
     projectTitleSchema,
   } from "$logic/agora/project-creation.js";
   import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
-  import AdaptiveSingleSelect from "$ui/shared/adaptive-single-select.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import RequiredFieldsNote from "$ui/shared/required-fields-note.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
+  import OrganizationPicker from "./organization-picker.svelte";
   import ProjectAccessFields from "./project-access-fields.svelte";
   import {
     getNativeEmailTypeMismatch,
@@ -52,16 +55,18 @@
   let body = $state("");
   const bodyStatus = $derived(getProjectBodyStatus(body));
   let attempted = $state(false);
-  let selectedOwner = $state<string | undefined>();
-  let initialOwner = $state<string>();
-  let ownerItems = $state.raw<{ value: string; label: string }[]>([]);
+  let selectedOwner = $state("");
+  let initialOwner = $state("");
+  let ownerItems = $state.raw<readonly ProjectCreationOrganization[]>([]);
   let authentication = $state<CreateProjectInput["authentication"]>("guest");
   let emailUpdates = $state<CreateProjectInput["emailUpdates"]>("off");
   let contactEmail = $state("");
   let emailTypeMismatch = $state(false);
   let targetLanguageCodes = $state<ProjectLanguageCode[]>([]);
   let dynamicTranslationEnabled = $state(false);
-  let optionsStatus = $state<"loading" | "ready" | "error">("loading");
+  let optionsStatus = $state<"loading" | "ready" | "error" | "retrying">(
+    "loading",
+  );
   const email = $derived(emailUpdates === "ask" ? contactEmail : undefined);
   const input = $derived({
     projectTitle,
@@ -83,6 +88,9 @@
       dynamicTranslationEnabled,
   );
   let submitting = $state(false);
+  const creating = $derived(
+    submitting && !recovery && optionsStatus === "ready",
+  );
   const fieldsDisabled = $derived(submitting || recovery !== undefined);
   const validation = $derived.by(() => {
     if (!attempted) return undefined;
@@ -128,7 +136,7 @@
   });
 
   async function loadOptions(keepSelection = false): Promise<void> {
-    optionsStatus = "loading";
+    optionsStatus = optionsStatus === "error" ? "retrying" : "loading";
     try {
       const options = await api.getCreationOptions();
       if (retired) return;
@@ -138,11 +146,12 @@
         });
         return;
       }
-      ownerItems = [...options.organizations];
+      ownerItems = options.organizations;
       const nextOwner = keepSelection ? selectedOwner : options.defaultOwner;
-      selectedOwner = options.organizations.find(
-        ({ value }) => value === nextOwner,
-      )?.value;
+      selectedOwner =
+        options.organizations.find(
+          ({ organizationSlugId }) => organizationSlugId === nextOwner,
+        )?.organizationSlugId ?? "";
       if (!keepSelection) initialOwner = selectedOwner;
       optionsStatus = "ready";
     } catch {
@@ -165,12 +174,7 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (
-      fieldsDisabled ||
-      optionsStatus !== "ready" ||
-      selectedOwner === undefined
-    )
-      return;
+    if (fieldsDisabled || optionsStatus !== "ready" || !selectedOwner) return;
     failure = undefined;
     emailTypeMismatch = getNativeEmailTypeMismatch(event.currentTarget);
     attempted = true;
@@ -272,13 +276,17 @@
           {m.project_create_details()}
         </h2>
         <RequiredFieldsNote />
-        {#if optionsStatus === "ready" && ownerItems.length}
-          <AdaptiveSingleSelect
+        {#if optionsStatus === "loading"}
+          <div class="flex min-h-20 items-center">
+            <LoadingStatus label={m.project_create_options_loading()} />
+          </div>
+        {:else if optionsStatus === "ready" && ownerItems.length}
+          <OrganizationPicker
             dir={direction}
             label={m.org_managing()}
             placeholder={m.project_create_choose_organization()}
             hint={m.org_owner_hint()}
-            items={ownerItems}
+            organizations={ownerItems}
             bind:value={selectedOwner}
             disabled={fieldsDisabled}
             required
@@ -378,17 +386,7 @@
           </Button>
         {/if}
       {/if}
-      {#if optionsStatus === "loading"}
-        <p
-          class="
-            m-0 flex items-center gap-2 text-base leading-[1.4] text-ink-light
-          "
-          role="status"
-        >
-          <Spinner />
-          {m.project_create_options_loading()}
-        </p>
-      {:else if optionsStatus === "error"}
+      {#if optionsStatus === "error" || optionsStatus === "retrying"}
         <p class="m-0 text-sm leading-[1.4] text-red-darkest" role="alert">
           {m.project_create_options_error()}
         </p>
@@ -396,9 +394,10 @@
           variant="neutral"
           size="control"
           class="self-end"
+          loading={optionsStatus === "retrying"}
           onclick={() => loadOptions()}>{m.project_create_retry()}</Button
         >
-      {:else if selectedOwner === undefined}
+      {:else if optionsStatus === "ready" && !selectedOwner}
         <p class="m-0 text-base leading-[1.4] text-ink-light" role="status">
           {ownerItems.length
             ? m.project_create_choose_organization()
@@ -417,14 +416,12 @@
           size="control"
           type="submit"
           form={`${id}-form`}
+          loading={creating}
           disabled={fieldsDisabled ||
             optionsStatus !== "ready" ||
-            selectedOwner === undefined}
+            !selectedOwner}
         >
-          {#if submitting}<Spinner />{/if}
-          {submitting
-            ? m.project_create_submitting()
-            : m.project_create_submit()}
+          {creating ? m.project_create_submitting() : m.project_create_submit()}
         </Button>
       </div>
     </div>

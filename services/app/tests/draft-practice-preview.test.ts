@@ -20,6 +20,13 @@ const projectSlugId = "mEiwYH9";
 const draftUrl = `/manage/draft/${draftSlugId}`;
 const conversationTitle = "Where should we plant trees?";
 const draft = { draftSlugId, projectSlugId, revision: 4 };
+const retryLater = {
+  status: 503,
+  headers: {
+    "Retry-After": "30",
+    "Access-Control-Expose-Headers": "Retry-After",
+  },
+};
 const project = {
   title: "Town planning",
   emailUpdatesEnabled: false,
@@ -175,17 +182,34 @@ test("an outage preserves unsaved work until the project list confirms loss of a
     }),
   );
   await openDraft({ page, conversationType: "gathering" });
+  const allowResponses = page.getByRole("switch", {
+    name: messages.conversation_settings_allow_responses,
+  });
+  await allowResponses.click();
+  const stagedSave = page.getByRole("banner").getByRole("button", {
+    name: messages.participant_statement_draft_save,
+  });
+  await expect(stagedSave).toBeVisible();
+  await allowResponses.click();
+  await expect(stagedSave).toBeHidden();
+  await page
+    .getByRole("button", { name: messages.conversation_settings_edit_name })
+    .click();
   const title = page.getByRole("textbox", {
     name: messages.conversation_settings_name,
     exact: true,
   });
   const unsaved = "Unpublished proposal";
   await title.fill(unsaved);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
   await page.route("**/api/v1/conversation/draft/**/resolve", (route) =>
     route.fulfill({ status: 503 }),
   );
   await page.route("**/api/v1/project/management/**", (route) =>
-    route.fulfill({ status: 503, headers: { "Retry-After": "30" } }),
+    route.fulfill(retryLater),
   );
   const refresh = async () => {
     await page.clock.fastForward(16_000);
@@ -196,7 +220,8 @@ test("an outage preserves unsaved work until the project list confirms loss of a
     return (await checked).status();
   };
   expect(await refresh()).toBe(503);
-  await expect(title).toHaveValue(unsaved);
+  const staged = page.getByRole("heading", { name: unsaved, exact: true });
+  await expect(staged).toBeVisible();
   await page.route("**/api/v1/project/management/list", (route) =>
     route.fulfill({ json: { projects: [] } }),
   );
@@ -206,7 +231,7 @@ test("an outage preserves unsaved work until the project list confirms loss of a
       .getByRole("status")
       .filter({ hasText: messages.project_create_not_found }),
   ).toBeVisible();
-  await expect(title).toHaveCount(0);
+  await expect(staged).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: conversationTitle }),
   ).toHaveCount(0);
@@ -254,6 +279,54 @@ async function openMappingEditor({
   return { save, done };
 }
 
+test("draft Settings keeps local input and keyboard Retry through a failed refresh", async ({
+  page,
+}) => {
+  const { save, done } = await openMappingEditor({
+    page,
+    current: () => mapping,
+  });
+  const settings = page.getByRole("dialog", {
+    name: messages.conversation_settings_title,
+  });
+  const opener = page.getByRole("link", {
+    name: messages.conversation_settings_title,
+  });
+  await expect(opener).toBeVisible();
+  const release = Promise.withResolvers<undefined>();
+  let retrying = false;
+  await page.route("**/conversation/draft/mapping/resolve", async (route) => {
+    if (retrying) {
+      await release.promise;
+      await route.fulfill({ json: mapping });
+    } else {
+      await route.fulfill(retryLater);
+    }
+  });
+  await opener.click();
+  const retry = settings.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  const discovery = settings.getByRole("switch", {
+    name: messages.conversation_settings_discovery,
+  });
+  await discovery.click();
+  await expect(discovery).not.toBeChecked();
+  await expect(done).toBeDisabled();
+  retrying = true;
+  try {
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(retry).toBeFocused();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(retry).toBeHidden();
+  await expect(discovery).not.toBeChecked();
+  await done.click();
+  await expect(save).toBeEnabled();
+  await expect(opener).toBeFocused();
+});
+
 test("Mapping stages a description clear, a seed edit and Settings, then checks one lost batch reply", async ({
   page,
 }) => {
@@ -269,24 +342,29 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
   };
   let checks = 0;
   const laterDescription = "Another facilitator's later edit";
-  await page.route("**/api/v1/conversation/draft/save/outcome", (route) => {
-    const request = route.request();
-    expectBearerToken(request);
-    expect(request.method()).toBe("POST");
-    const { saveId } = mappingReceipt.parse(writes[0]);
-    expect(request.postDataJSON()).toEqual({ draftSlugId, saveId });
-    if (++checks === 1) return route.fulfill({ json: { saved: false } });
-    // The receipt proves revision 5, even though revision 6 now has a body.
-    saved = {
-      ...saved,
-      draft: {
-        ...saved.draft,
-        revision: 6,
-        conversationBody: `<p>${laterDescription}</p>`,
-      },
-    };
-    return route.fulfill({ json: { saved: true, revision: 5 } });
-  });
+  const releaseCheck = Promise.withResolvers<undefined>();
+  await page.route(
+    "**/api/v1/conversation/draft/save/outcome",
+    async (route) => {
+      const request = route.request();
+      expectBearerToken(request);
+      expect(request.method()).toBe("POST");
+      const { saveId } = mappingReceipt.parse(writes[0]);
+      expect(request.postDataJSON()).toEqual({ draftSlugId, saveId });
+      if (++checks === 1) return route.fulfill({ json: { saved: false } });
+      await releaseCheck.promise;
+      // The receipt proves revision 5, even though revision 6 now has a body.
+      saved = {
+        ...saved,
+        draft: {
+          ...saved.draft,
+          revision: 6,
+          conversationBody: `<p>${laterDescription}</p>`,
+        },
+      };
+      return route.fulfill({ json: { saved: true, revision: 5 } });
+    },
+  );
   await page.route("**/api/v1/conversation/draft/**/save", (route) => {
     expect(route.request().url()).toMatch(/\/mapping\/save$/);
     expectBearerToken(route.request());
@@ -353,9 +431,19 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
   await expect(save).toBeDisabled();
   await expect(page.getByText("Plant trees by the library")).toBeVisible();
   expect(writes).toHaveLength(1);
-  await page
-    .getByRole("button", { name: messages.project_create_check_again })
-    .click();
+  const check = page.getByRole("button", {
+    name: messages.project_create_check_again,
+  });
+  try {
+    await check.press("Enter");
+    await expect(check).toHaveAttribute("aria-busy", "true");
+    await expect(check).toBeFocused();
+    await expect(check).toHaveAccessibleDescription(
+      messages.mapping_draft_unconfirmed,
+    );
+  } finally {
+    releaseCheck.resolve(undefined);
+  }
   await expect(
     page.getByText(messages.published_mapping_changes_saved, { exact: true }),
   ).toBeVisible();
@@ -375,6 +463,52 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
       settings: { participation },
     },
   ]);
+});
+
+test("a denied Mapping receipt retires cached Setup and retains only the facilitator's text", async ({
+  page,
+}) => {
+  const { save, done } = await openMappingEditor({
+    page,
+    current: () => mapping,
+  });
+  let writes = 0;
+  await page.route("**/conversation/draft/mapping/save", (route) => {
+    writes++;
+    return route.abort("connectionreset");
+  });
+  await page.route("**/conversation/draft/save/outcome", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  // Let the pre-save review succeed, but keep the next read offline.
+  await page.route("**/conversation/draft/mapping/resolve", (route) =>
+    writes === 0 ? route.fallback() : route.fulfill(retryLater),
+  );
+  await page
+    .getByRole("button", { name: messages.authoring_edit_statement })
+    .click();
+  const mine = "Tree planting near the library";
+  await page.getByRole("dialog").getByRole("textbox").fill(mine);
+  await done.click();
+  await save.click();
+  await expect(
+    page.getByRole("heading", { name: messages.conversation_edit_unpublished }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: messages.auth_retry }),
+  ).toBeVisible();
+  await expect(page.getByText(mine, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: conversationTitle }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Choose streets for the first planting."),
+  ).toHaveCount(0);
+  await expect(save).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: messages.project_create_check_again }),
+  ).toBeHidden();
+  expect(writes).toBe(1);
 });
 
 test("Mapping keeps text from a retired seed for review and requires another Save for the remaining edit", async ({
@@ -548,10 +682,13 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
   let saveId: string | undefined;
   let checks = 0;
   const reviewedRevision = draft.revision + 1;
+  let refreshOffline = true;
   await page.route("**/api/v1/conversation/draft/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("gathering/resolve"))
+    if (path.endsWith("gathering/resolve")) {
+      if (checks >= 2 && refreshOffline) return route.fulfill({ status: 503 });
       return route.fulfill({ json: saved });
+    }
     if (path.endsWith("/save/outcome")) {
       expectBearerToken(route.request());
       expect(route.request().postDataJSON()).toEqual({ draftSlugId, saveId });
@@ -597,6 +734,9 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
     return route.abort("connectionreset");
   });
   await openDraft({ page, conversationType: "gathering" });
+  await page
+    .getByRole("button", { name: messages.conversation_settings_edit_name })
+    .click();
   const title = page.getByRole("textbox", {
     name: messages.conversation_settings_name,
     exact: true,
@@ -610,6 +750,10 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
     exact: true,
   });
   await title.fill("Saved together");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
   await gear.click();
   await settings
     .getByRole("combobox", { name: messages.project_create_authentication })
@@ -649,19 +793,33 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
   await expect(
     page.getByText(messages.mapping_draft_unconfirmed),
   ).toBeVisible();
-  await expect(title).toHaveValue("Saved together");
+  await expect(
+    page.getByRole("heading", { name: "Saved together", exact: true }),
+  ).toBeVisible();
   await expect(save).toBeDisabled();
-  await page
-    .getByRole("button", {
-      name: messages.project_create_check_again,
-      exact: true,
-    })
-    .click();
+  const check = page.getByRole("button", {
+    name: messages.project_create_check_again,
+    exact: true,
+  });
+  await check.press("Enter");
+  await expect(check).toHaveAccessibleDescription(
+    messages.published_comparison_saved_refresh,
+  );
+  await expect(check).toBeEnabled();
+  await expect(check).toBeFocused();
+  await expect(save).toBeDisabled();
+  await expect(
+    page.getByRole("heading", { name: "Saved together", exact: true }),
+  ).toBeVisible();
+  refreshOffline = false;
+  await check.press("Enter");
   await expect(
     page.getByText(messages.published_mapping_changes_saved, { exact: true }),
   ).toBeVisible();
   await expect(save).toBeHidden();
-  await expect(title).toHaveValue("Later title");
+  await expect(
+    page.getByRole("heading", { name: "Later title", exact: true }),
+  ).toBeVisible();
   expect(checks).toBe(2);
   expect(writes).toEqual([
     {
@@ -688,7 +846,7 @@ const qv = {
   },
 } satisfies PostApiV1ConversationDraftQvResolveResponse;
 
-function comparison(comparisonMethod: "pairwise" | "bws") {
+function comparison(comparisonMethod?: "pairwise" | "bws") {
   return {
     ...draftSettings,
     ...practiceContext,
@@ -706,6 +864,202 @@ function comparison(comparisonMethod: "pairwise" | "bws") {
     },
   } satisfies PostApiV1ConversationDraftComparisonsResolveResponse;
 }
+
+test("Prioritizing switches only on Save and recovers a lost reply on the same draft", async ({
+  page,
+}) => {
+  const writes: unknown[] = [];
+  const blank = comparison();
+  const pairwise = comparison("pairwise");
+  let current: typeof blank | typeof qv = blank;
+  let saveId: string | undefined;
+  let outcomeReads = 0;
+  const updatedTitle = "Our priorities";
+  await page.route("**/api/v1/conversation/draft/**", (route) => {
+    const request = route.request();
+    expectBearerToken(request);
+    const operation = new URL(request.url()).pathname.replace(
+      "/api/v1/conversation/draft/",
+      "",
+    );
+    if (operation.endsWith("/resolve")) {
+      const endpoint =
+        "allowOpposition" in current.draft.change ? "qv" : "comparisons";
+      return route.fulfill({
+        json:
+          operation === `${endpoint}/resolve`
+            ? current
+            : { kind: "unavailable" },
+      });
+    }
+    if (operation === "linked/review")
+      return route.fulfill({
+        json: {
+          draftSlugId,
+          revision: current.draft.revision,
+          review: {
+            kind: "planned",
+            sourceType: "gathering",
+            sourceDraftSlugId: "planSrc",
+            sourceTitle: "Tree proposals",
+            unavailable: false,
+          },
+        },
+      });
+    if (operation === "save/outcome") {
+      expect(request.postDataJSON()).toEqual({ draftSlugId, saveId });
+      if (++outcomeReads === 1) return route.fulfill(retryLater);
+      return route.fulfill({ json: { saved: true, revision: 5 } });
+    }
+    const body: unknown = request.postDataJSON();
+    writes.push({ operation, body });
+    if (operation === "qv/save") {
+      saveId = mappingReceipt.parse(body).saveId;
+      current = {
+        ...qv,
+        draft: {
+          ...qv.draft,
+          revision: 5,
+          change: { ...qv.draft.change, conversationTitle: updatedTitle },
+        },
+      };
+      return route.abort("connectionreset");
+    }
+    if (operation === "comparisons/save") {
+      current = {
+        ...pairwise,
+        draft: {
+          ...pairwise.draft,
+          revision: 6,
+          change: { ...pairwise.draft.change, conversationTitle: updatedTitle },
+        },
+      };
+      return route.fulfill({ json: current.draft });
+    }
+    return route.abort();
+  });
+  await openDraft({ page, conversationType: "prioritizing" });
+  const methods = page.getByRole("group", {
+    name: messages.draft_preview_method,
+  });
+  await expect(methods.getByRole("radio")).toHaveCount(3);
+  await expect(methods.getByRole("radio", { checked: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: messages.conversation_settings_edit_name })
+    .click();
+  const details = page.getByRole("dialog", {
+    name: messages.conversation_settings_edit_name,
+  });
+  await details
+    .getByRole("textbox", { name: messages.conversation_settings_name })
+    .fill(updatedTitle);
+  await details.getByRole("button", { name: messages.authoring_done }).click();
+  const quadratic = methods.getByRole("radio", {
+    name: messages.draft_preview_qv,
+  });
+  const pairs = methods.getByRole("radio", {
+    name: messages.draft_preview_pairwise,
+  });
+  await quadratic.check();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const banner = page.getByRole("banner");
+  const overflow = banner.getByRole("button", { name: /^Actions for / });
+  await expect(
+    banner.getByRole("button", { name: messages.editor_discard_changes }),
+  ).toBeInViewport();
+  await expect(
+    banner.getByRole("button", {
+      name: messages.participant_statement_draft_save,
+    }),
+  ).toBeInViewport();
+  await overflow.click();
+  await page
+    .getByRole("link", { name: messages.conversation_settings_title })
+    .click();
+  await page
+    .getByRole("dialog", { name: messages.conversation_settings_title })
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  await expect(overflow).toBeFocused();
+  await expect(quadratic).toBeChecked();
+  await overflow.click();
+  await page
+    .getByRole("button", { name: messages.activity_preview_title })
+    .click();
+  const preview = page.getByRole("dialog", {
+    name: messages.activity_preview_title,
+  });
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(overflow).toBeFocused();
+  const save = banner.getByRole("button", {
+    name: messages.participant_statement_draft_save,
+    exact: true,
+  });
+  expect(writes).toEqual([]);
+  await save.click();
+  const check = page.getByRole("button", {
+    name: messages.project_create_check_again,
+  });
+  await expect(check).toHaveAccessibleDescription(
+    messages.mapping_draft_unconfirmed,
+  );
+  const linkedStatus = page.getByRole("button", {
+    name: messages.linked_follow_up_check_status,
+  });
+  await expect(linkedStatus).toHaveAccessibleDescription(
+    messages.linked_follow_up_waiting_for_source,
+  );
+  const refreshed = page.waitForResponse("**/conversation/draft/linked/review");
+  await linkedStatus.press("Enter");
+  await refreshed;
+  expect(outcomeReads).toBe(1);
+  await expect(quadratic).toBeChecked();
+  await expect(save).toBeDisabled();
+  await check.press("Enter");
+  await expect(save).toBeHidden();
+  expect(outcomeReads).toBe(2);
+  await expect(quadratic).toBeChecked();
+  await expect(page.getByRole("heading", { name: updatedTitle })).toBeVisible();
+  await pairs.check();
+  expect(writes).toHaveLength(1);
+  await save.click();
+  await expect(save).toBeHidden();
+  await expect(pairs).toBeChecked();
+  await expect(
+    page.getByRole("link", { name: /Tree proposals/ }),
+  ).toHaveAttribute("href", "/manage/draft/planSrc");
+  await expect(
+    page.getByRole("switch", {
+      name: messages.conversation_settings_allow_opinions,
+    }),
+  ).toBeDisabled();
+  await quadratic.check();
+  await expect(save).toBeVisible();
+  await pairs.check();
+  await expect(save).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe(draftUrl);
+  expect(writes).toEqual([
+    {
+      operation: "qv/save",
+      body: {
+        draftSlugId,
+        expectedRevision: 4,
+        saveId,
+        change: { switchTo: "qv", conversationTitle: updatedTitle },
+      },
+    },
+    {
+      operation: "comparisons/save",
+      body: {
+        draftSlugId,
+        expectedRevision: 5,
+        saveId: expect.any(String),
+        change: { switchTo: "pairwise" },
+      },
+    },
+  ]);
+});
 
 for (const scenario of [
   { method: "Mapping", endpoint: "mapping", response: mapping },
@@ -826,12 +1180,10 @@ for (const scenario of [
     const editName = page.getByRole("button", {
       name: messages.conversation_settings_edit_name,
     });
-    if (isMapping) await editName.click();
-    const editor = isMapping
-      ? page.getByRole("dialog", {
-          name: messages.conversation_settings_edit_name,
-        })
-      : page.getByRole("main");
+    await editName.click();
+    const editor = page.getByRole("dialog", {
+      name: messages.conversation_settings_edit_name,
+    });
     const title = editor.getByRole("textbox", {
       name: messages.conversation_settings_name,
       exact: true,
@@ -848,9 +1200,15 @@ for (const scenario of [
         "Choose streets for the first planting.",
       );
       await description.fill(stagedDescription);
-      await editor
-        .getByRole("button", { name: messages.authoring_done, exact: true })
-        .click();
+    }
+    await editor
+      .getByRole("button", { name: messages.authoring_done, exact: true })
+      .click();
+    const stagedHeading = page.getByRole("heading", {
+      name: stagedTitle,
+      exact: true,
+    });
+    if (isMapping) {
       await page
         .getByRole("button", { name: messages.authoring_edit_statement })
         .click();
@@ -913,7 +1271,7 @@ for (const scenario of [
       await settings
         .getByRole("button", { name: messages.authoring_done, exact: true })
         .click();
-      await expect(title).toHaveValue(stagedTitle);
+      await expect(stagedHeading).toBeVisible();
       await expect(gear).toBeFocused();
     }
     await previewButton.click();
@@ -1057,7 +1415,7 @@ for (const scenario of [
       .click();
     await expect(preview).toBeHidden();
     await expect(previewButton).toBeFocused();
-    if (!isMapping) await expect(title).toHaveValue(stagedTitle);
+    await expect(stagedHeading).toBeVisible();
     if (isMapping) {
       await editName.click();
       await expect(title).toHaveValue(stagedTitle);
@@ -1079,14 +1437,41 @@ for (const scenario of [
         practice.getByRole("textbox", { name: messages.auth_email }),
       ).toHaveValue("");
     } else if (scenario.endpoint === "qv") {
-      await page
-        .getByRole("link", { name: messages.conversation_settings_title })
-        .click();
+      const gear = page.getByRole("link", {
+        name: messages.conversation_settings_title,
+      });
+      const authentication = settings.getByRole("combobox", {
+        name: messages.project_create_authentication,
+      });
+      await gear.click();
+      await expect(authentication).toContainText(messages.project_create_email);
       await expect(
-        settings.getByRole("combobox", {
-          name: messages.project_create_authentication,
-        }),
-      ).toContainText(messages.project_create_email);
+        settings.getByText(messages.pre_moderation_heading),
+      ).toHaveCount(0);
+      await settings
+        .getByRole("button", { name: messages.authoring_done, exact: true })
+        .click();
+      await page
+        .getByRole("radio", { name: messages.draft_preview_pairwise })
+        .check();
+      await page
+        .getByRole("switch", {
+          name: messages.conversation_settings_allow_opinions,
+        })
+        .click();
+      await gear.click();
+      await expect(authentication).toContainText(messages.project_create_email);
+      const approval = settings.getByRole("combobox", {
+        name: messages.pre_moderation_heading,
+      });
+      await expect(approval).toContainText(messages.pre_moderation_default);
+      await approval.click();
+      await page
+        .getByRole("option", { name: messages.pre_moderation_on, exact: true })
+        .click();
+      await expect(approval).toHaveAccessibleDescription(
+        messages.pre_moderation_on_hint,
+      );
     } else if (scenario.method === "Gathering") {
       await previewButton.click();
       await expect(

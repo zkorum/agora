@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
+    type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import {
     organizationInvitationTable as invitation,
     organizationTable,
+    projectOrganizationOwnershipTable as ownership,
+    projectTable,
 } from "@/shared-backend/schema.js";
 
 /** Every terminal transition must discard the address and release any in-flight delivery. */
@@ -24,6 +27,30 @@ interface InvitationEmailJob {
     organization: string;
     attempts: number;
     previousLeaseToken: string | null;
+    invitingOwnershipId: number | null;
+}
+
+export function activeInvitationSource(db: ReplicaDatabase) {
+    return or(
+        isNull(invitation.invitingOwnershipId),
+        exists(
+            db
+                .select({ id: ownership.id })
+                .from(ownership)
+                .innerJoin(
+                    projectTable,
+                    eq(projectTable.id, ownership.projectId),
+                )
+                .where(
+                    and(
+                        eq(ownership.id, invitation.invitingOwnershipId),
+                        eq(ownership.organizationId, invitation.organizationId),
+                        isNull(ownership.deletedAt),
+                        isNull(projectTable.deletedAt),
+                    ),
+                ),
+        ),
+    );
 }
 
 export async function claimOrganizationInvitationEmail({
@@ -54,6 +81,7 @@ export async function claimOrganizationInvitationEmail({
                     invitationSlugId: invitation.slugId,
                     email: invitation.recipientEmail,
                     organization: organizationTable.displayName,
+                    invitingOwnershipId: invitation.invitingOwnershipId,
                     attempts: invitation.deliveryAttempts,
                     previousLeaseToken: invitation.deliveryLeaseToken,
                 })
@@ -69,6 +97,7 @@ export async function claimOrganizationInvitationEmail({
                             : eq(invitation.slugId, invitationSlugId),
                         eq(invitation.status, "pending"),
                         isNull(organizationTable.deletedAt),
+                        activeInvitationSource(tx),
                         gt(invitation.expiresAt, sql`clock_timestamp()`),
                         lte(
                             invitation.nextDeliveryAt,
@@ -124,10 +153,17 @@ export function renderOrganizationInvitationEmail({
     frontendOrigin: URL;
     job: InvitationEmailJob;
 }) {
+    const ownershipOffer = job.invitingOwnershipId !== null;
     const url = new URL(
-        `/invitations/${job.invitationSlugId}`,
+        `/invitations/${ownershipOffer ? "project-ownership/" : ""}${job.invitationSlugId}`,
         frontendOrigin.origin,
     );
+    if (ownershipOffer)
+        return {
+            to: job.email,
+            subject: "An invitation to co-own a project on Agora",
+            text: `${job.organization} has invited your organization to co-own a project on Agora.\n\nReview your invitation: ${url.href}\n\nSign in with the invited email. To accept, choose an organization you administer or create one. Opening this link does not grant access.`,
+        };
     return {
         to: job.email,
         subject: "An invitation to join an organization on Agora",

@@ -88583,6 +88583,12 @@
                                                     "type": "string",
                                                     "pattern": "^[A-Za-z0-9_-]{22}$"
                                                 }
+                                            },
+                                            "switchTo": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "qv"
+                                                ]
                                             }
                                         },
                                         "additionalProperties": false
@@ -90133,6 +90139,13 @@
                                                     "type": "string",
                                                     "pattern": "^[A-Za-z0-9_-]{22}$"
                                                 }
+                                            },
+                                            "switchTo": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "bws",
+                                                    "pairwise"
+                                                ]
                                             }
                                         },
                                         "additionalProperties": false
@@ -116508,6 +116521,20 @@
                                         "minLength": 1,
                                         "maxLength": 65
                                     },
+                                    "organizationHandle": {
+                                        "type": "string",
+                                        "maxLength": 65,
+                                        "allOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^[a-z0-9_]+(?:-[a-z0-9_]+)*$"
+                                            },
+                                            {
+                                                "type": "string",
+                                                "pattern": "[a-z0-9]"
+                                            }
+                                        ]
+                                    },
                                     "defaultLanguageCode": {
                                         "type": "string",
                                         "enum": [
@@ -119955,6 +119982,13 @@
                                                     },
                                                     "name": {
                                                         "type": "string"
+                                                    },
+                                                    "organizationHandle": {
+                                                        "type": "string"
+                                                    },
+                                                    "imageUrl": {
+                                                        "type": "string",
+                                                        "format": "uri"
                                                     }
                                                 },
                                                 "required": [
@@ -120611,6 +120645,63 @@
                                         "required": [
                                             "projectTitle",
                                             "body"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    "defaults": {
+                                        "type": "object",
+                                        "properties": {
+                                            "preModerationEnabled": {
+                                                "type": "boolean"
+                                            },
+                                            "participationMode": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "account_required",
+                                                    "strong_verification",
+                                                    "email_verification",
+                                                    "guest"
+                                                ]
+                                            },
+                                            "languageSettings": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "dynamicTranslationEnabled": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "targetLanguageCodes": {
+                                                        "maxItems": 2,
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "en",
+                                                                "ar",
+                                                                "zh-Hans",
+                                                                "zh-Hant",
+                                                                "fr",
+                                                                "de",
+                                                                "he",
+                                                                "hi",
+                                                                "ja",
+                                                                "ky",
+                                                                "fa",
+                                                                "ru",
+                                                                "es"
+                                                            ]
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "dynamicTranslationEnabled",
+                                                    "targetLanguageCodes"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "required": [
+                                            "participationMode",
+                                            "languageSettings"
                                         ],
                                         "additionalProperties": false
                                     },
@@ -130536,6 +130627,10 @@
                                                     "organizationHandle": {
                                                         "type": "string"
                                                     },
+                                                    "imageUrl": {
+                                                        "type": "string",
+                                                        "format": "uri"
+                                                    },
                                                     "name": {
                                                         "type": "string"
                                                     }
@@ -130576,6 +130671,10 @@
                                                             "organizationHandle": {
                                                                 "type": "string"
                                                             },
+                                                            "imageUrl": {
+                                                                "type": "string",
+                                                                "format": "uri"
+                                                            },
                                                             "name": {
                                                                 "type": "string"
                                                             }
@@ -130596,6 +130695,10 @@
                                                             "organizationHandle": {
                                                                 "type": "string"
                                                             },
+                                                            "imageUrl": {
+                                                                "type": "string",
+                                                                "format": "uri"
+                                                            },
                                                             "name": {
                                                                 "type": "string"
                                                             }
@@ -130615,13 +130718,18 @@
                                                         "type": "string",
                                                         "format": "date-time",
                                                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                                                    },
+                                                    "recipientEmail": {
+                                                        "type": "string",
+                                                        "maxLength": 254,
+                                                        "format": "email",
+                                                        "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "invitationSlugId",
                                                     "projectTitle",
                                                     "sender",
-                                                    "recipient",
                                                     "createdAt",
                                                     "expiresAt"
                                                 ],
@@ -130694,6 +130802,10 @@
                                             },
                                             "organizationHandle": {
                                                 "type": "string"
+                                            },
+                                            "imageUrl": {
+                                                "type": "string",
+                                                "format": "uri"
                                             },
                                             "name": {
                                                 "type": "string"
@@ -130804,6 +130916,94 @@
                 }
             }
         },
+        "/api/v1/project/management/ownership/email": {
+            "post": {
+                "tags": [
+                    "project"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "projectSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
+                                    },
+                                    "senderSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "email": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "projectSlugId",
+                                    "senderSlugId",
+                                    "email"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pending"
+                                            ]
+                                        },
+                                        "invitationSlugId": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "invitationSlugId"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "invalid",
+                                                "disposable"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "status"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project/management/ownership/incoming": {
             "post": {
                 "tags": [
@@ -130848,6 +131048,10 @@
                                                     "organizationHandle": {
                                                         "type": "string"
                                                     },
+                                                    "imageUrl": {
+                                                        "type": "string",
+                                                        "format": "uri"
+                                                    },
                                                     "name": {
                                                         "type": "string"
                                                     }
@@ -130867,6 +131071,10 @@
                                                     },
                                                     "organizationHandle": {
                                                         "type": "string"
+                                                    },
+                                                    "imageUrl": {
+                                                        "type": "string",
+                                                        "format": "uri"
                                                     },
                                                     "name": {
                                                         "type": "string"
@@ -130893,7 +131101,6 @@
                                             "invitationSlugId",
                                             "projectTitle",
                                             "sender",
-                                            "recipient",
                                             "createdAt",
                                             "expiresAt"
                                         ],
@@ -130967,6 +131174,10 @@
                                                         "organizationHandle": {
                                                             "type": "string"
                                                         },
+                                                        "imageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        },
                                                         "name": {
                                                             "type": "string"
                                                         }
@@ -130986,6 +131197,10 @@
                                                         },
                                                         "organizationHandle": {
                                                             "type": "string"
+                                                        },
+                                                        "imageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
                                                         },
                                                         "name": {
                                                             "type": "string"
@@ -131012,13 +131227,43 @@
                                                     "enum": [
                                                         "pending"
                                                     ]
+                                                },
+                                                "organizations": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "organizationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            },
+                                                            "organizationHandle": {
+                                                                "type": "string"
+                                                            },
+                                                            "imageUrl": {
+                                                                "type": "string",
+                                                                "format": "uri"
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            },
+                                                            "alreadyOwner": {
+                                                                "type": "boolean"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "organizationSlugId",
+                                                            "name",
+                                                            "alreadyOwner"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
                                                 }
                                             },
                                             "required": [
                                                 "invitationSlugId",
                                                 "projectTitle",
                                                 "sender",
-                                                "recipient",
                                                 "createdAt",
                                                 "expiresAt",
                                                 "status"
@@ -131182,6 +131427,10 @@
                                             "decline",
                                             "cancel"
                                         ]
+                                    },
+                                    "targetSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{22}$"
                                     }
                                 },
                                 "required": [
@@ -131354,6 +131603,15 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
+                                    "query": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                    },
+                                    "after": {
+                                        "type": "string",
+                                        "maxLength": 4096,
+                                        "pattern": "^[A-Za-z0-9_-]+$"
+                                    },
                                     "organizationHandle": {
                                         "type": "string",
                                         "maxLength": 65,
@@ -131367,14 +131625,6 @@
                                                 "pattern": "[a-z0-9]"
                                             }
                                         ]
-                                    },
-                                    "query": {
-                                        "type": "string",
-                                        "maxLength": 200
-                                    },
-                                    "after": {
-                                        "type": "string",
-                                        "maxLength": 65
                                     }
                                 },
                                 "required": [
@@ -131411,6 +131661,168 @@
                                         {
                                             "type": "object",
                                             "properties": {
+                                                "projects": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "translation": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "sourceVersion": {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "type": "string",
+                                                                                "format": "uuid",
+                                                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                            },
+                                                                            {
+                                                                                "type": "string",
+                                                                                "pattern": "^[a-f0-9]{64}$"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    "mode": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "original",
+                                                                            "translated"
+                                                                        ]
+                                                                    },
+                                                                    "status": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "not_requested",
+                                                                            "pending",
+                                                                            "running",
+                                                                            "failed",
+                                                                            "completed"
+                                                                        ]
+                                                                    },
+                                                                    "alternate": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "title": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "subtitle": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "bodyHtml": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "bodyPlainText": {
+                                                                                "type": "string"
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "title"
+                                                                        ],
+                                                                        "additionalProperties": false
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "sourceVersion",
+                                                                    "mode",
+                                                                    "status"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            },
+                                                            "publicSlug": {
+                                                                "type": "string",
+                                                                "maxLength": 65,
+                                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "description": {
+                                                                "type": "string"
+                                                            },
+                                                            "sourceVersion": {
+                                                                "type": "string",
+                                                                "format": "uuid",
+                                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                            },
+                                                            "createdAt": {
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                                                            },
+                                                            "imageUrl": {
+                                                                "type": "string"
+                                                            },
+                                                            "conversationCount": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "maximum": 9007199254740991
+                                                            },
+                                                            "weeklyParticipantCount": {
+                                                                "type": "integer",
+                                                                "exclusiveMinimum": true,
+                                                                "maximum": 9007199254740991
+                                                            },
+                                                            "credits": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "role": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "project_owner",
+                                                                                "partner",
+                                                                                "sponsor"
+                                                                            ]
+                                                                        },
+                                                                        "displayName": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "organizationHandle": {
+                                                                            "type": "string",
+                                                                            "maxLength": 65,
+                                                                            "allOf": [
+                                                                                {
+                                                                                    "type": "string",
+                                                                                    "pattern": "^[a-z0-9_]+(?:-[a-z0-9_]+)*$"
+                                                                                },
+                                                                                {
+                                                                                    "type": "string",
+                                                                                    "pattern": "[a-z0-9]"
+                                                                                }
+                                                                            ]
+                                                                        },
+                                                                        "organizationSlugId": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "imageUrl": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "role",
+                                                                        "displayName"
+                                                                    ],
+                                                                    "additionalProperties": false
+                                                                }
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "publicSlug",
+                                                            "title",
+                                                            "sourceVersion",
+                                                            "createdAt",
+                                                            "conversationCount",
+                                                            "credits"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "next": {
+                                                    "type": "string",
+                                                    "maxLength": 4096,
+                                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                                },
                                                 "found": {
                                                     "type": "boolean",
                                                     "enum": [
@@ -131466,47 +131878,85 @@
                                                         "projectCount"
                                                     ],
                                                     "additionalProperties": false
-                                                },
-                                                "projects": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "publicSlug": {
-                                                                "type": "string"
-                                                            },
-                                                            "sourceVersion": {
-                                                                "type": "string",
-                                                                "format": "uuid",
-                                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                            },
-                                                            "title": {
-                                                                "type": "string"
-                                                            },
-                                                            "description": {
-                                                                "type": "string"
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "publicSlug",
-                                                            "sourceVersion",
-                                                            "title"
-                                                        ],
-                                                        "additionalProperties": false
-                                                    }
-                                                },
-                                                "next": {
-                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
+                                                "projects",
                                                 "found",
-                                                "profile",
-                                                "projects"
+                                                "profile"
                                             ],
                                             "additionalProperties": false
                                         }
                                     ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organization/handle/suggest": {
+            "post": {
+                "tags": [
+                    "organization"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "organizationHandle": {
+                                        "type": "string",
+                                        "maxLength": 65,
+                                        "allOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^[a-z0-9_]+(?:-[a-z0-9_]+)*$"
+                                            },
+                                            {
+                                                "type": "string",
+                                                "pattern": "[a-z0-9]"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "organizationHandle"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "organizationHandle": {
+                                            "type": "string",
+                                            "maxLength": 65,
+                                            "allOf": [
+                                                {
+                                                    "type": "string",
+                                                    "pattern": "^[a-z0-9_]+(?:-[a-z0-9_]+)*$"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "pattern": "[a-z0-9]"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "organizationHandle"
+                                    ],
+                                    "additionalProperties": false
                                 }
                             }
                         }
@@ -131709,6 +132159,10 @@
                                                 }
                                             ]
                                         },
+                                        "websiteUrl": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
                                         "defaultLanguageCode": {
                                             "type": "string",
                                             "enum": [
@@ -131861,6 +132315,20 @@
                                     "expectedRevision": {
                                         "type": "string",
                                         "maxLength": 512
+                                    },
+                                    "websiteUrl": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "format": "uri"
+                                            },
+                                            {
+                                                "type": "string",
+                                                "enum": [
+                                                    ""
+                                                ]
+                                            }
+                                        ]
                                     },
                                     "original": {
                                         "type": "object",
@@ -132032,6 +132500,10 @@
                                                     "pattern": "[a-z0-9]"
                                                 }
                                             ]
+                                        },
+                                        "websiteUrl": {
+                                            "type": "string",
+                                            "format": "uri"
                                         },
                                         "defaultLanguageCode": {
                                             "type": "string",

@@ -5,33 +5,37 @@
 
   let {
     label,
-    iconOnly = false,
+    disabled = false,
     ref = $bindable(null),
     id,
     onclick,
-  }: Pick<ButtonNativeProps, "id" | "ref"> & {
+  }: Pick<ButtonNativeProps, "id" | "ref" | "disabled"> & {
     label: string;
-    iconOnly?: boolean;
     onclick: NonNullable<ButtonNativeProps["onclick"]>;
   } = $props();
 </script>
 
 <Button
   {id}
+  {disabled}
   bind:ref
   {onclick}
-  variant={iconOnly ? "neutral" : "quiet"}
-  size={iconOnly ? "icon" : "control"}
-  class={iconOnly
-    ? undefined
-    : `
-      min-h-11 w-fit max-w-40 min-w-11
-      md:max-w-56
-      [&&]:gap-1 [&&]:px-2
-    `}
-  aria-label={iconOnly ? label : undefined}
+  variant="quiet"
+  size="control"
+  class="
+    min-h-[44px] w-fit max-w-full min-w-[44px]
+    md:min-h-9.5 md:min-w-9.5
+    [&&]:gap-1 [&&]:px-2
+  "
+  aria-label={label}
   title={label}
 >
-  <Icon name="back" size={iconOnly ? 20 : 16} />
-  {#if !iconOnly}<span dir="auto" class="min-w-0 truncate">{label}</span>{/if}
+  <Icon name="back" size={20} />
+  <span
+    dir="auto"
+    class="
+      min-w-0 truncate
+      group-data-compact/dialog-nav:hidden
+    ">{label}</span
+  >
 </Button>

@@ -5,6 +5,10 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { projectOwnerPreferenceTable } from "@/shared-backend/schema.js";
 import { organizationsWithCapability } from "./organizationAuthorization.js";
+import {
+    organizationIdentities,
+    type OrganizationDisplay,
+} from "./managedOrganizationIdentities.js";
 
 interface AccountScope {
     db: PostgresJsDatabase;
@@ -52,16 +56,26 @@ export async function getProjectOwnerPreference(scope: AccountScope) {
     };
 }
 
-export async function getManagedProjectCreationOptions(scope: AccountScope) {
+export async function getManagedProjectCreationOptions(
+    scope: AccountScope & OrganizationDisplay,
+) {
     const options = await readProjectOwnerOptions({ scope, listedOnly: false });
+    const identities = await organizationIdentities({
+        ...scope,
+        db: getPrimaryDatabase(scope.db),
+        organizationIds: options.map((row) => row.organizationId),
+    });
     const preferred = options.find(
         (row) => row.preferredOrganizationId === row.organizationId,
     );
     return {
-        organizations: options.map(({ organizationSlugId, name }) => ({
-            organizationSlugId,
-            name,
-        })),
+        organizations: options.map(
+            ({ organizationId, organizationSlugId, name }) =>
+                identities.get(organizationId) ?? {
+                    organizationSlugId,
+                    name,
+                },
+        ),
         defaultOwnerOrganizationSlugId: (preferred ?? options.at(0))
             ?.organizationSlugId,
     };

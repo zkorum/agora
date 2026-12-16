@@ -36,6 +36,7 @@ export interface MappingGenerationVerifier {
 export interface LinkedContributionPager {
   more: boolean;
   loading: boolean;
+  loadingMore: boolean;
   failed: boolean;
   loadMore: () => Promise<unknown>;
 }

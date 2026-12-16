@@ -19,6 +19,7 @@
     requestPhoneCode,
   } from "#lib/api/phone-sign-in.js";
   import { turnstileSiteKey } from "#lib/api/phone-turnstile.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import {
     decideGuestSignIn,
     guestOutcomeOptions,
@@ -36,8 +37,8 @@
   import type { WorkspaceLoginTarget } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Field from "$ui/shared/field.svelte";
-  import Icon from "$ui/shared/icon.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
@@ -45,6 +46,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   import AccountSetup from "./sign-in-account-setup.svelte";
   import type PhoneEntry from "./sign-in-phone-entry.svelte";
+  import { workspaceFocusTarget } from "./workspace-focus.js";
 
   let {
     client,
@@ -773,8 +775,10 @@
     return go({ step: "entry" });
   }
 
-  function changeRecipient() {
-    if (participationChallenge) history.back();
+  function back() {
+    if (busy) return;
+    if (confirmDelete) void showDeleteConfirmation(false);
+    else if (participationChallenge) history.back();
     else void returnToEntry();
   }
 
@@ -797,7 +801,7 @@
   }
   $effect(observeParticipationCode);
 
-  const backAllowed = $derived(step === "code");
+  const backAllowed = $derived(step === "code" || confirmDelete);
   // The dialog owns the draft handoff until the decision is reconciled.
   const reviewingGuest = $derived(step === "guest" && busy);
 
@@ -809,15 +813,15 @@
 </script>
 
 {#snippet backButton()}
-  <Button
-    size="icon"
-    variant="neutral"
-    aria-label={method === "phone"
-      ? m.auth_change_phone()
-      : m.auth_change_email()}
+  <DialogBackButton
+    label={confirmDelete
+      ? m.auth_guest_title()
+      : method === "phone"
+        ? m.auth_change_phone()
+        : m.auth_change_email()}
     disabled={busy}
-    onclick={changeRecipient}><Icon name="back" /></Button
-  >
+    onclick={back}
+  />
 {/snippet}
 
 {#snippet challenge()}
@@ -852,7 +856,7 @@
   variant="auth"
   bind:contentRef
   {dir}
-  title={titles[step]()}
+  title={confirmDelete ? m.auth_guest_delete() : titles[step]()}
   closeLabel={m.workspace_dialog_close()}
   closeDisabled={reviewingGuest}
   backAction={backAllowed ? backButton : undefined}
@@ -871,15 +875,25 @@
     class: step === "username" ? "md:pb-3" : undefined,
     escapeKeydownBehavior: reviewingGuest ? "ignore" : "close",
     interactOutsideBehavior: reviewingGuest ? "ignore" : "close",
+    onEscapeKeydown(event: KeyboardEvent) {
+      if (!backAllowed) return;
+      event.preventDefault();
+      back();
+    },
     onOpenAutoFocus(event: Event) {
       if (focusStep()) event.preventDefault();
     },
     onCloseAutoFocus(event: Event) {
       // A successful sign-in replaces the original button with the account menu.
-      const target = focusOpener.isConnected
+      const control = focusOpener.isConnected
         ? focusOpener
-        : openerContainer?.querySelector("button:not(:disabled)");
-      if (target instanceof HTMLElement && target.isConnected) {
+        : openerContainer?.querySelector<HTMLButtonElement>("button:enabled");
+      if (!control?.isConnected) return;
+      const target = workspaceFocusTarget({
+        opener: control,
+        fallback: "account",
+      });
+      if (target) {
         event.preventDefault();
         target.focus({ preventScroll: true });
       }
@@ -974,13 +988,13 @@
         {/if}
       </div>
       {#if seconds > 0}<p>{m.auth_resend_wait({ seconds })}</p>{/if}
-      {#if !policy.data && policy.isError}
+      {#if !policy.data && showReadRetry(policy)}
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p role="status">{m.auth_phone_unavailable()}</p>
           <Button
             variant="neutral"
             size="sm"
-            disabled={policy.isFetching}
+            loading={policy.isFetching}
             onclick={() => policy.refetch()}
           >
             {m.auth_retry()}
@@ -1091,12 +1105,6 @@
             onclick={() => reviewGuest("delete")}
             >{m.auth_guest_confirm()}</Button
           >
-          <Button
-            variant="quiet"
-            disabled={busy}
-            onclick={() => showDeleteConfirmation(false)}
-            >{m.auth_guest_back()}</Button
-          >
         {:else}
           <p tabindex="-1" data-step-focus>{m.auth_guest_explain()}</p>
           {#if guestResult.counts.length}
@@ -1199,7 +1207,7 @@
     {:else}
       <p role="status">{m.auth_session_error()}</p>
     {/if}
-    {#if resendRestriction && backAllowed && error !== resendRestriction}
+    {#if resendRestriction && step === "code" && error !== resendRestriction}
       <p role="status">{resendRestriction}</p>
     {/if}
     {#if error}<p id={errorId} role="alert" class="text-sm text-red-darkest">

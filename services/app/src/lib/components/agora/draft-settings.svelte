@@ -1,9 +1,14 @@
 <script lang="ts">
-  import { replaceEqualDeep } from "@tanstack/svelte-query";
+  import {
+    type CreateQueryResult,
+    replaceEqualDeep,
+  } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import {
     type DraftSettingsEdit,
     type DraftSettingsSnapshot as Draft,
@@ -12,6 +17,7 @@
   import Button from "$ui/shared/button.svelte";
 
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import {
     activitySurveyFromConfig,
     activitySurveyToConfig,
@@ -26,6 +32,8 @@
   import ConversationPreferences from "./conversation-preferences.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveDeletionSection from "./live-deletion-section.svelte";
+  import { managementDraftHref } from "./management-navigation.js";
+  import { organizationBackLink } from "./organization-navigation.js";
   import ParticipationModeField from "./participation-mode-field.svelte";
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -33,8 +41,8 @@
   let {
     settingsKey: key,
     result,
-    stale,
-    onclose,
+    query,
+    pending,
     additional,
     additionalInvalid = false,
     additionalEdited = false,
@@ -45,18 +53,19 @@
   }: {
     settingsKey: string;
     result: Draft;
-    stale: boolean;
-    onclose: () => Promise<void>;
+    query: CreateQueryResult;
+    pending: boolean;
     additional?: Snippet<[boolean]>;
     additionalInvalid?: boolean;
     additionalEdited?: boolean;
     additionalBusy?: boolean;
-    onstageAdditional?: () => void;
+    onstageAdditional?: () => (() => void) | undefined;
     setupDirty?: boolean;
     showApproval?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const edits = getDraftSettingsEdits();
+  const moderationHeading = $props.id();
   // Cancel discards only this visit. Save draft reviews staged fields against
   // their original baseline, not a later background read.
   const opening = untrack(() => ({
@@ -76,6 +85,7 @@
   });
   const dir = $derived(getTextDirection());
   const locked = $derived(additionalBusy || !isActive());
+  const stale = $derived(pending || query.isFetching || query.isError);
   const contactRequired = $derived(
     missingContact({ changes: edit?.preferences, defaults: result.defaults }),
   );
@@ -150,19 +160,31 @@
 
   async function close(intent: "cancel" | "done") {
     if (!isActive()) return;
+    let undoAdditional: (() => void) | undefined;
     try {
       if (intent === "done") {
         if (!open || doneDisabled) return;
         if (dirty) stage(edit);
-        onstageAdditional?.();
+        undoAdditional = onstageAdditional?.();
         open = false;
       }
       await tick();
       if (!isActive()) return;
-      await onclose();
+      const href = managementDraftHref(opening.draftSlugId);
+      const replace = (target: string) =>
+        goto(target, { replace: true, reset: false });
+      const previous = organizationBackLink({
+        origin: page.state.previousScreen,
+        observedPush: true,
+        replace,
+      });
+      if (previous?.href === new URL(href, location.origin).href)
+        await previous.follow();
+      else await replace(href);
     } catch {
       if (!isActive()) return;
       // Keep the form editable and leave Cancel's original target intact.
+      undoAdditional?.();
       if (intent === "done" && dirty && edits.get(key) === edit)
         stage(opening.edit);
       open = true;
@@ -183,6 +205,10 @@
   {footer}
 >
   <div class="grid gap-4">
+    <ActivityReadFeedback
+      {query}
+      message={m.conversation_settings_load_error()}
+    />
     <ParticipationModeField
       {dir}
       disabled={locked}
@@ -222,21 +248,26 @@
       }}
     />
     {#if showApproval && baseline.settings.preModerationEnabledOverride !== undefined}
-      <PreModerationField
-        draft
-        disabled={locked}
-        value={edit?.approval === undefined
-          ? baseline.settings.preModerationEnabledOverride
-          : edit.approval}
-        onchange={(value: boolean | null) => {
-          update({
-            approval:
-              value === baseline.settings.preModerationEnabledOverride
-                ? undefined
-                : value,
-          });
-        }}
-      />
+      <section class="grid min-w-0 gap-2" aria-labelledby={moderationHeading}>
+        <h3 id={moderationHeading} class="font-semibold">
+          {m.moderation_section()}
+        </h3>
+        <PreModerationField
+          {dir}
+          disabled={locked}
+          value={edit?.approval === undefined
+            ? baseline.settings.preModerationEnabledOverride
+            : edit.approval}
+          onchange={(value: boolean | null) => {
+            update({
+              approval:
+                value === baseline.settings.preModerationEnabledOverride
+                  ? undefined
+                  : value,
+            });
+          }}
+        />
+      </section>
     {/if}
     {@render additional?.(locked)}
     <ActivitySurveyFields

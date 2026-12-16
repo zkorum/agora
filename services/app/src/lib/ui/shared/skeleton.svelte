@@ -6,9 +6,10 @@
   aria-hidden="true"
   class={[
     `
-      min-h-4 animate-[pulse_3s_ease-in-out_infinite]
-      rounded-(--skeleton-radius,0.5rem) bg-sky-lighter
+      animate-pulse bg-sky-lighter [animation-duration:3s]
+      [animation-timing-function:ease-in-out]
       motion-reduce:animate-none
+      [:where(&)]:h-4 [:where(&)]:rounded-lg
     `,
     className,
   ]}

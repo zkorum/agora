@@ -238,6 +238,7 @@
     <InfiniteScroll
       more={pager.more}
       busy={pager.loading}
+      loadingMore={pager.loadingMore}
       failed={pager.failed}
       auto={autoLoad && !needle}
       loadMore={pager.loadMore}

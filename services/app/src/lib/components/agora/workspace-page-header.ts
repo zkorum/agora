@@ -3,17 +3,23 @@ import type { Attachment } from "svelte/attachments";
 
 import type { WorkspacePageIdentity } from "$ui/agora/view-types.js";
 
+export interface WorkspaceHeading extends WorkspacePageIdentity {
+  parentTitle?: string;
+}
+
 const [getWorkspaceTitleObserver, setWorkspaceTitleObserver] =
-  createContext<(page: WorkspacePageIdentity) => Attachment<HTMLElement>>();
+  createContext<(page: WorkspaceHeading) => Attachment<HTMLElement>>();
 
 export { getWorkspaceTitleObserver };
 
 export function provideWorkspaceTitleObserver({
   getPane,
   onChange,
+  onHeading,
 }: {
   getPane: () => HTMLElement | null;
   onChange: (page: WorkspacePageIdentity | undefined) => void;
+  onHeading?: (heading: WorkspaceHeading | undefined) => void;
 }) {
   let active: (() => void) | undefined;
   return setWorkspaceTitleObserver((identity) => (region) => {
@@ -29,6 +35,7 @@ export function provideWorkspaceTitleObserver({
     };
 
     active = update;
+    onHeading?.(identity);
     const observer =
       typeof IntersectionObserver === "undefined"
         ? undefined
@@ -54,6 +61,7 @@ export function provideWorkspaceTitleObserver({
       window.removeEventListener("resize", update);
       if (active === update) {
         active = undefined;
+        onHeading?.(undefined);
         onChange(undefined);
       }
     };

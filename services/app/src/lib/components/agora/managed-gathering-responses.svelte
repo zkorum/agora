@@ -11,12 +11,10 @@
     managedGatheringResponsesKey,
     managedGatheringResponsesOptions,
     moderateGatheringResponse,
-    publishedGatheringSetupOptions,
   } from "#lib/api/published-gathering.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
@@ -25,38 +23,25 @@
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
-  import {
-    activitySettingsHref,
-    manageHref,
-    managementConversationHref,
-  } from "./management-navigation.js";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
-  import {
-    isSameTabClick,
-    previousScreenState,
-  } from "./organization-navigation.js";
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import PublishedParticipationSettings from "./published-participation-settings.svelte";
-  import ResultsVisibilitySettings from "./results-visibility-settings.svelte";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
     conversationSlugId,
     section,
-    settingsOpen = false,
   }: {
     conversationSlugId: string;
     section: "analysis" | "moderation";
-    settingsOpen?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -117,19 +102,6 @@
         ? report
         : undefined,
   );
-  const settingsProject = createQuery(() => ({
-    ...publishedGatheringSetupOptions(scope),
-    enabled: settingsOpen && !!rows && !!session.userId,
-  }));
-  const settingsHref = $derived(
-    activitySettingsHref({
-      conversationSlugId,
-      analysisSearch: page.url.search,
-    }),
-  );
-  let settingsOpener = $state<HTMLButtonElement | HTMLAnchorElement | null>(
-    null,
-  );
   const survey = $derived(page.url.searchParams.get("view") === "survey");
   const sectionId = $props.id();
   const navigationId = `${sectionId}-nav`;
@@ -138,22 +110,6 @@
     { value: "responses", label: m.authoring_responses() },
     { value: "survey", label: m.polis_analysis_survey() },
   ] as const);
-  afterNavigate(({ from, to }) => {
-    if (
-      from?.params?.section === "settings" &&
-      to?.params?.section === "analysis" &&
-      from.params.conversationSlugId === conversationSlugId
-    )
-      settingsOpener?.focus({ preventScroll: true });
-  });
-  function openSettings(event: MouseEvent) {
-    if (!isSameTabClick(event)) return;
-    event.preventDefault();
-    void goto(settingsHref, {
-      reset: false,
-      state: previousScreenState(page.route.id),
-    });
-  }
   let selected = $state.raw<Response>();
   let versionCursors = $state<string[]>([]);
   const historyQuery = createQuery(() =>
@@ -277,40 +233,18 @@
 
 <section
   class="
-    mx-auto grid max-w-3xl gap-5 p-4
-    md:p-10
+    mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
+    md:gap-6 md:p-6
   "
 >
-  {#if query.isError && (section === "analysis" || (!feed.query.isFetchNextPageError && !feed.denied))}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      onclick={() => void query.refetch()}
-    >
-      {m.project_create_retry()}
-    </Button>
-  {/if}
   {#if rows}
-    <Button
-      class="justify-self-start"
-      variant="quiet"
-      href={section === "analysis"
-        ? managementConversationHref(conversationSlugId)
-        : manageHref()}
-      >{section === "analysis"
-        ? m.draft_preview_setup()
-        : m.project_create_back()}</Button
-    >
     <WorkspacePageHeading title={rows.conversationTitle} />
-    <h2 class="text-title-sm font-semibold">
-      {section === "moderation"
-        ? m.opinion_feed_title()
-        : m.draft_preview_analysis()}
-    </h2>
   {/if}
   {#if section === "moderation" && session.userId && !feed.denied && (!feed.result || rows)}
     <ModerationFeedControls {feed} {conversationSlugId} gatheringMode />
+  {/if}
+  {#if section === "analysis"}
+    <ActivityReadFeedback query={analysis} />
   {/if}
   {#if rows}
     {#if section === "moderation"}
@@ -334,14 +268,6 @@
           </p>
         {/snippet}
       </ParticipantActionBar>
-      <ResultsVisibilitySettings {conversationSlugId} method="gathering" />
-      <Button
-        class="justify-self-start"
-        variant="neutral"
-        bind:ref={settingsOpener}
-        href={settingsHref}
-        onclick={openSettings}>{m.conversation_settings_title()}</Button
-      >
       {#if rows.hasConfiguredSurvey}
         <RoutedAnalysisTabs
           id={navigationId}
@@ -454,22 +380,8 @@
     {/if}
   {:else if report !== undefined || feed.denied || feed.result}
     <p role="status">{m.participant_conversation_not_found()}</p>
-  {:else if !query.isError}
-    <Skeleton class="h-24 w-full rounded-xl" />
   {/if}
 </section>
-
-{#if settingsOpen && rows && session.userId}
-  {#key `${session.userId}:${conversationSlugId}`}
-    <PublishedParticipationSettings
-      {conversationSlugId}
-      projectSlugId={settingsProject.data?.kind === "gathering"
-        ? settingsProject.data.projectSlugId
-        : undefined}
-      userId={session.userId}
-    />
-  {/key}
-{/if}
 
 {#if rows && selected}
   <EditorDialog
@@ -499,11 +411,7 @@
         <p role="status">{m.authoring_action_failed()}</p>
       {/if}
     {:else}
-      {#if historyQuery.isError}
-        <Button variant="neutral" onclick={() => void historyQuery.refetch()}
-          >{m.project_create_retry()}</Button
-        >
-      {/if}
+      <ActivityReadFeedback query={historyQuery} />
       {#if history && !("kind" in history)}
         {#if selected.baseline}
           <h3 class="font-semibold">{m.gather_original()}</h3>
@@ -551,8 +459,6 @@
         {/if}
       {:else if history}
         <p role="status">{m.participant_conversation_not_found()}</p>
-      {:else if !historyQuery.isError}
-        <Skeleton class="h-24 w-full rounded-xl" />
       {/if}
     {/if}
   </EditorDialog>
@@ -567,21 +473,16 @@
       ? m.project_create_cancel()
       : m.participant_activity_close_survey()}</Button
   >
-  {#if action && (stage === "review" || stage === "saving")}
+  {#if action && stage !== "failed"}
     <Button
       variant="solid"
-      loading={stage === "saving"}
-      disabled={!reason.trim()}
-      onclick={() => void moderate(false)}
+      loading={stage === "saving" || stage === "checking"}
+      disabled={stage === "review" && !reason.trim()}
+      onclick={() => void moderate(stage === "unknown")}
     >
-      {actionLabel(action)}
+      {stage === "unknown" || stage === "checking"
+        ? m.project_create_check_again()
+        : actionLabel(action)}
     </Button>
-  {:else if action && (stage === "checking" || stage === "unknown")}
-    <Button
-      variant="solid"
-      loading={stage === "checking"}
-      onclick={() => void moderate(true)}
-      >{m.project_create_check_again()}</Button
-    >
   {/if}
 {/snippet}

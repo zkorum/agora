@@ -5,21 +5,24 @@
 
   let {
     title,
+    parentTitle,
     count,
     size = "responsive",
   }: {
     title: string;
+    parentTitle?: string;
     count?: number;
-    size?: "responsive" | "large";
+    size?: "responsive" | "small" | "large";
   } = $props();
   const observeTitle = getWorkspaceTitleObserver();
 </script>
 
 <h1
-  {@attach observeTitle({ title })}
+  {@attach observeTitle({ title, parentTitle })}
   dir="auto"
   class={[
-    "text-title-md font-semibold wrap-anywhere text-ink-dark",
+    "font-semibold wrap-anywhere text-ink-dark",
+    size === "small" ? "text-title-sm" : "text-title-md",
     size === "responsive" && "max-md:text-title-sm",
     count !== undefined && "flex items-center gap-3",
   ]}

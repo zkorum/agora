@@ -28,7 +28,10 @@ import {
     retirePublishedConversation,
 } from "./post.js";
 import { cleanupProjectDocumentStorage } from "./projectDocument.js";
-import { lockListedProjectOrganizations } from "./projectOwnership.js";
+import {
+    lockListedProjectOrganizations,
+    revokeProjectOwnershipInvitations,
+} from "./projectOwnership.js";
 import { readManagedProjectPresentation } from "./projectPage.js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
 
@@ -299,6 +302,12 @@ async function prepare({
                     updatedAt: now,
                 })
                 .where(eq(projectTable.id, row.id));
+            await revokeProjectOwnershipInvitations({
+                db: tx,
+                projectId: row.id,
+                userId,
+                removed: "project",
+            });
             await queueSourceInvalidationEvent(tx);
             return async () => {
                 try {

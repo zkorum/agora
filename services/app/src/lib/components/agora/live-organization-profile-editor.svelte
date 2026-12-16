@@ -41,8 +41,10 @@
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { ZodSupportedDisplayLanguageCodes } from "../../../../../shared/src/languages.js";
+  import { zodHttpsUrl } from "../../../../../shared/src/types/zod-url.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import OrganizationHandleEditor from "./organization-handle-editor.svelte";
   import {
     type OrganizationProfileDraft,
     type ProfileChoices,
@@ -50,7 +52,9 @@
     type ProfileValue,
     reviewOrganizationProfile,
   } from "./organization-profile-review.js";
+  import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let { organizationSlugId }: { organizationSlugId: string } = $props();
   const session = getProjectManagementSession();
@@ -64,7 +68,9 @@
     }),
   );
   const access = createQuery(() => options);
+  const loading = $derived(access.data === undefined && !access.isError);
   const saveButtonId = $props.id();
+  const profileFormId = `${saveButtonId}-profile`;
 
   let draft = $state<OrganizationProfileDraft>();
   const stagedAssets = new WeakMap<File, string>();
@@ -88,6 +94,14 @@
     busy || status === "uncertain" || review !== undefined,
   );
   const original = $derived(draft?.original ?? access.data?.original);
+  const websiteUrl = $derived(
+    draft?.websiteUrl ?? (draft?.base ?? access.data)?.websiteUrl ?? "",
+  );
+  const trimmedWebsiteUrl = $derived(websiteUrl.trim());
+  const websiteInvalid = $derived(
+    trimmedWebsiteUrl !== "" &&
+      !zodHttpsUrl.safeParse(trimmedWebsiteUrl).success,
+  );
   const originalLanguage = $derived(
     draft?.base.defaultLanguageCode ?? access.data?.defaultLanguageCode,
   );
@@ -131,6 +145,10 @@
         );
       });
     return {
+      websiteUrl:
+        trimmedWebsiteUrl === (base.websiteUrl ?? "")
+          ? undefined
+          : trimmedWebsiteUrl,
       original: sameOrganizationProfileText({
         left: original,
         right: base.original,
@@ -141,19 +159,21 @@
     };
   });
   const dirty = $derived(
-    Boolean(
-      textChanges?.original ??
-      textChanges?.localizations ??
-      draft?.images.logo ??
-      draft?.images.cover,
-    ),
+    textChanges?.websiteUrl !== undefined ||
+      Boolean(
+        textChanges?.original ??
+        textChanges?.localizations ??
+        draft?.images.logo ??
+        draft?.images.cover,
+      ),
   );
   const needsUpload = $derived(
     draft?.images.logo?.kind === "replace" ||
       draft?.images.cover?.kind === "replace",
   );
   const valid = $derived(
-    Boolean(original?.displayName.trim()) &&
+    !websiteInvalid &&
+      Boolean(original?.displayName.trim()) &&
       localizations.every(({ displayName }) => Boolean(displayName.trim())) &&
       (!needsUpload || access.data?.uploadsEnabled === true),
   );
@@ -172,6 +192,11 @@
     update(draft);
     status = "idle";
     // Keep trailing whitespace while typing; only the submitted values are trimmed.
+  }
+  function editOriginal(update: (text: OrganizationProfileText) => void) {
+    edit((value) => {
+      update(value.original);
+    });
   }
 
   const lifecycle = new AbortController();
@@ -264,7 +289,8 @@
     await tick();
     const save = document.getElementById(saveButtonId);
     if (save instanceof HTMLButtonElement) {
-      if (save.disabled) save.form?.querySelector("input")?.focus();
+      if (save.disabled)
+        document.getElementById(`${profileFormId}-name`)?.focus();
       else save.focus();
     }
   }
@@ -441,42 +467,147 @@
   }
 </script>
 
-<Panel title={m.org_profile()}>
-  {#if session.userId && access.isError && status !== "checking" && status !== "uncertain"}
-    <div class="mb-4 flex flex-wrap items-center gap-2">
-      <p role="status">{m.authoring_action_failed()}</p>
-      <Button
-        variant="neutral"
-        loading={access.isFetching}
-        onclick={() => void access.refetch()}>{m.auth_retry()}</Button
+<header
+  class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+>
+  <WorkspacePageHeading title={m.org_profile_edit()} />
+  {#if session.userId && access.data}
+    <Button
+      href={exploreOrganizationHref(access.data.organizationHandle)}
+      variant="unstyled"
+      title={m.org_view_public()}
+      class="
+        inline-flex min-h-8 min-w-0 items-center gap-1.5 text-sm font-medium
+        text-primary-dark
+        hover:underline
+      "
+    >
+      <span class="sr-only">{m.org_view_public()}</span>
+      <bdi dir="ltr" class="wrap-anywhere"
+        >@{access.data.organizationHandle}</bdi
       >
-    </div>
+      <span
+        class="icon-[lucide--arrow-up-right] size-4 shrink-0"
+        aria-hidden="true"
+      ></span>
+    </Button>
   {/if}
-  {#if !session.userId || access.data === null}
-    <p role="status">{m.org_unavailable()}</p>
-  {:else if access.data && original}
-    {@const profile = access.data}
-    <form {@attach guard} onsubmit={save} class="grid gap-5">
-      <fieldset class="grid gap-3">
-        <legend class="mb-3 font-semibold" dir="auto">
-          {m.org_profile_original({
-            language: languageName(
-              draft?.base.defaultLanguageCode ?? profile.defaultLanguageCode,
-            ),
-          })}
-        </legend>
-        {@render textFields(original, (update) => {
-          edit((value) => {
-            update(value.original);
-          });
-        })}
-      </fieldset>
-      {#each localizations as localization (localization.languageCode)}
-        <fieldset class="grid gap-3">
-          <legend class="mb-3 font-semibold" dir="auto">
-            {languageName(localization.languageCode)}
+</header>
+<Panel>
+  <div
+    class="
+      @container grid grid-cols-1 gap-5 wrap-anywhere
+      [&_:is(button,input,textarea)]:scroll-mb-24
+    "
+  >
+    {#if session.userId && access.isError && status !== "checking" && status !== "uncertain"}
+      <div class="mb-4 flex flex-wrap items-center gap-2">
+        <p role="status">{m.authoring_action_failed()}</p>
+        <Button
+          variant="neutral"
+          loading={access.isFetching}
+          onclick={() => void access.refetch()}>{m.auth_retry()}</Button
+        >
+      </div>
+    {/if}
+    {#if !session.userId || access.data === null}
+      <p role="status">{m.org_unavailable()}</p>
+    {:else if loading}
+      <div
+        class="flex items-center gap-4"
+        role="progressbar"
+        aria-label={m.org_profile()}
+      >
+        <Skeleton class="size-16 rounded-lg" />
+        <Skeleton class="h-10 w-36" />
+      </div>
+    {:else if access.data && original}
+      {@const profile = access.data}
+      <div class="grid grid-cols-1 gap-3 border-b border-sky-lighter pb-4">
+        {#key pickerRevision}
+          {@render imagePicker(
+            "logo",
+            m.org_logo(),
+            profile,
+            (value) => (logoPending = value),
+          )}
+        {/key}
+        {#if !profile.uploadsEnabled}
+          <p class="text-sm text-ink-light"
+            >{m.org_profile_uploads_disabled()}</p
+          >
+        {/if}
+      </div>
+    {/if}
+    {#if session.userId}
+      <!-- The handle has its own save and recovery flow. Associate the profile
+         inputs with their form explicitly so the forms never nest. -->
+      <fieldset class="grid min-w-0 grid-cols-1 gap-5">
+        {#if originalLanguage}
+          <legend
+            class={localizations.length
+              ? "mb-3 text-sm font-medium text-ink-light"
+              : "sr-only"}
+            dir="auto"
+          >
+            {m.org_profile_original({
+              language: languageName(originalLanguage),
+            })}
           </legend>
-          {@render textFields(localization, (update) => {
+        {/if}
+        <div
+          class="
+            grid min-w-0 grid-cols-1 items-start gap-4
+            @lg:grid-cols-2
+          "
+        >
+          {#if original}
+            {@render nameField(original, editOriginal, profileFormId)}
+          {:else if loading}
+            <Skeleton class="h-20 w-full" />
+          {/if}
+          <OrganizationHandleEditor {organizationSlugId} />
+        </div>
+        {#if original}
+          {@render descriptionField(original, editOriginal, profileFormId)}
+        {/if}
+      </fieldset>
+    {/if}
+    {#if session.userId && access.data && original}
+      {@const profile = access.data}
+      <form id={profileFormId} {@attach guard} onsubmit={save} class="contents">
+        <Field
+          label={m.org_website()}
+          placeholder="https://example.org"
+          bind:value={
+            () => websiteUrl,
+            (url: string) => {
+              edit((value) => {
+                value.websiteUrl = url;
+              });
+            }
+          }
+          error={websiteInvalid ? m.org_website_invalid() : undefined}
+          inputProps={{
+            type: "url",
+            dir: "ltr",
+            disabled: frozen,
+            autocapitalize: "none",
+            spellcheck: false,
+          }}
+        />
+        {#key pickerRevision}
+          {@render imagePicker(
+            "cover",
+            m.org_cover(),
+            profile,
+            (value) => (coverPending = value),
+          )}
+        {/key}
+        {#each localizations as localization (localization.languageCode)}
+          {@const editTranslation = (
+            update: (text: OrganizationProfileText) => void,
+          ) => {
             edit((value) => {
               const entry = value.localizations.find(
                 ({ languageCode }) =>
@@ -484,132 +615,174 @@
               );
               if (entry) update(entry);
             });
-          })}
-          {#if draft && !draft.base.localizations.some(({ languageCode }) => languageCode === localization.languageCode)}
-            <Button
-              variant="quiet"
-              type="button"
-              class="justify-self-start"
-              disabled={frozen}
-              onclick={() => {
+          }}
+          <fieldset
+            class="
+              grid min-w-0 grid-cols-1 gap-4 rounded-xl bg-sky-off-white p-4
+            "
+          >
+            <legend class="float-start flex items-center gap-2 font-semibold">
+              <span
+                class="
+                  icon-[lucide--languages] size-5 shrink-0 text-primary-dark
+                "
+                aria-hidden="true"
+              ></span>
+              <bdi>{languageName(localization.languageCode)}</bdi>
+            </legend>
+            {@render nameField(localization, editTranslation)}
+            {@render descriptionField(localization, editTranslation)}
+            {#if draft && !draft.base.localizations.some(({ languageCode }) => languageCode === localization.languageCode)}
+              <Button
+                variant="quiet"
+                size="control"
+                type="button"
+                class="max-w-full justify-self-start"
+                disabled={frozen}
+                onclick={() => {
+                  edit((value) => {
+                    value.localizations = value.localizations.filter(
+                      ({ languageCode }) =>
+                        languageCode !== localization.languageCode,
+                    );
+                  });
+                }}
+                ><span class="whitespace-normal"
+                  >{m.org_profile_remove_translation({
+                    language: languageName(localization.languageCode),
+                  })}</span
+                ></Button
+              >
+            {/if}
+          </fieldset>
+        {/each}
+        {#if availableLanguages.length}
+          <Select
+            type="single"
+            items={availableLanguages}
+            label={m.org_profile_add_translation()}
+            placeholder={m.language_label()}
+            variant="field"
+            dir={getTextDirection()}
+            value={undefined}
+            disabled={frozen}
+            onValueChange={(
+              languageCode:
+                OrganizationProfileLocalization["languageCode"] | undefined,
+            ) => {
+              if (languageCode)
                 edit((value) => {
-                  value.localizations = value.localizations.filter(
-                    ({ languageCode }) =>
-                      languageCode !== localization.languageCode,
-                  );
+                  value.localizations.push({
+                    languageCode,
+                    displayName: "",
+                    description: "",
+                  });
                 });
-              }}
-              >{m.org_profile_remove_translation({
-                language: languageName(localization.languageCode),
-              })}</Button
+            }}
+          />
+        {/if}
+        <div
+          class={[
+            `
+              flex flex-wrap items-center justify-end gap-3 border-t
+              border-sky-lighter bg-sky-white pt-3
+            `,
+            (dirty || status === "saved") &&
+              !review &&
+              "sticky bottom-0 z-10 -mb-3 pb-3",
+          ]}
+        >
+          {#if status === "uncertain"}
+            <p role="status" class="me-auto text-sm"
+              >{m.org_write_uncertain()}</p
+            >
+            <Button
+              type="button"
+              size="control"
+              variant="neutral"
+              onclick={() => void checkSave()}>{m.org_check_again()}</Button
+            >
+          {:else if review?.kind === "language-changed"}
+            <p role="status">{m.org_profile_conflict()}</p>
+            <div
+              class="
+                grid w-full grid-cols-1 gap-3 rounded-lg border
+                border-sky-lighter p-4
+              "
+            >
+              <h3 class="font-semibold">{m.org_profile_latest()}</h3>
+              <p
+                >{m.org_profile_original({
+                  language: languageName(review.current.defaultLanguageCode),
+                })}</p
+              >
+              {@render reviewValue(review.current.original.displayName)}
+              {@render reviewValue(review.current.original.description)}
+            </div>
+            <Button
+              type="button"
+              size="control"
+              onclick={() => void closeReview()}
+              >{m.editor_keep_editing()}</Button
+            >
+            <Button
+              type="button"
+              variant="neutral"
+              size="control"
+              onclick={reset}>{m.editor_discard_changes()}</Button
+            >
+          {:else}
+            {#if status === "saved"}<p
+                role="status"
+                class="
+                  me-auto flex items-center gap-2 text-sm text-primary-dark
+                "
+              >
+                <span
+                  class="icon-[lucide--check] size-4 shrink-0"
+                  aria-hidden="true"
+                ></span>
+                {m.org_profile_saved()}
+              </p>
+            {:else if status === "failed"}<p
+                role="alert"
+                class="me-auto text-sm text-red-darkest"
+                >{m.authoring_action_failed()}</p
+              >
+            {:else if status === "not-saved"}<p
+                role="status"
+                class="me-auto text-sm text-red-darkest"
+                >{m.org_profile_not_saved()}</p
+              >
+            {/if}
+            <Button
+              id={saveButtonId}
+              class="
+                max-w-full
+                max-sm:w-full
+              "
+              size="control"
+              variant="solid"
+              type="submit"
+              loading={busy}
+              disabled={pending || !dirty || !valid}
+              ><span class="whitespace-normal">{m.org_save_profile()}</span
+              ></Button
             >
           {/if}
-        </fieldset>
-      {/each}
-      {#if availableLanguages.length}
-        <Select
-          type="single"
-          items={availableLanguages}
-          label={m.org_profile_add_translation()}
-          placeholder={m.language_label()}
-          variant="field"
-          dir={getTextDirection()}
-          value={undefined}
-          disabled={frozen}
-          onValueChange={(
-            languageCode:
-              OrganizationProfileLocalization["languageCode"] | undefined,
-          ) => {
-            if (languageCode)
-              edit((value) => {
-                value.localizations.push({
-                  languageCode,
-                  displayName: "",
-                  description: "",
-                });
-              });
-          }}
-        />
-      {/if}
-      {#if !profile.uploadsEnabled}
-        <p class="text-sm text-ink-light">{m.org_profile_uploads_disabled()}</p>
-      {/if}
-      {#key pickerRevision}
-        {@render imagePicker(
-          "logo",
-          m.org_logo(),
-          profile,
-          (value) => (logoPending = value),
-        )}
-        {@render imagePicker(
-          "cover",
-          m.org_cover(),
-          profile,
-          (value) => (coverPending = value),
-        )}
-      {/key}
-      {#if status === "uncertain"}
-        <p role="status">{m.org_write_uncertain()}</p>
-        <Button
-          type="button"
-          class="justify-self-start"
-          onclick={() => void checkSave()}>{m.org_check_again()}</Button
-        >
-      {:else if review?.kind === "language-changed"}
-        <p role="status">{m.org_profile_conflict()}</p>
-        <div class="grid gap-3 rounded-lg border border-sky-lighter p-4">
-          <h3 class="font-semibold">{m.org_profile_latest()}</h3>
-          <p
-            >{m.org_profile_original({
-              language: languageName(review.current.defaultLanguageCode),
-            })}</p
-          >
-          {@render reviewValue(review.current.original.displayName)}
-          {@render reviewValue(review.current.original.description)}
         </div>
-        <Button
-          type="button"
-          class="justify-self-start"
-          onclick={() => void closeReview()}>{m.editor_keep_editing()}</Button
-        >
-        <Button
-          type="button"
-          variant="neutral"
-          class="justify-self-start"
-          onclick={reset}>{m.editor_discard_changes()}</Button
-        >
-      {:else}
-        {#if status === "saved"}<p role="status">{m.org_profile_saved()}</p>
-        {:else if status === "failed"}<p role="alert"
-            >{m.authoring_action_failed()}</p
-          >
-        {:else if status === "not-saved"}<p role="status"
-            >{m.org_profile_not_saved()}</p
-          >
-        {/if}
-        <Button
-          id={saveButtonId}
-          class="justify-self-start"
-          variant="solid"
-          type="submit"
-          loading={busy}
-          disabled={pending || !dirty || !valid}>{m.org_save_profile()}</Button
-        >
-      {/if}
-      <Button
-        href={exploreOrganizationHref(profile.organizationHandle)}
-        variant="unstyled"
-        class="justify-self-start">{m.org_view_public()}</Button
-      >
-    </form>
-  {:else if !access.isError}
-    <Skeleton class="h-20 w-full" />
-  {/if}
+      </form>
+    {:else if session.userId && loading}
+      <Skeleton class="h-32 w-full" />
+      <Skeleton class="h-12 w-full" />
+    {/if}
+  </div>
 </Panel>
 
-{#snippet textFields(
+{#snippet nameField(
   text: OrganizationProfileText,
   update: (apply: (next: OrganizationProfileText) => void) => void,
+  form?: string,
 )}
   <Field
     label={m.org_name()}
@@ -622,12 +795,20 @@
       }
     }
     inputProps={{
+      form,
+      id: form ? `${form}-name` : undefined,
       required: true,
       maxlength: organizationProfileSchema.shape.name.maxLength ?? undefined,
       disabled: frozen,
       dir: "auto",
     }}
   />
+{/snippet}
+{#snippet descriptionField(
+  text: OrganizationProfileText,
+  update: (apply: (next: OrganizationProfileText) => void) => void,
+  form?: string,
+)}
   <Field
     label={m.org_description()}
     multiline
@@ -640,6 +821,7 @@
       }
     }
     textareaProps={{
+      form,
       maxlength:
         organizationProfileSchema.shape.description.maxLength ?? undefined,
       disabled: frozen,
@@ -658,10 +840,17 @@
   {@const savedImage = (draft?.base ?? profile)[field]}
   {@const file = change?.kind === "replace" ? change.file : undefined}
   {@const disabled = frozen || !profile.uploadsEnabled}
+  {@const previewClass =
+    field === "logo"
+      ? "size-20 shrink-0 rounded-lg border border-sky-lighter object-contain"
+      : "aspect-3/1 w-full rounded-lg object-cover"}
   <ImagePicker
     {label}
     {disabled}
-    {dropArea}
+    dropArea={{
+      ...dropArea,
+      compactPreview: field === "logo" ? "beside" : "above",
+    }}
     maxBytes={organizationImageMaxBytes}
     value={file}
     hasImage={Boolean(savedImage && !change)}
@@ -679,17 +868,23 @@
         <img
           {@attach attachment}
           alt={m.image_picker_preview({ label })}
-          class={field === "logo"
-            ? "size-20 rounded-lg object-cover"
-            : "aspect-3/1 w-full rounded-lg object-cover"}
+          class={previewClass}
         />
       {:else if !change && savedImage}
         <img
           src={savedImage.url}
           alt={m.image_picker_preview({ label })}
-          class={field === "logo"
-            ? "size-20 rounded-lg object-cover"
-            : "aspect-3/1 w-full rounded-lg object-cover"}
+          referrerpolicy="no-referrer"
+          class={previewClass}
+        />
+      {:else if field === "logo"}
+        <ParticipantCreditMark
+          credit={{
+            name: original?.displayName.trim()
+              ? original.displayName
+              : profile.original.displayName,
+          }}
+          size="tile"
         />
       {/if}
     {/snippet}
@@ -697,6 +892,8 @@
       {#if change}
         <Button
           variant="quiet"
+          size="control"
+          class="max-w-full"
           type="button"
           disabled={frozen || pending}
           aria-label={m.org_profile_reset_image({ label })}
@@ -704,11 +901,16 @@
             edit((value) => {
               value.images[field] = undefined;
             });
-          }}>{m.org_profile_reset_image({ label })}</Button
+          }}
+          ><span class="whitespace-normal"
+            >{m.org_profile_reset_image({ label })}</span
+          ></Button
         >
       {:else if savedImage}
         <Button
           variant="quiet"
+          size="control"
+          class="max-w-full"
           type="button"
           disabled={frozen || pending}
           aria-label={m.image_picker_remove_label({ label })}
@@ -716,7 +918,9 @@
             edit((value) => {
               value.images[field] = { kind: "remove" };
             });
-          }}>{m.image_picker_remove()}</Button
+          }}
+          ><span class="whitespace-normal">{m.image_picker_remove()}</span
+          ></Button
         >
       {/if}
     {/snippet}
@@ -745,6 +949,7 @@
   {@const labels = {
     displayName: m.org_name(),
     description: m.org_description(),
+    websiteUrl: m.org_website(),
     translation: m.org_profile(),
     logo: m.org_logo(),
     cover: m.org_cover(),

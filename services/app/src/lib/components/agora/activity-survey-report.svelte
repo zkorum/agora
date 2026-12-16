@@ -7,14 +7,17 @@
     activitySurveyReportOptions,
     type ActivitySurveyReportScope,
   } from "#lib/api/activity-survey-report.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { PolisGroupCandidate } from "$logic/agora/polis-analysis.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
-  import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import {
     activitySurveyGroups,
@@ -59,6 +62,7 @@
     ),
   );
   const query = createQuery(() => options);
+  const showRetry = $derived(!blocked && showReadRetry(query));
   const cache = useQueryClient();
   const liveRefresh = getLiveRefresh();
   const workspace = getWorkspaceProjects();
@@ -194,16 +198,12 @@
         ? { kind: "detail", controls: surveyHelp }
         : undefined}
   >
-    {#if !blocked && query.isError}
-      <p role="status">{m.participant_conversation_load_error()}</p>
-      <Button
-        variant="neutral"
+    {#if showRetry}
+      <ReadRetry
+        message={m.participant_conversation_load_error()}
         loading={query.isFetching}
-        onclick={() => {
-          document.getElementById(headingId)?.focus();
-          void query.refetch();
-        }}>{m.auth_retry()}</Button
-      >
+        retry={() => void query.refetch()}
+      />
     {/if}
     {#if checkpointFallback}
       {@render checkpointFallback()}
@@ -247,7 +247,7 @@
       {:else}
         <p>{m.polis_analysis_no_survey()}</p>
       {/if}
-    {:else if !query.isError}
+    {:else if !showRetry}
       <ActivitySkeleton view="analysis" />
     {/if}
   </AnalysisReportSection>

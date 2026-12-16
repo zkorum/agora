@@ -145,7 +145,7 @@
         "agora-rich-text p-(--field-padding,12px_14px) text-base wrap-anywhere outline-none [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:block [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-sky-dark [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
         composer
           ? "min-h-(--composer-writing-height) leading-relaxed"
-          : "min-h-27.5 max-h-[min(22rem,max(110px,40dvh))] overflow-y-auto",
+          : "min-h-27.5 max-h-[min(22rem,max(110px,var(--viewport-height)*0.4))] overflow-y-auto",
       ].join(" "),
       role: "textbox",
       "aria-multiline": "true",
@@ -172,12 +172,19 @@
   onMount(() => {
     let disposed = false;
     let instance: Editor | undefined;
-    const measure = (width: number) => {
-      compact = width < inlineToolbarMinWidth;
-    };
-    measure(shell.clientWidth);
-    const observer = new ResizeObserver((entries) => {
-      for (const { contentRect } of entries) measure(contentRect.width);
+    compact = shell.clientWidth < inlineToolbarMinWidth;
+    let toolbarFrame: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      // Switching toolbars changes the observed shell's height. Apply it after
+      // this resize delivery, and ignore height-only changes while typing.
+      if (toolbarFrame !== undefined) cancelAnimationFrame(toolbarFrame);
+      const nextCompact = entry.contentRect.width < inlineToolbarMinWidth;
+      if (nextCompact !== compact) {
+        toolbarFrame = requestAnimationFrame(() => {
+          compact = nextCompact;
+          toolbarFrame = undefined;
+        });
+      }
     });
     observer.observe(shell);
 
@@ -257,6 +264,7 @@
     return () => {
       disposed = true;
       observer.disconnect();
+      if (toolbarFrame !== undefined) cancelAnimationFrame(toolbarFrame);
       instance?.destroy();
     };
   });

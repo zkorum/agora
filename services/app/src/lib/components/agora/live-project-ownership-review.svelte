@@ -10,21 +10,25 @@
   import { projectManagementListKey } from "#lib/api/project-management-cache.js";
   import {
     decideProjectOwnership,
-    ownershipOrganizationLabel,
     projectOwnershipKey,
     reviewProjectOwnershipOptions,
     visibleOwnershipData,
   } from "#lib/api/project-ownership.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import Panel from "$ui/shared/panel.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { projectOwnershipReviewRequest } from "../../../../../shared/src/types/project-ownership.js";
   import { managementProjectSlugHref } from "./management-navigation.js";
-  import OrganizationInvitationDates from "./organization-invitation-dates.svelte";
+  import OrganizationCreateAction from "./organization-create-action.svelte";
+  import OrganizationPicker from "./organization-picker.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import ProjectOwnershipInvitationDetails from "./project-ownership-invitation-details.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let { invitationSlugId }: { invitationSlugId: string } = $props();
@@ -51,24 +55,80 @@
   const offer = $derived(
     visibleOwnershipData({ query, userId: session.userId }),
   );
+  let selected = $state("");
+  const organizations = $derived(
+    offer?.status === "pending" && !offer.recipient
+      ? (offer.organizations ?? []).map((org) => ({
+          ...org,
+          disabled: org.alreadyOwner,
+          disabledReason: org.alreadyOwner
+            ? m.project_ownership_already_owner()
+            : undefined,
+        }))
+      : [],
+  );
+  const targetSlugId = $derived(
+    organizations.find(
+      (org) => !org.disabled && org.organizationSlugId === selected,
+    )?.organizationSlugId,
+  );
+  const canAccept = $derived(
+    offer?.status === "pending" && !!(offer.recipient ?? targetSlugId),
+  );
+  let checkedExpiry: string | undefined;
   function recheckAtExpiry(expiresAt: string) {
     return () => {
-      // Let Fastify decide expiry even when the device clock is ahead.
-      const timer = window.setTimeout(
-        () => void query.refetch(),
-        Math.max(0, Date.parse(expiresAt) - Date.now()),
-      );
+      // A fast device clock can fire before Fastify considers the offer expired.
+      // Don't immediately recheck the same deadline after a fresh pending read.
+      if (checkedExpiry === expiresAt) return;
+      const deadline = Date.parse(expiresAt);
+      const maxDelay = 2_147_483_647;
+      let timer: number;
+      function schedule() {
+        const delay = deadline - Date.now();
+        if (delay > maxDelay) {
+          timer = window.setTimeout(schedule, maxDelay);
+          return;
+        }
+        timer = window.setTimeout(
+          () => {
+            checkedExpiry = expiresAt;
+            void query.refetch();
+          },
+          Math.max(0, delay),
+        );
+      }
+      schedule();
       return () => {
         window.clearTimeout(timer);
       };
     };
   }
-  let working = $state<"accept" | "decline">();
+  let working = $state<"accept" | "decline" | "retry" | "refresh">();
   let unconfirmed = $state(false);
   let failed = $state(false);
   const needsCheck = $derived(
     unconfirmed && (!offer || offer.status === "pending"),
   );
+  const showRetry = $derived(needsCheck || showReadRetry(query));
+
+  async function refreshOrganizations() {
+    const userId = session.userId;
+    if (!userId || !active(userId)) return;
+    // Creating an organization is independent of accepting on its behalf.
+    selected = "";
+    failed = false;
+    working = "refresh";
+    try {
+      await query.refetch();
+    } finally {
+      working = undefined;
+    }
+    await tick();
+    if (!active(userId)) return;
+    const picker = document.getElementById(`${id}-organization`);
+    (picker ?? document.getElementById(id))?.focus();
+  }
 
   async function focusRead(userId: string) {
     await tick();
@@ -99,6 +159,16 @@
     if (result.isSuccess && !needsCheck) await focusRead(userId);
   }
 
+  async function retry() {
+    if (working) return;
+    working = "retry";
+    try {
+      await checkOutcome();
+    } finally {
+      working = undefined;
+    }
+  }
+
   async function decide(decision: "accept" | "decline") {
     const { client, userId } = session;
     if (
@@ -107,16 +177,22 @@
       !active(userId) ||
       working ||
       unconfirmed ||
-      offer?.status !== "pending"
+      offer?.status !== "pending" ||
+      (decision === "accept" && !canAccept)
     )
       return;
     const reference = offer.invitationSlugId;
+    const emailAcceptance = decision === "accept" && !offer.recipient;
     working = decision;
     failed = false;
     try {
       await decideProjectOwnership({
         client,
-        body: { decision, invitationSlugId: reference },
+        body: {
+          decision,
+          invitationSlugId: reference,
+          ...(emailAcceptance ? { targetSlugId } : {}),
+        },
       });
       if (!active(userId)) return;
       unconfirmed = true;
@@ -124,7 +200,12 @@
     } catch (error) {
       if (!active(userId)) return;
       session.reportSessionError(error);
-      if (hasHttpStatus(error, 403) || hasHttpStatus(error, 404)) {
+      if (emailAcceptance && hasHttpStatus(error, [403, 404, 409])) {
+        // Losing access to the chosen organization need not revoke the invitation.
+        selected = "";
+        failed = true;
+        await checkOutcome();
+      } else if (hasHttpStatus(error, 403) || hasHttpStatus(error, 404)) {
         const reviews = {
           queryKey: [projectOwnershipKey, userId, "review"],
           predicate: (entry: { queryKey: readonly unknown[] }) =>
@@ -152,7 +233,8 @@
 
 <div
   class="
-    mx-auto grid w-full max-w-3xl justify-items-start gap-5 p-4
+    mx-auto grid w-full max-w-3xl grid-cols-1 justify-items-start gap-5 p-4
+    wrap-anywhere
     md:p-10
   "
 >
@@ -166,30 +248,62 @@
         {@attach recheckAtExpiry(offer.expiresAt)}
       >
         <Panel title={offer.projectTitle}>
-          <div class="grid justify-items-start gap-4">
-            <p
-              >{m.project_ownership_invitation_summary({
-                sender: ownershipOrganizationLabel(offer.sender),
-                recipient: ownershipOrganizationLabel(offer.recipient),
-              })}</p
-            >
-            <OrganizationInvitationDates
-              createdAt={Date.parse(offer.createdAt)}
-              expiresAt={Date.parse(offer.expiresAt)}
-            />
-            <p>{m.project_ownership_equal_rights()}</p>
+          <div class="grid grid-cols-1 gap-4">
+            <ProjectOwnershipInvitationDetails invitation={offer} />
+            {#if !offer.recipient}
+              <div class="grid grid-cols-1 gap-3">
+                {#if organizations.length}
+                  <OrganizationPicker
+                    id={`${id}-organization`}
+                    {organizations}
+                    label={m.project_ownership_target_organization()}
+                    placeholder={m.project_create_choose_organization()}
+                    required
+                    disabled={!!working || unconfirmed}
+                    bind:value={
+                      () => targetSlugId ?? "",
+                      (next: string) => {
+                        selected = next;
+                        failed = false;
+                      }
+                    }
+                  />
+                {/if}
+                {#if working === "refresh"}
+                  <LoadingStatus label={m.project_create_options_loading()} />
+                {:else if !showRetry && !organizations.some((org) => !org.disabled)}
+                  <p role="status"
+                    >{m.project_ownership_no_eligible_organization()}</p
+                  >
+                {/if}
+                <OrganizationCreateAction
+                  userId={session.userId}
+                  disabled={!!working || unconfirmed}
+                  oncreated={() => void refreshOrganizations()}
+                />
+                <p class="text-sm text-ink-light"
+                  >{m.project_ownership_create_notice()}</p
+                >
+              </div>
+            {/if}
             <p>{m.project_ownership_no_side_effects()}</p>
+            <p>{m.project_ownership_equal_rights()}</p>
             <div class="flex flex-wrap gap-3">
               <Button
                 variant="solid"
-                disabled={!!working || unconfirmed}
+                size="control"
+                class="max-w-full whitespace-normal"
+                disabled={!canAccept ||
+                  (working !== "accept" && (!!working || unconfirmed))}
                 loading={working === "accept"}
                 onclick={() => void decide("accept")}
                 >{m.project_ownership_accept()}</Button
               >
               <Button
                 variant="neutral"
-                disabled={!!working || unconfirmed}
+                size="control"
+                class="max-w-full whitespace-normal"
+                disabled={working !== "decline" && (!!working || unconfirmed)}
                 loading={working === "decline"}
                 onclick={() => void decide("decline")}
                 >{m.project_ownership_decline()}</Button
@@ -199,8 +313,11 @@
         </Panel>
       </div>
     {:else if offer?.status === "accepted"}
-      <p {id} tabindex="-1" role="status">{m.project_ownership_accepted()}</p>
+      <p id={`${id}-accepted`} role="status">{m.project_ownership_accepted()}</p
+      >
       <Button
+        {id}
+        aria-describedby={`${id}-accepted`}
         variant="neutral"
         href={managementProjectSlugHref(offer.projectSlugId)}
         >{m.project_ownership_open_project()}</Button
@@ -210,21 +327,24 @@
     {:else if offer?.status === "unavailable" || !valid}
       <p {id} tabindex="-1" role="status">{m.project_ownership_unavailable()}</p
       >
-    {:else if !query.isError}
-      <Skeleton class="h-28 w-full rounded-xl" />
+    {:else if !showRetry}
+      <div
+        class="w-full"
+        role="progressbar"
+        aria-label={m.project_ownership_review()}
+      >
+        <Skeleton class="h-28 w-full rounded-xl" />
+      </div>
     {/if}
-    {#if (needsCheck && !working) || query.isError}
-      <p role="status"
-        >{needsCheck
+    {#if showRetry && (!working || working === "retry")}
+      <ReadRetry
+        label={needsCheck ? m.project_create_check_again() : m.auth_retry()}
+        message={needsCheck
           ? m.project_ownership_unconfirmed()
-          : m.authoring_action_failed()}</p
-      >
-      <Button
-        variant="neutral"
-        loading={query.isFetching}
-        disabled={!!working}
-        onclick={() => void checkOutcome()}>{m.auth_retry()}</Button
-      >
+          : m.authoring_action_failed()}
+        loading={working === "retry"}
+        {retry}
+      />
     {:else if failed && offer?.status === "pending"}
       <p role="alert">{m.project_ownership_action_failed()}</p>
     {/if}

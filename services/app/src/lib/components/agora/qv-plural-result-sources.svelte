@@ -75,9 +75,11 @@
   const search = $derived(createSelectionSearch(rows));
   const matches = $derived(search(query));
   const detail = $derived(
-    rows.find(
-      (row) => row.value === detailKey && (row.mapping ?? row.question),
-    ),
+    open && detailKey !== undefined
+      ? rows.find(
+          (row) => row.value === detailKey && (row.mapping ?? row.question),
+        )
+      : undefined,
   );
 
   async function back() {
@@ -87,6 +89,14 @@
     document.getElementById(`${uid}-${previous}`)?.focus();
   }
 </script>
+
+{#snippet sourcesBack()}
+  <DialogBackButton
+    id={`${uid}-back`}
+    label={m.plural_sources()}
+    onclick={back}
+  />
+{/snippet}
 
 <Button
   variant="ghost"
@@ -106,7 +116,8 @@
 <Dialog
   bind:open
   variant="participant-action"
-  title={m.plural_sources()}
+  title={detail?.label ?? m.plural_sources()}
+  backAction={detail ? sourcesBack : undefined}
   dir={getTextDirection()}
   closeLabel={m.workspace_dialog_close()}
   contentProps={{
@@ -129,20 +140,8 @@
     },
   }}
 >
-  {#snippet backAction()}
-    {#if detail}
-      <DialogBackButton
-        iconOnly
-        label={m.plural_ranking_sources()}
-        onclick={back}
-      />
-    {/if}
-  {/snippet}
   <div class="grid min-w-0 gap-3 wrap-anywhere [--search-field-width:100%]">
     {#if detail}
-      <h3 id={`${uid}-detail`} tabindex="-1" class="font-semibold"
-        ><bdi>{detail.label}</bdi></h3
-      >
       {#if detail.mapping}
         {@const {
           inputMode,
@@ -220,7 +219,11 @@
                 onclick={async () => {
                   detailKey = row.value;
                   await tick();
-                  document.getElementById(`${uid}-detail`)?.focus();
+                  document
+                    .getElementById(uid)
+                    ?.querySelector("[data-dialog-scroll-body]")
+                    ?.scrollTo({ top: 0 });
+                  document.getElementById(`${uid}-back`)?.focus();
                 }}
                 ><bdi class="min-w-0 flex-1 wrap-anywhere">{row.label}</bdi
                 ></Button

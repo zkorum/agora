@@ -8,7 +8,10 @@
   } from "#lib/api/activity-survey-report.js";
   import { qvResultsKey, qvResultsOptions } from "#lib/api/published-qv.js";
   import type { QvSession } from "#lib/api/qv-ballot.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import { page } from "$app/state";
@@ -25,6 +28,7 @@
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
   import Button from "$ui/shared/button.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
@@ -88,6 +92,7 @@
   const query = createQuery(() =>
     participant ? { ...options, refetchInterval: false } : options,
   );
+  const showRetry = $derived(showReadRetry(query));
   const liveRefresh = getLiveRefresh();
   function observeReport() {
     // The participant ballot keeps the same report fresh on both tabs.
@@ -353,10 +358,12 @@
       {/if}
     </AnalysisReportSection>
   {/if}
-  {#if participant && !results && query.isError}
-    <Button variant="neutral" onclick={() => void query.refetch()}
-      >{m.auth_retry()}</Button
-    >
+  {#if participant && !results && showRetry}
+    <ReadRetry
+      message={m.participant_conversation_load_error()}
+      loading={query.isFetching}
+      retry={() => void query.refetch()}
+    />
   {/if}
   {#if showCommunity && (section === "ranking" || compact)}
     <AnalysisReportSection
@@ -402,31 +409,26 @@
         ? m.qv_analysis_open()
         : m.qv_analysis_facilitators_only()}
     </p>
-  {:else if !query.isError && (results?.status === "open" || (!results && !isClosed))}
+  {:else if !showRetry && (results?.status === "open" || (!results && !isClosed))}
     <p class="mt-1 text-sm text-ink-light" role="status"
       >{m.qv_analysis_open()}</p
     >
   {:else}
-    {#if query.isError || tallyStatus === "failed" || tallyStatus === "calculating"}
-      <div class="flex flex-wrap items-center gap-3">
-        <p role="status">
-          {query.isError
-            ? m.project_create_workspace_error()
-            : results?.status === "ready" && selection
-              ? tallyStatus === "calculating"
-                ? m.result_inputs_pending({ mode })
-                : m.result_inputs_failed({ mode })
-              : tallyStatus === "calculating"
-                ? m.participant_conversation_loading()
-                : m.authoring_action_failed()}
-        </p>
-        <Button
-          variant="neutral"
-          loading={query.isFetching}
-          onclick={() => void query.refetch()}
-          >{m.project_create_check_again()}</Button
-        >
-      </div>
+    {#if showRetry || tallyStatus === "failed" || tallyStatus === "calculating"}
+      <ReadRetry
+        message={showRetry
+          ? m.participant_conversation_load_error()
+          : results?.status === "ready" && selection
+            ? tallyStatus === "calculating"
+              ? m.result_inputs_pending({ mode })
+              : m.result_inputs_failed({ mode })
+            : tallyStatus === "calculating"
+              ? m.participant_conversation_loading()
+              : m.authoring_action_failed()}
+        label={m.project_create_check_again()}
+        loading={query.isFetching}
+        retry={() => void query.refetch()}
+      />
     {/if}
     {#if results?.status === "ready"}
       {@const statementCount = results.items.length}
@@ -542,7 +544,7 @@
           </LiveRankingRow>
         {/each}
       </ol>
-    {:else if !results && !query.isError}
+    {:else if !results && !showRetry}
       <ActivitySkeleton view="analysis" />
     {/if}
   {/if}

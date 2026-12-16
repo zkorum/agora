@@ -14,9 +14,8 @@
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
-  import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { decisionTitles } from "./notification-presentation.js";
   import { moderationReasons } from "./opinion-moderation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -113,14 +112,7 @@
   {/if}
   {#if !userId || result === null}
     <p role="status">{m.notification_contribution_unavailable()}</p>
-  {:else if query.isPending}
-    <Skeleton class="h-24 w-full rounded-xl" />
-  {:else if query.isError}
-    <p role="status">{m.participant_conversation_load_error()}</p>
-    <Button
-      variant="neutral"
-      disabled={query.isFetching}
-      onclick={() => void query.refetch()}>{m.auth_retry()}</Button
-    >
+  {:else}
+    <ActivityReadFeedback {query} />
   {/if}
 </section>

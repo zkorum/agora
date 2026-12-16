@@ -32616,7 +32616,9 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
 export const zPostApiV1ProjectManagementCreateOptionsResponse = z.object({
     organizations: z.array(z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-        name: z.string()
+        name: z.string(),
+        organizationHandle: z.string().optional(),
+        imageUrl: z.url().optional()
     })),
     defaultOwnerOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
 });
@@ -34720,6 +34722,7 @@ export const zPostApiV1ProjectManagementOwnershipReadResponse = z.object({
     owners: z.array(z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
         organizationHandle: z.string().optional(),
+        imageUrl: z.url().optional(),
         name: z.string()
     })),
     senderSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
@@ -34729,15 +34732,18 @@ export const zPostApiV1ProjectManagementOwnershipReadResponse = z.object({
         sender: z.object({
             organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
             organizationHandle: z.string().optional(),
+            imageUrl: z.url().optional(),
             name: z.string()
         }),
         recipient: z.object({
             organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
             organizationHandle: z.string().optional(),
+            imageUrl: z.url().optional(),
             name: z.string()
-        }),
+        }).optional(),
         createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
-        expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/)
+        expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+        recipientEmail: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional()
     }))
 });
 
@@ -34747,6 +34753,7 @@ export const zPostApiV1ProjectManagementOwnershipReadResponse = z.object({
 export const zPostApiV1ProjectManagementOwnershipSearchResponse = z.array(z.object({
     organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     organizationHandle: z.string().optional(),
+    imageUrl: z.url().optional(),
     name: z.string(),
     websiteUrl: z.url().optional(),
     action: z.enum([
@@ -34774,19 +34781,29 @@ export const zPostApiV1ProjectManagementOwnershipChangeResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1ProjectManagementOwnershipEmailResponse = z.object({
+    status: z.enum(['pending']),
+    invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ProjectManagementOwnershipIncomingResponse = z.array(z.object({
     invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     projectTitle: z.string(),
     sender: z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
         organizationHandle: z.string().optional(),
+        imageUrl: z.url().optional(),
         name: z.string()
     }),
     recipient: z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
         organizationHandle: z.string().optional(),
+        imageUrl: z.url().optional(),
         name: z.string()
-    }),
+    }).optional(),
     createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
     expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/)
 }));
@@ -34801,16 +34818,25 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
         sender: z.object({
             organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
             organizationHandle: z.string().optional(),
+            imageUrl: z.url().optional(),
             name: z.string()
         }),
         recipient: z.object({
             organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
             organizationHandle: z.string().optional(),
+            imageUrl: z.url().optional(),
             name: z.string()
-        }),
+        }).optional(),
         createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
         expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
-        status: z.enum(['pending'])
+        status: z.enum(['pending']),
+        organizations: z.array(z.object({
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationHandle: z.string().optional(),
+            imageUrl: z.url().optional(),
+            name: z.string(),
+            alreadyOwner: z.boolean()
+        })).optional()
     }),
     z.object({
         projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
@@ -34868,6 +34894,48 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
         found: z.literal(false)
     }),
     z.object({
+        projects: z.array(z.object({
+            translation: z.object({
+                sourceVersion: z.union([
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^[a-f0-9]{64}$/)
+                ]),
+                mode: z.enum(['original', 'translated']),
+                status: z.enum([
+                    'not_requested',
+                    'pending',
+                    'running',
+                    'failed',
+                    'completed'
+                ]),
+                alternate: z.object({
+                    title: z.string(),
+                    subtitle: z.string().optional(),
+                    bodyHtml: z.string().optional(),
+                    bodyPlainText: z.string().optional()
+                }).optional()
+            }).optional(),
+            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            title: z.string(),
+            description: z.string().optional(),
+            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            imageUrl: z.string().optional(),
+            conversationCount: z.int().gte(0).lte(9007199254740991),
+            weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
+            credits: z.array(z.object({
+                role: z.enum([
+                    'project_owner',
+                    'partner',
+                    'sponsor'
+                ]),
+                displayName: z.string(),
+                organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
+                organizationSlugId: z.string().optional(),
+                imageUrl: z.string().optional()
+            }))
+        })),
+        next: z.string().max(4096).regex(/^[A-Za-z0-9_-]+$/).optional(),
         found: z.literal(true),
         profile: z.object({
             organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
@@ -34878,16 +34946,16 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
             websiteUrl: z.string().optional(),
             projectCount: z.int().gte(0).lte(9007199254740991),
             coverImageUrl: z.string().optional()
-        }),
-        projects: z.array(z.object({
-            publicSlug: z.string(),
-            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            title: z.string(),
-            description: z.string().optional()
-        })),
-        next: z.string().optional()
+        })
     })
 ]);
+
+/**
+ * Default Response
+ */
+export const zPostApiV1OrganizationHandleSuggestResponse = z.object({
+    organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/))
+});
 
 /**
  * Default Response
@@ -34908,6 +34976,7 @@ export const zPostApiV1OrganizationHandleUpdateResponse = z.object({
  */
 export const zPostApiV1OrganizationProfileEditGetResponse = z.object({
     organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)),
+    websiteUrl: z.url().optional(),
     defaultLanguageCode: z.enum([
         'en',
         'ar',
@@ -34963,6 +35032,7 @@ export const zPostApiV1OrganizationProfileEditGetResponse = z.object({
  */
 export const zPostApiV1OrganizationProfileEditSaveResponse = z.object({
     organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)),
+    websiteUrl: z.url().optional(),
     defaultLanguageCode: z.enum([
         'en',
         'ar',

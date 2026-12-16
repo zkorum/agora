@@ -118,5 +118,7 @@ export const [getPublishedPreviewSettings, setPublishedPreviewSettings] =
   createContext<ReturnType<typeof createSettings>>();
 
 export function providePublishedPreviewSettings() {
-  setPublishedPreviewSettings(createSettings());
+  const settings = createSettings();
+  setPublishedPreviewSettings(settings);
+  return settings;
 }

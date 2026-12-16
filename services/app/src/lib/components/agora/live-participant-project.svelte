@@ -396,6 +396,7 @@
       <InfiniteScroll
         more={selected.hasNextPage}
         busy={!browser || selected.isFetching}
+        loadingMore={selected.isFetchingNextPage}
         failed={showSelectedRetry}
         auto={!navigating.to && !selected.isPlaceholderData}
         loadMore={() => {

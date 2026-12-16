@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { inArray } from "drizzle-orm";
+import { inArray, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { ZodSupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -8,11 +8,13 @@ import {
     exploreProjectPageResponse,
     exploreProjectSearch,
 } from "@/shared/types/explore-projects.js";
+import { organizationDirectoryEntry } from "@/shared/types/organization-handles.js";
+import { organizationProfileRequest } from "@/shared/types/organization-profile.js";
 import { publicProjectSlugSchema } from "@/shared/types/project-links.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { projectPublicSlugTable as address } from "@/shared-backend/schema.js";
 import type { ExploreReader } from "./explore/directory.js";
-import { readExploreProjects } from "./explore/projects.js";
+import { type ProjectCursor, readExploreProjects } from "./explore/projects.js";
 import {
     rankActiveProjects,
     readNewProjects,
@@ -55,6 +57,13 @@ const cursorSchema = z.discriminatedUnion("kind", [
         kind: z.literal("search"),
         locale,
         query: exploreProjectSearch,
+        position: z.strictObject({ ...position, titleMatch: z.boolean() }),
+    }),
+    z.strictObject({
+        kind: z.literal("organization"),
+        locale,
+        organizationSlugId: organizationDirectoryEntry.shape.organizationSlugId,
+        query: organizationProfileRequest.shape.query,
         position: z.strictObject({ ...position, titleMatch: z.boolean() }),
     }),
 ]);
@@ -182,7 +191,7 @@ async function newestPage({
     });
 }
 
-function readCurrentDirectory<T>({
+export function readCurrentDirectory<T>({
     db,
     settings,
     read,
@@ -248,6 +257,120 @@ export async function fetchPublicExploreShelves({
     });
 }
 
+async function resolveCursor({
+    reader,
+    cursor,
+}: {
+    reader: ExploreReader;
+    cursor?: Cursor;
+}) {
+    // Resolve the position and exclusions without publishing database or invitation IDs.
+    const slugs = [
+        ...(cursor?.position ? [cursor.position.publicSlug] : []),
+        ...(cursor?.kind === "new" ? cursor.exclude : []),
+    ];
+    const reservations = slugs.length
+        ? await reader.db
+              .select({ slug: address.slug, projectId: address.projectId })
+              .from(address)
+              .where(inArray(address.slug, slugs))
+        : [];
+    const ids = new Map(
+        reservations.map(({ slug, projectId }) => [slug, projectId]),
+    );
+    const anchor = cursor?.position;
+    const projectId = anchor && ids.get(anchor.publicSlug);
+    if (anchor && projectId === undefined)
+        throw httpErrors.badRequest("Invalid Explore continuation");
+    const position =
+        anchor && projectId !== undefined
+            ? { projectId, createdAt: new Date(anchor.createdAt) }
+            : undefined;
+    return { ids, position };
+}
+
+async function matchingProjects({
+    reader,
+    filter,
+    cursor,
+}: {
+    reader: ExploreReader;
+    filter:
+        | { kind: "search"; query: string }
+        | {
+              kind: "organization";
+              organizationSlugId: string;
+              query?: string;
+              scope: SQL;
+          };
+    cursor?: ProjectCursor;
+}) {
+    const { projects, nextCursor } = await readExploreProjects({
+        reader,
+        scope: filter.kind === "organization" ? filter.scope : undefined,
+        // A profile already scopes by credit. Search only project names and descriptions.
+        searchCredits: filter.kind === "search",
+        query: filter.query,
+        limit: pageSize,
+        cursor,
+    });
+    const publicSlug = projects.at(-1)?.publicSlug;
+    if (!nextCursor || !publicSlug) return pageResult({ rows: projects });
+    const anchor = {
+        locale: reader.displayLanguage,
+        position: {
+            publicSlug,
+            createdAt: nextCursor.createdAt.toISOString(),
+            titleMatch: nextCursor.titleMatch,
+        },
+    };
+    return pageResult({
+        rows: projects,
+        cursor:
+            filter.kind === "organization"
+                ? {
+                      ...anchor,
+                      kind: "organization",
+                      organizationSlugId: filter.organizationSlugId,
+                      query: filter.query,
+                  }
+                : { ...anchor, ...filter },
+    });
+}
+
+export async function readOrganizationProjectPage({
+    reader,
+    organizationSlugId,
+    scope,
+    query,
+    after,
+}: {
+    reader: ExploreReader;
+    organizationSlugId: string;
+    scope: SQL;
+    query?: string;
+    after?: string;
+}) {
+    const cursor = after ? decodeCursor(after) : undefined;
+    if (
+        cursor &&
+        (cursor.kind !== "organization" ||
+            cursor.organizationSlugId !== organizationSlugId ||
+            cursor.locale !== reader.displayLanguage ||
+            cursor.query !== query)
+    )
+        throw httpErrors.badRequest("Invalid organization continuation");
+    const { position } = await resolveCursor({ reader, cursor });
+    return await matchingProjects({
+        reader,
+        filter: { kind: "organization", organizationSlugId, query, scope },
+        cursor:
+            position && cursor
+                ? { ...position, titleMatch: cursor.position.titleMatch }
+                : undefined,
+    });
+}
+
 export async function fetchPublicExplorePage({
     db,
     settings,
@@ -269,32 +392,7 @@ export async function fetchPublicExplorePage({
         db,
         settings,
         read: async (reader) => {
-            // Reservations survive a rename or unlisting. Resolve the original
-            // position and exclusions without publishing any database or invitation IDs.
-            const slugs = [
-                ...(cursor?.position ? [cursor.position.publicSlug] : []),
-                ...(cursor?.kind === "new" ? cursor.exclude : []),
-            ];
-            const reservations = slugs.length
-                ? await reader.db
-                      .select({
-                          slug: address.slug,
-                          projectId: address.projectId,
-                      })
-                      .from(address)
-                      .where(inArray(address.slug, slugs))
-                : [];
-            const ids = new Map(
-                reservations.map(({ slug, projectId }) => [slug, projectId]),
-            );
-            const anchor = cursor?.position;
-            const projectId = anchor && ids.get(anchor.publicSlug);
-            if (anchor && projectId === undefined)
-                throw httpErrors.badRequest("Invalid Explore continuation");
-            const position =
-                anchor && projectId !== undefined
-                    ? { projectId, createdAt: new Date(anchor.createdAt) }
-                    : undefined;
+            const { ids, position } = await resolveCursor({ reader, cursor });
 
             if (request.kind === "active") {
                 const { page } = await activePage({
@@ -350,32 +448,14 @@ export async function fetchPublicExplorePage({
                 "query" in request ? request.query : searchCursor?.query;
             if (query === undefined)
                 throw httpErrors.badRequest("Invalid Explore continuation");
-            const { projects, nextCursor } = await readExploreProjects({
+            return await matchingProjects({
                 reader,
-                query,
-                limit: pageSize,
+                filter: { kind: "search", query },
                 cursor:
                     position && searchCursor
                         ? {
                               ...position,
                               titleMatch: searchCursor.position.titleMatch,
-                          }
-                        : undefined,
-            });
-            const publicSlug = projects.at(-1)?.publicSlug;
-            return pageResult({
-                rows: projects,
-                cursor:
-                    nextCursor && publicSlug
-                        ? {
-                              kind: "search",
-                              locale: reader.displayLanguage,
-                              query,
-                              position: {
-                                  publicSlug,
-                                  createdAt: nextCursor.createdAt.toISOString(),
-                                  titleMatch: nextCursor.titleMatch,
-                              },
                           }
                         : undefined,
             });

@@ -1,3 +1,8 @@
 import type { LinkedConversationType } from "$logic/agora/linked-conversation.js";
 
-export type DraftType = LinkedConversationType | "qv";
+export const draftTypes = [
+  "gathering",
+  "polis",
+  "prioritizing",
+] as const satisfies readonly LinkedConversationType[];
+export type DraftType = (typeof draftTypes)[number];

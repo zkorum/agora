@@ -86,6 +86,7 @@
   const loginLabel = $derived(signInEntry(session.isGuest).label);
   const cache = useQueryClient();
   let visit = $state.raw<Visit>();
+  let firstEntry = $state<string>();
   let status = $state.raw<ParticipationStatus>();
   let working = $state(false);
   let slowCheck = $state(false);
@@ -103,6 +104,14 @@
   );
   const consent = $derived(
     !isClosed && !failed && step?.kind === "email_updates" ? step : undefined,
+  );
+  // The first question may follow a login or consent step on the same entry.
+  // Only a distinct shallow entry has a previous question to return to.
+  const hasPreviousQuestion = $derived(
+    step?.kind === "survey" &&
+      firstEntry !== undefined &&
+      page.state.participationVisit !== undefined &&
+      page.state.participationVisit !== firstEntry,
   );
   const title = $derived.by(() => {
     if (step?.kind === "email_updates")
@@ -138,6 +147,7 @@
     visit?.settle?.(result);
     visit?.controller.abort();
     visit = undefined;
+    firstEntry = undefined;
     working = false;
     slowCheck = false;
     showLogin = false;
@@ -267,6 +277,7 @@
         resolution?.kind === "question" ? resolution.questionSlugId : undefined,
       );
       if (!current || !isCurrent(current)) return;
+      firstEntry ??= page.state.participationVisit;
     }
     status = next;
     if (next.status === "ready") {
@@ -696,8 +707,8 @@
   {/snippet}
   {#snippet back()}
     <DialogBackButton
-      iconOnly
       label={m.participant_activity_back()}
+      disabled={working}
       onclick={() => {
         history.back();
       }}
@@ -708,11 +719,7 @@
     variant={consent ? "survey" : "participant-action"}
     headingRole="compact"
     {title}
-    backAction={step?.kind === "survey" &&
-    page.state.participationVisit &&
-    !working
-      ? back
-      : undefined}
+    backAction={hasPreviousQuestion ? back : undefined}
     description={consent ? emailUpdateDescription(consent.scope) : undefined}
     children={consent && !uncertainConsent ? undefined : body}
     footer={consent && !uncertainConsent ? emailUpdateActions : undefined}
@@ -725,6 +732,11 @@
       },
     }}
     contentProps={{
+      onEscapeKeydown(event: KeyboardEvent) {
+        if (!hasPreviousQuestion) return;
+        event.preventDefault();
+        if (!working) history.back();
+      },
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
       },

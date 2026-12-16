@@ -48,7 +48,13 @@
         ><Icon name="share" size={18} /></span
       >
     {:else}
-      <Icon name="share" size={16} />
+      <span
+        class="
+          grid place-items-center
+          @max-[18rem]/action-bar:-mx-2.5 @max-[18rem]/action-bar:h-11
+          @max-[18rem]/action-bar:w-9
+        "><Icon name="share" size={16} /></span
+      >
     {/if}
     <span class={props.compact ? "sr-only" : "@max-[18rem]/action-bar:sr-only"}
       >{m.project_detail_share()}</span

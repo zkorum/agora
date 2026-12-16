@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from "svelte";
-  import { createAttachmentKey } from "svelte/attachments";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
@@ -37,7 +36,6 @@
     saveOnExit,
     saveConfirmation,
     onNavigationDiscard,
-    backOnDismiss,
     onLocalClose,
     children,
     footer: editorFooter,
@@ -48,7 +46,6 @@
       dirty: boolean;
       busy?: boolean;
       guardNavigation?: boolean;
-      backOnDismiss?: () => void;
       onLocalClose?: () => void;
       children: Snippet;
       saveConfirmation?: Snippet;
@@ -59,6 +56,7 @@
   let decision = $state.raw<{
     mode: "discard" | "save-changes";
     afterClose?: () => void;
+    onExit?: () => void;
     status: "ready" | "saving" | "failed";
   }>();
   const pending = $derived(busy || decision?.status === "saving");
@@ -74,9 +72,11 @@
   function requestClose({
     intent,
     afterClose,
+    onExit,
   }: {
     intent: "cancel" | "dismiss";
     afterClose?: () => void;
+    onExit?: () => void;
   }) {
     if (!open || busy || decision) return;
     if (
@@ -91,9 +91,11 @@
             ? "save-changes"
             : "discard",
         afterClose,
+        onExit,
         status: "ready",
       };
     } else {
+      onExit?.();
       finishClose(afterClose);
     }
   }
@@ -111,17 +113,18 @@
     requestClose({ intent: "dismiss", afterClose });
   }
   const register = getEditorRegistration();
-  const registrationKey = createAttachmentKey();
+  function needsDecision() {
+    return (
+      busy || !!decision || (dismissPolicy === "confirm-if-dirty" && dirty)
+    );
+  }
   // Stack actual dialog content in opening order. Changing a draft must not
   // re-register the editor or move it above an open child.
   function registerContent() {
     if (!open) return;
     const unregister = guardNavigation
       ? register?.({
-          needsDecision: () =>
-            busy ||
-            !!decision ||
-            (dismissPolicy === "confirm-if-dirty" && dirty),
+          needsDecision,
           requestClose: requestDismiss,
         })
       : undefined;
@@ -162,6 +165,7 @@
       }
     } else if (request.afterClose) onNavigationDiscard?.();
     decision = undefined;
+    request.onExit?.();
     finishClose(request.afterClose);
   }
 </script>
@@ -174,15 +178,18 @@
   {...dialog}
   variant={dialog.variant ?? (dialog.wide ? "editor" : undefined)}
   footer={editorFooter ? footer : undefined}
-  contentProps={{ ...dialog.contentProps, [registrationKey]: registerContent }}
+  {registerContent}
+  viewGuard={{
+    needsDecision,
+    exit: (onExit: () => void) => {
+      requestClose({ intent: "dismiss", onExit });
+    },
+  }}
   closeDisabled={pending}
   bind:open={
     () => open,
     (next) => {
-      if (!next && !pending && !decision) {
-        if (backOnDismiss) backOnDismiss();
-        else requestDismiss();
-      }
+      if (!next) requestDismiss();
     }
   }
 >

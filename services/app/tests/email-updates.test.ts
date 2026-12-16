@@ -116,7 +116,8 @@ test("localized sent detail preserves fixed activity and restores the list link 
   await page.reload();
   await expect(heading).toBeVisible();
   await page
-    .getByRole("link", { name: fr.email_update_workspace_back_to_sent })
+    .getByRole("banner")
+    .getByRole("link", { name: fr.email_update_sent })
     .click();
   await expect(page).toHaveURL(path + scoped);
   const link = page.getByRole("link", {

@@ -7,6 +7,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
+  import { projectCardSize } from "./directory-grid.js";
   import ProjectUnlistedLabel from "./project-unlisted-label.svelte";
   import type { ProjectView } from "./view-types.js";
 
@@ -25,6 +26,7 @@
     reading?: Snippet<[CollectionTextSnippet]>;
     compact?: boolean;
   } = $props();
+  const size = $derived(projectCardSize(compact));
 </script>
 
 <article
@@ -34,13 +36,13 @@
       bg-sky-white p-2 shadow-(--shadow-surface-subtle)
       hover:shadow-[0_2px_5px_#0000000d]
     `,
-    compact ? "min-h-80" : "min-h-(--project-card-min-height,417px)",
+    size.card,
   ]}
 >
   <div
     class={[
       "shrink-0 overflow-hidden rounded-md gradient-border-light",
-      compact ? "h-24" : "h-32",
+      size.cover,
     ]}
     aria-hidden="true"
   >

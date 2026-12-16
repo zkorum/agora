@@ -1,6 +1,7 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
+import { suggestOrganizationHandle } from "@/service/managedOrganizationCreation.js";
 import {
     organizationDirectory,
     organizationProfile,
@@ -8,6 +9,10 @@ import {
 } from "@/service/organizationHandles.js";
 import { getReplicaDatabase } from "@/shared-backend/db.js";
 import * as dto from "@/shared/types/organization-handles.js";
+import {
+    organizationProfileRequest,
+    organizationProfileResponse,
+} from "@/shared/types/organization-profile.js";
 import {
     getRequestDisplayLanguage,
     type RequestAuthentication,
@@ -24,7 +29,6 @@ export const organizationHandleRoutes: FastifyPluginCallbackZod<
     OrganizationHandleOptions
 > = (api, { db, auth, baseImageServiceUrl, mediaOrigin }, done) => {
     const reader = (request: FastifyRequest) => ({
-        db: getReplicaDatabase(db),
         displayLanguage: getRequestDisplayLanguage(request),
         baseImageServiceUrl,
         mediaOrigin,
@@ -42,7 +46,7 @@ export const organizationHandleRoutes: FastifyPluginCallbackZod<
         async (request, reply) => {
             reply.header("Cache-Control", "private, no-store");
             return await organizationDirectory({
-                reader: reader(request),
+                reader: { ...reader(request), db: getReplicaDatabase(db) },
                 ...request.body,
             });
         },
@@ -53,16 +57,31 @@ export const organizationHandleRoutes: FastifyPluginCallbackZod<
             schema: {
                 security: [],
                 tags: ["organization"],
-                body: dto.organizationProfileRequest,
-                response: { 200: dto.organizationProfileResponse },
+                body: organizationProfileRequest,
+                response: { 200: organizationProfileResponse },
             },
         },
         async (request, reply) => {
             reply.header("Cache-Control", "private, no-store");
             return await organizationProfile({
-                reader: reader(request),
+                reader: { ...reader(request), db },
                 ...request.body,
             });
+        },
+    );
+    api.post(
+        "/handle/suggest",
+        {
+            schema: {
+                tags: ["organization"],
+                body: dto.organizationHandleState,
+                response: { 200: dto.organizationHandleState },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            await auth.requireAuthenticatedUserId(request);
+            return await suggestOrganizationHandle({ db, ...request.body });
         },
     );
     api.post(

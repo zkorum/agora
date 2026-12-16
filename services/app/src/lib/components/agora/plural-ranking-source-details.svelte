@@ -68,9 +68,16 @@
   const search = $derived(createSelectionSearch(rows));
   const filtered = $derived(query.trim() ? search(query) : rows);
   const visible = $derived(filtered.slice(0, limit));
-  const detail = $derived(rows.find((row) => row.value === detailKey));
+  const selectedSource = $derived(
+    detailKey === undefined
+      ? undefined
+      : rows.find((row) => row.value === detailKey),
+  );
   const destination = $derived(
-    detail?.reference && resolveSource?.(detail.reference),
+    selectedSource?.reference && resolveSource?.(selectedSource.reference),
+  );
+  const detail = $derived(
+    (destination ?? selectedSource?.mappingInput) ? selectedSource : undefined,
   );
   const kinds = [
     "projectSurvey",
@@ -81,7 +88,11 @@
   async function showDetail(value: string) {
     detailKey = value;
     await tick();
-    document.getElementById(`${id}-answer`)?.focus();
+    document
+      .getElementById(id)
+      ?.querySelector("[data-dialog-scroll-body]")
+      ?.scrollTo({ top: 0 });
+    document.getElementById(`${id}-back`)?.focus();
   }
   async function back() {
     const previous = detailKey;
@@ -90,6 +101,14 @@
     document.getElementById(`${id}-row-${previous}`)?.focus();
   }
 </script>
+
+{#snippet sourcesBack()}
+  <DialogBackButton
+    id={`${id}-back`}
+    label={m.plural_ranking_sources()}
+    onclick={back}
+  />
+{/snippet}
 
 <Button
   variant="ghost"
@@ -111,7 +130,8 @@
 <Dialog
   bind:open
   variant="participant-action"
-  title={m.plural_ranking_sources()}
+  title={detail?.label ?? m.plural_ranking_sources()}
+  backAction={detail ? sourcesBack : undefined}
   dir={getTextDirection()}
   closeLabel={m.workspace_dialog_close()}
   contentProps={{
@@ -134,23 +154,8 @@
     },
   }}
 >
-  {#snippet backAction()}
-    {#if detail}
-      <DialogBackButton
-        iconOnly
-        label={m.plural_ranking_sources()}
-        onclick={back}
-      />
-    {/if}
-  {/snippet}
-  {#if detail && (destination ?? detail.mappingInput)}
+  {#if detail}
     {@const coverage = sourceCoverage(detail.sourceIndex)}
-    <h3
-      id={`${id}-answer`}
-      tabindex="-1"
-      class="text-base font-semibold wrap-anywhere"
-      ><bdi>{detail.label}</bdi></h3
-    >
     {#if detail.kind === "mapping"}
       {#if detail.mappingInput}
         {@const { mode, groupCount, solution } = detail.mappingInput}

@@ -91,6 +91,10 @@ uses the seed avatar and translated label.
   label through session discovery and the first read. On later client-side
   visits, delay the indicator by 200 ms to avoid a flash on fast reads.
   Show the empty state only after a successful read confirms it.
+- During a slow internal path change, the workspace keeps the current page
+  visible and shows the navigation variant of `LoadingStatus` after 200 ms.
+  Same-page filters and fragments use local feedback. Respect reduced motion
+  for scrolling as well as animation.
 - Use `shared/loading-status.svelte` for a short check with a localized label
   next to the affected field or section. Use `shared/spinner.svelte` directly
   only when the surrounding control or status already provides the label.
@@ -98,9 +102,14 @@ uses the seed avatar and translated label.
   are decorative and respect reduced motion. Show a percentage only when
   progress is measurable.
 - Set `loading` on the `Button` that started a save, retry or other request.
-  Disable conflicting actions separately.
+  Disable conflicting actions separately. Ordinary loading buttons retain
+  focus and block repeat activation; submit and reset use native disabling.
+  An unstyled button places its own spinner. Keep option discovery separate
+  from submission: let people select and dismiss while choices load.
   Use `showReadRetry(query)` to keep Retry mounted when a failed first read
   returns to pending. Use the query's error directly for access decisions.
+  For `InfiniteScroll`, pass `isFetching` as `busy` to prevent overlapping
+  reads and `isFetchingNextPage` as `loadingMore` to show paging feedback.
 - Mount one `shared/toaster.svelte` in the workspace and emit through
   `shared/toast.ts`. Use a toast for meaningful feedback that otherwise has
   no visible result. Keep form errors next to the action and do not repeat

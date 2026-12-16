@@ -14,6 +14,10 @@ import {
   withParticipantApi,
 } from "./scenarios/participant-api.js";
 import { openInteractivePage } from "./scenarios/participant-navigation.js";
+import {
+  expectBearerToken,
+  provisionSignedInDevice,
+} from "./scenarios/workspace-session.js";
 
 const directory = "/api/v1/organization/directory";
 const profilePath = "/api/v1/organization/profile";
@@ -22,14 +26,44 @@ const river = {
   organizationSlugId: "abcdefghijklmnopqrstuv",
   organizationHandle: "river_trust",
   displayName: "River Trust",
+  description: "We care for our local waterways.",
+  imageUrl: "https://example.invalid/river-logo.webp",
+  websiteUrl: "https://example.org/river",
   projectCount: 0,
 };
 const riverCouncil = {
   organizationSlugId: "zyxwvutsrqponmlkjihgfe",
   organizationHandle: "river-council",
   displayName: "River Council",
-  projectCount: 1,
+  projectCount: 2,
 };
+const councilProjects = [
+  {
+    publicSlug: "river-project",
+    sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
+    title: "River restoration",
+    description: "A plan for new habitats.",
+    createdAt: "2026-10-01T12:00:00.000Z",
+    conversationCount: 3,
+  },
+  {
+    publicSlug: "bridge-project",
+    sourceVersion: "bba43524-c61f-475b-a73b-5faaa03a3242",
+    title: "Bridge repairs",
+    description: "Safer crossings.",
+    createdAt: "2026-09-01T12:00:00.000Z",
+    conversationCount: 1,
+  },
+].map((project) => ({
+  ...project,
+  credits: [
+    {
+      role: "sponsor" as const,
+      displayName: riverCouncil.displayName,
+      organizationHandle: riverCouncil.organizationHandle,
+    },
+  ],
+}));
 const bodySchema = z.object({
   query: z.string().optional(),
   after: z.string().optional(),
@@ -54,6 +88,13 @@ const test = base.extend<{
           project: {
             sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
             title: "River restoration",
+            contact: {
+              firstName: "Sam",
+              lastName: "Rivers",
+              affiliationName: "River Council",
+              email: "sam@example.org",
+              websiteUrl: "https://example.org/contact",
+            },
             attributions: [
               {
                 displayName: riverCouncil.displayName,
@@ -117,6 +158,15 @@ const test = base.extend<{
               ({ organizationHandle }) =>
                 organizationHandle === body.data.organizationHandle,
             );
+      const matches =
+        org === riverCouncil
+          ? councilProjects.filter(({ title }) =>
+              title
+                .toLowerCase()
+                .includes(body.data.query?.toLowerCase() ?? ""),
+            )
+          : [];
+      const offset = body.data.after === "riverNext" ? 1 : 0;
       const result: PostApiV1OrganizationProfileResponse = org
         ? {
             found: true,
@@ -124,15 +174,8 @@ const test = base.extend<{
               org.organizationSlugId === river.organizationSlugId
                 ? { ...org, coverImageUrl: riverCover }
                 : org,
-            projects: org.projectCount
-              ? [
-                  {
-                    publicSlug: "river-project",
-                    sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
-                    title: "River restoration",
-                  },
-                ]
-              : [],
+            projects: matches.slice(offset, offset + 1),
+            next: matches.length > offset + 1 ? "riverNext" : undefined,
           }
         : { found: false };
       res.end(JSON.stringify(result));
@@ -257,19 +300,31 @@ test("an old handle resolves to the current signed-out profile", async ({
   page,
   organizationApi,
 }) => {
-  await page.goto("/explore/organizations/old-river");
+  await page.route("https://example.invalid/river-*.webp", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>',
+    }),
+  );
+  await openInteractivePage({ page, path: "/explore/organizations/old-river" });
+  const header = page.locator("main header");
   await expect(
-    page.getByRole("heading", { name: "River Trust" }),
+    header.getByRole("heading", { name: "River Trust", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByText("river_trust", { exact: true })).toBeVisible();
+  await expect(header.getByText("@river_trust", { exact: true })).toBeVisible();
+  await expect(header.getByText(river.description)).toBeVisible();
+  await expect(
+    header.getByRole("link", { name: river.websiteUrl }),
+  ).toHaveAttribute("href", river.websiteUrl);
+  await expect(
+    header.getByRole("button", { name: messages.abuse_actions }),
+  ).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
     "https://www.agoracitizen.network/explore/organizations/river_trust",
   );
-  await expect(page.locator("main header img")).toHaveAttribute(
-    "src",
-    riverCover,
-  );
+  await expect(header.locator(`img[src="${riverCover}"]`)).toBeVisible();
+  await expect(header.locator(`img[src="${river.imageUrl}"]`)).toBeVisible();
   await expect(
     page.getByText("No public projects credit this organization yet."),
   ).toBeVisible();
@@ -277,6 +332,147 @@ test("an old handle resolves to the current signed-out profile", async ({
     page.getByRole("link", { name: messages.org_profile_edit }),
   ).toHaveCount(0);
   expect(organizationApi.requests[0]?.authorization).toBeUndefined();
+});
+
+test("the public profile renders Explore cards on the server and pages them by keyboard", async ({
+  page,
+  organizationApi,
+}) => {
+  // Keep the automatic paging marker below the fold until keyboard focus
+  // reaches Load more. SvelteKit also needs IntersectionObserver for routing.
+  await page.setViewportSize({ width: 1024, height: 420 });
+  const hydrated = page.waitForResponse("**/api/v1/auth/session");
+  const response = await page.goto("/explore/organizations/river-council");
+  const html = await response?.text();
+  await hydrated;
+  expect(html).toContain(
+    `href="${new URL("/project/river-project", page.url()).href}"`,
+  );
+  expect(html).toContain('datetime="2026-10-01T12:00:00.000Z"');
+  const main = page.getByRole("main");
+  const card = main.getByRole("article").first();
+  await expect(card.getByText("A plan for new habitats.")).toBeVisible();
+  await expect(card.getByTitle("Activities (3)")).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: messages.abuse_actions }),
+  ).toBeVisible();
+  await card
+    .getByRole("button", { name: "Public credits: River Council" })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("link", { name: "River Council" }),
+  ).toHaveAttribute("href", "/explore/organizations/river-council");
+  await page.keyboard.press("Escape");
+  await main
+    .getByRole("button", { name: messages.explore_load_more })
+    .press("Enter");
+  await expect(
+    main.getByRole("link", { name: "Bridge repairs" }),
+  ).toBeFocused();
+  await expect(main.getByRole("article")).toHaveCount(2);
+  expect(organizationApi.requests.map(({ body }) => body.after)).toEqual([
+    undefined,
+    "riverNext",
+  ]);
+});
+
+test("project searches keep the profile through failure and restore list view and focus on Back", async ({
+  page,
+  organizationApi,
+}) => {
+  const path = "/explore/organizations/river-council";
+  await openInteractivePage({ page, path });
+  const main = page.getByRole("main");
+  const search = main.getByRole("searchbox", {
+    name: messages.explore_org_search,
+  });
+  await main.getByRole("radio", { name: messages.collection_list }).click();
+  await expect(
+    main.getByRole("link", { name: "Bridge repairs" }),
+  ).toBeVisible();
+  organizationApi.failures = 2;
+  await search.fill("restoration");
+  await search.press("Enter");
+  const retry = main.getByRole("button", {
+    name: messages.auth_retry,
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: riverCouncil.displayName }),
+  ).toBeVisible();
+  await expect(search).toBeFocused();
+  await retry.press("Enter");
+  const project = page.getByRole("link", { name: "River restoration" });
+  await expect(main.getByRole("row").filter({ has: project })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Bridge repairs" })).toHaveCount(
+    0,
+  );
+  await project.press("Enter");
+  await expect(page).toHaveURL("/project/river-project");
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: riverCouncil.displayName, exact: true })
+    .click();
+  await expect(page).toHaveURL(`${path}?q=restoration`);
+  await expect(search).toHaveValue("restoration");
+  await expect(main.getByRole("row").filter({ has: project })).toBeVisible();
+  await expect(project).toBeFocused();
+  await search.fill("missing");
+  await search.press("Enter");
+  await expect(
+    main.getByText(messages.project_create_search_empty),
+  ).toBeVisible();
+  await main
+    .getByRole("button", { name: messages.org_public_clear_search })
+    .click();
+  await expect(page).toHaveURL(path);
+  await expect(search).toBeFocused();
+  await expect(
+    main.getByRole("link", { name: "Bridge repairs" }),
+  ).toBeVisible();
+});
+
+test("only confirmed editors see the shortcut; a failed access check stays out of the public profile", async ({
+  page,
+  organizationApi,
+}) => {
+  await provisionSignedInDevice(page);
+  let checks = 0;
+  await page.route("**/api/v1/organization/handle/get", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({
+      organizationSlugId: riverCouncil.organizationSlugId,
+    });
+    checks++;
+    return checks === 1
+      ? route.fulfill({
+          json: { organizationHandle: riverCouncil.organizationHandle },
+        })
+      : route.fulfill({ status: 503, json: {} });
+  });
+  const path = "/explore/organizations/river-council";
+  await openInteractivePage({ page, path });
+  const main = page.getByRole("main");
+  const edit = main.getByRole("link", { name: messages.org_profile_edit });
+  await expect(edit).toHaveAttribute(
+    "href",
+    `/organizations/${riverCouncil.organizationSlugId}/profile`,
+  );
+  await expect(edit).toHaveText(messages.org_public_edit);
+  await page.reload();
+  await expect.poll(() => checks).toBe(3);
+  await expect(edit).toHaveCount(0);
+  await expect(main.getByText(messages.authoring_action_failed)).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: messages.auth_retry }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("link", { name: "River restoration" }),
+  ).toBeVisible();
+  expect(
+    organizationApi.requests.every(({ authorization }) => !authorization),
+  ).toBe(true);
 });
 
 test("Explore links organization search results to their public profile and back", async ({
@@ -297,7 +493,13 @@ test("Explore links organization search results to their public profile and back
   await expect(
     page.getByRole("heading", { name: "River Council" }),
   ).toBeVisible();
-  await page.getByRole("banner").getByRole("link", { name: "Explore" }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", {
+      name: messages.explore_results.replace("{query}", "Council"),
+      exact: true,
+    })
+    .click();
   await expect(page).toHaveURL(search);
   await expect(tile).toBeVisible();
   expect(serverNavigations).toEqual([]);
@@ -330,7 +532,7 @@ test("a failed directory search offers retry without clearing the filter", async
   ).toHaveLength(3);
 });
 
-test("a public project credit links to its organization by handle", async ({
+test("public credits link to the organization and show the project contact below it", async ({
   page,
   organizationApi,
 }) => {
@@ -338,9 +540,18 @@ test("a public project credit links to its organization by handle", async ({
   await page
     .getByRole("button", { name: "Public credits: River Council" })
     .click();
-  const credit = page
-    .getByRole("dialog")
-    .getByRole("link", { name: "River Council" });
+  const dialog = page.getByRole("dialog");
+  const credit = dialog.getByRole("link", { name: "River Council" });
+  await expect(dialog.getByRole("heading").last()).toHaveText(
+    messages.project_create_contact_heading,
+  );
+  await expect(dialog.getByText("Sam Rivers")).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: messages.project_create_contact_email }),
+  ).toHaveAttribute("href", "mailto:sam@example.org");
+  await expect(
+    dialog.getByRole("link", { name: messages.project_create_contact_website }),
+  ).toHaveAttribute("href", "https://example.org/contact");
   await credit.click();
   await expect(page).toHaveURL("/explore/organizations/river-council");
   await expect(

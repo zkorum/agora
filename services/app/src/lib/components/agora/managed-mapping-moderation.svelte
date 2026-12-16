@@ -5,13 +5,10 @@
   import { changeMappingModeration } from "#lib/api/mapping-moderation.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import FacilitatorReports from "./facilitator-reports.svelte";
-  import { manageHref } from "./management-navigation.js";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import type { ModerationOpinion, OpinionMove } from "./opinion-moderation.js";
@@ -81,30 +78,16 @@
 
 <section
   class="
-    mx-auto grid max-w-3xl gap-5 p-4
-    md:p-10
+    mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
+    md:gap-6 md:p-6
   "
 >
-  {#if query.isError && !query.isFetchNextPageError && !feed.denied}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  {/if}
   {#if feed.denied || (result && !rows)}
     <p role="status">{m.participant_conversation_not_found()}</p>
   {:else if session.userId}
-    <Button class="justify-self-start" variant="quiet" href={manageHref()}
-      >{m.app_nav_projects()}</Button
-    >
     {#if rows}<WorkspacePageHeading title={rows.title} />{/if}
     <ModerationFeedControls {feed} {conversationSlugId} />
-    {#if query.isPending}
-      <Skeleton class="mt-4 h-24 w-full rounded-xl" />
-    {:else if filter !== "pending" && opinions.length}
+    {#if filter !== "pending" && opinions.length}
       <OpinionModerationFeed
         search={feed.search}
         dir={getTextDirection()}

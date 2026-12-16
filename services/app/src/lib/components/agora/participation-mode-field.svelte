@@ -104,7 +104,9 @@
       <label
         id={`${id}-label`}
         for={id}
-        class="min-w-0 flex-1 text-sm font-medium wrap-anywhere text-ink-base"
+        class="
+          min-w-0 flex-auto text-sm font-medium wrap-anywhere text-ink-base
+        "
       >
         {m.project_create_authentication()}
       </label>

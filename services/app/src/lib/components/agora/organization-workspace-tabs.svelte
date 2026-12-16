@@ -7,21 +7,27 @@
     incomingProjectOwnershipOptions,
     visibleOwnershipData,
   } from "#lib/api/project-ownership.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
   import Button from "$ui/shared/button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import Tabs from "$ui/shared/tabs.svelte";
 
   import LiveProjectOwnershipInvitations from "./live-project-ownership-invitations.svelte";
+  import OrganizationCreateAction from "./organization-create-action.svelte";
   import OrganizationInvitationDates from "./organization-invitation-dates.svelte";
   import {
     organizationInvitationHref,
+    profileHref,
     roleLabel,
   } from "./organization-links.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -74,6 +80,10 @@
     },
   ] as const);
 
+  let pinnedHeight = $state(0);
+  const observePinning = observePinnedHeight(
+    (height) => (pinnedHeight = height),
+  );
   let retainMemberships = $state(false);
   function selectTab(next: typeof tab) {
     if (next === tab) return;
@@ -94,6 +104,46 @@
   onValueChange={selectTab}
   keepMounted={retainMemberships ? ["memberships"] : []}
 >
+  {#snippet layout(list: Snippet, panels: Snippet)}
+    <div
+      {@attach observePinning}
+      class={[
+        `
+          flex flex-wrap items-center justify-end gap-x-3 border-b
+          border-sky-lighter bg-sky-off-white
+        `,
+        pinnedHeight > 0 && "sticky top-0 z-10",
+      ]}
+    >
+      <div
+        class="
+          -mb-px grid min-w-0 flex-auto grid-cols-1
+          md:min-h-14
+          max-sm:**:[[role=tab]]:px-1.5
+          max-sm:**:[[role=tablist]]:px-0
+        "
+      >
+        {@render list()}
+      </div>
+      {#if session.userId && session.client}
+        <OrganizationCreateAction
+          userId={session.userId}
+          toolbar
+          oncreated={(organizationSlugId: string) =>
+            void goto(profileHref(organizationSlugId))}
+        />
+      {/if}
+    </div>
+    <div
+      class="
+        @container
+        [&_:is(a,button,input,[tabindex])]:scroll-mt-[calc(var(--tab-bar-height)+0.5rem)]
+      "
+      style:--tab-bar-height={`${pinnedHeight}px`}
+    >
+      {@render panels()}
+    </div>
+  {/snippet}
   {#snippet panel(selected)}
     <div class="grid min-w-0 grid-cols-1 gap-5 pt-5">
       {#if selected === "memberships"}
@@ -101,7 +151,7 @@
       {:else}
         <section class="grid grid-cols-1 gap-3 wrap-anywhere">
           <h2 class="text-lg font-semibold">{m.org_invitations_for_you()}</h2>
-          {#if received.isError || received.data === null}
+          {#if showReadRetry(received) || received.data === null}
             <div class="flex flex-wrap items-center gap-2">
               <p role="status">{m.authoring_action_failed()}</p>
               <Button
@@ -156,7 +206,7 @@
         </section>
         <LiveProjectOwnershipInvitations
           {invitations}
-          failed={ownership.isError}
+          failed={showReadRetry(ownership)}
           fetching={ownership.isFetching}
           retry={() => void ownership.refetch()}
         />

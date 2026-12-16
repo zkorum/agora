@@ -254,6 +254,7 @@ export async function endLockedMembership({
         .where(
             and(
                 eq(invitation.organizationId, organizationId),
+                isNull(invitation.invitingOwnershipId),
                 eq(invitation.status, "pending"),
                 inArray(invitation.recipientEmail, addresses),
             ),

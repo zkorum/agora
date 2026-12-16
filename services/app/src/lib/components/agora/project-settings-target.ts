@@ -10,7 +10,7 @@ export type ProjectSettingsTarget =
   | "survey";
 
 export type ProjectSettingsLink = Snippet<
-  [target: ProjectSettingsTarget, field: string]
+  [target: ProjectSettingsTarget, field: string, content?: string | Snippet]
 >;
 
 export function projectSettingsHash(target: ProjectSettingsTarget) {

@@ -19,6 +19,8 @@ declare global {
       requiredIdentity?: "registered" | "known-device";
     }
     interface PageState {
+      /** Opaque visit token only. Form data stays in the mounted dialog. */
+      dialogVisit?: string;
       /** Live onboarding markers are meaningful only to the mounted visit. */
       participationVisit?: string;
       participationCode?: string;

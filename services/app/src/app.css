@@ -201,6 +201,12 @@
  *   Layer 2 — Semantic: aliases that reference palette via var()
  * ======================================== */
 :root {
+  /* Keep a scrollable viewport on browsers predating dynamic viewport units. */
+  --viewport-height: 100vh;
+  @supports (height: 100dvh) {
+    --viewport-height: 100dvh;
+  }
+
   /* ---- Layer 1: Palette ---- */
 
   /* Ink palette (dark text/backgrounds) */
@@ -361,7 +367,7 @@
 @utility compact-composer-writing-height {
   --composer-writing-height: clamp(
     5rem,
-    calc(var(--composer-height, 100dvh) - 14rem),
+    calc(var(--composer-height, var(--viewport-height)) - 14rem),
     9rem
   );
 }

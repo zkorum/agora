@@ -2,11 +2,17 @@
   import { createQuery } from "@tanstack/svelte-query";
 
   import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
+  import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
+  import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
+  import CollectionToolbarSkeleton from "$ui/shared/collection-toolbar-skeleton.svelte";
   import NavigationRow from "$ui/shared/navigation-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
@@ -29,6 +35,7 @@
     settings = false,
   }: { organizationSlugId?: string; settings?: boolean } = $props();
   const session = getProjectManagementSession();
+  const layout = createCollectionLayout("my-organizations");
   const query = createQuery(() =>
     organizationMembershipsQueryOptions({
       client: session.client,
@@ -37,6 +44,7 @@
       onSessionError: session.reportSessionError,
     }),
   );
+  const showRetry = $derived(showReadRetry(query));
   const memberships = $derived(
     session.userId && (!query.isError || isTransientReadFailure(query.error))
       ? query.data
@@ -64,7 +72,7 @@
 <svelte:head><title>{title} · Agora</title></svelte:head>
 
 {#snippet membershipContent()}
-  {#if query.isError}
+  {#if showRetry}
     <div class="flex flex-wrap items-center gap-3">
       <p role="status">{m.project_create_options_error()}</p>
       <Button
@@ -80,7 +88,7 @@
       <p dir="auto" class="wrap-anywhere">{organization.name}</p>
     {:else if memberships !== undefined}
       <p role="status">{m.org_unavailable()}</p>
-    {:else if !query.isError}
+    {:else if !showRetry}
       <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
       <Skeleton class="h-14 w-full rounded-xl" />
     {/if}
@@ -151,36 +159,40 @@
     {#if memberships.organizations.length}
       {#key session.userId}
         <OrganizationMembershipList
+          {layout}
           organizations={memberships.organizations}
           client={session.client}
           userId={session.userId}
           refreshMemberships={() => void query.refetch()}
         />
       {/key}
-    {:else if !query.isError}
+    {:else if !showRetry}
       <p role="status">{m.org_no_memberships()}</p>
     {/if}
-  {:else if !query.isError}
+  {:else if !showRetry}
     <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
-    <div aria-hidden="true" class="grid gap-3">
+    {#if organizationSlugId === undefined}
+      <CollectionToolbarSkeleton />
+      <DirectorySkeleton view="organizations" layout={layout.value} />
+    {:else}
       <Skeleton class="h-14 w-full rounded-xl" />
-      {#if organizationSlugId === undefined}
-        <Skeleton class="h-14 w-full rounded-xl" />
-      {/if}
-    </div>
+    {/if}
   {/if}
 {/snippet}
 
 <div
   class={[
     `
-      @container mx-auto grid w-full min-w-0 grid-cols-1 content-start gap-5 p-4
+      mx-auto grid w-full min-w-0 grid-cols-1 content-start gap-5 p-4
       md:p-10
     `,
-    organizationSlugId && "max-w-4xl",
+    organizationSlugId && "@container max-w-4xl",
   ]}
 >
-  <WorkspacePageHeading {title} />
+  <WorkspacePageHeading
+    {title}
+    parentTitle={settings ? organization?.name : undefined}
+  />
   {#if !organizationSlugId && session.userId}
     {#key session.userId}
       <OrganizationWorkspaceTabs

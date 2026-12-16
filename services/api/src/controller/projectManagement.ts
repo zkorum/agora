@@ -74,6 +74,9 @@ export const projectManagementRoutes: FastifyPluginCallbackZod<
             await getManagedProjectCreationOptions({
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
+                displayLanguage: getRequestDisplayLanguage(request),
+                baseImageServiceUrl,
+                mediaOrigin,
             }),
     );
 

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import type { PublishedMappingSetup } from "#lib/api/published-mapping-setup.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
+  import Icon from "$ui/shared/icon.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
 
   import {
@@ -19,6 +20,8 @@
   import EditorDialog from "./editor-dialog.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
   import type { MappingProposal } from "./published-mapping-review.js";
+  import PublishedSeedPanel from "./published-seed-panel.svelte";
+  import PublishedSeedRow from "./published-seed-row.svelte";
 
   let {
     setup,
@@ -28,6 +31,7 @@
     additions = $bindable(),
     changes = $bindable(),
     onstale,
+    children,
   }: {
     setup: PublishedMappingSetup;
     conversationSlugId: string;
@@ -36,6 +40,7 @@
     additions: MappingProposal["additions"];
     changes: MappingProposal["changes"];
     onstale: () => void;
+    children: Snippet;
   } = $props();
   type Seed = PublishedMappingSetup["seedOpinions"][number];
   type Target = { kind: "existing"; seed: Seed } | { kind: "new"; id: string };
@@ -47,6 +52,7 @@
   let open = $state(false);
   let value = $state("");
   let field: HTMLElement | undefined;
+  const headingId = $props.id();
   const rows = $derived(
     setup.seedOpinions.flatMap((seed) => {
       const change = changes.find((row) => row.slugId === seed.slugId);
@@ -125,116 +131,93 @@
   }
 </script>
 
-<section class="grid gap-3">
-  <h2 class="text-title-sm font-semibold">{m.authoring_seed_opinions()}</h2>
+<PublishedSeedPanel
+  {headingId}
+  title={m.authoring_seed_opinions()}
+  description={m.authoring_seed_help()}
+  count={rows.length + additions.length}
+>
+  {@render children()}
   {#each rows as { seed, change, content } (seed.slugId)}
     {@const atLimit =
       !change && changes.length >= MAX_SEED_OPINIONS_PER_SUBMISSION}
-    <div class="grid gap-2 rounded-xl border border-sky-lighter p-3">
+    <PublishedSeedRow
+      {busy}
+      editDisabled={disabled ||
+        setup.isClosed ||
+        !seed.editing.allowed ||
+        atLimit}
+      removeDisabled={disabled || atLimit}
+      reason={!seed.editing.allowed && seed.editing.reason === "has_votes"
+        ? m.published_mapping_statement_has_votes()
+        : undefined}
+      onedit={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+        show({ kind: "existing", seed }, content, event.currentTarget);
+      }}
+      onremove={() => {
+        changes = [
+          ...changes.filter((row) => row.slugId !== seed.slugId),
+          {
+            slugId: seed.slugId,
+            original: change?.original ?? seed.content,
+            action: "delete",
+          },
+        ];
+        document.getElementById(headingId)?.focus({ preventScroll: true });
+      }}
+      onundo={change
+        ? () => {
+            undo(seed.slugId);
+          }
+        : undefined}
+    >
       <RichTextDisplay html={content} presentation="statement" />
-      {#if !seed.editing.allowed && seed.editing.reason === "has_votes"}
-        <p class="text-sm text-ink-light"
-          >{m.published_mapping_statement_has_votes()}</p
-        >
-      {/if}
-      <div class="flex flex-wrap gap-2">
-        <Button
-          variant="neutral"
-          size="sm"
-          disabled={disabled ||
-            setup.isClosed ||
-            !seed.editing.allowed ||
-            atLimit}
-          onclick={(e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-            show({ kind: "existing", seed }, content, e.currentTarget);
-          }}>{m.authoring_edit_statement()}</Button
-        >
-        <Button
-          variant="quiet"
-          size="sm"
-          disabled={disabled || atLimit}
-          onclick={() => {
-            changes = [
-              ...changes.filter((row) => row.slugId !== seed.slugId),
-              {
-                slugId: seed.slugId,
-                original: change?.original ?? seed.content,
-                action: "delete",
-              },
-            ];
-          }}>{m.authoring_delete_statement()}</Button
-        >
-        {#if change}
-          <Button
-            variant="quiet"
-            size="sm"
-            disabled={busy}
-            onclick={() => {
-              undo(seed.slugId);
-            }}
-          >
-            {m.published_activity_review_undo()}
-          </Button>
-        {/if}
-      </div>
-    </div>
+    </PublishedSeedRow>
   {/each}
   {#each removed as change (change.slugId)}
-    <div class="grid gap-2 rounded-xl border border-sky-lighter p-3">
-      <p class="text-sm text-ink-light">
-        {change.action === "delete"
-          ? m.authoring_delete_statement()
-          : m.mapping_draft_statement_refused()}
-      </p>
+    <PublishedSeedRow
+      {busy}
+      reason={change.action === "delete"
+        ? m.authoring_delete_statement()
+        : m.mapping_draft_statement_refused()}
+      onundo={() => {
+        undo(change.slugId);
+      }}
+    >
       <RichTextDisplay
         html={change.action === "edit" ? change.content : change.original}
         presentation="statement"
       />
-      <Button
-        variant="quiet"
-        size="sm"
-        class="justify-self-start"
-        disabled={busy}
-        onclick={() => {
-          undo(change.slugId);
-        }}>{m.published_activity_review_undo()}</Button
-      >
-    </div>
+    </PublishedSeedRow>
   {/each}
   {#each additions as row (row.id)}
-    <div class="grid gap-2 rounded-xl border border-sky-lighter p-3">
+    <PublishedSeedRow
+      {busy}
+      editDisabled={disabled || setup.isClosed}
+      onedit={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+        show({ kind: "new", id: row.id }, row.content, event.currentTarget);
+      }}
+      onremove={() => {
+        additions = additions.filter((item) => item.id !== row.id);
+        document.getElementById(headingId)?.focus({ preventScroll: true });
+      }}
+    >
       <RichTextDisplay html={row.content} presentation="statement" />
-      <div class="flex flex-wrap gap-2">
-        <Button
-          variant="neutral"
-          size="sm"
-          disabled={disabled || setup.isClosed}
-          onclick={(e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-            show({ kind: "new", id: row.id }, row.content, e.currentTarget);
-          }}>{m.authoring_edit_statement()}</Button
-        >
-        <Button
-          variant="quiet"
-          size="sm"
-          disabled={busy}
-          onclick={() => {
-            additions = additions.filter((item) => item.id !== row.id);
-          }}>{m.published_activity_review_undo()}</Button
-        >
-      </div>
-    </div>
+    </PublishedSeedRow>
   {/each}
   <Button
     class="justify-self-start"
-    variant="neutral"
+    variant="quiet"
+    size="control"
+    aria-haspopup="dialog"
     disabled={disabled ||
       setup.isClosed ||
       additions.length >= MAX_SEED_OPINIONS_PER_SUBMISSION}
     onclick={(e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       show({ kind: "new", id: crypto.randomUUID() }, "", e.currentTarget);
-    }}>{m.authoring_add_statement()}</Button
+    }}><Icon name="plus" />{m.authoring_add_statement()}</Button
   >
-</section>
+</PublishedSeedPanel>
 {#if editing}
   <EditorDialog
     bind:open

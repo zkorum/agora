@@ -1,12 +1,16 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
 
   import {
     type ManagedGatheringResponse,
     managedGatheringResponsesOptions,
     type PublishedGatheringSetup,
   } from "#lib/api/published-gathering.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -14,6 +18,8 @@
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
@@ -25,6 +31,8 @@
     type GatheringSeedEdit,
     seedEditLimit,
   } from "./published-gathering-review.js";
+  import PublishedSeedPanel from "./published-seed-panel.svelte";
+  import PublishedSeedRow from "./published-seed-row.svelte";
 
   let {
     conversationSlugId,
@@ -34,6 +42,7 @@
     open = $bindable(),
     onstage,
     onundo,
+    children,
   }: {
     conversationSlugId: string;
     setup: PublishedGatheringSetup;
@@ -42,6 +51,7 @@
     open: boolean;
     onstage: (edit: GatheringSeedEdit) => void;
     onundo: (responseSlugId: string) => void;
+    children: Snippet;
   } = $props();
   const session = getProjectManagementSession();
   let cursors = $state<string[]>([]);
@@ -65,6 +75,17 @@
   );
   const byId = $derived(
     new Map(staged.map((row) => [row.responseSlugId, row])),
+  );
+  const count = $derived(
+    rows &&
+      Math.max(
+        0,
+        staged.reduce(
+          (total, edit) =>
+            total + (!edit.original ? 1 : !edit.answers ? -1 : 0),
+          rows.responseCount,
+        ),
+      ),
   );
   const full = $derived(staged.length >= seedEditLimit);
   const closed = $derived(setup.isClosed || rows?.isClosed === true);
@@ -139,40 +160,19 @@
   }
 </script>
 
-<section class="grid gap-3">
-  <h2 id={headingId} tabindex="-1" class="text-title-sm font-semibold"
-    >{m.authoring_responses()}</h2
-  >
-  {#if query.isError || (query.data && "kind" in query.data)}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      onclick={() => {
+<PublishedSeedPanel {headingId} title={m.authoring_responses()} {count}>
+  {@render children()}
+  {#if showReadRetry(query) || (query.data && "kind" in query.data)}
+    <ReadRetry
+      message={m.participant_conversation_load_error()}
+      loading={query.isFetching}
+      retry={() => {
         if (cursors.length) cursors = [];
         else void query.refetch();
-      }}>{m.project_create_retry()}</Button
-    >
+      }}
+    />
   {/if}
   {#if rows}
-    {#if !closed}
-      <Button
-        class="justify-self-start"
-        variant="neutral"
-        aria-haspopup="dialog"
-        disabled={locked || full}
-        onclick={(event: MouseEvent) => {
-          show({
-            row: {
-              responseSlugId: generateRandomSlugId(6),
-              original: undefined,
-              answers: [],
-            },
-            trigger: event.currentTarget,
-          });
-        }}>{m.authoring_add_response()}</Button
-      >
-    {/if}
     {#each staged as change (change.responseSlugId)}
       {#if !change.original}
         {@render card({
@@ -191,19 +191,48 @@
           original: stagedRow?.original ?? response,
         })}
       {:else}
-        <div class="flex flex-wrap items-center gap-2">
-          <span>{m.gathering_seed_remove()}</span>
-          <Button
-            variant="quiet"
-            disabled={locked}
-            onclick={() => {
-              onundo(response.responseSlugId);
-            }}>{m.published_activity_review_undo()}</Button
-          >
-        </div>
+        <PublishedSeedRow
+          busy={locked}
+          reason={m.gathering_seed_remove()}
+          onundo={() => {
+            onundo(response.responseSlugId);
+          }}
+        >
+          <GatheringAnswerList
+            compact
+            fields={getGatheringResponseFields({
+              responseFormat: setup.responseFormat,
+              answers: response.answers,
+            })}
+          />
+        </PublishedSeedRow>
       {/if}
     {/each}
-    <div class="flex gap-2">
+    <div
+      class="
+        flex flex-wrap items-center gap-2
+        empty:hidden
+      "
+    >
+      {#if !closed}
+        <Button
+          class="me-auto"
+          variant="quiet"
+          size="control"
+          aria-haspopup="dialog"
+          disabled={locked || full}
+          onclick={(event: MouseEvent) => {
+            show({
+              row: {
+                responseSlugId: generateRandomSlugId(6),
+                original: undefined,
+                answers: [],
+              },
+              trigger: event.currentTarget,
+            });
+          }}><Icon name="plus" />{m.authoring_add_response()}</Button
+        >
+      {/if}
       {#if cursors.length}
         <Button
           variant="neutral"
@@ -224,41 +253,35 @@
         >
       {/if}
     </div>
-  {:else if query.isPending}
+  {:else if query.isPending && !showReadRetry(query)}
     <Skeleton class="h-24 w-full rounded-xl" />
   {/if}
-</section>
+</PublishedSeedPanel>
 
 {#snippet card(row: Row)}
   {@const blocked = locked || (full && !byId.has(row.responseSlugId))}
-  <article class="grid gap-3 rounded-xl border border-sky-lighter p-4">
+  <PublishedSeedRow
+    editLabel={m.authoring_edit_response()}
+    removeLabel={m.gathering_seed_remove()}
+    busy={blocked}
+    confirmRemoval
+    onedit={closed
+      ? undefined
+      : (event: MouseEvent) => {
+          show({ row, trigger: event.currentTarget });
+        }}
+    onremove={(event: MouseEvent) => {
+      show({ row, remove: true, trigger: event.currentTarget });
+    }}
+  >
     <GatheringAnswerList
+      compact={!closed}
       fields={getGatheringResponseFields({
         responseFormat: setup.responseFormat,
         answers: row.answers,
       })}
     />
-    <div class="flex flex-wrap gap-2">
-      {#if !closed}
-        <Button
-          variant="quiet"
-          aria-haspopup="dialog"
-          disabled={blocked}
-          onclick={(event: MouseEvent) => {
-            show({ row, trigger: event.currentTarget });
-          }}>{m.authoring_edit_response()}</Button
-        >
-      {/if}
-      <Button
-        variant="quiet"
-        aria-haspopup="dialog"
-        disabled={blocked}
-        onclick={(event: MouseEvent) => {
-          show({ row, remove: true, trigger: event.currentTarget });
-        }}>{m.gathering_seed_remove()}</Button
-      >
-    </div>
-  </article>
+  </PublishedSeedRow>
 {/snippet}
 
 {#if edit && rows}

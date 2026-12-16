@@ -5,6 +5,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { type Locale, locales } from "#lib/paraglide/runtime.js";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
+  import { page } from "$app/state";
   import {
     type AccountAction,
     getAccountAction,
@@ -26,6 +27,7 @@
   import MyAbuseReports from "./my-abuse-reports.svelte";
   import type { AccountDeletion, AccountSettingsUser } from "./view-types.js";
   import WorkspaceAccountDetails from "./workspace-account-details.svelte";
+  import { workspaceFocusTarget } from "./workspace-focus.js";
   import WorkspaceSpokenLanguages from "./workspace-spoken-languages.svelte";
 
   let {
@@ -129,20 +131,36 @@
       : undefined,
   );
   const sessionsPage = $derived(activeAction === "sessions");
+  const enteringCode = $derived(
+    (activeAction === "add-email" || activeAction === "add-phone") &&
+      !!page.state.accountPhoneCode,
+  );
+  const hasBack = $derived(!!activeAction || (!desktop.current && detail));
   const actionTitle = $derived(
-    sessionsPage
-      ? m.sessions_title()
-      : activeAction === "username"
-        ? m.settings_change_username()
-        : activeAction === "add-email"
-          ? m.notification_add_email()
-          : m.settings_add_phone(),
+    enteringCode
+      ? m.auth_code_title()
+      : sessionsPage
+        ? m.sessions_title()
+        : activeAction === "username"
+          ? m.settings_change_username()
+          : activeAction === "add-email"
+            ? m.notification_add_email()
+            : m.settings_add_phone(),
   );
   const panelClass =
     "flex min-h-0 min-w-0 flex-col gap-4 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:border-sky-lighter md:bg-sky-white md:p-6";
   let returnAction: AccountAction | undefined;
-  let verifyingForUpdates: typeof ownerToken | undefined;
-  let compact = $state(false);
+  let verifyingForUpdates = $state.raw<typeof ownerToken>();
+  const backLabel = $derived.by(() => {
+    if (!activeAction) return m.app_account_settings();
+    if (enteringCode)
+      return activeAction === "add-email"
+        ? m.notification_add_email()
+        : m.settings_add_phone();
+    return activeAction === "add-email" && verifyingForUpdates === ownerToken
+      ? m.settings_email_updates()
+      : m.settings_account_details();
+  });
   let accountScroll = 0;
   function scrollBody(panel: HTMLElement) {
     return panel.closest<HTMLElement>("[data-dialog-scroll-body]");
@@ -160,28 +178,11 @@
       accountScroll =
         (desktop.current ? panel : scrollBody(panel))?.scrollTop ?? 0;
   });
-  function watchSessionHeading(heading: HTMLElement) {
-    const body = scrollBody(heading);
-    if (!body) return;
-    body.scrollTop = 0;
-    const update = () => {
-      compact =
-        heading.getBoundingClientRect().bottom <=
-        body.getBoundingClientRect().top;
-    };
-    update();
-    body.addEventListener("scroll", update);
-    return () => {
-      body.removeEventListener("scroll", update);
-    };
-  }
-  function scrollSessionsToTop() {
-    const panel = document.getElementById(formId);
-    if (panel) scrollBody(panel)?.scrollTo({ top: 0 });
-  }
   let detailsPanel = $state<{ backFromCode(): boolean }>();
-  function backFromAction() {
-    if (!detailsPanel?.backFromCode()) onbackToAccount?.();
+  function back() {
+    if (activeAction && onbackToAccount) {
+      if (!detailsPanel?.backFromCode()) onbackToAccount();
+    } else void backToIndex();
   }
   afterNavigate(({ from, to }) => {
     if (
@@ -225,7 +226,9 @@
   });
   async function restoreWorkspaceFocus(target: HTMLElement) {
     await tick();
-    target.focus({ preventScroll: true });
+    workspaceFocusTarget({ opener: target, fallback: "settings" })?.focus({
+      preventScroll: true,
+    });
   }
   async function focusAfterNavigation() {
     await tick();
@@ -236,6 +239,12 @@
     if (panel && section === "ai-usage") {
       panel.focus({ preventScroll: true });
       return true;
+    }
+    if (panel && sessionsPage) {
+      scrollBody(panel)?.scrollTo({ top: 0 });
+      const button = document.getElementById(`${formId}-back`);
+      button?.focus({ preventScroll: true });
+      return !!button;
     }
     if (panel && returnAction === "sessions") {
       const body = desktop.current ? panel : scrollBody(panel);
@@ -248,8 +257,7 @@
         panel?.querySelector<HTMLElement>(
           `[data-account-value="${returnAction}"]`,
         ))
-      : activeAction &&
-        panel?.querySelector<HTMLElement>(sessionsPage ? "h3" : "input");
+      : activeAction && panel?.querySelector<HTMLElement>("input");
     target?.focus({ preventScroll: true });
     return !!target;
   }
@@ -307,35 +315,8 @@
     >{/if}
 {/snippet}
 
-{#snippet sessionsHeader()}
-  <div class="flex min-w-0 flex-1 items-center gap-2">
-    <DialogBackButton
-      iconOnly={compact}
-      label={m.settings_account_details()}
-      onclick={backFromAction}
-    />
-    {#if compact}
-      <Button
-        variant="unstyled"
-        class="min-w-0 truncate font-semibold text-ink-dark"
-        title={m.app_nav_scroll_to_top()}
-        onclick={scrollSessionsToTop}
-      >
-        {m.sessions_title()}
-      </Button>
-    {/if}
-  </div>
-{/snippet}
-
 {#snippet backButton()}
-  <DialogBackButton
-    iconOnly
-    label={activeAction
-      ? m.settings_account_details()
-      : m.app_account_settings()}
-    id={`${formId}-back`}
-    onclick={activeAction && onbackToAccount ? backFromAction : backToIndex}
-  />
+  <DialogBackButton label={backLabel} id={`${formId}-back`} onclick={back} />
 {/snippet}
 
 {#snippet languageControl()}
@@ -371,40 +352,37 @@
     dismissPolicy="close"
     {dir}
     variant={desktop.current && !sessionsPage ? "settings" : "auth"}
-    headerSummary={sessionsPage ? sessionsHeader : undefined}
-    title={sessionsPage
+    title={activeAction
       ? actionTitle
       : desktop.current || mobileIndex
         ? m.app_account_settings()
-        : activeAction
-          ? actionTitle
-          : detailTitle}
-    backAction={!sessionsPage && !desktop.current && detail
-      ? backButton
-      : undefined}
-    description={desktop.current && !sessionsPage
+        : detailTitle}
+    backAction={hasBack ? backButton : undefined}
+    description={desktop.current && !activeAction
       ? m.settings_description()
       : undefined}
     closeLabel={m.workspace_dialog_close()}
     contentProps={{
+      onEscapeKeydown(event: KeyboardEvent) {
+        if (!hasBack) return;
+        event.preventDefault();
+        back();
+      },
       onOpenAutoFocus(event: Event) {
         if (accountLocation && focusAccountControl()) event.preventDefault();
       },
       onCloseAutoFocus(event: Event) {
-        if (!accountAction && opener?.isConnected) {
+        if (accountAction || !opener?.isConnected) return;
+        const target = workspaceFocusTarget({ opener, fallback: "settings" });
+        if (target) {
           event.preventDefault();
-          opener.focus({ preventScroll: true });
+          target.focus({ preventScroll: true });
         }
       },
     }}
   >
     {#if sessionsPage && account}
       <section id={formId} class="grid min-w-0 gap-5">
-        <h3
-          tabindex="-1"
-          class="text-lg font-semibold text-ink-darker"
-          {@attach watchSessionHeading}>{actionTitle}</h3
-        >
         {#key account.userId}
           <AccountSessions
             userId={account.userId}
@@ -415,7 +393,11 @@
         {/key}
       </section>
     {:else}
-      <div class={desktop.current ? "flex h-full min-h-0 gap-6" : "min-w-0"}>
+      <div
+        class={desktop.current
+          ? ["flex min-h-0 gap-6", !activeAction && "h-full"]
+          : "min-w-0"}
+      >
         {#if desktop.current || mobileIndex}
           <nav
             aria-label={m.app_account_settings()}
@@ -483,15 +465,9 @@
         {/if}
         {#if !mobileIndex && section === "account" && account && accountHref && onbackToAccount}
           <section id={formId} class={panelClass}>
-            {#if desktop.current && activeAction}
-              <DialogBackButton
-                label={m.settings_account_details()}
-                onclick={backFromAction}
-              />
+            {#if !activeAction}
+              {@render sectionHeading(m.settings_account_details())}
             {/if}
-            {@render sectionHeading(
-              activeAction ? actionTitle : m.settings_account_details(),
-            )}
             {#key account.userId}<WorkspaceAccountDetails
                 bind:this={detailsPanel}
                 {dir}

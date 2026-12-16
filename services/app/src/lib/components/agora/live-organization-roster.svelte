@@ -207,7 +207,7 @@
     {#if roster}
       <bdi class="text-sm wrap-anywhere text-ink-light">{roster.name}</bdi>
     {/if}
-    <WorkspacePageHeading title={m.org_members()} />
+    <WorkspacePageHeading title={m.org_members()} parentTitle={roster?.name} />
   </div>
   {#if query.isError}
     <div class="flex flex-wrap items-center gap-3">

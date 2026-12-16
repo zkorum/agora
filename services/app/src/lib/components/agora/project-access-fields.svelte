@@ -185,6 +185,10 @@
   {/if}
 </section>
 <Dialog
+  internal
+  reopen={() => {
+    if (!disabled) confirmEmailSwitch = true;
+  }}
   headingRole="confirmation"
   bind:open={confirmEmailSwitch}
   title={m.project_email_updates_switch_title()}

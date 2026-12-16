@@ -1,14 +1,23 @@
 # Organization invitation delivery
 
-The roster writes a seven-day `organizationInvitation`. Svelte checks email
+Membership and project co-ownership offers share the seven-day
+`organizationInvitation` delivery queue, suppression rules and daily limits.
+For membership, Svelte checks email
 syntax locally and offers an admin-only Reacher check on blur. Fastify checks
 again before creating an offer: invalid or disposable addresses are rejected;
 inconclusive results, including timeouts, do not prevent issuance. Fastify's
 creation response confirms that the offer exists. The invitation email worker
-sends it asynchronously and uses the existing `/invitations/[invitationSlugId]`
-address. Delivery, rejection, and suppression do not decide the offer. Only
-the verified recipient's explicit acceptance grants membership. The first
-release enables issuance, review, and SES together; there is no backfill.
+sends it asynchronously. Delivery, rejection, and suppression do not decide
+the offer. Deploy the worker and API together after the schema migration.
+
+- `/invitations/[invitationSlugId]` offers a membership role in the sender's organization.
+- `/invitations/project-ownership/[invitationSlugId]` offers co-ownership of one
+  project. The verified recipient chooses an organization they administer.
+  Acceptance creates an ownership grant, never a membership. Removing the
+  sending organization from the project invalidates its pending offers.
+
+Only explicit acceptance grants access. Both flows clear the delivery address
+and any outstanding lease on resolution.
 
 ## Production Compose settings
 

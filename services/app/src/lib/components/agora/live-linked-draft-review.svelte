@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { hashKey, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    type CreateQueryResult,
+    hashKey,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
   import {
@@ -14,7 +18,10 @@
     retryLinkedDraftGeneration,
     saveLinkedDraftReview,
   } from "#lib/api/linked-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { page } from "$app/state";
   import {
@@ -25,6 +32,8 @@
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
 
   import { aiUsageHref, showAiNotice } from "./ai-allowance-notice.js";
@@ -38,20 +47,16 @@
   import type { MappingGenerationVerifier } from "./view-types.js";
 
   let {
-    value,
-    error,
+    query,
     disabled: editorDisabled,
     projectSlugId,
     targetType,
-    onrefresh,
     onsaved,
   }: {
-    value: LinkedDraftReview | undefined;
-    error: Error | null;
+    query: CreateQueryResult<LinkedDraftReview>;
     disabled: boolean;
     projectSlugId: string;
     targetType: "polis" | "prioritizing" | "gathering";
-    onrefresh: () => Promise<LinkedDraftReview | undefined>;
     onsaved: () => void;
   } = $props();
   const session = getProjectManagementSession();
@@ -74,6 +79,8 @@
       return showAiNotice({ id: headingId, personal, message });
     };
   }
+  const value = $derived(query.data);
+  const error = $derived(query.error);
   const failed = $derived(error !== null);
   const disabled = $derived(editorDisabled || failed);
   const review = $derived(
@@ -94,12 +101,17 @@
           }
         : undefined,
   );
+  const waitingForSource = $derived(
+    review?.kind === "planned" && !review.unavailable && !source,
+  );
   let picking = $state(false);
   let pickerButton = $state.raw<HTMLButtonElement | null>(null);
-  let notice = $state<"failed" | "conflict" | "uncertain" | "limited">();
+  let notice = $state<"failed" | "conflict" | "limited">();
   let edit = $state<{ id: string; text: string }>();
   let confirming = $state.raw<(next: LinkedDraftReview) => boolean>();
-  let busy = $state(false);
+  type ReviewAction = "selection" | "wording" | "setting";
+  let operation = $state<ReviewAction | "generation">();
+  const busy = $derived(operation !== undefined);
   export function blocksPublication() {
     return busy || picking || edit !== undefined || confirming !== undefined;
   }
@@ -113,13 +125,14 @@
     pickerButton?.focus({ preventScroll: true });
   }
 
+  async function refresh() {
+    const result = await query.refetch();
+    return result.isSuccess ? result.data : undefined;
+  }
+
   async function check() {
-    const confirmed = await onrefresh();
-    if (!mounted) return false;
-    if (!confirmed) {
-      notice = "uncertain";
-      return false;
-    }
+    const confirmed = await refresh();
+    if (!mounted || !confirmed) return false;
     const matches = confirming?.(confirmed) === true;
     if (matches) {
       confirming = undefined;
@@ -134,14 +147,20 @@
     return matches;
   }
 
-  async function update(change: LinkedDraftReviewChange) {
+  async function update({
+    action,
+    change,
+  }: {
+    action: ReviewAction;
+    change: LinkedDraftReviewChange;
+  }) {
     const client = session.client;
     const userId = session.userId;
     if (!value || disabled || busy || confirming || !client || !userId)
       return false;
     const { draftSlugId, revision } = value;
     const currentVisit = () => isViewing({ userId, draftSlugId });
-    busy = true;
+    operation = action;
     notice = undefined;
     try {
       const result = await saveLinkedDraftReview({
@@ -197,10 +216,10 @@
         return await check();
       }
       notice = hasHttpStatus(error, 409) ? "conflict" : "failed";
-      await onrefresh();
+      await refresh();
       return false;
     } finally {
-      if (mounted) busy = false;
+      if (mounted) operation = undefined;
     }
   }
 
@@ -233,7 +252,7 @@
       return;
     const { draftSlugId, revision } = value;
     const previousStateVersion = value.review.mappingGeneration.stateVersion;
-    busy = true;
+    operation = "generation";
     notice = undefined;
     try {
       const result = await retryLinkedDraftGeneration({
@@ -252,7 +271,7 @@
         body: { draftSlugId, expectedRevision: revision, generationId },
       });
       if (result === "saved" && isViewing({ userId, draftSlugId }))
-        await onrefresh();
+        await refresh();
     } catch (error) {
       if (!isViewing({ userId, draftSlugId })) return;
       session.reportSessionError(error);
@@ -269,7 +288,7 @@
         };
         await check();
       } else {
-        const fresh = await onrefresh();
+        const fresh = await refresh();
         if (!isViewing({ userId, draftSlugId })) return;
         if (hasHttpStatus(error, 409)) {
           // The retry window can close without a change to the draft revision.
@@ -282,18 +301,17 @@
         } else notice = "failed";
       }
     } finally {
-      if (mounted) busy = false;
+      if (mounted) operation = undefined;
     }
   }
 </script>
 
-{#if failed}
-  <div class="flex flex-wrap items-center gap-2">
-    <p role="alert">{m.authoring_action_failed()}</p>
-    <Button variant="neutral" onclick={() => void onrefresh()}
-      >{m.auth_retry()}</Button
-    >
-  </div>
+{#if !confirming && !waitingForSource && showReadRetry(query)}
+  <ReadRetry
+    message={m.authoring_action_failed()}
+    loading={query.isFetching}
+    retry={refresh}
+  />
 {/if}
 {#if review && review.kind !== "none" && (targetType !== "gathering" || review.kind !== "selected")}
   <section
@@ -317,14 +335,15 @@
         })}</Button
       >
     {/if}
-    {#if review.kind === "planned" && !review.unavailable && !source}
-      <p>{m.linked_follow_up_waiting_for_source()}</p>
-      <Button
-        variant="neutral"
-        class="justify-self-start"
-        onclick={() => void onrefresh()}
-        >{m.project_create_check_again()}</Button
-      >
+    {#if waitingForSource && !confirming}
+      <ReadRetry
+        message={failed
+          ? m.authoring_action_failed()
+          : m.linked_follow_up_waiting_for_source()}
+        label={m.linked_follow_up_check_status()}
+        loading={query.isFetching}
+        retry={refresh}
+      />
     {/if}
     {#if source && targetType !== "gathering"}
       <Button
@@ -343,14 +362,19 @@
     {:else if source && review.kind === "planned"}
       <Button
         variant="neutral"
-        disabled={disabled || busy || !!confirming}
+        loading={operation === "selection"}
+        disabled={operation !== "selection" &&
+          (disabled || busy || !!confirming)}
         onclick={() =>
           update({
-            kind: "selection",
-            selection: {
-              sourceType: "gathering",
-              sourceConversationSlugId: source.id,
-              closeSourceOnPublish: false,
+            action: "selection",
+            change: {
+              kind: "selection",
+              selection: {
+                sourceType: "gathering",
+                sourceConversationSlugId: source.id,
+                closeSourceOnPublish: false,
+              },
             },
           })}>{m.linked_picker_apply()}</Button
       >
@@ -365,8 +389,11 @@
           switchProps={{
             onCheckedChange: (closeSourceOnPublish: boolean) =>
               void update({
-                kind: "selection",
-                selection: { ...review.selection, closeSourceOnPublish },
+                action: "setting",
+                change: {
+                  kind: "selection",
+                  selection: { ...review.selection, closeSourceOnPublish },
+                },
               }),
           }}
         />
@@ -413,7 +440,9 @@
           <Button
             variant="neutral"
             class="justify-self-start"
-            disabled={disabled || busy || !!confirming}
+            loading={operation === "generation"}
+            disabled={operation !== "generation" &&
+              (disabled || busy || !!confirming)}
             onclick={() => retryGeneration(generation.id)}
             >{m.auth_retry()}</Button
           >
@@ -430,8 +459,11 @@
             switchProps={{
               onCheckedChange: (accepted: boolean) =>
                 void update({
-                  kind: "suggestion",
-                  review: { ...suggestion, accepted },
+                  action: "setting",
+                  change: {
+                    kind: "suggestion",
+                    review: { ...suggestion, accepted },
+                  },
                 }),
             }}
           />
@@ -452,21 +484,31 @@
     {#if !picking && targetType === "polis"}
       <MappingGenerationCheck bind:this={generationCheck} />
     {/if}
-    {#if notice && notice !== "limited"}<p role="status"
-        >{notice === "conflict"
+    {#if notice && notice !== "limited"}
+      <p role="status">
+        {notice === "conflict"
           ? m.linked_picker_conflict()
-          : notice === "uncertain"
-            ? m.mapping_draft_unconfirmed()
-            : m.authoring_action_failed()}</p
-      >{/if}
-    {#if confirming}
-      <Button
-        variant="neutral"
-        class="justify-self-start"
-        onclick={() => void check()}>{m.project_create_check_again()}</Button
-      >
+          : m.authoring_action_failed()}
+      </p>
     {/if}
   </section>
+{/if}
+{#if operation === "setting"}
+  <LoadingStatus
+    label={confirming
+      ? m.mapping_publish_check_pending()
+      : m.project_workspace_settings_saving()}
+    delayMs={200}
+  />
+{:else if confirming && operation === "selection" && targetType !== "gathering"}
+  <LoadingStatus label={m.mapping_publish_check_pending()} />
+{:else if confirming && !busy}
+  <ReadRetry
+    message={m.mapping_draft_unconfirmed()}
+    label={m.project_create_check_again()}
+    loading={query.isFetching}
+    retry={check}
+  />
 {/if}
 
 {#if picking && source && targetType !== "gathering" && !failed}
@@ -485,7 +527,10 @@
       review.mappingGeneration?.status === "failed"}
     pending={busy || !!confirming}
     onconfirm={async (selection: PublishedSelection) => {
-      const saved = await update({ kind: "selection", selection });
+      const saved = await update({
+        action: "selection",
+        change: { kind: "selection", selection },
+      });
       if (saved) closePicker();
       return saved;
     }}
@@ -528,13 +573,16 @@
       >
       <Button
         variant="solid"
-        disabled={disabled || busy || !!confirming || !edit.text.trim()}
+        loading={operation === "wording"}
+        disabled={operation !== "wording" &&
+          (disabled || busy || !!confirming || !edit.text.trim())}
         onclick={async () => {
           if (edit?.id !== id) return;
           const content = encodePlainText(edit.text.trim());
           if (
-            await update(
-              suggestion
+            await update({
+              action: "wording",
+              change: suggestion
                 ? {
                     kind: "suggestion",
                     review: {
@@ -544,7 +592,7 @@
                     },
                   }
                 : { kind: "item", edit: { sourceVersion: id, content } },
-            )
+            })
           )
             edit = undefined;
         }}>{m.conversation_settings_save()}</Button

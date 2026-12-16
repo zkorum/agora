@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { PostApiV1ProjectManagementOwnershipIncomingResponse } from "#lib/api/generated/types.gen.js";
-  import { ownershipOrganizationLabel } from "#lib/api/project-ownership.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
-  import OrganizationInvitationDates from "./organization-invitation-dates.svelte";
   import { projectOwnershipOfferHref } from "./organization-links.js";
+  import ProjectOwnershipInvitationDetails from "./project-ownership-invitation-details.svelte";
 
   let {
     invitations,
@@ -45,21 +44,12 @@
       {#each invitations as invitation (invitation.invitationSlugId)}
         <li
           class="
-            grid justify-items-start gap-2 rounded-xl border border-sky-lighter
-            p-4
+            grid grid-cols-1 justify-items-start gap-3 rounded-xl border
+            border-sky-lighter p-4
           "
         >
           <h3 dir="auto" class="font-semibold">{invitation.projectTitle}</h3>
-          <p
-            >{m.project_ownership_invitation_summary({
-              sender: ownershipOrganizationLabel(invitation.sender),
-              recipient: ownershipOrganizationLabel(invitation.recipient),
-            })}</p
-          >
-          <OrganizationInvitationDates
-            createdAt={Date.parse(invitation.createdAt)}
-            expiresAt={Date.parse(invitation.expiresAt)}
-          />
+          <ProjectOwnershipInvitationDetails {invitation} />
           <Button
             variant="neutral"
             size="control"

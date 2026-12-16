@@ -8,14 +8,19 @@ import type {
 
 import type { ActivityPreviewInput } from "./activity-preview-input.js";
 
+export interface PreviewRetry {
+  loading: boolean;
+  retry: () => void;
+}
+
 export type PreviewPreparation =
   | { kind: "loading" }
-  | { kind: "unavailable"; message: string; retry?: () => void };
+  | { kind: "unavailable"; message: string; recovery?: PreviewRetry };
 
 export interface ActivityPreviewSource {
   getInput: () => ActivityPreviewInput | undefined;
   getPreparation?: () => PreviewPreparation | undefined;
-  getRetryRefresh?: () => (() => void) | undefined;
+  getRetryRefresh?: () => PreviewRetry | undefined;
   isSupported?: () => boolean;
   isAvailable?: () => boolean;
   settingsDisabled?: () => boolean;
@@ -33,7 +38,7 @@ interface DraftPublication {
   busy: () => boolean;
 }
 
-type FocusTarget = "preview" | "settings";
+type FocusTarget = "preview" | "settings" | "share";
 
 type PreviewScope = Readonly<{ key: string }>;
 function createVisit(getScope: () => PreviewScope) {

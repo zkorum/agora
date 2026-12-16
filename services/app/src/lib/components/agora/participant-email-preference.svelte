@@ -9,6 +9,7 @@
   } from "$state/agora/participant-onboarding.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import ParticipantOnboardingVerification from "./participant-onboarding-verification.svelte";
@@ -42,6 +43,7 @@
   );
   let open = $state(false);
   let code = $state(false);
+  const enteringCode = $derived(!preferences.verified && code);
   let choice = $state<ConversationEmailPreference>("inherit");
   const choices = $derived(
     conversationId === undefined
@@ -87,6 +89,13 @@
   }
 </script>
 
+{#snippet changeEmail()}
+  <DialogBackButton
+    label={m.auth_change_email()}
+    onclick={() => void changeVerificationStep("contact")}
+  />
+{/snippet}
+
 <Button
   id={`${id}-bell`}
   variant="neutral"
@@ -117,11 +126,19 @@
   variant="participant-action"
   title={preferences.verified
     ? label
-    : m.participant_email_verify_for_updates()}
+    : enteringCode
+      ? m.auth_code_label()
+      : m.participant_email_verify_for_updates()}
+  backAction={enteringCode ? changeEmail : undefined}
   description={title}
   closeLabel={m.workspace_dialog_close()}
   dir={getTextDirection()}
   contentProps={{
+    onEscapeKeydown(event: KeyboardEvent) {
+      if (!enteringCode) return;
+      event.preventDefault();
+      void changeVerificationStep("contact");
+    },
     onOpenAutoFocus(event: Event) {
       if (focusFirstField()) event.preventDefault();
     },
@@ -167,18 +184,9 @@
     />
   {/if}
   {#snippet footer()}
-    {#if !preferences.verified && code}
-      <Button
-        variant="neutral"
-        size="control"
-        onclick={() => void changeVerificationStep("contact")}
-        >{m.participant_activity_back()}</Button
-      >
-    {:else}
-      <Button variant="neutral" size="control" onclick={() => (open = false)}
-        >{m.project_create_cancel()}</Button
-      >
-    {/if}
+    <Button variant="neutral" size="control" onclick={() => (open = false)}
+      >{m.project_create_cancel()}</Button
+    >
     {#if preferences.verified}
       <Button variant="solid" size="control" onclick={save}
         >{m.conversation_settings_save()}</Button

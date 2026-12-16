@@ -19,7 +19,7 @@ import type {
   PostApiV1ConversationManagementModerationFeedResponse,
 } from "#lib/api/generated/types.gen.js";
 import { projectManagementOverviewKey } from "#lib/api/project-management-overview.js";
-import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
 import { SessionChangedError } from "#lib/api/session-changed-error.js";
 import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
 
@@ -257,20 +257,24 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       });
     await cache.invalidateQueries({ queryKey: resource });
   }
+  let refreshing = $state.raw<typeof options>();
   async function showNew() {
-    if (denied || !owner) return;
+    if (denied || !owner || refreshing === options) return;
     const current = options;
-    await cache.cancelQueries({ queryKey: current.queryKey, exact: true });
-    if (current !== options) return;
-    void cache.invalidateQueries({
-      queryKey: [projectManagementOverviewKey, owner],
-    });
-    void cache.invalidateQueries({ queryKey: resource, refetchType: "none" });
+    refreshing = current;
     try {
+      await cache.cancelQueries({ queryKey: current.queryKey, exact: true });
+      if (current !== options) return;
+      void cache.invalidateQueries({
+        queryKey: [projectManagementOverviewKey, owner],
+      });
+      void cache.invalidateQueries({ queryKey: resource, refetchType: "none" });
       // Replace the old collection only once the new first page succeeds.
       await cache.infiniteQuery({ ...current, pages: 1, staleTime: 0 });
     } catch {
       // The observed query retains the previous pages and exposes Retry.
+    } finally {
+      if (refreshing === current) refreshing = undefined;
     }
   }
   return {
@@ -278,6 +282,9 @@ export function createModerationFeed(getSlug: () => string | undefined) {
     reportError: report,
     refresh,
     showNew,
+    get refreshing() {
+      return refreshing === options;
+    },
     get queryKey() {
       return queryKey;
     },
@@ -319,11 +326,12 @@ export function createModerationFeed(getSlug: () => string | undefined) {
         updates.data?.changed
       );
     },
-    get updatesFailed() {
-      return updates.isEnabled && updates.isError && !denied;
-    },
-    retryUpdates: () => {
-      void updates.refetch({ cancelRefetch: false });
+    get updatesRetry() {
+      if (!updates.isEnabled || denied || !showReadRetry(updates)) return;
+      return {
+        loading: updates.isFetching,
+        retry: () => void updates.refetch({ cancelRefetch: false }),
+      };
     },
     get denied() {
       return denied;
@@ -338,6 +346,7 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       return {
         more: query.hasNextPage,
         busy: query.isFetching,
+        loadingMore: query.isFetchingNextPage,
         failed: query.isFetchNextPageError,
         loadMore: () => void query.fetchNextPage({ cancelRefetch: false }),
       };

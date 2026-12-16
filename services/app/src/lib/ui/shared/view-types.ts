@@ -1,5 +1,6 @@
 import type { Button, Dialog, RadioGroup } from "bits-ui";
 import type { Snippet } from "svelte";
+import type { Attachment } from "svelte/attachments";
 
 export type CollectionTextSnippet = Snippet<
   [title: string, description?: string]
@@ -132,6 +133,14 @@ export interface CollectionToolbarProps<Filter extends string> {
 
 export interface DialogProps {
   title: string;
+  /** Use the enclosing dialog's focus scope when present. */
+  internal?: boolean;
+  reopen?: () => void;
+  registerContent?: Attachment<HTMLDivElement>;
+  viewGuard?: {
+    needsDecision: () => boolean;
+    exit: (resume: () => void) => void;
+  };
   /** Alternate visible header. The title still names the dialog for assistive technology. */
   headerSummary?: Snippet;
   description?: string;
@@ -169,6 +178,7 @@ export interface DialogProps {
 
 export interface MobileNavDrawerProps {
   open?: boolean;
+  desktop?: boolean;
   links?: { label: string; href: string }[];
   onNavigate?: () => void;
   action?: Snippet;

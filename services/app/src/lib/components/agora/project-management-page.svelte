@@ -81,8 +81,9 @@
 {:else}
   <div
     class="
-      mx-auto grid max-w-[960px] gap-6 p-10
-      max-md:px-4 max-md:py-7
+      mx-auto grid max-w-[1008px] grid-cols-1 gap-6 px-[clamp(16px,3vw,24px)]
+      pt-6 pb-12
+      max-md:gap-4 max-md:pt-4
     "
   >
     <ProjectReadState

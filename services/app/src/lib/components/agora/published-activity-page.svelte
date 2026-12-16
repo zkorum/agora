@@ -4,21 +4,33 @@
 
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import Button from "$ui/shared/button.svelte";
+  import {
+    adaptivePillLinkClass,
+    adaptivePillListClass,
+  } from "$ui/shared/tabs.svelte";
 
   import ManagedComparisonModeration from "./managed-comparison-moderation.svelte";
   import ManagedGatheringResponses from "./managed-gathering-responses.svelte";
   import ManagedMappingModeration from "./managed-mapping-moderation.svelte";
-  import type { ManagementConversationSection } from "./management-navigation.js";
+  import {
+    managementConversationHref,
+    type ManagementConversationSection,
+    managementConversationTab,
+  } from "./management-navigation.js";
+  import { getManagementToolbar } from "./management-toolbar.js";
+  import ModerationLink from "./moderation-link.svelte";
+  import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityReadState from "./published-activity-read-state.svelte";
   import PublishedComparisonSetup from "./published-comparison-setup.svelte";
   import PublishedGatheringSetup from "./published-gathering-setup.svelte";
   import PublishedMappingSetup from "./published-mapping-setup.svelte";
-  import { providePublishedPreviewSettings } from "./published-preview-settings.svelte.js";
   import PublishedQvSetup from "./published-qv-setup.svelte";
-  import PublishedResultContributors from "./published-result-contributors.svelte";
-  import PublishedSettingsReview from "./published-settings-review.svelte";
   import { hasSurveyQuestionBookmark } from "./ranking-source-navigation.js";
 
   let {
@@ -32,84 +44,185 @@
   // route params before teardown on Back, but section changes stay reactive.
   const conversationSlugId = untrack(() => routeConversationSlugId);
   const session = getProjectManagementSession();
-  providePublishedPreviewSettings();
-  const settingsOpen = $derived(
-    section === "settings" ||
-      (section === "analysis" && hasSurveyQuestionBookmark(page.url)),
-  );
-  const analysisActive = $derived(
-    section === "analysis" ||
-      (settingsOpen && page.url.searchParams.get("from") === "analysis"),
-  );
-  const query = createQuery(() =>
-    managementConversationMethodOptions({
+  const scope = $derived.by(() => {
+    const userId = session.userId;
+    return {
       client: session.client,
-      getUserId: () => session.userId,
-      body: {
-        conversationSlugId,
-        section:
-          section === "moderation"
-            ? section
-            : analysisActive
-              ? "analysis"
-              : "setup",
-      },
+      getUserId: () => (session.userId === userId ? userId : undefined),
+      conversationSlugId,
+      locale: getDisplayLocale(),
       onSessionError: session.reportSessionError,
-    }),
+    };
+  });
+  const projects = getProjectManagementList();
+  const toolbar = getManagementToolbar();
+  const tab = $derived(managementConversationTab({ section, url: page.url }));
+  const analysisActive = $derived(tab === "analysis");
+  const enteredOnModeration = untrack(() => tab === "moderation");
+  function managesProject(projectSlugId: string) {
+    return (
+      projects.projects?.some(
+        (project) =>
+          project.projectSlugId === projectSlugId &&
+          project.access === "managing",
+      ) === true
+    );
+  }
+  function resolveSection(value: typeof tab) {
+    return createQuery(() => ({
+      ...managementConversationMethodOptions({
+        client: session.client,
+        getUserId: () => session.userId,
+        body: { conversationSlugId, section: value },
+        onSessionError: session.reportSessionError,
+      }),
+      select: undefined,
+      enabled:
+        !!session.userId &&
+        !!session.client &&
+        (tab === value || (value === "setup" && moderationSetup)),
+    }));
+  }
+  const moderation = resolveSection("moderation");
+  const analysis = resolveSection("analysis");
+  let previousAdmission = $state.raw<typeof moderation>();
+  // Only a Moderation bookmark needs separate Setup admission. Keep the same
+  // query enabled through Settings, unless Analysis already admits the editor.
+  const moderationSetup: boolean = $derived(
+    enteredOnModeration &&
+      tab === "moderation" &&
+      previousAdmission !== analysis &&
+      moderation.isFetchedAfterMount &&
+      moderation.isSuccess &&
+      moderation.data !== "unavailable" &&
+      managesProject(moderation.data.projectSlugId),
   );
+  const setup = resolveSection("setup");
+  const query = $derived(
+    tab === "moderation" ? moderation : analysisActive ? analysis : setup,
+  );
+  function readSection(result: typeof moderation) {
+    return !result.isError || isTransientReadFailure(result.error)
+      ? result.data
+      : undefined;
+  }
+  const resolution = $derived(readSection(query));
+  const settingsOpen = $derived(
+    !!resolution &&
+      resolution !== "unavailable" &&
+      (section === "settings" ||
+        (section === "analysis" && hasSurveyQuestionBookmark(page.url))),
+  );
+  const admission = $derived.by(() => {
+    if (tab !== "moderation" && resolution !== undefined) return query;
+    // A failed refresh also sets isFetchedAfterMount. It cannot admit a
+    // previous visit's cached Setup on a Moderation bookmark.
+    if (previousAdmission) return previousAdmission;
+    if (enteredOnModeration && setup.isFetchedAfterMount && setup.isSuccess)
+      return setup;
+  });
+  // Carry the live observer, not its data: a cached editor can already have
+  // edits before its refresh finishes, and later denials must still retire it.
+  beforeNavigate(() => {
+    previousAdmission = admission;
+  });
+  const management = $derived(admission && readSection(admission));
   const method = $derived(
-    !query.isError || isTransientReadFailure(query.error)
-      ? query.data
-      : undefined,
+    management && management !== "unavailable" ? management.method : undefined,
+  );
+  const setupByMethod = {
+    gathering: PublishedGatheringSetup,
+    polis: PublishedMappingSetup,
+    comparisons: PublishedComparisonSetup,
+    qv: PublishedQvSetup,
+  };
+  const projectSlugId = $derived(
+    resolution && resolution !== "unavailable"
+      ? resolution.projectSlugId
+      : management && management !== "unavailable"
+        ? management.projectSlugId
+        : undefined,
+  );
+  const canManage = $derived(
+    !!method || (moderationSetup && management !== "unavailable"),
   );
 </script>
 
-{#if method && method !== "unavailable" && session.userId && section !== "moderation"}
-  <PublishedSettingsReview
-    {conversationSlugId}
-    userId={session.userId}
-    {method}
-  />
-  <PublishedResultContributors
-    {conversationSlugId}
-    {method}
-    userId={session.userId}
-  />
-{/if}
-<PublishedActivityReadState
-  {query}
-  available={method && method !== "unavailable"}
-/>
-{#if method === "gathering"}
-  {#if analysisActive || section === "moderation"}
-    <ManagedGatheringResponses
-      {conversationSlugId}
-      section={section === "moderation" ? "moderation" : "analysis"}
+{#snippet activityTabs()}
+  <nav aria-label={m.draft_preview_sections()} class={adaptivePillListClass}>
+    <Button
+      variant="unstyled"
+      href={managementConversationHref(conversationSlugId)}
+      class={adaptivePillLinkClass}
+      aria-current={tab === "setup" ? "page" : undefined}
+    >
+      <span class="min-w-0">{m.draft_preview_setup()}</span>
+    </Button>
+    <ModerationLink {conversationSlugId} active={tab === "moderation"} />
+    <Button
+      variant="unstyled"
+      href={managementConversationHref(conversationSlugId, "analysis")}
+      class={adaptivePillLinkClass}
+      aria-current={tab === "analysis" ? "page" : undefined}
+    >
+      <span class="min-w-0">{m.draft_preview_analysis()}</span>
+    </Button>
+  </nav>
+{/snippet}
+
+<div
+  class="contents"
+  {@attach toolbar.register({
+    projectSlugId: () => projectSlugId,
+    activityTabs: () => (canManage && projectSlugId ? activityTabs : undefined),
+  })}
+>
+  <div
+    class="
+      mx-auto w-full max-w-[1008px] min-w-0 p-3
+      empty:hidden
+      md:p-6
+    "
+  >
+    <PublishedActivityReadState
+      {query}
+      available={resolution && resolution !== "unavailable"}
+    />
+    {#if moderationSetup}
+      <PublishedActivityReadState
+        query={setup}
+        available={management && management !== "unavailable"}
+        background
+      />
+    {/if}
+  </div>
+  {#if resolution && resolution !== "unavailable"}
+    {#if tab === "moderation"}
+      {#if resolution.method === "gathering"}
+        <ManagedGatheringResponses {conversationSlugId} section="moderation" />
+      {:else if resolution.method === "polis"}
+        <ManagedMappingModeration {conversationSlugId} />
+      {:else}
+        <ManagedComparisonModeration
+          {conversationSlugId}
+          isQv={resolution.method === "qv"}
+        />
+      {/if}
+    {:else if resolution.method === "gathering" && analysisActive}
+      <ManagedGatheringResponses {conversationSlugId} section="analysis" />
+    {/if}
+  {/if}
+  {#if method && session.userId}
+    {@const Setup = setupByMethod[method]}
+    {@const active = resolution && resolution !== "unavailable"}
+    <!-- Gathering has its own response list on Analysis. -->
+    <Setup
+      {scope}
+      background={!active ||
+        tab === "moderation" ||
+        (analysisActive && method === "gathering")}
+      analysisActive={!!active && analysisActive}
       {settingsOpen}
     />
-  {:else}
-    <PublishedGatheringSetup {conversationSlugId} {section} />
   {/if}
-{:else if method === "comparisons" || (method === "qv" && section === "moderation")}
-  {#if section === "moderation"}
-    <ManagedComparisonModeration {conversationSlugId} />
-  {:else}
-    <PublishedComparisonSetup
-      {conversationSlugId}
-      {analysisActive}
-      {settingsOpen}
-    />
-  {/if}
-{:else if method === "polis"}
-  {#if section === "moderation"}
-    <ManagedMappingModeration {conversationSlugId} />
-  {:else}
-    <PublishedMappingSetup
-      {conversationSlugId}
-      {analysisActive}
-      {settingsOpen}
-    />
-  {/if}
-{:else if method === "qv"}
-  <PublishedQvSetup {conversationSlugId} {analysisActive} {settingsOpen} />
-{/if}
+</div>

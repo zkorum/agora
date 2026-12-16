@@ -4,16 +4,19 @@
     matchQuery,
     useQueryClient,
   } from "@tanstack/svelte-query";
+  import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
 
-  import { comparisonDraftQuery } from "#lib/api/comparison-draft.js";
   import { gatheringDraftQuery } from "#lib/api/gathering-draft.js";
   import type { PostApiV1ConversationManagementResolveData } from "#lib/api/generated/types.gen.js";
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import { mappingDraftQuery } from "#lib/api/mapping-draft.js";
+  import { prioritizingDraftQuery } from "#lib/api/prioritizing-draft.js";
   import { projectManagementNavigationOptions } from "#lib/api/project-management-navigation.js";
-  import { qvDraftQuery } from "#lib/api/qv-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
@@ -27,19 +30,18 @@
     managementConversationHref,
     managementDraftHref,
   } from "./management-navigation.js";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { workspaceSwitcherDescription } from "./workspace-switcher-description.js";
 
   let {
     target,
     dir,
-    compactTitle,
   }: {
     target:
       | { draftSlugId: string }
       | PostApiV1ConversationManagementResolveData["body"];
     dir: "ltr" | "rtl";
-    compactTitle: string | undefined;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -62,8 +64,7 @@
     return [
       mappingDraftQuery(draft).queryKey,
       gatheringDraftQuery(draft).queryKey,
-      comparisonDraftQuery(draft).queryKey,
-      qvDraftQuery(draft).queryKey,
+      prioritizingDraftQuery({ scope: draft }).queryKey,
     ];
   });
   const subscribe = $derived.by(() => {
@@ -101,6 +102,13 @@
       (!navigation.isError || isTransientReadFailure(navigation.error))
       ? navigation.data
       : undefined,
+  );
+  // The sidebar list may not include a newly-created or bookmarked project.
+  const toolbar = getManagementToolbar();
+  onMount(
+    toolbar.register({
+      projectTitle: (id) => (id === projectSlugId ? project?.title : undefined),
+    }),
   );
   const items = $derived.by(() => {
     if (!project) return [];
@@ -141,6 +149,7 @@
     });
   });
   const current = $derived(items.find((item) => item.current));
+  const showRetry = $derived(projectSlugId && showReadRetry(navigation));
 </script>
 
 {#if project && current}
@@ -158,17 +167,28 @@
       <ConversationBadge kind={item.kind} method={item.method} variant="icon" />
     {/snippet}
   </WorkspaceSwitcher>
-{:else if compactTitle}
-  <bdi class="min-w-0 truncate">{compactTitle}</bdi>
-{:else if projectSlugId && navigation.isPending}
-  <Skeleton class="h-6 w-36 max-w-full" />
+{:else if projectSlugId && navigation.isPending && !showRetry}
+  <Skeleton class="h-8 w-11 shrink-0" />
 {/if}
-{#if projectSlugId && navigation.isError}
+{#if showRetry}
   <Button
     size="sm"
     variant="quiet"
+    class="max-md:size-10 max-md:shrink-0 max-md:px-2"
     aria-label={`${m.project_create_conversations()} · ${m.project_create_retry()}`}
+    title={m.project_create_retry()}
     loading={navigation.isFetching}
-    onclick={() => void navigation.refetch()}>{m.project_create_retry()}</Button
+    onclick={() => void navigation.refetch()}
   >
+    {#if !navigation.isFetching}
+      <span
+        class="
+          icon-[lucide--refresh-cw] size-5
+          md:hidden
+        "
+        aria-hidden="true"
+      ></span>
+    {/if}
+    <span class="max-md:sr-only">{m.project_create_retry()}</span>
+  </Button>
 {/if}

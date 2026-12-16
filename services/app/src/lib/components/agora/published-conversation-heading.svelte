@@ -1,7 +1,9 @@
 <script lang="ts">
+  import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
+  import type { ConversationViewKind } from "$ui/agora/view-types.js";
+
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
-  import EmailUpdateLink from "./email-update-link.svelte";
-  import ParticipantShareControl from "./participant-share-control.svelte";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
@@ -9,34 +11,37 @@
     conversationSlugId,
     title,
     description,
+    kind,
+    method,
+    status,
     analysisActive,
+    background,
   }: {
     projectSlugId: string;
     conversationSlugId: string;
     title: string;
     description: string | null | undefined;
+    kind: ConversationViewKind;
+    method?: PrioritizationMethod;
+    status: "open" | "closed";
     analysisActive: boolean;
+    background: boolean;
   } = $props();
+  const toolbar = getManagementToolbar();
 </script>
 
-{#snippet actions()}
-  <div class="flex flex-wrap gap-2">
-    <EmailUpdateLink {projectSlugId} {conversationSlugId} view="new" shortcut />
-    <ParticipantShareControl {conversationSlugId} />
-  </div>
-{/snippet}
-
+<!-- A hidden Setup heading must not take over the active tab's scroll title. -->
 {#if analysisActive}
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <WorkspacePageHeading {title} />
-    {@render actions()}
-  </div>
-{:else}
+  <WorkspacePageHeading {title} />
+{:else if !background}
   <ConversationSetupSummary
     {projectSlugId}
     anchorId={conversationSlugId}
     {title}
     {description}
-    {actions}
+    {kind}
+    {method}
+    {status}
+    settingsHref={toolbar.settingsHref}
   />
 {/if}

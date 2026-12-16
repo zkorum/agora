@@ -456,7 +456,9 @@
     {:else}
       <SettingRow
         title={m.conversation_settings_allow_opinions()}
-        description={m.conversation_settings_participant_submissions_help()}
+        description={linked
+          ? m.published_comparison_vote_only()
+          : m.conversation_settings_participant_submissions_help()}
         icon="plus"
         disabled={pending || comparisonSubmissionsLocked}
         bind:checked={
@@ -476,6 +478,7 @@
     {/if}
     {#if preparingMappingStatements}
       <p
+        role="status"
         class="
           flex items-center gap-3 rounded-xl border border-primary-lighter
           bg-primary-lightest px-4 py-3 text-sm font-semibold text-primary-dark

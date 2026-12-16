@@ -31,8 +31,6 @@
     icon: Snippet<[Item]>;
   } = $props();
 
-  const identityClass =
-    "inline-flex min-w-0 max-w-89.5 items-center gap-1.5 text-sm max-md:[--conversation-icon-padding:3px] md:gap-2 md:text-base/6";
   const itemClass =
     "flex w-full items-center gap-3 rounded-[9px] p-2.5 text-start text-sm/5 text-ink-dark no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-light [@media(max-height:360px)]:py-1";
   const searchable = $derived(shouldShowSelectionSearch(items.length));
@@ -56,11 +54,6 @@
   }
 </script>
 
-{#snippet identity()}
-  {@render icon(current)}
-  <bdi class="min-w-0 truncate">{current.label}</bdi>
-{/snippet}
-
 {#snippet row(item: Item)}
   <span aria-hidden="true">{@render icon(item)}</span>
   <span class="grid min-w-0 flex-1 justify-items-start gap-0.5">
@@ -74,29 +67,26 @@
   {#if item.value === current.value}<Icon name="check" size={16} />{/if}
 {/snippet}
 
-{#if items.length <= 1}
-  <span class={identityClass} title={current.label}>{@render identity()}</span>
-{:else}
+{#if items.length > 1}
   <Popup.Root {...searchable ? {} : { dir }} bind:open>
     <Popup.Trigger
       bind:ref={trigger}
-      class={[
-        identityClass,
-        `
-          min-h-10 cursor-pointer rounded-[9px] border border-transparent
-          bg-transparent px-1 text-start font-normal transition-colors
-          hover:border-sky-lighter hover:bg-sky-lighter
-          focus-visible:outline-2 focus-visible:outline-offset-2
-          focus-visible:outline-primary-base
-          aria-expanded:border-sky-lighter aria-expanded:bg-sky-lighter
-          motion-reduce:transition-none
-          md:px-2
-        `,
-      ]}
+      class="
+        inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer
+        items-center justify-center gap-0.5 rounded-[9px] border
+        border-transparent bg-transparent px-1 transition-colors
+        [--conversation-icon-padding:3px]
+        hover:border-sky-lighter hover:bg-sky-lighter
+        focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-primary-base
+        aria-expanded:border-sky-lighter aria-expanded:bg-sky-lighter
+        motion-reduce:transition-none
+        md:min-h-10 md:gap-1 md:px-2
+      "
       aria-label={triggerLabel}
       title={triggerLabel}
     >
-      {@render identity()}
+      <span aria-hidden="true">{@render icon(current)}</span>
       <Icon name="chevron" size={16} />
     </Popup.Trigger>
     <Popup.Portal>

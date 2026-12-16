@@ -3,20 +3,21 @@
 
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import Button from "$ui/shared/button.svelte";
   import ErrorState from "$ui/shared/error-state.svelte";
-  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { manageHref } from "./management-navigation.js";
 
   let {
     query,
     available,
+    background = false,
   }: {
     query: CreateQueryResult;
     // Only a confirmed missing or inaccessible activity is false.
     available: boolean | undefined;
+    background?: boolean;
   } = $props();
   const showRetry = $derived(showReadRetry(query));
 
@@ -25,20 +26,12 @@
   }
 </script>
 
-{#if available}
-  {#if showRetry}
-    <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3">
-      <p role="status">{m.participant_conversation_load_error()}</p>
-      <Button
-        variant="neutral"
-        size="control"
-        loading={query.isFetching}
-        onclick={retry}
-      >
-        {m.auth_retry()}
-      </Button>
-    </div>
-  {/if}
+{#if background || available}
+  <ActivityReadFeedback
+    {query}
+    pending={false}
+    message={background ? m.conversation_settings_load_error() : undefined}
+  />
 {:else if showRetry}
   <ErrorState
     title={m.participant_conversation_load_error()}
@@ -58,7 +51,9 @@
   />
 {:else}
   <div class="mx-auto grid w-full max-w-3xl gap-4">
-    <LoadingStatus label={m.participant_conversation_loading()} />
+    <span class="sr-only" role="status"
+      >{m.participant_conversation_loading()}</span
+    >
     <Skeleton class="h-9 w-3/4" />
     <Skeleton class="w-5/6" />
     <Skeleton class="h-48 w-full rounded-xl" />

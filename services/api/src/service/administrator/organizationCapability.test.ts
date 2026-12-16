@@ -107,6 +107,7 @@ describe("admin organization management and membership capabilities", () => {
                 WHERE "deleted_at" IS NULL;
             CREATE TABLE "organization_invitation" (
                 "organization_id" integer, "status" text, "recipient_email" text,
+                "inviting_ownership_id" integer,
                 "next_delivery_at" timestamp, "delivery_lease_token" uuid
             );
             CREATE TABLE "email" (

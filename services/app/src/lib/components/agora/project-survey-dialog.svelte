@@ -7,6 +7,8 @@
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
+  import { getDialogHistory } from "$ui/shared/dialog-views.js";
   import Field from "$ui/shared/field.svelte";
   import FieldLabel from "$ui/shared/field-label.svelte";
   import Icon from "$ui/shared/icon.svelte";
@@ -208,9 +210,9 @@
     };
   }
 
-  function startPreview(event: MouseEvent) {
+  function startPreview(event?: MouseEvent) {
     if (disabled || pending || view || !survey?.questions.length) return;
-    if (event.currentTarget instanceof HTMLButtonElement)
+    if (event?.currentTarget instanceof HTMLButtonElement)
       opener = event.currentTarget;
     view = { kind: "preview", survey, page: 0, fromEditor: false };
   }
@@ -376,6 +378,22 @@
       view?.kind === "remove" ||
       (view?.kind === "preview" && view.fromEditor),
   );
+  const track = getDialogHistory();
+  const surveyTitle = $derived(
+    scope === "activity"
+      ? m.activity_survey_title()
+      : m.project_survey_heading(),
+  );
+  function trackStep() {
+    if (!canGoBack || !track) return;
+    return track({
+      guarded: () => pending,
+      dismiss: () => {
+        if (!pending) back();
+      },
+    });
+  }
+  $effect(trackStep);
 
   function advancePreview() {
     if (view?.kind !== "preview") return;
@@ -584,7 +602,13 @@
   </div>
 {/if}
 
+{#snippet editorBack()}
+  <DialogBackButton label={surveyTitle} disabled={pending} onclick={back} />
+{/snippet}
+
 <EditorDialog
+  internal
+  reopen={baseline ? startEdit : startPreview}
   headingRole={confirmation ? "confirmation" : undefined}
   dirty={!!baseline &&
     (JSON.stringify({ questions, choices }) !== baseline.openingQuestions ||
@@ -616,15 +640,15 @@
           disabled,
         }
       : undefined}
-  backOnDismiss={canGoBack ? back : undefined}
+  backAction={canGoBack ? editorBack : undefined}
   {dir}
   title={view?.kind === "preview"
     ? m.authoring_preview()
     : view?.kind === "review"
       ? m.project_survey_review_confirm_title()
-      : scope === "activity"
-        ? m.activity_survey_title()
-        : m.project_survey_heading()}
+      : view?.kind === "remove"
+        ? m.survey_remove()
+        : surveyTitle}
   description={view?.kind === "preview"
     ? m.project_survey_preview_help()
     : view?.kind === "review"
@@ -651,6 +675,11 @@
     }
   }
   contentProps={{
+    onEscapeKeydown(event: KeyboardEvent) {
+      if (!canGoBack) return;
+      event.preventDefault();
+      if (!pending) back();
+    },
     onOpenAutoFocus: (event: Event) => {
       if (
         focusQuestion &&
@@ -669,7 +698,7 @@
     },
     class: confirmation
       ? "bg-sky-white"
-      : "h-[min(880px,calc(100dvh-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
+      : "h-[min(880px,calc(var(--viewport-height)-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
     onCloseAutoFocus: (event: Event) => {
       if (view) {
         event.preventDefault();
@@ -692,10 +721,10 @@
 >
   <!-- Keep native number inputs mounted behind removal confirmation: browsers
        do not expose partial text such as "-" for reconstruction on Back. -->
-  {#if view?.kind === "edit" || view?.kind === "remove"}
+  {#if view && baseline}
     <form
       id={`${id}-form`}
-      hidden={view.kind === "remove"}
+      hidden={view.kind !== "edit"}
       class={["min-w-0 grid-cols-1 gap-4", view.kind === "edit" && "grid"]}
       novalidate
       aria-busy={pending}
@@ -1066,7 +1095,7 @@
         >
           {m.authoring_preview()}
         </Button>
-        {#if baseline?.editor.survey}
+        {#if baseline.editor.survey}
           <Button
             id={`${id}-open-remove`}
             variant="danger"
@@ -1152,13 +1181,7 @@
         onprevious={() => {
           goToPage(current.page - 1);
         }}
-      >
-        {#if current.fromEditor}
-          <Button variant="quiet" size="control" onclick={back}
-            >{m.project_survey_back()}</Button
-          >
-        {/if}
-      </ProjectSurveyNavigation>
+      />
     {:else if view?.kind === "remove"}
       <Button variant="neutral" size="control" disabled={pending} onclick={back}
         >{m.project_survey_back()}</Button

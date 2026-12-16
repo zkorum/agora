@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy, type Snippet, untrack } from "svelte";
+  import {
+    createQuery,
+    type CreateQueryResult,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
+  import { onDestroy, type Snippet, tick, untrack } from "svelte";
 
   import { defaultGatheringResponseFormat } from "#lib/api/agora/draft-authoring.js";
   import {
@@ -11,7 +15,11 @@
     clearUnavailableDraftReads,
     refreshDraftOverview,
   } from "#lib/api/draft-cache.js";
-  import { confirmDraftSave } from "#lib/api/draft-save-recovery.js";
+  import {
+    confirmDraftSave,
+    type DraftSaveReceipt,
+    isDraftAccessDenied,
+  } from "#lib/api/draft-save-recovery.js";
   import { gatheringAmendmentPreviewOptions } from "#lib/api/gathering-amendment-preview.js";
   import {
     discardGatheringDraft,
@@ -26,7 +34,10 @@
     linkedReviewForPreview,
     linkedReviewOptions,
   } from "#lib/api/linked-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
@@ -35,14 +46,22 @@
   import { reviewGatheringDraft } from "$logic/agora/draft-edit-review.js";
   import { combineDraftReviews } from "$logic/agora/draft-save-review.js";
   import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
+  import {
+    getProjectBodyStatus,
+    projectBodyCharacterLimit,
+  } from "$logic/agora/project-rich-text.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
+  import {
+    formatCharacterCount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
+  import type { DraftSaveOperation } from "$state/agora/draft-save.js";
   import {
     getDraftSettingsEdits,
     reviewStagedSettings,
     stageReviewedSettings,
   } from "$state/agora/draft-settings.js";
   import {
-    type GatheringDraftAttempt,
     type GatheringDraftPatch,
     type GatheringDraftSnapshot,
     type GatheringVisibilityChange,
@@ -52,6 +71,8 @@
   import GatheringResponseFormatSummary from "$ui/agora/gathering-response-format-summary.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import Panel from "$ui/shared/panel.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
   import Select from "$ui/shared/select.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
@@ -65,10 +86,13 @@
   import { MAX_LENGTH_CONVERSATION_TITLE } from "../../../../../shared/src/shared.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import type { AuthoringContent } from "./conversation-authoring.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
+  import DraftMethodGuide from "./draft-method-guide.svelte";
+  import DraftSaveCheck from "./draft-save-check.svelte";
   import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
@@ -76,11 +100,10 @@
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
   import {
     managementConversationHref,
-    managementDraftHref,
     managementProjectSlugHref,
   } from "./management-navigation.js";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import DraftPublication from "./mapping-draft-publication.svelte";
-  import { organizationBackLink } from "./organization-navigation.js";
   import { practiceProject } from "./practice-project.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SeedContentPanel from "./seed-content-panel.svelte";
@@ -89,14 +112,15 @@
     draftSlugId,
     settings,
     fallback,
-    fallbackResolved,
+    failedLookup,
   }: {
     draftSlugId: string;
     settings: boolean;
-    fallback: Snippet;
-    fallbackResolved: boolean;
+    fallback: Snippet<[CreateQueryResult | undefined]>;
+    failedLookup: CreateQueryResult | undefined;
   } = $props();
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const cache = useQueryClient();
   const settingsEdits = getDraftSettingsEdits();
   const settingsKey = $derived(`gathering:${session.userId}:${draftSlugId}`);
@@ -128,6 +152,7 @@
   function clearUnavailableDraft() {
     clearDraftEdits();
     modalBase = undefined;
+    details = undefined;
     visibilityEdit = undefined;
     discardOpen = false;
     discardTarget = undefined;
@@ -230,6 +255,28 @@
     edit?.patch.descriptionHtml ?? draft?.change.conversationBody ?? "",
   );
   const description = $derived(htmlToCountedText(descriptionHtml));
+  const detailsFormId = $props.id();
+  let details = $state<{
+    opener: HTMLElement;
+    focusDescription: boolean;
+    initialTitle: string;
+    initialDescription: string;
+    title: string;
+    descriptionHtml: string;
+  }>();
+  const detailsChanged = $derived(
+    !!details &&
+      (details.title !== details.initialTitle ||
+        details.descriptionHtml !== details.initialDescription),
+  );
+  const bodyStatus = $derived(
+    getProjectBodyStatus(details?.descriptionHtml ?? ""),
+  );
+  const detailsValid = $derived(
+    !!details?.title.trim() &&
+      details.title.length <= MAX_LENGTH_CONVERSATION_TITLE &&
+      !bodyStatus.failure,
+  );
   const savedOrStagedCollectionVisibility = $derived(
     keptVisibility?.change.responseVisibility ??
       draft?.change.responseVisibility ??
@@ -289,7 +336,8 @@
       return undefined;
     }
   });
-  let busy = $state(false);
+  let operation = $state<DraftSaveOperation>();
+  const busy = $derived(operation !== undefined);
   let notice = $state<"saved" | "conflict" | "failed">();
   type Current = NonNullable<typeof result>;
   type Review = ReturnType<typeof review>;
@@ -322,6 +370,7 @@
       settingsDisabled: () => pending || !!modalBase,
       isAvailable: () =>
         !!result &&
+        !details &&
         !previewConflict &&
         !!previewReview &&
         !pending &&
@@ -338,15 +387,18 @@
       getInput: getPreview,
       getPreparation: () => {
         if (!sourceId) return undefined;
-        if (copies.isError || copies.data?.kind === "changed")
+        if (showReadRetry(copies) || copies.data?.kind === "changed")
           return {
             kind: "unavailable",
-            message: copies.isError
+            message: showReadRetry(copies)
               ? m.authoring_action_failed()
               : m.mapping_draft_conflict(),
-            retry: () => {
-              void linked.refetch();
-              void copies.refetch();
+            recovery: {
+              loading: linked.isFetching || copies.isFetching,
+              retry: () => {
+                void linked.refetch();
+                void copies.refetch();
+              },
             },
           };
         if (!copies.data) return { kind: "loading" };
@@ -359,33 +411,15 @@
   let discardStatus = $state<
     "review" | "saving" | "checking" | "unknown" | "failed"
   >("review");
+  const discardBusy = $derived(
+    discardStatus === "saving" || discardStatus === "checking",
+  );
   let mounted = true;
   const lifetime = new AbortController();
   onDestroy(() => {
     mounted = false;
     lifetime.abort();
   });
-
-  let undoVisibility: (() => void) | undefined;
-  async function closeSettings() {
-    const href = managementDraftHref(draftSlugId);
-    const previous = organizationBackLink({
-      origin: page.state.previousScreen,
-      observedPush: true,
-      replace: (target) => goto(target, { replace: true }),
-    });
-    try {
-      if (previous?.href === new URL(href, location.origin).href)
-        await previous.follow();
-      else await goto(href, { replace: true });
-    } catch (error) {
-      // DraftSettings rolls back its own staging if navigation fails.
-      if (mounted) undoVisibility?.();
-      throw error;
-    } finally {
-      undoVisibility = undefined;
-    }
-  }
 
   function changeVisibility(change: GatheringVisibilityChange) {
     if (!result || pending || !visibilityEditable) return;
@@ -407,12 +441,6 @@
     const store = getScope().visibility;
     const previous = keptVisibility;
     const change = visibilityEdit;
-    undoVisibility = () => {
-      if (store !== getScope().visibility || !result) return;
-      if (previous) store.set(draftSlugId, previous);
-      else store.delete(draftSlugId);
-      visibilityEdit = change;
-    };
     if (
       matchesVisibility({
         saved: visibilityEdit.original.draft.change,
@@ -423,6 +451,12 @@
     else store.set(draftSlugId, visibilityEdit);
     visibilityEdit = undefined;
     notice = undefined;
+    return () => {
+      if (store !== getScope().visibility || !result) return;
+      if (previous) store.set(draftSlugId, previous);
+      else store.delete(draftSlugId);
+      visibilityEdit = change;
+    };
   }
 
   function showDiscard() {
@@ -510,12 +544,63 @@
 
   function stage(change: GatheringDraftPatch) {
     if (!result || pending) return false;
-    getScope().edits.set(draftSlugId, {
-      original: edit?.original ?? modalBase?.original ?? result,
-      patch: { ...edit?.patch, ...change },
-    });
+    const original = edit?.original ?? modalBase?.original ?? result;
+    const patch = { ...edit?.patch, ...change };
+    const mine = gatheringProposal(patch);
+    const edits = getScope().edits;
+    if (
+      mine &&
+      reviewGatheringDraft({ original, current: original, mine }).kind ===
+        "satisfied"
+    )
+      edits.delete(draftSlugId);
+    else edits.set(draftSlugId, { original, patch });
     notice = undefined;
     return true;
+  }
+
+  function startDetails({
+    event,
+    focusDescription,
+  }: {
+    event: MouseEvent;
+    focusDescription: boolean;
+  }) {
+    if (
+      !result ||
+      pending ||
+      settings ||
+      !(event.currentTarget instanceof HTMLElement)
+    )
+      return;
+    trackModal(true);
+    details = {
+      opener: event.currentTarget,
+      focusDescription,
+      initialTitle: title,
+      initialDescription: descriptionHtml,
+      title,
+      descriptionHtml,
+    };
+  }
+
+  async function closeDetails() {
+    const opener = details?.opener;
+    details = undefined;
+    trackModal(false);
+    await tick();
+    if (mounted && opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+
+  function keepDetails(event: SubmitEvent) {
+    event.preventDefault();
+    if (!details || pending || !detailsChanged || !detailsValid) return;
+    const patch: GatheringDraftPatch = {};
+    if (details.title !== details.initialTitle)
+      patch.title = details.title.trim();
+    if (details.descriptionHtml !== details.initialDescription)
+      patch.descriptionHtml = bodyStatus.html;
+    if (stage(patch)) void closeDetails();
   }
 
   function stageFormat(next: GatheringResponseFormat) {
@@ -549,35 +634,33 @@
           (!format.success && !plannedAmendment) ||
           (!!edit.patch.content && !validatedSeeds))),
   );
-  const proposal = $derived.by(() => {
-    if (!edit) return;
-    const {
-      title: editedTitle,
-      descriptionHtml,
-      content: editedContent,
-      ...choices
-    } = edit.patch;
-    const submitted: GatheringDraftChange = {
+  function gatheringProposal({
+    title,
+    descriptionHtml,
+    content,
+    ...choices
+  }: GatheringDraftPatch): GatheringDraftChange | undefined {
+    const format = content && gatheringResponseFormat.safeParse(content.format);
+    if (format && !format.success) return;
+    return {
       ...choices,
-      ...(editedTitle === undefined
-        ? {}
-        : { conversationTitle: editedTitle.trim() }),
+      ...(title === undefined ? {} : { conversationTitle: title.trim() }),
       ...(descriptionHtml === undefined
         ? {}
         : { conversationBody: descriptionHtml }),
-      ...(editedContent && format.success
+      ...(content && format
         ? {
             responseSetup: {
               responseFormat: format.data,
-              seedGatheringResponses: editedContent.responses.map(
+              seedGatheringResponses: content.responses.map(
                 ({ answers }) => answers,
               ),
             },
           }
         : {}),
     };
-    return submitted;
-  });
+  }
+  const proposal = $derived(edit && gatheringProposal(edit.patch));
 
   function review(current: Current) {
     // Visibility is staged in Settings but saved as a method field. Its
@@ -707,10 +790,28 @@
       edit === staged.edit &&
       keptVisibility === staged.keptVisibility &&
       keptSettings === staged.keptSettings;
-    busy = true;
+    // Keep the submitted values visible until the saved revision (or a later
+    // one) replaces them. A failed refresh only needs another Setup read.
+    async function refreshConfirmed(receipt: DraftSaveReceipt) {
+      const latest = await readFreshSettings();
+      if (
+        !active() ||
+        owner.attempts.get(draftSlugId)?.receipt !== receipt ||
+        (query.data?.kind !== "published" &&
+          (!latest || latest.draft.revision <= receipt.expectedRevision))
+      )
+        return;
+      clearDraftEdits();
+      notice = "saved";
+    }
+    operation = checkOnly ? "checking" : "saving";
     notice = undefined;
     try {
-      let receipt: GatheringDraftAttempt | undefined = attempt;
+      if (attempt?.kind === "refreshing") {
+        await refreshConfirmed(attempt.receipt);
+        return;
+      }
+      let receipt = attempt?.receipt;
       let submitted: GatheringDraftSubmission | undefined;
       if (!checkOnly) {
         const current = await readFreshSettings();
@@ -748,34 +849,24 @@
         }
         submitted = submission(decision.changes);
         receipt = {
+          draftSlugId,
           saveId: crypto.randomUUID(),
           expectedRevision: decision.expectedRevision,
         };
-        owner.attempts.set(draftSlugId, receipt);
+        owner.attempts.set(draftSlugId, { kind: "unconfirmed", receipt });
       }
       if (!receipt) return;
       const ownsReceipt = () =>
-        active() && owner.attempts.get(draftSlugId) === receipt;
-      function report(error: unknown) {
-        if (!ownsReceipt()) return;
-        if (hasHttpStatus(error, [401, 403, 404])) {
-          clearUnavailableDraft();
-          clearUnavailableDraftReads({
-            cache,
-            filters: { queryKey: [gatheringDraftKey, userId, draftSlugId] },
-          });
-          void query.refetch();
-        }
-        session.reportSessionError(error);
-      }
-      const body = submitted && { draftSlugId, ...receipt, ...submitted };
+        active() && owner.attempts.get(draftSlugId)?.receipt === receipt;
+      const body = submitted && { ...receipt, ...submitted };
       try {
         const confirmed = await confirmDraftSave({
           client,
-          draftSlugId,
           ...receipt,
           signal: lifetime.signal,
-          onReadError: report,
+          onReadError(error) {
+            if (ownsReceipt()) session.reportSessionError(error);
+          },
           write: body
             ? () =>
                 saveGatheringDraft({
@@ -787,8 +878,17 @@
         });
         if (!confirmed || !ownsReceipt()) return;
       } catch (error) {
-        report(error);
         if (!ownsReceipt()) return;
+        session.reportSessionError(error);
+        if (isDraftAccessDenied(error)) {
+          clearUnavailableDraft();
+          clearUnavailableDraftReads({
+            cache,
+            filters: { queryKey: [gatheringDraftKey, userId, draftSlugId] },
+          });
+          void query.refetch();
+          return;
+        }
         if (checkOnly || isUncertainWrite(error)) return;
         owner.attempts.delete(draftSlugId);
         if (hasHttpStatus(error, 409)) {
@@ -799,16 +899,15 @@
         return;
       }
       // The exact receipt, not the current field values, proves our save.
-      clearDraftEdits();
-      notice = "saved";
+      owner.attempts.set(draftSlugId, { kind: "refreshing", receipt });
       refreshDraftOverview({ cache, userId, projectSlugId });
-      await readFreshSettings();
+      await refreshConfirmed(receipt);
     } catch (error) {
       if (!active()) return;
       session.reportSessionError(error);
       if (!attempt && !notice) notice = "failed";
     } finally {
-      busy = false;
+      operation = undefined;
     }
   }
 
@@ -856,21 +955,10 @@
 
 <svelte:window ononline={check} onpageshow={check} />
 
-{#if query.isError && !(query.data?.kind === "unavailable" && fallbackResolved)}
-  <p role="status">{m.project_create_workspace_error()}</p>
-  <Button
-    class="justify-self-start"
-    variant="neutral"
-    onclick={() => void query.refetch()}
-  >
-    {m.project_create_retry()}
-  </Button>
-{/if}
-
 {#if query.data?.kind === "unavailable" && wasGathering}
   <p role="status">{m.project_create_not_found()}</p>
 {:else if query.data?.kind === "unavailable" || query.data?.kind === "discarded"}
-  {@render fallback()}
+  {@render fallback(query.isError ? query : failedLookup)}
 {:else if published}
   <Button
     variant="quiet"
@@ -888,64 +976,150 @@
   <!-- The route is keyed by account and draft. Child query observers can
        still run after the draft is cleared but before this branch unmounts. -->
   {@const projectSlugId = untrack(() => draft.projectSlugId)}
-  <Button
-    variant="quiet"
-    class="justify-self-start"
-    href={managementProjectSlugHref(projectSlugId)}
-    >{m.project_draft_back_to_project()}</Button
-  >
-  <ConversationSetupSummary
-    {projectSlugId}
-    draft
-    anchorId={draftSlugId}
-    disabled={pending}
-    title={title.trim() || m.project_workspace_activity_untitled()}
-  >
-    <Field
-      label={m.conversation_settings_name()}
-      bind:value={() => title, (value: string) => stage({ title: value })}
-      readonly={pending}
-      inputProps={{ maxlength: MAX_LENGTH_CONVERSATION_TITLE }}
-    />
-    <RichTextEditor
-      label={m.conversation_settings_description()}
-      value={descriptionHtml}
-      onValueChange={(value: string) => stage({ descriptionHtml: value })}
-      disabled={pending}
-      placeholder={m.conversation_settings_add_description()}
-      invalidMessage={undefined}
-      countLabel=""
-    />
-  </ConversationSetupSummary>
-  {#if result.amendmentSource}
-    <h2 class="text-title-sm font-semibold">{m.gather_amend()}</h2>
-    <Button
-      variant="quiet"
-      class="justify-self-start"
-      href={managementConversationHref(
-        result.amendmentSource.conversationSlugId,
-      )}>{result.amendmentSource.title}</Button
-    >
-    <p>{m.linked_picker_all_help()}</p>
-    <SettingRow
-      title={m.linked_create_close_source({
-        title: result.amendmentSource.title,
-      })}
-      icon="check"
-      bind:checked={
-        () => closeSourceOnPublish ?? false,
-        (checked: boolean) => stage({ closeSourceOnPublish: checked })
-      }
-      disabled={pending}
-    />
+  {#if !settings && !attempt}
+    <ActivityReadFeedback {query} />
   {/if}
+  <div
+    class="min-w-0"
+    {@attach toolbar.register({ projectSlugId: () => projectSlugId })}
+  >
+    <ConversationSetupSummary
+      {projectSlugId}
+      anchorId={draftSlugId}
+      kind="gathering"
+      status="draft"
+      disabled={pending || settings}
+      title={title.trim() || m.project_workspace_activity_untitled()}
+      description={descriptionHtml}
+      oneditname={(event: MouseEvent) => {
+        startDetails({ event, focusDescription: false });
+      }}
+      oneditdescription={(event: MouseEvent) => {
+        startDetails({ event, focusDescription: true });
+      }}
+    />
+  </div>
+  {#if details}
+    <EditorDialog
+      bind:open={
+        () => true,
+        (next) => {
+          if (!next) void closeDetails();
+        }
+      }
+      dirty={detailsChanged}
+      busy={pending}
+      title={details.focusDescription
+        ? m.conversation_settings_edit_description()
+        : m.conversation_settings_edit_name()}
+      {dir}
+      closeLabel={m.workspace_dialog_close()}
+      variant="composer"
+    >
+      <form id={detailsFormId} class="grid gap-3" onsubmit={keepDetails}>
+        <Field
+          label={m.conversation_settings_name()}
+          bind:value={details.title}
+          readonly={pending}
+          inputProps={{
+            maxlength: MAX_LENGTH_CONVERSATION_TITLE,
+            required: true,
+            dir: "auto",
+          }}
+          error={!details.title.trim()
+            ? m.conversation_settings_name_required()
+            : undefined}
+        />
+        <RichTextEditor
+          label={m.conversation_settings_description()}
+          value={details.descriptionHtml}
+          onValueChange={(value: string) => {
+            if (details) details.descriptionHtml = value;
+          }}
+          onready={(field: HTMLElement) => {
+            if (details?.focusDescription) field.focus();
+          }}
+          disabled={pending}
+          placeholder={m.conversation_settings_add_description()}
+          invalidMessage={bodyStatus.failure === "html_too_long"
+            ? m.project_body_html_too_long()
+            : bodyStatus.failure
+              ? m.conversation_settings_description_too_long({
+                  limit: formatExactAmount(projectBodyCharacterLimit),
+                })
+              : undefined}
+          countLabel={formatCharacterCount({
+            count: bodyStatus.characterCount,
+            limit: projectBodyCharacterLimit,
+          })}
+        />
+      </form>
+      {#snippet footer(requestCancel: () => void)}
+        <Button variant="neutral" onclick={requestCancel}
+          >{m.project_create_cancel()}</Button
+        >
+        <Button
+          type="submit"
+          form={detailsFormId}
+          variant="solid"
+          disabled={pending || !detailsChanged || !detailsValid}
+          >{m.authoring_done()}</Button
+        >
+      {/snippet}
+    </EditorDialog>
+  {/if}
+  <DraftMethodGuide
+    kind="gathering"
+    selected={result.amendmentSource || plannedAmendment
+      ? "amend"
+      : previewReview?.kind === "none"
+        ? "new"
+        : undefined}
+    {dir}
+  />
+  {#if result.amendmentSource}
+    <Panel
+      appearance="activity"
+      title={m.gather_amend()}
+      description={m.linked_picker_all_help()}
+    >
+      <div class="grid min-w-0 gap-3">
+        <Button
+          variant="quiet"
+          class="justify-self-start"
+          href={managementConversationHref(
+            result.amendmentSource.conversationSlugId,
+          )}>{result.amendmentSource.title}</Button
+        >
+        <SettingRow
+          title={m.linked_create_close_source({
+            title: result.amendmentSource.title,
+          })}
+          icon="check"
+          bind:checked={
+            () => closeSourceOnPublish ?? false,
+            (checked: boolean) => stage({ closeSourceOnPublish: checked })
+          }
+          disabled={pending}
+        />
+      </div>
+    </Panel>
+  {/if}
+  <LiveLinkedDraftReview
+    bind:this={linkedEditor}
+    query={linked}
+    disabled={pending || dirty}
+    {projectSlugId}
+    targetType="gathering"
+    onsaved={() => void query.refetch()}
+  />
   {#if settings}
     <DraftSettings
       {settingsKey}
       additionalEdited={!!visibilityEdit}
       {result}
-      onclose={closeSettings}
-      stale={pending || query.isError || query.isFetching}
+      {query}
+      {pending}
       setupDirty={!!edit || !!keptVisibility || discardOpen}
       additionalInvalid={!!visibilityEdit && !visibilityEditable}
       additionalBusy={busy}
@@ -976,11 +1150,12 @@
               result.amendmentSource.responseVisibility === "facilitators"}
             {dir}
           />
-        {:else if linked.isError}
-          <p role="status">{m.authoring_action_failed()}</p>
-          <Button variant="neutral" onclick={() => void linked.refetch()}>
-            {m.project_create_retry()}
-          </Button>
+        {:else if showReadRetry(linked)}
+          <ReadRetry
+            message={m.authoring_action_failed()}
+            loading={linked.isFetching}
+            retry={() => void linked.refetch()}
+          />
         {:else if linked.data?.review.kind === "none"}
           <Select
             type="single"
@@ -1053,8 +1228,8 @@
       onclose={closeConflict}
     />
   {/if}
-  {#if attempt && !busy}
-    <p role="status">{m.mapping_draft_unconfirmed()}</p>
+  {#if attempt}
+    <DraftSaveCheck status={attempt.kind} {operation} {check} />
   {:else if notice}<p role="status"
       >{notice === "saved"
         ? m.published_mapping_changes_saved()
@@ -1062,19 +1237,6 @@
           ? m.mapping_draft_conflict()
           : m.authoring_action_failed()}</p
     >{/if}
-  <LiveLinkedDraftReview
-    bind:this={linkedEditor}
-    value={linked.data}
-    error={linked.error}
-    disabled={pending || dirty}
-    {projectSlugId}
-    targetType="gathering"
-    onrefresh={async () => {
-      const result = await linked.refetch();
-      return result.isSuccess ? result.data : undefined;
-    }}
-    onsaved={() => void query.refetch()}
-  />
   <div class="flex flex-wrap gap-2">
     {#if result.publicationOwners?.length}
       <DraftPublication
@@ -1095,20 +1257,15 @@
         {m.participant_statement_draft_discard()}
       </Button>
     {/if}
-    {#if attempt && !busy}
-      <Button variant="neutral" loading={busy} onclick={check}>
-        {m.project_create_check_again()}
-      </Button>
-    {/if}
   </div>
-{:else if !query.isError}
-  <Skeleton class="h-24 w-full rounded-xl" />
+{:else}
+  <ActivityReadFeedback {query} pending />
 {/if}
 
 <EditorDialog
   bind:open={discardOpen}
   dirty={false}
-  busy={discardStatus === "saving" || discardStatus === "checking"}
+  busy={discardBusy}
   guardNavigation={false}
   {dir}
   headingRole="confirmation"
@@ -1123,22 +1280,18 @@
 </EditorDialog>
 
 {#snippet discardFooter(close: () => void)}
-  <Button variant="neutral" onclick={close}>{m.project_create_cancel()}</Button>
-  {#if discardStatus === "review" || discardStatus === "saving"}
+  <Button variant="neutral" disabled={discardBusy} onclick={close}
+    >{m.project_create_cancel()}</Button
+  >
+  {#if discardStatus !== "failed"}
     <Button
       variant="solid"
-      loading={discardStatus === "saving"}
-      onclick={() => void discard(false)}
+      loading={discardBusy}
+      onclick={() => void discard(discardStatus === "unknown")}
     >
-      {m.participant_statement_draft_discard()}
-    </Button>
-  {:else if discardStatus === "unknown" || discardStatus === "checking"}
-    <Button
-      variant="solid"
-      loading={discardStatus === "checking"}
-      onclick={() => void discard(true)}
-    >
-      {m.project_create_check_again()}
+      {discardStatus === "unknown" || discardStatus === "checking"
+        ? m.project_create_check_again()
+        : m.participant_statement_draft_discard()}
     </Button>
   {/if}
 {/snippet}

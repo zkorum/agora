@@ -47,16 +47,49 @@ export function managementConversationHref(
   );
 }
 
+export function managementConversationTab({
+  section,
+  url,
+}: {
+  section: string | undefined;
+  url: { searchParams: Pick<URLSearchParams, "get"> };
+}): "setup" | "analysis" | "moderation" {
+  const tab = section === "settings" ? url.searchParams.get("from") : section;
+  return tab === "analysis" || tab === "moderation" ? tab : "setup";
+}
+
+interface ActivitySettingsLocation {
+  conversationSlugId: string;
+  tab: ReturnType<typeof managementConversationTab>;
+  search: string;
+}
+
 export function activitySettingsHref({
   conversationSlugId,
-  analysisSearch,
-}: {
-  conversationSlugId: string;
-  analysisSearch?: string;
-}) {
+  tab,
+  search,
+}: ActivitySettingsLocation) {
   const href = managementConversationHref(conversationSlugId, "settings");
-  if (analysisSearch === undefined) return href;
-  const search = new SvelteURLSearchParams(analysisSearch);
-  search.set("from", "analysis");
-  return `${href}?${search.toString()}`;
+  if (tab === "setup") return href;
+  const params = new SvelteURLSearchParams(tab === "analysis" ? search : "");
+  params.set("from", tab);
+  return `${href}?${params.toString()}`;
+}
+
+export function activitySettingsParentHref({
+  conversationSlugId,
+  tab,
+  search,
+}: ActivitySettingsLocation) {
+  const href = managementConversationHref(
+    conversationSlugId,
+    tab === "setup" ? undefined : tab,
+  );
+  if (tab !== "analysis") return href;
+  const params = new SvelteURLSearchParams(search);
+  params.delete("from");
+  params.delete("surveyQuestion");
+  params.delete("surveyVersion");
+  const query = params.toString();
+  return query ? `${href}?${query}` : href;
 }

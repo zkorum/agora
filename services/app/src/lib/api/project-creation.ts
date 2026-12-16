@@ -10,11 +10,15 @@ import {
   postApiV1ProjectManagementCreate,
   postApiV1ProjectManagementCreateOptions,
 } from "./generated/sdk.gen.js";
+import type { PostApiV1ProjectManagementCreateOptionsResponse } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
+
+export type ProjectCreationOrganization =
+  PostApiV1ProjectManagementCreateOptionsResponse["organizations"][number];
 
 export interface ProjectCreationApi<Project> {
   getCreationOptions: () => Promise<{
-    organizations: readonly { value: string; label: string }[];
+    organizations: readonly ProjectCreationOrganization[];
     defaultOwner: string | undefined;
   }>;
   create: (form: CreateProjectInput) => Promise<

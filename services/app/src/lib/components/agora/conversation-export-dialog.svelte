@@ -13,6 +13,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -139,9 +140,19 @@
     revision++;
     open = true;
   }
+  let refreshingRevision = $state<number>();
+  const refreshing = $derived(refreshingRevision === revision);
   async function refresh() {
+    if (refreshing || requesting || readiness.isFetching || history.isFetching)
+      return;
+    const current = revision;
+    refreshingRevision = current;
     notice = undefined;
-    await Promise.all([readiness.refetch(), history.refetch()]);
+    try {
+      await Promise.all([readiness.refetch(), history.refetch()]);
+    } finally {
+      if (refreshingRevision === current) refreshingRevision = undefined;
+    }
   }
   function getScrollBody() {
     return dialog?.querySelector("[data-dialog-scroll-body]");
@@ -208,6 +219,14 @@
   }
 </script>
 
+{#snippet historyBack()}
+  <DialogBackButton
+    id={`${uid}-back`}
+    label={m.conversation_export_back()}
+    onclick={back}
+  />
+{/snippet}
+
 <ConversationExportTrigger
   id={triggerId}
   bind:ref={trigger}
@@ -220,9 +239,15 @@
   title={selected
     ? m.conversation_export_details()
     : m.conversation_export_title()}
+  backAction={selected ? historyBack : undefined}
   closeLabel={m.workspace_dialog_close()}
   bind:contentRef={dialog}
   contentProps={{
+    onEscapeKeydown(event: KeyboardEvent) {
+      if (!selected) return;
+      event.preventDefault();
+      void back();
+    },
     onCloseAutoFocus: (event: Event) => {
       if (trigger?.isConnected) {
         event.preventDefault();
@@ -231,16 +256,6 @@
     },
   }}
 >
-  {#snippet backAction()}
-    {#if selected}
-      <DialogBackButton
-        id={`${uid}-back`}
-        iconOnly
-        label={m.conversation_export_back()}
-        onclick={back}
-      />
-    {/if}
-  {/snippet}
   <div class="pt-4">
     {#if open && selected}
       {#key selected}
@@ -326,17 +341,19 @@
             <Button
               variant="neutral"
               size="control"
-              disabled={readiness.isFetching ||
-                history.isFetching ||
-                requesting}
+              loading={refreshing}
+              disabled={!refreshing &&
+                (readiness.isFetching || history.isFetching || requesting)}
               onclick={refresh}
             >
-              <span class="icon-[lucide--refresh-cw] size-4" aria-hidden="true"
-              ></span>
+              {#if !refreshing}<span
+                  class="icon-[lucide--refresh-cw] size-4"
+                  aria-hidden="true"
+                ></span>{/if}
               {m.conversation_export_refresh()}
             </Button>
           </div>
-          {#if readiness.isError || history.isError}
+          {#if showReadRetry(readiness) || showReadRetry(history)}
             <p role="alert">{m.conversation_export_read_error()}</p>
           {/if}
           {#if historyRows}
@@ -381,7 +398,7 @@
             {#if !historyRows.length}<p class="text-ink-light"
                 >{m.conversation_export_empty()}</p
               >{/if}
-          {:else if history.isPending}
+          {:else if history.isPending && !showReadRetry(history)}
             <p role="status">{m.conversation_export_loading()}</p>
           {/if}
         </section>

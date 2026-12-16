@@ -15,10 +15,21 @@ network boundary when testing failures.
   activity. **Duplicate** opens an independent draft
   in the same project using the saved setup and organizer seeds. Source links,
   participant submissions and results are not copied.
-- Open **Preview** from each of the five draft editors. Check staged edits,
+- **New activity** offers Gathering, Mapping and Prioritizing. Switch a
+  Prioritizing draft between Pairwise, Best–Worst and Quadratic voting. Save
+  and reopen the same bookmark to check statement order and linked sources.
+- Drop a draft save reply. **Check again** checks the save receipt; **Check
+  status** refreshes a linked activity. Once the save is confirmed, a failed
+  Setup refresh should retry only that read. Verify a single write throughout.
+- Open **Preview** for each of the five methods. Check staged edits,
   desktop and mobile layouts, and return focus. Practice votes, statements,
   responses and survey answers disappear on close and must never reach the
   live API, History or community results.
+- Stage a published edit. Move between Setup, Moderation (including QV reports),
+  Analysis and Settings. Check that **Done** returns to the opening tab,
+  leaving the activity prompts, and **Save** reviews all staged changes together.
+  QV ranking changes stay in Preview until saved separately under Analysis in
+  Activity settings. **Calculate rankings** uses the saved configuration.
 - `/history` shows projects and activities opened in the participant view.
   Guests keep visits in tab memory; signing in starts the account’s separate
   cross-device History. Each destination expires 30 days after its last visit,
@@ -82,13 +93,23 @@ network boundary when testing failures.
 - In signed **Project settings**, check managing organizations and pending
   ownership offers separately from public credits. Verify direct addition for
   an organization you administer, invitation and cancellation for another,
-  and protection of the last owner. Reload to confirm changes independently
-  of saving project details. A private project from an earlier session must never
+  and protection of the last owner. From an owner row, open the editable
+  profile or Members for an organization you administer, or the public
+  profile for another organization. Both header and browser Back should
+  return focus to the originating link or menu button, including in a
+  filtered **View all** list. Reload to confirm changes independently of
+  saving project details. A private project from an earlier session must never
   appear as a project of the next account.
 - Project ownership invitations appear under **My Organizations → Invitations**
-  through the signed API. An authorized recipient can review a localized link
-  and explicitly accept or decline. Acceptance grants ownership to the
-  recipient organization; it creates no membership or public credit.
+  through the signed API. An invitation by handle fixes the recipient
+  organization. An invitation by email lets the verified recipient choose
+  an organization they administer or create one from the review. Sign-in and
+  creation return to the same invitation without selecting an organization
+  or accepting. Check that existing owners are disabled, and that the
+  recipient can decline with no organization. Acceptance grants ownership to the
+  recipient organization without adding members. With no explicit public
+  credits, all current managing organizations appear as Project Owners.
+  Adding even one explicit credit replaces that default list.
 
 ## Public pages and email updates
 

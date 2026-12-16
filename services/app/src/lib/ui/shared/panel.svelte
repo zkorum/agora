@@ -66,7 +66,8 @@
         {#if title}<h2
             class={[
               "text-title-sm font-semibold",
-              compactHeadingAction && "max-md:wrap-anywhere",
+              compactHeadingAction &&
+                "max-md:wrap-anywhere max-md:hyphens-auto",
             ]}
           >
             {title}

@@ -409,11 +409,15 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
   const organizationData = z.object({
     organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     displayName: z.string(),
+    organizationHandle: z.literal("town-council"),
     defaultLanguageCode: z.string(),
   });
   const organizationWrites: z.infer<typeof organizationData>[] = [];
   const projects: z.infer<typeof projectData>[] = [];
   let canReadMembership = false;
+  await page.route("**/api/v1/organization/handle/suggest", (route) =>
+    route.fulfill({ json: { organizationHandle: "town-council" } }),
+  );
   await page.route(
     "**/api/v1/organization/management/create",
     async (route) => {
@@ -561,6 +565,9 @@ test("a new organization that loses eligibility is not replaced by the default o
     organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
     name: "Other owner",
   };
+  await page.route("**/api/v1/organization/handle/suggest", (route) =>
+    route.fulfill({ json: { organizationHandle: "town-council" } }),
+  );
   let created = false;
   await page.route("**/api/v1/project/management/create-options", (route) =>
     route.fulfill({

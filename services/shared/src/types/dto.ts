@@ -4802,6 +4802,9 @@ export class Dto {
             .extend({
                 editToken: Dto.projectSettingsEditToken,
                 content: Dto.managedProjectContentFields.optional(),
+                defaults: Dto.saveManagedProjectDefaultsRequest
+                    .omit({ projectSlugId: true, editToken: true })
+                    .optional(),
                 contact: Dto.managedProjectContactFields
                     .required({ email: true })
                     .nullable()
@@ -4814,8 +4817,9 @@ export class Dto {
                     .optional(),
             })
             .refine(
-                ({ content, contact, surveyEdit }) =>
+                ({ content, contact, surveyEdit, defaults }) =>
                     content !== undefined ||
+                    defaults !== undefined ||
                     contact !== undefined ||
                     surveyEdit !== undefined,
                 "Project settings must include a change",
@@ -5023,6 +5027,7 @@ export class Dto {
             .partial()
             .extend({
                 ...Dto.draftSeedItemChanges.shape,
+                switchTo: z.literal("qv").optional(),
                 conversationBody:
                     Dto.qvDraftChange.shape.conversationBody.nullable(),
             }),
@@ -5132,6 +5137,7 @@ export class Dto {
                 .partial()
                 .extend({
                     ...Dto.draftSeedItemChanges.shape,
+                    switchTo: zodRankingMode.optional(),
                     conversationBody:
                         Dto.comparisonDraftChange.shape.conversationBody.nullable(),
                 }),
@@ -5837,6 +5843,8 @@ export class Dto {
             z.strictObject({
                 organizationSlugId: Dto.managementSlugId,
                 name: z.string(),
+                organizationHandle: z.string().optional(),
+                imageUrl: z.url().optional(),
             }),
         ),
         defaultOwnerOrganizationSlugId: Dto.managementSlugId.optional(),

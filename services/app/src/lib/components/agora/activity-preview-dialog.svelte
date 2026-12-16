@@ -1,19 +1,24 @@
 <script lang="ts">
   import { replaceEqualDeep } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import { resolve } from "$app/paths";
-  import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
   import type { SegmentedControlItem } from "$ui/shared/view-types.js";
 
   import { connectActivityPreviewFrame } from "./activity-preview-frame.js";
   import type { ActivityPreviewInput } from "./activity-preview-input.js";
+  import type {
+    PreviewPreparation,
+    PreviewRetry,
+  } from "./activity-preview-visit.svelte.js";
   import EditorDialog from "./editor-dialog.svelte";
 
   let {
@@ -25,10 +30,8 @@
     dir,
   }: {
     getInput: () => ActivityPreviewInput | undefined;
-    preparation?:
-      | { kind: "loading" }
-      | { kind: "unavailable"; message: string; retry?: () => void };
-    retryRefresh?: () => void;
+    preparation?: PreviewPreparation;
+    retryRefresh?: PreviewRetry;
     dir: "ltr" | "rtl";
     open: boolean;
     opener: HTMLElement | null;
@@ -46,22 +49,29 @@
   const input = $derived(
     snapshot(open && !preparation ? getInput() : undefined),
   );
-  let connection = $state<"loading" | "ready" | "unavailable">("loading");
+  let connection = $state<"loading" | "ready" | "unavailable" | "retrying">(
+    "loading",
+  );
   const failure = $derived(
     preparation?.kind === "unavailable"
       ? preparation
-      : !preparation && connection === "unavailable"
+      : !preparation &&
+          (connection === "unavailable" || connection === "retrying")
         ? {
             message: m.authoring_action_failed(),
-            retry: (): void => {
-              connection = "loading";
+            recovery: {
+              loading: connection === "retrying",
+              retry: (): void => {
+                connection = "retrying";
+              },
             },
           }
         : undefined,
   );
 
   function connectFrame(frame: HTMLIFrameElement) {
-    connection = "loading";
+    // Ready must not re-run the attachment and restart the handshake.
+    if (untrack(() => connection) !== "retrying") connection = "loading";
     return connectActivityPreviewFrame({
       frame,
       getInput: () => $state.snapshot(input),
@@ -117,10 +127,7 @@
   {#if open}
     {#if retryRefresh}
       <div class="flex items-center justify-center gap-2 p-2">
-        <p role="status">{m.authoring_action_failed()}</p>
-        <Button variant="neutral" onclick={retryRefresh}
-          >{m.auth_retry()}</Button
-        >
+        <ReadRetry message={m.authoring_action_failed()} {...retryRefresh} />
       </div>
     {/if}
     <div
@@ -145,19 +152,19 @@
         <div class="absolute inset-0 bg-sky-off-white">
           {#if failure}
             <div class="grid justify-items-center gap-2 p-4">
-              <p role="alert">{failure.message}</p>
-              {#if failure.retry}
-                <Button variant="neutral" onclick={failure.retry}
-                  >{m.auth_retry()}</Button
-                >
+              {#if failure.recovery}
+                <ReadRetry message={failure.message} {...failure.recovery} />
+              {:else}
+                <p role="alert">{failure.message}</p>
               {/if}
             </div>
           {:else}
-            <div
-              role="progressbar"
-              aria-label={m.activity_preview_title()}
-              class="flex justify-center p-4"><Spinner /></div
-            >
+            <div class="flex justify-center p-4">
+              <LoadingStatus
+                label={m.participant_conversation_loading()}
+                delayMs={200}
+              />
+            </div>
           {/if}
         </div>
       {/if}

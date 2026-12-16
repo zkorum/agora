@@ -16,12 +16,10 @@ import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
-  postApiV1ProjectManagementSettingsDefaultsSave,
   postApiV1ProjectManagementSettingsGet,
   postApiV1ProjectManagementSettingsSave,
 } from "./generated/sdk.gen.js";
 import type {
-  PostApiV1ProjectManagementSettingsDefaultsSaveData,
   PostApiV1ProjectManagementSettingsGetResponse,
   PostApiV1ProjectManagementSettingsSaveData,
 } from "./generated/types.gen.js";
@@ -42,8 +40,6 @@ export type ProjectManagementSettings =
   PostApiV1ProjectManagementSettingsGetResponse;
 export type SaveProjectManagementSettingsRequest =
   PostApiV1ProjectManagementSettingsSaveData["body"];
-export type SaveProjectDefaultsRequest =
-  PostApiV1ProjectManagementSettingsDefaultsSaveData["body"];
 
 export const isProjectSettingsUnavailable = (error: unknown) =>
   hasHttpStatus(error, [401, 403, 404]);
@@ -147,35 +143,19 @@ export async function saveProjectManagementSettings({
   return data;
 }
 
-export async function saveProjectDefaults({
-  client,
-  request,
-}: {
-  client: Client;
-  request: SaveProjectDefaultsRequest;
-}) {
-  const { data } = await postApiV1ProjectManagementSettingsDefaultsSave({
-    client,
-    body: request,
-    throwOnError: true,
-  });
-  return data;
-}
-
 export function projectDefaultsMatch({
   settings,
-  request,
+  defaults,
 }: {
   settings: ProjectManagementSettings;
-  request: SaveProjectDefaultsRequest;
+  defaults: NonNullable<SaveProjectManagementSettingsRequest["defaults"]>;
 }) {
   const { dynamicTranslationEnabled, targetLanguageCodes } =
-    request.languageSettings;
+    defaults.languageSettings;
   return (
-    settings.projectSlugId === request.projectSlugId &&
-    settings.participationMode === request.participationMode &&
-    (request.preModerationEnabled === undefined ||
-      settings.preModerationEnabled === request.preModerationEnabled) &&
+    settings.participationMode === defaults.participationMode &&
+    (defaults.preModerationEnabled === undefined ||
+      settings.preModerationEnabled === defaults.preModerationEnabled) &&
     settings.languageSettings.dynamicTranslationEnabled ===
       dynamicTranslationEnabled &&
     settings.languageSettings.targetLanguageCodes.length ===
@@ -228,7 +208,9 @@ export function projectSettingsMatches({
   requested: SaveProjectManagementSettingsRequest;
 }) {
   if (confirmed.projectSlugId !== requested.projectSlugId) return false;
-  const { content, contact, surveyEdit } = requested;
+  const { content, contact, surveyEdit, defaults } = requested;
+  if (defaults && !projectDefaultsMatch({ settings: confirmed, defaults }))
+    return false;
   if (surveyEdit !== undefined) {
     if (baseline?.surveyRevision !== surveyEdit.expectedRevision) return false;
     const previous = projectSurveySchema.optional().parse(baseline.survey);

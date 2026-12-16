@@ -8,7 +8,10 @@
     type ProjectEmailUpdateScope,
     projectEmailWorkspaceOptions,
   } from "#lib/api/project-email-update.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -71,6 +74,7 @@
           ? "context_not_found"
           : undefined,
   );
+  const showRetry = $derived(showReadRetry(query) && !unavailable);
   const workspace = $derived(
     query.data?.success &&
       (!query.isError || isTransientReadFailure(query.error))
@@ -177,7 +181,7 @@
   "
 >
   <header class="grid min-w-0 gap-1 border-b border-sky-lighter pb-4">
-    <WorkspacePageHeading {title} />
+    <WorkspacePageHeading {title} parentTitle={fixedConversation?.title} />
     {#if fixedConversation && !unavailable}
       <p class="text-sm font-semibold wrap-anywhere text-ink-light">
         <bdi>{fixedConversation.title}</bdi>
@@ -192,7 +196,7 @@
       variant="neutral">{m.project_create_retry()}</Button
     >
   {/if}
-  {#if query.isError && !unavailable}
+  {#if showRetry}
     <div role="status" class="grid justify-items-start gap-2">
       <p>{m.email_update_live_workspace_error()}</p>
       <Button
@@ -215,7 +219,7 @@
         });
       }}
     >
-      {m.project_create_loading()}
+      {m.email_update_section()}
     </p>
   {:else if workspace && session.userId}
     {#if view === undefined || composing}
@@ -253,8 +257,15 @@
         />
       {/if}
     {/key}
-  {:else if !query.isError && !unavailable}
-    <p class="sr-only" role="status">{m.project_create_loading()}</p>
-    <Skeleton class="h-24 w-full rounded-xl" />
+  {:else if !showRetry && !unavailable}
+    <div
+      role="progressbar"
+      aria-label={m.email_update_section()}
+      class="grid gap-4"
+    >
+      <Skeleton class="h-10 w-64 max-w-full" />
+      <Skeleton class="h-6 w-2/3" />
+      <Skeleton class="w-1/3" />
+    </div>
   {/if}
 </section>

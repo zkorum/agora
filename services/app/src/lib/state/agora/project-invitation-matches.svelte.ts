@@ -5,6 +5,7 @@ import {
   projectInvitationMatchBatch,
   projectInvitationMatchQueryOptions,
 } from "#lib/api/project-invitation-match-query.js";
+import { showReadRetry } from "#lib/api/safe-read-retry.js";
 import { browser } from "$app/env";
 import { participantProjectHref } from "$logic/agora/participant-paths.js";
 
@@ -51,7 +52,7 @@ export function createProjectInvitationMatches({
   );
   return {
     get failed() {
-      return batch !== undefined && query.isError;
+      return batch !== undefined && showReadRetry(query);
     },
     get fetching() {
       return query.isFetching;

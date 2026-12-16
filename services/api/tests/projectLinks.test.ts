@@ -606,6 +606,48 @@ describe("project and conversation links", () => {
         expect(await getProjectManagementSettings(scope)).toEqual(before);
     });
 
+    it("saves project details and defaults together and rolls both back on a survey conflict", async () => {
+        const { projectSlugId } = await addProject({ slug: "settings-batch" });
+        const scope = { db, userId, projectSlugId };
+        const before = await getProjectManagementSettings(scope);
+        const save = (expectedRevision: number) =>
+            saveProjectManagementSettings({
+                db,
+                userId,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
+                request: {
+                    projectSlugId,
+                    editToken: before.editToken,
+                    defaults: {
+                        participationMode: "account_required",
+                        preModerationEnabled: true,
+                        languageSettings: {
+                            dynamicTranslationEnabled: false,
+                            targetLanguageCodes: ["fr"],
+                        },
+                    },
+                    content: {
+                        projectTitle: "New title",
+                        body: "<p>Project description</p>",
+                    },
+                    surveyEdit: { expectedRevision, survey: null },
+                },
+            });
+        await expect(save(before.surveyRevision + 1)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(await getProjectManagementSettings(scope)).toEqual(before);
+        const saved = await save(before.surveyRevision);
+        expect(saved).toMatchObject({
+            projectTitle: "New title",
+            participationMode: "account_required",
+            preModerationEnabled: true,
+            languageSettings: { targetLanguageCodes: ["fr"] },
+        });
+        expect(await getProjectManagementSettings(scope)).toEqual(saved);
+    });
+
     it("accepts only one concurrent mixed reorder and rejects a cursor from the old order", async () => {
         const { projectId, projectSlugId } = await addProject({
             slug: "concurrent-order",

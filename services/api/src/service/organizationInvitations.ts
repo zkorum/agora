@@ -15,7 +15,10 @@ import {
     organizationTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { organizationsWithCapability, requireOrganizationCapability } from "./organizationAuthorization.js";
+import {
+    organizationsWithCapability,
+    requireOrganizationCapability,
+} from "./organizationAuthorization.js";
 import type { OrganizationInvitationEmailCheck } from "@/shared/types/organization-roster.js";
 import { closedInvitationDelivery } from "./organizationInvitationEmail.js";
 import { invitationReference } from "./invitationReference.js";
@@ -72,10 +75,55 @@ async function administerOrganizationInvitations<T>({
 // Evaluate the deadline on the database clock, including after any lock wait.
 const wallTime = sql`clock_timestamp()`;
 const currentInvitation = and(
+    isNull(invitation.invitingOwnershipId),
     eq(invitation.status, "pending"),
     gt(invitation.expiresAt, wallTime),
 );
 const dailyInvitationLimit = 50;
+
+// Both kinds of email share a budget. Call only after locking the actor and
+// sending organization, and after returning any still-pending duplicate.
+export async function requireInvitationBudget({
+    tx,
+    organizationId,
+    userId,
+}: {
+    tx: PostgresTransaction;
+    organizationId: number;
+    userId: string;
+}) {
+    const sameOrganization = eq(invitation.organizationId, organizationId);
+    const sameInviter = eq(invitation.createdByUserId, userId);
+    // Count each budget separately in one scan.
+    const [recent] = await tx
+        .select({
+            organization:
+                sql<number>`count(*) filter (where ${sameOrganization})`.mapWith(
+                    Number,
+                ),
+            inviter:
+                sql<number>`count(*) filter (where ${sameInviter})`.mapWith(
+                    Number,
+                ),
+        })
+        .from(invitation)
+        .where(
+            and(
+                or(sameOrganization, sameInviter),
+                gt(
+                    invitation.createdAt,
+                    sql`statement_timestamp() - interval '24 hours'`,
+                ),
+            ),
+        );
+    if (
+        recent.organization >= dailyInvitationLimit ||
+        recent.inviter >= dailyInvitationLimit
+    )
+        throw httpErrors.tooManyRequests(
+            "Organization invitation limit reached",
+        );
+}
 
 export async function checkOrganizationInvitationEmail({
     db,
@@ -115,7 +163,7 @@ export async function listRecipientOrganizationInvitations({
         displayLanguage,
         listedOnly: false,
     });
-    return await primary
+    const rows = await primary
         .select({
             invitationId: invitation.id,
             invitationSlugId: invitation.slugId,
@@ -144,6 +192,7 @@ export async function listRecipientOrganizationInvitations({
             ),
         )
         .orderBy(desc(invitation.createdAt), asc(invitation.id));
+    return rows.flatMap(({ role, ...row }) => (role ? [{ ...row, role }] : []));
 }
 
 export async function getOrganizationInvitationReview(
@@ -237,10 +286,11 @@ export async function listPendingOrganizationInvitations({
     if (!rows.length)
         throw httpErrors.forbidden("Missing organization capability");
     return rows.flatMap(({ organizationSlug, organizationName, offer }) =>
-        offer?.email
+        offer?.email && offer.role
             ? [
                   {
                       ...offer,
+                      role: offer.role,
                       email: offer.email,
                       organizationSlug,
                       organizationName,
@@ -277,6 +327,7 @@ export async function createOrganizationInvitation({
                     .where(
                         and(
                             eq(invitation.organizationId, organizationId),
+                            isNull(invitation.invitingOwnershipId),
                             eq(invitation.recipientEmail, recipientEmail),
                             eq(invitation.status, "pending"),
                         ),
@@ -303,40 +354,11 @@ export async function createOrganizationInvitation({
                     .set({ status: "expired", ...closedInvitationDelivery })
                     .where(eq(invitation.id, pending.invitationId));
             }
-            const sameOrganization = eq(
-                invitation.organizationId,
+            await requireInvitationBudget({
+                tx,
                 organizationId,
-            );
-            const sameInviter = eq(invitation.createdByUserId, scope.userId);
-            // Count each budget separately in one scan; duplicates above are free.
-            const [recent] = await tx
-                .select({
-                    organization:
-                        sql<number>`count(*) filter (where ${sameOrganization})`.mapWith(
-                            Number,
-                        ),
-                    inviter:
-                        sql<number>`count(*) filter (where ${sameInviter})`.mapWith(
-                            Number,
-                        ),
-                })
-                .from(invitation)
-                .where(
-                    and(
-                        or(sameOrganization, sameInviter),
-                        gt(
-                            invitation.createdAt,
-                            sql`statement_timestamp() - interval '24 hours'`,
-                        ),
-                    ),
-                );
-            if (
-                recent.organization >= dailyInvitationLimit ||
-                recent.inviter >= dailyInvitationLimit
-            )
-                throw httpErrors.tooManyRequests(
-                    "Organization invitation limit reached",
-                );
+                userId: scope.userId,
+            });
             const created = (
                 await tx
                     .insert(invitation)
@@ -428,6 +450,7 @@ export async function resolveOrganizationInvitationStatus({
                     and(
                         eq(invitation.organizationId, organizationId),
                         eq(invitation.slugId, invitationSlugId),
+                        isNull(invitation.invitingOwnershipId),
                     ),
                 );
             const offer = offers.at(0);
@@ -519,7 +542,7 @@ export async function respondToOrganizationInvitation({
                 )
                 .for("update")
         ).at(0);
-        if (!offer) throw httpErrors.notFound("Invitation unavailable");
+        if (!offer?.role) throw httpErrors.notFound("Invitation unavailable");
         let resolution:
             | { status: "declined" }
             | {

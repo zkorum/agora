@@ -15,6 +15,7 @@
   import type { AppShellProps, WorkspacePageIdentity } from "./view-types.js";
   import WorkspaceMobileNavigation from "./workspace-mobile-navigation.svelte";
   import WorkspaceSidebar from "./workspace-sidebar.svelte";
+  const id = $props.id();
   let {
     navigation = [],
     active = "home",
@@ -64,7 +65,7 @@
   let desktopToggle = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(
     null,
   );
-  const compactBack = $derived(!!compactPage || !!headerStart);
+  const compactBack = $derived(!!compactPage);
   const hasWorkspaceStart = $derived(!participant && !!(back ?? headerStart));
   const noDesktopTopbar = $derived(
     !participant &&
@@ -129,15 +130,18 @@
       variant={participant ? "quiet" : "neutral"}
       size={compactBack ? "icon" : "control"}
       class={[
-        participant ? "min-h-11 min-w-11" : "min-h-9.5 min-w-9.5",
+        `
+          min-h-[44px] min-w-[44px]
+          md:min-h-9.5 md:min-w-9.5
+        `,
         compactBack
           ? participant
             ? "size-11"
             : "size-9.5"
           : `
-            w-fit max-w-40 text-start
+            w-fit max-w-full text-start
             max-md:[--conversation-icon-padding:3px]
-            md:max-w-56
+            md:max-w-89.5
             [&&]:gap-1 [&&]:px-2
             max-md:[&&]:py-0
           `,
@@ -145,10 +149,12 @@
       href={back.href}
       disabled={!back.href}
       onclick={back.onclick}
-      aria-label={back.label}
+      aria-label={compactBack && back.href
+        ? m.participant_activity_back()
+        : back.label}
       title={back.destination}
     >
-      <Icon name="back" size={compactBack || !participant ? 20 : 16} />
+      <Icon name="back" size={20} />
       {#if !compactBack}
         {#if back.activity}
           <ConversationBadge
@@ -175,8 +181,11 @@
         {...identity.activity}
         variant="icon"
       />{/if}
-    <span dir="auto" class="min-w-0 truncate" title={identity.title}
-      >{identity.title}</span
+    <span
+      id="{id}-title"
+      dir="auto"
+      class="min-w-0 truncate"
+      title={identity.title}>{identity.title}</span
     >
   </span>
 {/snippet}
@@ -260,7 +269,9 @@
                   shrink-0 items-center justify-end
                   md:flex md:gap-3 md:pt-4 md:pb-3
                 `,
-                participant && compactPage ? "max-md:px-2" : "max-md:px-5",
+                (participant && compactPage) || hasWorkspaceStart
+                  ? "max-md:px-2"
+                  : "max-md:px-5",
                 participant
                   ? `
                     flex min-h-14 gap-2 py-2
@@ -302,6 +313,16 @@
               @max-[18em]/workspace-header:gap-1
               @max-[18em]/workspace-header:py-1
             `,
+          headerStart &&
+            header &&
+            `
+              @max-[23em]/workspace-header:flex
+              @max-[23em]/workspace-header:h-auto
+              @max-[23em]/workspace-header:flex-col
+              @max-[23em]/workspace-header:items-stretch
+              @max-[23em]/workspace-header:gap-1
+              @max-[23em]/workspace-header:py-1
+            `,
         ]}
       >
         <!-- Passive text and empty space share this button's hit area and
@@ -316,8 +337,11 @@
           title={compactPage
             ? `${compactPage.title}\n${m.app_nav_scroll_to_top()}`
             : m.app_nav_scroll_to_top()}
+          aria-labelledby={compactPage ? `${id}-scroll ${id}-title` : undefined}
           onclick={scrollToTop}
-          ><span class="sr-only">{m.app_nav_scroll_to_top()}</span></Button
+          ><span class="sr-only" id="{id}-scroll"
+            >{m.app_nav_scroll_to_top()}</span
+          ></Button
         >
         {#if participant}
           <div
@@ -407,11 +431,8 @@
                 ]}
           >
             {@render backLink()}
-            {#if headerStart}
-              {@render headerStart()}
-            {:else if compactPage}
-              {@render pageTitle(compactPage)}
-            {/if}
+            {#if compactPage}{@render pageTitle(compactPage)}{/if}
+            {@render headerStart?.()}
           </div>{/if}
         {#if headerCenter}<div
             class={[
@@ -422,6 +443,9 @@
               `,
               headerEdits ? "max-xl:row-start-3" : "max-xl:row-start-2",
               hasWorkspaceStart && "@max-[18em]/workspace-header:order-last",
+              headerStart &&
+                header &&
+                "@max-[23em]/workspace-header:order-last",
             ]}
           >
             {@render headerCenter()}
@@ -434,8 +458,9 @@
                 xl:flex xl:min-w-0 xl:items-center xl:justify-end xl:gap-2
               `
               : `
-                justify-self-end
-                max-xl:col-start-2 max-xl:row-start-1
+                max-xl:col-start-2 max-xl:row-start-1 max-xl:justify-self-end
+                xl:@container/workspace-actions xl:min-w-0
+                xl:justify-self-stretch
               `}
           >
             <div
@@ -457,6 +482,11 @@
         {:else if header}<div
             class={[
               "ms-auto flex items-center gap-2",
+              hasWorkspaceStart &&
+                `
+                  shrink-0
+                  max-md:gap-1
+                `,
               !participant && "max-md:col-start-2 max-md:justify-end",
               !participant && !hasWorkspaceStart && "max-md:row-start-2",
               participant && "max-w-full min-w-0 shrink-0",

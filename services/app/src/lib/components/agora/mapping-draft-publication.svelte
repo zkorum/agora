@@ -4,8 +4,6 @@
 
   import { httpStatus } from "#lib/api/api-request-error.js";
   import {
-    comparisonDraftKey,
-    comparisonDraftQuery,
     type ComparisonDraftResolution,
     publishComparisonDraft,
   } from "#lib/api/comparison-draft.js";
@@ -30,13 +28,12 @@
     type MappingDraftResolution,
     publishMappingDraft,
   } from "#lib/api/mapping-draft-publication.js";
-  import { projectManagementQueryKey } from "#lib/api/project-management-query.js";
   import {
-    publishQvDraft,
-    qvDraftKey,
-    qvDraftQuery,
-    type QvDraftResolution,
-  } from "#lib/api/qv-draft.js";
+    prioritizingDraftKey,
+    prioritizingDraftQuery,
+  } from "#lib/api/prioritizing-draft.js";
+  import { projectManagementQueryKey } from "#lib/api/project-management-query.js";
+  import { publishQvDraft, type QvDraftResolution } from "#lib/api/qv-draft.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { navigating } from "$app/state";
@@ -71,13 +68,11 @@
     projectSlugId: string;
   }>();
   const draftKey = $derived(
-    method === "comparisons"
-      ? comparisonDraftKey
-      : method === "qv"
-        ? qvDraftKey
-        : method === "gathering"
-          ? gatheringDraftKey
-          : mappingDraftKey,
+    method === "gathering"
+      ? gatheringDraftKey
+      : method === "mapping"
+        ? mappingDraftKey
+        : prioritizingDraftKey,
   );
   const sameDraft = $derived(target?.draftSlugId === result.draft.draftSlugId);
   const title = $derived(
@@ -204,20 +199,20 @@
         gcTime: 0,
       });
       const outcome =
-        method === "comparisons"
-          ? await cache.query(readOutcome(comparisonDraftQuery(scope)))
-          : method === "qv"
-            ? await cache.query(readOutcome(qvDraftQuery(scope)))
-            : method === "gathering"
-              ? await cache.query(readOutcome(gatheringDraftQuery(scope)))
-              : await cache.query(
-                  readOutcome(
-                    mappingDraftQuery({
-                      ...scope,
-                      sharePublishedOutcome: false,
-                    }),
-                  ),
-                );
+        method === "comparisons" || method === "qv"
+          ? await cache.query(
+              readOutcome(prioritizingDraftQuery({ scope, initial: method })),
+            )
+          : method === "gathering"
+            ? await cache.query(readOutcome(gatheringDraftQuery(scope)))
+            : await cache.query(
+                readOutcome(
+                  mappingDraftQuery({
+                    ...scope,
+                    sharePublishedOutcome: false,
+                  }),
+                ),
+              );
       if (!active(attempt, userId)) return;
       if (outcome.kind === "draft") {
         stage = "still-draft";

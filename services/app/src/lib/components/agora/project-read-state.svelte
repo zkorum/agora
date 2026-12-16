@@ -2,8 +2,8 @@
   import * as m from "#lib/paraglide/messages.js";
   import { exploreHref } from "$logic/agora/participant-paths.js";
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
-  import Button from "$ui/shared/button.svelte";
   import ErrorState from "$ui/shared/error-state.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import { manageHref } from "./management-navigation.js";
 
@@ -26,12 +26,12 @@
 
 {#if ready}
   {#if failed}
-    <div class="flex flex-wrap items-center gap-3">
-      <p role="status">{m.project_load_error()}</p>
-      <Button variant="neutral" size="control" {loading} onclick={retry}>
-        {m.project_create_retry()}
-      </Button>
-    </div>
+    <ReadRetry
+      message={m.project_load_error()}
+      label={m.project_create_retry()}
+      {loading}
+      {retry}
+    />
   {/if}
 {:else if missing || failed}
   <ErrorState

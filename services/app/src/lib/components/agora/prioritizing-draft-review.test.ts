@@ -8,10 +8,9 @@ import {
 } from "$state/agora/draft-settings.js";
 
 import {
-  rebaseComparison,
-  rebaseQv,
-  reviewComparisonEdit,
-  reviewQvEdit,
+  draftParticipation,
+  rebasePrioritizing,
+  reviewPrioritizingEdit,
 } from "./prioritizing-draft-review.js";
 
 const original = {
@@ -26,6 +25,137 @@ const original = {
   },
 };
 
+test("a staged QV switch keeps shared edits and item identities in one revision", () => {
+  const patch = {
+    method: "qv" as const,
+    title: "New park",
+    descriptionHtml: "<p>Choose trees</p>",
+    allowParticipantStatements: true,
+    allowOpposition: false,
+    statements: [
+      { id: "c", content: "C" },
+      { id: "a", content: "Updated" },
+      { id: "b", content: "B" },
+    ],
+  };
+  const current = { draft: original };
+  const review = reviewPrioritizingEdit({ edit: { original, patch }, current });
+  expect(review).toEqual({
+    kind: "ready",
+    expectedRevision: 3,
+    changes: {
+      switchTo: "qv",
+      conversationTitle: "New park",
+      conversationBody: "<p>Choose trees</p>",
+      allowOpposition: false,
+      items: [{ kind: "save", draftSeedItemSlugId: "a", content: "Updated" }],
+      itemOrder: ["c", "a", "b"],
+    },
+  });
+  if (review.kind !== "ready") throw new Error("Missing switch");
+  const staged = rebasePrioritizing({ current, change: review.changes });
+  expect(staged.original).toEqual(original);
+  expect(staged.patch.statements).toEqual(patch.statements);
+  expect(
+    draftParticipation({ change: original.change, patch: staged.patch }),
+  ).toEqual({
+    kind: "prioritizing",
+    method: "qv",
+    allowOpposition: false,
+    allowParticipantStatements: false,
+  });
+});
+
+test("a QV to comparison switch can resolve a competing method without losing shared edits", () => {
+  const source = {
+    ...original,
+    change: {
+      conversationTitle: "Park",
+      seedItems: ["A", "B", "C"],
+      allowOpposition: true,
+    },
+  };
+  const edit = {
+    original: source,
+    patch: {
+      title: "Updated",
+      method: "pairwise" as const,
+      allowOpposition: false,
+    },
+  };
+  expect(reviewPrioritizingEdit({ edit, current: { draft: source } })).toEqual({
+    kind: "ready",
+    expectedRevision: 3,
+    changes: { switchTo: "pairwise", conversationTitle: "Updated" },
+  });
+  const review = reviewPrioritizingEdit({
+    edit,
+    current: {
+      draft: {
+        ...original,
+        revision: 4,
+        change: { ...original.change, comparisonMethod: "bws" },
+      },
+    },
+  });
+  if (review.kind !== "conflict") throw new Error("Missing method conflict");
+  expect(review.resolve(new Map([["comparisonMethod", "current"]]))).toEqual({
+    kind: "ready",
+    expectedRevision: 4,
+    changes: { conversationTitle: "Updated" },
+  });
+  expect(review.resolve(new Map([["comparisonMethod", "mine"]]))).toEqual({
+    kind: "ready",
+    expectedRevision: 4,
+    changes: { comparisonMethod: "pairwise", conversationTitle: "Updated" },
+  });
+});
+
+test.each(["pairwise", "bws"] as const)(
+  "keeping %s over a concurrent QV switch also resolves the submission policy",
+  (method) => {
+    const review = reviewPrioritizingEdit({
+      edit: {
+        original: {
+          ...original,
+          change: { ...original.change, comparisonMethod: "pairwise" },
+        },
+        patch: {
+          method,
+          allowParticipantStatements: true,
+          title: "Garden",
+        },
+      },
+      current: {
+        draft: {
+          ...original,
+          revision: 4,
+          change: {
+            conversationTitle: "Park",
+            seedItems: original.change.seedItems,
+            allowOpposition: true,
+          },
+        },
+      },
+    });
+    if (review.kind !== "conflict") throw new Error("Missing method conflict");
+    expect(review.resolve(new Map([["comparisonMethod", "mine"]]))).toEqual({
+      kind: "ready",
+      expectedRevision: 4,
+      changes: {
+        conversationTitle: "Garden",
+        switchTo: method,
+        allowParticipantStatements: true,
+      },
+    });
+    expect(review.resolve(new Map([["comparisonMethod", "current"]]))).toEqual({
+      kind: "ready",
+      expectedRevision: 4,
+      changes: { conversationTitle: "Garden" },
+    });
+  },
+);
+
 test("applying choices rebases the next Comparison save without restoring deleted IDs or losing concurrent items", () => {
   const current = {
     draft: {
@@ -35,7 +165,7 @@ test("applying choices rebases the next Comparison save without restoring delete
       change: { ...original.change, seedItems: ["Theirs", "New", "C"] },
     },
   };
-  const review = reviewComparisonEdit({
+  const review = reviewPrioritizingEdit({
     current,
     edit: {
       original,
@@ -57,7 +187,7 @@ test("applying choices rebases the next Comparison save without restoring delete
     ]),
   );
   if (resolved.kind !== "ready") throw new Error("Missing staged edits");
-  const edit = rebaseComparison({ current, change: resolved.changes });
+  const edit = rebasePrioritizing({ current, change: resolved.changes });
   expect(edit.patch.statements).toEqual([
     { id: "c", content: "C" },
     { id: "x", content: "New" },
@@ -69,7 +199,7 @@ test("applying choices rebases the next Comparison save without restoring delete
     draftSeedItemSlugIds: ["a", "c"],
     change: { ...current.draft.change, seedItems: ["Theirs", "Edited"] },
   };
-  expect(reviewComparisonEdit({ edit, current: { draft: later } })).toEqual({
+  expect(reviewPrioritizingEdit({ edit, current: { draft: later } })).toEqual({
     kind: "ready",
     expectedRevision: 6,
     changes: {
@@ -123,9 +253,9 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
       conversationEmailUpdateEnabledOverride: false,
     },
   };
-  const setup = reviewQvEdit({
+  const setup = reviewPrioritizingEdit({
     current,
-    edit: rebaseQv({
+    edit: rebasePrioritizing({
       current: { draft },
       change: { conversationBody: null, allowOpposition: true },
     }),
@@ -165,7 +295,7 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
     !resolved.changes.settings
   )
     throw new Error("Missing staged fields");
-  const edit = rebaseQv({ current, change: resolved.changes.change });
+  const edit = rebasePrioritizing({ current, change: resolved.changes.change });
   const kept = stageReviewedSettings({
     baseline: current,
     changes: resolved.changes.settings,
@@ -179,7 +309,7 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
     },
   };
   const rechecked = combineDraftReviews({
-    setup: reviewQvEdit({ edit, current: later }),
+    setup: reviewPrioritizingEdit({ edit, current: later }),
     settings: reviewStagedSettings({ kept, current: later }),
   });
   expect(rechecked).toMatchObject({

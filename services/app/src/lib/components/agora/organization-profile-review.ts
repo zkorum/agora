@@ -13,6 +13,8 @@ import {
 type ImageEdit = { kind: "remove" } | { kind: "replace"; file: File };
 export interface OrganizationProfileDraft {
   base: OrganizationProfileEdit;
+  // An omitted website keeps the saved value; an empty string removes it.
+  websiteUrl?: string;
   original: OrganizationProfileText;
   localizations: OrganizationProfileLocalization[];
   images: Partial<Record<OrganizationProfileImageField, ImageEdit>>;
@@ -20,13 +22,13 @@ export interface OrganizationProfileDraft {
 
 type Language = OrganizationProfileLocalization["languageCode"];
 type TextField = keyof OrganizationProfileText;
-type Key =
-  OrganizationProfileImageField | `${Language}:${TextField | "translation"}`;
+type SharedField = OrganizationProfileImageField | "websiteUrl";
+type Key = SharedField | `${Language}:${TextField | "translation"}`;
 export type ProfileChoices = ReadonlyMap<Key, EditChoice>;
 export type ProfileValue = string | File | OrganizationProfileEdit["logo"];
 type Conflict = EditValues<ProfileValue> & {
   key: Key;
-  field: OrganizationProfileImageField | TextField | "translation";
+  field: SharedField | TextField | "translation";
   languageCode?: Language;
 };
 
@@ -136,6 +138,18 @@ export function reviewOrganizationProfile({
     }
   }
 
+  const website = {
+    original: draft.base.websiteUrl ?? "",
+    current: current.websiteUrl ?? "",
+    mine: draft.websiteUrl?.trim() ?? draft.base.websiteUrl ?? "",
+  };
+  const websiteResult = compareEdit(website);
+  const websiteChoice =
+    websiteResult === "conflict"
+      ? choose({ ...website, key: "websiteUrl", field: "websiteUrl" })
+      : websiteResult;
+  const websiteUrl = websiteChoice === "mine" ? website.mine : undefined;
+
   const images: OrganizationProfileDraft["images"] = {};
   const identity = (image: OrganizationProfileEdit["logo"]) =>
     image?.assetSlugId ?? image?.url;
@@ -167,6 +181,6 @@ export function reviewOrganizationProfile({
     ? { kind: "conflict", current, conflicts }
     : {
         kind: "ready",
-        draft: { base: current, original, localizations, images },
+        draft: { base: current, original, websiteUrl, localizations, images },
       };
 }

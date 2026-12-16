@@ -11,12 +11,23 @@
     start?: Snippet;
     nav?: Snippet;
     end?: Snippet;
+    menu?: Snippet<[desktop: boolean]>;
     links?: readonly { href: string; label: string }[];
   }
 
-  let { hideOnScroll = false, start, nav, end, links = [] }: Props = $props();
+  let {
+    hideOnScroll = false,
+    start,
+    nav,
+    end,
+    menu,
+    links = [],
+  }: Props = $props();
 
   const scrollVisibility = createScrollVisibility();
+  let availableWidth = $state(0);
+  let rowWidth = $state(0);
+  const overflowing = $derived(!!menu && rowWidth > availableWidth);
 
   const headerClass = $derived(
     hideOnScroll && scrollVisibility.hidden
@@ -38,33 +49,58 @@
     motion-safe:transition-transform motion-safe:duration-300
     {headerClass}"
 >
-  <div
-    class="mx-auto flex max-w-[1440px] items-center justify-between px-8 py-6"
-  >
-    {@render start?.()}
-
-    <NavigationMenu.Root
-      orientation="horizontal"
-      class="
-        hidden items-center gap-1.5
-        lg:flex
-      "
+  <div class="mx-auto max-w-[1440px] px-8 py-6">
+    <div
+      class="relative flex items-center justify-between"
+      bind:clientWidth={availableWidth}
     >
-      <NavigationMenu.List class="flex items-center gap-1.5">
-        {#if nav}{@render nav()}{:else}
-          {#each links as link (link.href)}
-            <NavigationMenu.Item>
-              <NavigationMenu.Link href={link.href}>
-                <Chip variant="nav">{link.label}</Chip>
-              </NavigationMenu.Link>
-            </NavigationMenu.Item>
-          {/each}
-        {/if}
-      </NavigationMenu.List>
-    </NavigationMenu.Root>
-
-    <div class="flex items-center gap-3">
-      {@render end?.()}
+      <!-- Below lg, display: contents gives the row zero width. Above it,
+           keep the links measurable even when they don't fit. -->
+      <div
+        bind:offsetWidth={rowWidth}
+        class="
+          contents
+          lg:flex lg:w-full lg:min-w-min lg:items-center lg:justify-between
+        "
+      >
+        {@render start?.()}
+        <NavigationMenu.Root
+          orientation="horizontal"
+          class={[
+            `
+              hidden items-center gap-1.5
+              lg:flex
+            `,
+            overflowing && "invisible",
+          ]}
+        >
+          <NavigationMenu.List class="flex items-center gap-1.5">
+            {#if nav}{@render nav()}{:else}
+              {#each links as link (link.href)}
+                <NavigationMenu.Item>
+                  <NavigationMenu.Link href={link.href}>
+                    <Chip variant="nav">{link.label}</Chip>
+                  </NavigationMenu.Link>
+                </NavigationMenu.Item>
+              {/each}
+            {/if}
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+        <div
+          class={[
+            "flex items-center gap-3",
+            menu && "max-lg:hidden",
+            overflowing && "invisible",
+          ]}
+        >
+          {@render end?.()}
+        </div>
+      </div>
+      {#if menu}
+        <div class={["flex", overflowing ? "absolute inset-e-0" : "lg:hidden"]}>
+          {@render menu(rowWidth > 0 && !overflowing)}
+        </div>
+      {/if}
     </div>
   </div>
 </header>

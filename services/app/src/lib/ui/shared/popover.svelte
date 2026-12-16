@@ -69,7 +69,8 @@
       aria-label={label}
       class={[
         `
-          z-80 max-h-(--bits-popover-content-available-height,80dvh)
+          z-80
+          max-h-(--bits-popover-content-available-height,calc(var(--viewport-height)*0.8))
           max-w-[calc(100vw-24px)] overflow-auto rounded-xl border
           border-sky-lighter bg-sky-white text-ink-dark
           shadow-[0_6px_24px_color-mix(in_srgb,var(--ink-darker)_18%,transparent)]

@@ -21,6 +21,7 @@
   }: { userId: string; target: DeletionTarget; disabled?: boolean } = $props();
   const dialog = getDeletionDialog();
   const session = getProjectManagementSession();
+  const blockedReasonId = $props.id();
   const review = createQuery(() =>
     deletionReviewOptions({
       client: session.client,
@@ -49,7 +50,15 @@
       >
     {/if}
     {#if confirmed?.kind === "blocked"}
-      <p>{m.project_delete_blocked()}</p>
+      <p id={blockedReasonId}>{m.project_delete_blocked()}</p>
+      <Button
+        variant="danger"
+        size="control"
+        disabled
+        aria-describedby={blockedReasonId}
+      >
+        {m.project_delete_action()}
+      </Button>
     {:else if confirmed && "reviewToken" in confirmed}
       <Button
         variant="danger"

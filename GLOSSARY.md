@@ -131,7 +131,7 @@ participant content awaiting moderation.
 Facilitator review of a participant's proposed contribution before it is
 published. It is distinct from moderation of content already published.
 
-- UI setting: Approval before publication (EN).
+- UI setting: Moderation → Review statements and responses before publishing (EN).
 
 ### contributionSubmission
 
@@ -491,9 +491,10 @@ application management permissions.
 
 ### projectOwnershipInvitation
 
-An offer from a project's owning organization to another Agora organization
-to become a co-owner of the same project. Accepting it grants ownership to the
-organization, not membership to the person acting on its behalf.
+An offer from an owning organization to share ownership of a project. The
+sender names an organization or invites a verified email recipient to choose
+one they administer. Acceptance grants ownership to that organization, not
+membership to the person acting on its behalf.
 
 ### projectContact
 
@@ -527,6 +528,8 @@ moderator. The same role name does not imply site-wide authority.
 
 An offer sent to an email address to join one organization in a specified role.
 It grants no membership or permissions until the verified recipient accepts.
+This is distinct from a [project ownership invitation](#projectownershipinvitation)
+delivered by email.
 
 ### capability
 

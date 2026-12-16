@@ -8,7 +8,7 @@ export const organizationHandle = z
     .regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/)
     .regex(/[a-z0-9]/);
 const organizationSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
-const profile = z.strictObject({
+export const organizationDirectoryEntry = z.strictObject({
     organizationSlugId,
     organizationHandle,
     displayName: z.string(),
@@ -23,30 +23,9 @@ export const organizationDirectoryRequest = z.strictObject({
     after: organizationHandle.optional(),
 });
 export const organizationDirectoryResponse = z.strictObject({
-    organizations: z.array(profile),
+    organizations: z.array(organizationDirectoryEntry),
     next: organizationHandle.optional(),
 });
-export const organizationProfileRequest = z.strictObject({
-    organizationHandle,
-    query: search,
-    after: z.string().max(MAX_LENGTH_NAME_CREATOR).optional(),
-});
-export const organizationProfileResponse = z.discriminatedUnion("found", [
-    z.strictObject({ found: z.literal(false) }),
-    z.strictObject({
-        found: z.literal(true),
-        profile: profile.extend({ coverImageUrl: z.string().optional() }),
-        projects: z.array(
-            z.strictObject({
-                publicSlug: z.string(),
-                sourceVersion: z.uuid(),
-                title: z.string(),
-                description: z.string().optional(),
-            }),
-        ),
-        next: z.string().optional(),
-    }),
-]);
 export const readOrganizationHandleRequest = z.strictObject({
     organizationSlugId,
 });

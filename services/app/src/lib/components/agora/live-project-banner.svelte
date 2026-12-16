@@ -19,6 +19,7 @@
     clearUnavailableProjectSettings,
     isProjectSettingsUnavailable,
   } from "#lib/api/project-management-settings.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -28,6 +29,8 @@
   } from "$logic/agora/organization-profile.js";
   import Button from "$ui/shared/button.svelte";
   import ImagePicker from "$ui/shared/image-picker.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -63,12 +66,14 @@
   let draft = $state.raw<Draft>();
   let issue = $state.raw<Issue>();
   let validating = $state(false);
-  let operation = $state.raw<AbortController>();
+  let saveController = $state.raw<AbortController>();
+  let checking = $state(false);
   let mounted = true;
   const client = $derived(
     open && session.userId === userId ? session.client : undefined,
   );
-  const busy = $derived(operation !== undefined);
+  const saving = $derived(saveController !== undefined);
+  const busy = $derived(saving || checking);
   const frozen = $derived(
     busy || issue?.kind === "checking" || issue?.kind === "conflict",
   );
@@ -114,7 +119,7 @@
     clearDraft();
   }
   function revoke(readingQueryKey?: readonly unknown[]) {
-    operation?.abort();
+    saveController?.abort();
     clearDraft();
     clearUnavailableProjectSettings({
       cache,
@@ -125,7 +130,7 @@
   }
   onDestroy(() => {
     mounted = false;
-    operation?.abort();
+    saveController?.abort();
   });
 
   function select(selection: File | undefined) {
@@ -169,30 +174,37 @@
     open = false;
     saved = true;
   }
-  async function checkOutcome() {
-    const checking = issue;
-    if (checking?.kind !== "checking") return;
+  async function check() {
+    if (!isCurrent() || busy || issue?.kind !== "checking") return;
+    checking = true;
+    try {
+      await checkOutcome(issue);
+    } finally {
+      checking = false;
+    }
+  }
+  async function checkOutcome(attempt: Extract<Issue, { kind: "checking" }>) {
     await cache.cancelQueries({ queryKey: readKey, exact: true });
-    if (!isCurrent() || checking !== issue) return;
+    if (!isCurrent() || attempt !== issue) return;
     const response = await read.refetch();
     if (
       !isCurrent() ||
-      checking !== issue ||
+      attempt !== issue ||
       !response.isSuccess ||
       !response.data
     )
       return;
     const saved = response.data.banner;
     const matches =
-      checking.change.kind === "remove"
+      attempt.change.kind === "remove"
         ? saved === undefined
-        : saved?.assetSlugId === checking.change.assetSlugId;
-    if (checking.uncertain && matches) {
+        : saved?.assetSlugId === attempt.change.assetSlugId;
+    if (attempt.uncertain && matches) {
       confirmed(response.data);
     } else {
       issue = {
         kind:
-          checking.revision === response.data.revision ? "failed" : "conflict",
+          attempt.revision === response.data.revision ? "failed" : "conflict",
       };
     }
   }
@@ -201,7 +213,7 @@
     const edit = draft;
     if (!activeClient || !edit || frozen || validating) return;
     const controller = new AbortController();
-    operation = controller;
+    saveController = controller;
     const { signal } = controller;
     issue = undefined;
     let change: SaveProjectBanner["change"] | undefined;
@@ -250,7 +262,7 @@
           revision: edit.revision,
           change,
         };
-        await checkOutcome();
+        await checkOutcome(issue);
       } else {
         if (hasHttpStatus(error, 410) && draft?.kind === "replace") {
           draft = {
@@ -265,16 +277,12 @@
         };
       }
     } finally {
-      if (operation === controller) operation = undefined;
+      if (saveController === controller) saveController = undefined;
     }
   }
 </script>
 
-<svelte:window
-  ononline={() => {
-    if (!busy) void checkOutcome();
-  }}
-/>
+<svelte:window ononline={check} />
 
 <div class="flex flex-wrap items-center gap-3">
   <Button
@@ -296,6 +304,10 @@
 </div>
 
 <EditorDialog
+  internal
+  reopen={() => {
+    if (!disabled) open = true;
+  }}
   bind:open
   dirty={draft !== undefined}
   {busy}
@@ -315,21 +327,20 @@
   <div class="grid gap-4 p-1">
     {#if read.data === null}
       <p role="status">{m.project_create_not_found()}</p>
-    {:else if read.isError && issue?.kind !== "checking"}
-      <p role="status">{m.project_banner_read_failed()}</p>
-      <Button
-        type="button"
-        variant="neutral"
-        size="control"
-        disabled={read.isFetching}
-        onclick={() => read.refetch()}>{m.auth_retry()}</Button
-      >
+    {:else if showReadRetry(read) && issue?.kind !== "checking" && !busy}
+      <ReadRetry
+        message={m.project_banner_read_failed()}
+        loading={read.isFetching}
+        retry={() => void read.refetch()}
+      />
     {:else if !read.data}
-      <p role="status">{m.selector_loading()}</p>
+      <div role="progressbar" aria-label={m.project_banner_title()}>
+        <Skeleton class="aspect-878/170 h-auto min-h-20 w-full rounded-xl" />
+      </div>
     {/if}
 
     {#if read.data}
-      {#if issue?.kind === "checking"}
+      {#if issue?.kind === "checking" && !saving}
         <p role="status" tabindex="-1" {@attach focusStatus}
           >{m.project_banner_unconfirmed()}</p
         >
@@ -337,8 +348,9 @@
           type="button"
           variant="neutral"
           size="control"
-          disabled={busy || read.isFetching}
-          onclick={checkOutcome}>{m.project_create_check_again()}</Button
+          loading={checking}
+          disabled={!checking && read.isFetching}
+          onclick={check}>{m.project_create_check_again()}</Button
         >
       {:else if issue?.kind === "conflict"}
         <div class="grid gap-2 rounded-xl border border-sky-lighter p-4">
@@ -370,7 +382,7 @@
             >
           </div>
         </div>
-      {:else if issue}
+      {:else if issue && issue.kind !== "checking"}
         <p role="alert" tabindex="-1" {@attach focusStatus}
           >{issue.kind === "invalid-image"
             ? m.org_image_requirements()
@@ -442,11 +454,9 @@
     <Button
       type="button"
       size="control"
-      disabled={!draft || !read.data || validating || frozen}
-      onclick={save}
-      >{busy
-        ? m.project_workspace_settings_saving()
-        : m.project_banner_save()}</Button
+      loading={saving}
+      disabled={!saving && (!draft || !read.data || validating || frozen)}
+      onclick={save}>{m.project_banner_save()}</Button
     >
   {/snippet}
 </EditorDialog>

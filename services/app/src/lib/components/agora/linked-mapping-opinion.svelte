@@ -6,7 +6,10 @@
     linkedOpinionOptions,
     type LinkedOpinionScope,
   } from "#lib/api/linked-opinion.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { StatementIdentity } from "$logic/agora/statement-identity.js";
   import OpinionCardBody from "$ui/agora/opinion-card-body.svelte";
@@ -116,13 +119,13 @@
       {/if}
     </article>
   {/if}
-  {#if query.isError}
+  {#if showReadRetry(query)}
     <div class="grid justify-items-start gap-2">
       <p role="status">{m.participant_statement_load_error()}</p>
       <Button
         variant="neutral"
         size="control"
-        disabled={query.isFetching}
+        loading={query.isFetching}
         onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     </div>
@@ -135,7 +138,6 @@
     >
   {:else if !opinion}
     <div
-      aria-busy="true"
       role="status"
       class="grid gap-3 rounded-xl border border-sky-lighter p-4"
     >

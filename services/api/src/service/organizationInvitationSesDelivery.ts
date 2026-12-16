@@ -16,6 +16,7 @@ import {
     organizationTable,
 } from "@/shared-backend/schema.js";
 import {
+    activeInvitationSource,
     claimOrganizationInvitationEmail,
     organizationInvitationEmailClaim,
     renderOrganizationInvitationEmail,
@@ -230,6 +231,7 @@ export async function dispatchOrganizationInvitation({
         .where(
             and(
                 ownsClaim,
+                activeInvitationSource(primary),
                 isNull(organizationTable.deletedAt),
                 isNull(suppression.recipientDigest),
                 gt(invitation.expiresAt, sql`clock_timestamp()`),

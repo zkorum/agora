@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createQuery,
+    type CreateQueryResult,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
 
   import { ApiRequestError, httpStatus } from "#lib/api/api-request-error.js";
@@ -8,7 +12,10 @@
     mappingDraftPreviewKey,
     refreshDraftOverview,
   } from "#lib/api/draft-cache.js";
-  import { confirmDraftSave } from "#lib/api/draft-save-recovery.js";
+  import {
+    confirmDraftSave,
+    isDraftAccessDenied,
+  } from "#lib/api/draft-save-recovery.js";
   import { postApiV1ConversationDraftSettingsSave } from "#lib/api/generated/sdk.gen.js";
   import {
     linkedDraftCanPublish,
@@ -21,7 +28,10 @@
   } from "#lib/api/mapping-draft.js";
   import { mappingDraftPreviewQuery } from "#lib/api/mapping-draft-preview.js";
   import type { MappingDraftResolution } from "#lib/api/mapping-draft-publication.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
@@ -33,9 +43,11 @@
   } from "$logic/agora/draft-edit-review.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
   import {
+    formatAmount,
     formatCharacterCount,
     formatExactAmount,
   } from "$logic/shared/format-amount.js";
+  import type { DraftSaveOperation } from "$state/agora/draft-save.js";
   import {
     getDraftSettingsEdits,
     reviewStagedSettings,
@@ -50,8 +62,9 @@
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+  import Panel from "$ui/shared/panel.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import {
     htmlToCountedText,
@@ -69,36 +82,34 @@
   } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
+  import DraftMethodGuide from "./draft-method-guide.svelte";
+  import DraftSaveCheck from "./draft-save-check.svelte";
   import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
-  import {
-    managementConversationHref,
-    managementDraftHref,
-    managementProjectSlugHref,
-  } from "./management-navigation.js";
+  import { managementConversationHref } from "./management-navigation.js";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
   import MappingDraftPublication from "./mapping-draft-publication.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
-  import { organizationBackLink } from "./organization-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
     draftSlugId,
     settings,
     fallback,
-    fallbackResolved,
   }: {
     draftSlugId: string;
     settings: boolean;
-    fallback: Snippet;
-    fallbackResolved: boolean;
+    fallback: Snippet<[CreateQueryResult | undefined]>;
   } = $props();
   type Resolution = Extract<MappingDraftResolution, { kind: "draft" }>;
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const cache = useQueryClient();
   const settingsEdits = getDraftSettingsEdits();
   const settingsKey = $derived(`mapping:${session.userId}:${draftSlugId}`);
@@ -138,7 +149,8 @@
     enabled: draft !== undefined,
   }));
   let wasMapping = $state(false);
-  let busy = $state(false);
+  let operation = $state<DraftSaveOperation>();
+  const busy = $derived(operation !== undefined);
   let notice = $state<string>();
   let review = $state.raw<ReturnType<typeof compare>>();
   let mounted = true;
@@ -206,16 +218,19 @@
         kind: "unavailable",
         message: m.project_create_not_found(),
       } as const;
-    if (previewQuery.isFetching || !previewQuery.isFetched)
-      return { kind: "loading" } as const;
+    if (!previewQuery.isFetched) return { kind: "loading" } as const;
+    const failed = showReadRetry(previewQuery);
     return {
       kind: "unavailable",
-      message: previewQuery.isError
+      message: failed
         ? m.authoring_action_failed()
         : m.mapping_draft_conflict(),
-      retry: () => {
-        if (!previewQuery.isError) void query.refetch();
-        void previewQuery.refetch();
+      recovery: {
+        loading: previewQuery.isFetching || (!failed && query.isFetching),
+        retry: () => {
+          if (!failed) void query.refetch();
+          void previewQuery.refetch();
+        },
       },
     } as const;
   });
@@ -249,7 +264,10 @@
       getPreparation: () => previewPreparation,
       getRetryRefresh: () =>
         previewDraft && previewQuery.isError
-          ? () => void previewQuery.refetch()
+          ? {
+              loading: previewQuery.isFetching,
+              retry: () => void previewQuery.refetch(),
+            }
           : undefined,
     }),
   );
@@ -312,14 +330,17 @@
   );
 
   function startTitle({
-    opener,
+    event,
     focusDescription,
   }: {
-    opener: HTMLElement;
+    event: MouseEvent;
     focusDescription: boolean;
   }) {
-    if (!setup || !draft || locked) return;
-    returnFocus = opener;
+    if (!setup || !draft || locked || settings) return;
+    returnFocus =
+      event.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : undefined;
     const initialDescription = setup.conversationBody ?? "";
     editor = {
       kind: "title",
@@ -402,17 +423,6 @@
     else edits().delete(draftSlugId);
     notice = undefined;
     void closeEditor();
-  }
-  async function closeSettings() {
-    const href = managementDraftHref(draftSlugId);
-    const previous = organizationBackLink({
-      origin: page.state.previousScreen,
-      observedPush: true,
-      replace: (target) => goto(target, { replace: true }),
-    });
-    if (previous?.href === new URL(href, location.origin).href)
-      await previous.follow();
-    else await goto(href, { replace: true });
   }
 
   function preserveRefusedEdit() {
@@ -600,7 +610,7 @@
       return read.data;
     };
     const overview = { cache, userId, projectSlugId };
-    busy = true;
+    operation = checkOnly ? "checking" : "saving";
     notice = undefined;
     try {
       let write: (() => Promise<void>) | undefined;
@@ -683,13 +693,13 @@
         } catch (error) {
           if (!active() || attempt !== staged) return;
           session.reportSessionError(error);
-          const status = httpStatus(error);
-          if (status === 401 || status === 403 || status === 404) {
+          if (isDraftAccessDenied(error)) {
             await retireDeniedDraft(userId);
             return;
           }
           if (!write) return;
           restoreAttempt();
+          const status = httpStatus(error);
           notice =
             status === 409
               ? m.mapping_draft_conflict()
@@ -722,11 +732,9 @@
     } catch (error) {
       if (!active()) return;
       session.reportSessionError(error);
-      notice = needsCheck
-        ? m.mapping_draft_unconfirmed()
-        : m.authoring_action_failed();
+      if (!needsCheck) notice = m.authoring_action_failed();
     } finally {
-      busy = false;
+      operation = undefined;
     }
   }
 </script>
@@ -741,18 +749,13 @@
 
 <section
   class="
-    mx-auto grid max-w-3xl gap-5 p-4
-    md:p-10
+    mx-auto grid w-full max-w-[1008px] min-w-0 grid-cols-1 gap-6 px-4 py-6
+    md:px-6
   "
 >
-  {#if query.isError && !needsCheck && !(result?.kind === "unavailable" && fallbackResolved)}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button variant="neutral" onclick={() => void query.refetch()}
-      >{m.project_create_retry()}</Button
-    >
-  {/if}
   {#if result?.kind === "unavailable" && !wasMapping && !edit}
-    {@render fallback()}
+    <!-- A cached family miss only needs Retry if no later editor resolves. -->
+    {@render fallback(query.isError ? query : undefined)}
   {:else if result?.kind === "unavailable" || result?.kind === "published"}
     {#if result.kind === "published"}
       <Button
@@ -762,6 +765,8 @@
       >
         {m.settings_read_published()}
       </Button>
+    {:else if query.isError}
+      <ActivityReadFeedback {query} />
     {:else}
       <p role="status">{m.project_create_not_found()}</p>
     {/if}
@@ -769,81 +774,177 @@
     <!-- Child queries can run after revocation clears the draft but before
          this account-and-draft keyed branch unmounts. -->
     {@const projectSlugId = untrack(() => draft.projectSlugId)}
-    <Button
-      variant="quiet"
-      class="justify-self-start"
-      href={managementProjectSlugHref(projectSlugId)}
+    {#if !settings && !needsCheck}
+      <ActivityReadFeedback {query} />
+    {/if}
+    <div
+      class="min-w-0"
+      {@attach toolbar.register({ projectSlugId: () => projectSlugId })}
     >
-      {m.project_draft_back_to_project()}
-    </Button>
-    <ConversationSetupSummary
-      {projectSlugId}
-      draft
-      anchorId={draftSlugId}
-      disabled={locked}
-      title={setup.conversationTitle || m.project_workspace_activity_untitled()}
-      description={setup.conversationBody}
-    >
-      {#snippet actions()}
-        {#if !settings}
-          <div class="flex flex-wrap gap-2">
-            {#each [false, true] as focusDescription (focusDescription)}
-              <Button
-                variant="neutral"
-                size="control"
-                disabled={locked}
-                onclick={(
-                  event: MouseEvent & { currentTarget: HTMLButtonElement },
-                ) => {
-                  startTitle({ opener: event.currentTarget, focusDescription });
-                }}
-              >
-                {focusDescription
-                  ? m.conversation_settings_edit_description()
-                  : m.conversation_settings_edit_name()}
-              </Button>
-            {/each}
-          </div>
-        {/if}
-      {/snippet}
-    </ConversationSetupSummary>
+      <ConversationSetupSummary
+        {projectSlugId}
+        anchorId={draftSlugId}
+        kind="polis"
+        status="draft"
+        disabled={locked || settings}
+        title={setup.conversationTitle ||
+          m.project_workspace_activity_untitled()}
+        description={setup.conversationBody}
+        oneditname={(event: MouseEvent) => {
+          startTitle({ event, focusDescription: false });
+        }}
+        oneditdescription={(event: MouseEvent) => {
+          startTitle({ event, focusDescription: true });
+        }}
+      />
+    </div>
     {#if settings}
       <DraftSettings
         {settingsKey}
         {result}
-        stale={locked || query.isFetching || query.isError}
+        {query}
+        pending={locked}
         setupDirty={!!staged}
-        onclose={closeSettings}
       />
     {:else}
-      {#if needsCheck && !busy}
-        <p role="status"
-          >{staged?.state === "refreshing"
-            ? m.project_create_workspace_error()
-            : m.mapping_draft_unconfirmed()}</p
-        >
-        <Button variant="neutral" onclick={() => void save(true)}
-          >{m.project_create_check_again()}</Button
-        >
+      {#if staged && staged.state !== "editing"}
+        <DraftSaveCheck
+          status={staged.state}
+          {operation}
+          check={() => void save(true)}
+        />
       {:else if notice}
         <p role="status">{notice}</p>
       {/if}
-      <LiveLinkedDraftReview
-        bind:this={linkedEditor}
-        value={linked.data}
-        error={linked.error}
-        disabled={locked || dirty}
-        {projectSlugId}
-        targetType="polis"
-        onrefresh={async () => {
-          const response = await linked.refetch();
-          return response.isSuccess ? response.data : undefined;
-        }}
-        onsaved={() => {
-          void query.refetch();
-          void previewQuery.refetch();
-        }}
+      <!-- Presentation is read-only and only returned by the preview read. -->
+      <DraftMethodGuide
+        kind="polis"
+        selected={previewDraft?.votingPresentation}
+        dir={getTextDirection()}
       />
+      <Panel appearance="activity" labelledby={`${formId}-seeds`}>
+        <header class="mb-4 grid gap-1.5">
+          <h2
+            id={`${formId}-seeds`}
+            class="
+              flex flex-wrap items-center gap-3 text-title-sm font-semibold
+            "
+            tabindex="-1"
+            {@attach (node: HTMLHeadingElement) => {
+              seedHeading = node;
+              return () => {
+                seedHeading = undefined;
+              };
+            }}
+          >
+            {m.authoring_seed_opinions()}
+            <span class="text-base font-normal text-ink-light"
+              >{formatAmount(setup.seedOpinions.length)}</span
+            >
+          </h2>
+          <p class="text-base/6 text-ink-light">{m.authoring_seed_help()}</p>
+        </header>
+        <div class="grid min-w-0 gap-3">
+          <LiveLinkedDraftReview
+            bind:this={linkedEditor}
+            query={linked}
+            disabled={locked || dirty}
+            {projectSlugId}
+            targetType="polis"
+            onsaved={() => {
+              void query.refetch();
+              void previewQuery.refetch();
+            }}
+          />
+          {#if setup.seedOpinions.length}
+            <ul class="grid min-w-0 gap-2">
+              {#each setup.seedOpinions as opinion (opinion.draftSeedSlugId)}
+                {@const textId = `${formId}-${opinion.draftSeedSlugId}`}
+                <li
+                  class="
+                    flex min-w-0 items-center gap-2 rounded-xl border
+                    border-sky-lighter bg-sky-white pe-3
+                  "
+                >
+                  <div
+                    class="
+                      relative isolate min-w-0 flex-1 rounded-lg p-4
+                      has-[button:hover]:bg-sky-lightest
+                    "
+                  >
+                    <div id={textId} class="[&_a]:relative [&_a]:z-1">
+                      <RichTextDisplay
+                        html={opinion.content}
+                        presentation="statement"
+                      />
+                    </div>
+                    <Button
+                      variant="unstyled"
+                      class="
+                        absolute inset-0 cursor-pointer rounded-lg
+                        focus-visible:outline-2
+                        focus-visible:outline-primary-base
+                        disabled:cursor-not-allowed
+                      "
+                      disabled={locked}
+                      aria-haspopup="dialog"
+                      aria-describedby={textId}
+                      onclick={(
+                        event: MouseEvent & {
+                          currentTarget: HTMLButtonElement;
+                        },
+                      ) => {
+                        startSeed({ opener: event.currentTarget, opinion });
+                      }}
+                    >
+                      <span class="sr-only">{m.authoring_edit_statement()}</span
+                      >
+                    </Button>
+                  </div>
+                  <Button
+                    disabled={locked}
+                    variant="quiet"
+                    size="icon"
+                    aria-haspopup="dialog"
+                    aria-label={m.authoring_delete_statement()}
+                    aria-describedby={textId}
+                    onclick={(
+                      event: MouseEvent & { currentTarget: HTMLButtonElement },
+                    ) => {
+                      startSeed({
+                        opener: event.currentTarget,
+                        opinion,
+                        remove: true,
+                      });
+                    }}
+                  >
+                    <span
+                      class="icon-[lucide--trash-2] size-4 text-ink-light"
+                      aria-hidden="true"
+                    ></span>
+                  </Button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if setup.seedOpinions.length < MAX_SEED_OPINIONS_PER_SUBMISSION}
+            <Button
+              class="justify-self-start"
+              disabled={locked}
+              variant="quiet"
+              size="control"
+              aria-haspopup="dialog"
+              onclick={(
+                event: MouseEvent & { currentTarget: HTMLButtonElement },
+              ) => {
+                startSeed({ opener: event.currentTarget });
+              }}
+            >
+              <Icon name="plus" size={16} />{m.authoring_add_statement()}
+            </Button>
+          {/if}
+        </div>
+      </Panel>
       {#if result.publicationOwners?.length}
         <MappingDraftPublication
           {result}
@@ -856,53 +957,6 @@
             query.isFetching ||
             query.isError}
         />
-      {/if}
-      <h2
-        class="text-title-sm font-semibold"
-        tabindex="-1"
-        {@attach (node: HTMLHeadingElement) => {
-          seedHeading = node;
-          return () => {
-            seedHeading = undefined;
-          };
-        }}>{m.authoring_seed_opinions()}</h2
-      >
-      {#each setup.seedOpinions as opinion (opinion.draftSeedSlugId)}
-        <div class="grid gap-2 rounded-xl border border-sky-lighter p-4">
-          <RichTextDisplay html={opinion.content} presentation="statement" />
-          <Button
-            class="justify-self-start"
-            disabled={locked}
-            variant="quiet"
-            onclick={(
-              event: MouseEvent & { currentTarget: HTMLButtonElement },
-            ) => {
-              startSeed({ opener: event.currentTarget, opinion });
-            }}>{m.authoring_edit_statement()}</Button
-          >
-          <Button
-            class="justify-self-start"
-            disabled={locked}
-            variant="quiet"
-            onclick={(
-              event: MouseEvent & { currentTarget: HTMLButtonElement },
-            ) => {
-              startSeed({ opener: event.currentTarget, opinion, remove: true });
-            }}>{m.authoring_delete_statement()}</Button
-          >
-        </div>
-      {/each}
-      {#if setup.seedOpinions.length < MAX_SEED_OPINIONS_PER_SUBMISSION}
-        <Button
-          class="justify-self-start"
-          disabled={locked}
-          variant="neutral"
-          onclick={(
-            event: MouseEvent & { currentTarget: HTMLButtonElement },
-          ) => {
-            startSeed({ opener: event.currentTarget });
-          }}>{m.authoring_add_statement()}</Button
-        >
       {/if}
     {/if}
     {#if !settings && editor}
@@ -1045,8 +1099,8 @@
         onclose={applyChoices}
       />
     {/if}
-  {:else if !query.isError}
-    <Skeleton class="h-24 w-full rounded-xl" />
+  {:else}
+    <ActivityReadFeedback {query} pending />
   {/if}
   {#if edit?.state === "refused"}
     <section class="grid gap-3 rounded-xl border border-sky-lighter p-4">

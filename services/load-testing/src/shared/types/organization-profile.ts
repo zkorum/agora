@@ -2,7 +2,26 @@
 import { z } from "zod";
 import { ZodSupportedDisplayLanguageCodes } from "../languages.js";
 import { MAX_LENGTH_DESCRIPTION_CREATOR, MAX_LENGTH_NAME_CREATOR } from "../shared.js";
-import { organizationHandle, readOrganizationHandleRequest } from "./organization-handles.js";
+import { exploreProjectContinuation, exploreProjectPageResponse } from "./explore-projects.js";
+import { zodHttpsUrl } from "./zod-url.js";
+import {
+    organizationDirectoryEntry,
+    organizationDirectoryRequest,
+    organizationHandle,
+    readOrganizationHandleRequest,
+} from "./organization-handles.js";
+
+export const organizationProfileRequest = organizationDirectoryRequest.extend({
+    organizationHandle,
+    after: exploreProjectContinuation.optional(),
+});
+export const organizationProfileResponse = z.discriminatedUnion("found", [
+    z.strictObject({ found: z.literal(false) }),
+    exploreProjectPageResponse.extend({
+        found: z.literal(true),
+        profile: organizationDirectoryEntry.extend({ coverImageUrl: z.string().optional() }),
+    }),
+]);
 
 export const mediaAssetSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const organizationImageMaxBytes = 5 * 1024 * 1024;
@@ -18,6 +37,7 @@ const imageChange = z.discriminatedUnion("kind", [
 ]);
 export const organizationProfileEditState = z.strictObject({
     organizationHandle,
+    websiteUrl: zodHttpsUrl.optional(),
     defaultLanguageCode: ZodSupportedDisplayLanguageCodes,
     original: text,
     localizations: z.array(localization),
@@ -28,6 +48,7 @@ export const organizationProfileEditState = z.strictObject({
 });
 export const saveOrganizationProfileRequest = readOrganizationHandleRequest.extend({
     expectedRevision: z.string().max(512),
+    websiteUrl: z.union([zodHttpsUrl, z.literal("")]).optional(),
     original: text.optional(),
     localizations: z.array(localization).max(ZodSupportedDisplayLanguageCodes.options.length).optional(),
     logo: imageChange.optional(),

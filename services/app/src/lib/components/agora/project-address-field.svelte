@@ -28,6 +28,10 @@
     maxlength: MAX_LENGTH_NAME_CREATOR,
     spellcheck: false,
     autocapitalize: "none",
+    onkeydown: (event: KeyboardEvent) => {
+      // Changing an address is separate from submitting Project settings.
+      if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    },
     "aria-invalid": !valid,
     "aria-describedby": preview ? previewId : undefined,
   }}

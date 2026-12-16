@@ -2,11 +2,11 @@
   import * as m from "#lib/paraglide/messages.js";
 
   import Button from "./button.svelte";
-  import Spinner from "./spinner.svelte";
 
   let {
     more,
     busy,
+    loadingMore,
     failed,
     loadMore,
     auto = true,
@@ -14,6 +14,8 @@
   }: {
     more: boolean;
     busy: boolean;
+    /** A background refresh can block paging without being a page request. */
+    loadingMore: boolean;
     failed: boolean;
     loadMore: () => void;
     auto?: boolean;
@@ -94,20 +96,17 @@
     {@attach continueReading}
     {@attach canObserve ? observeEnd : undefined}
   >
-    <!-- Native disabling or removing a focused button drops focus to the body.
-         Keep it until focus moves, even when the last page is empty. -->
+    <!-- Keep the button until focus moves, even when the last page is empty. -->
     <Button
       variant="neutral"
       size="control"
-      loading={busy && !keepingFocus}
+      loading={busy && (loadingMore || failed)}
       aria-disabled={busy || complete}
-      aria-busy={busy}
       onclick={loadManually}
       onblur={() => {
         firstNewIndex = undefined;
       }}
     >
-      {#if busy && keepingFocus}<Spinner />{/if}
       {complete
         ? m.authoring_done()
         : failed

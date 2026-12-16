@@ -14,7 +14,10 @@
     type ProjectEmailUpdateScope,
     type ProjectEmailUpdateStatus,
   } from "#lib/api/project-email-update.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
@@ -87,6 +90,8 @@
       updateSlugId,
     }),
   );
+  const activeRead = $derived(updateSlugId ? detail : list);
+  const showRetry = $derived(showReadRetry(activeRead));
   const record = $derived(
     detail.data?.success &&
       (!detail.isError || isTransientReadFailure(detail.error))
@@ -158,11 +163,11 @@
       });
     }}
   >
-    {m.project_create_loading()}
+    {m.email_update_section()}
   </p>
 {:else}
   {#if updateSlugId}
-    {#if detail.isError}{@render readIssue(
+    {#if showRetry}{@render readIssue(
         () => void detail.refetch(),
         detail.isFetching,
       )}{/if}
@@ -203,7 +208,8 @@
             }}>{m.email_update_compose_preview()}</Button
           >
           {#if previewOpen}
-            {#if preview.isError || previewUnavailable}{@render readIssue(
+            {@const retryPreview = showReadRetry(preview) || previewUnavailable}
+            {#if retryPreview}{@render readIssue(
                 () => void preview.refetch(),
                 preview.isFetching,
               )}{/if}
@@ -214,8 +220,13 @@
                 >
               {/if}
               <EmailUpdateRenderedPreview html={preview.data.preview.html} />
-            {:else if !preview.isError && !previewUnavailable}
-              <Skeleton class="h-48 w-full rounded-xl" />
+            {:else if !retryPreview}
+              <div
+                role="progressbar"
+                aria-label={m.email_update_compose_preview()}
+              >
+                <Skeleton class="h-48 w-full rounded-xl" />
+              </div>
             {/if}
           {/if}
         </div>
@@ -230,7 +241,7 @@
           }),
         list.isFetching,
       )}{/if}
-    {#if list.isError && (!list.isFetchNextPageError || !rows?.length)}{@render readIssue(
+    {#if showRetry && (!list.isFetchNextPageError || !rows?.length)}{@render readIssue(
         () => void (list.isFetchNextPageError ? loadMore() : list.refetch()),
         list.isFetching,
       )}{/if}
@@ -269,6 +280,7 @@
           <InfiniteScroll
             more={list.hasNextPage}
             busy={list.isFetching}
+            loadingMore={list.isFetchingNextPage}
             failed={list.isFetchNextPageError}
             {loadMore}
             onmanual={(event: MouseEvent) =>
@@ -280,8 +292,18 @@
       <Panel><p>{m.email_update_workspace_empty()}</p></Panel>
     {/if}
   {/if}
-  {#if updateSlugId ? detail.isPending : list.isPending}
-    <p class="sr-only" role="status">{m.project_create_loading()}</p>
-    <Skeleton class="h-24 w-full rounded-xl" />
+  {#if activeRead.isPending && !showRetry}
+    <div
+      role="progressbar"
+      aria-label={m.email_update_sent()}
+      class="grid divide-y divide-sky-lighter"
+    >
+      {#each updateSlugId ? ["w-2/3"] : ["w-2/3", "w-1/2", "w-3/4"] as width (width)}
+        <div class="grid gap-3 py-4">
+          <Skeleton class={width} />
+          <Skeleton class="w-1/3" />
+        </div>
+      {/each}
+    </div>
   {/if}
 {/if}

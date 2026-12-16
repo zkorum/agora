@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet, tick } from "svelte";
-  import { SvelteURL } from "svelte/reactivity";
+  import { MediaQuery, SvelteMap, SvelteURL } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
@@ -38,42 +38,53 @@
     isParticipantRoute,
   } from "$logic/agora/participant-paths.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import { provideComparisonDraftEdits } from "$state/agora/comparison-draft-edits.svelte.js";
   import { provideEditorNavigation } from "$state/agora/editor-navigation.js";
   import { provideGatheringDraftEdits } from "$state/agora/gathering-draft-edits.svelte.js";
   import { discardLegacyGatheringResponses } from "$state/agora/local-participant-gathering.js";
   import { provideMappingDraftEdits } from "$state/agora/mapping-draft-edits.svelte.js";
   import { getNotifications } from "$state/agora/notifications.svelte.js";
+  import { providePrioritizingDraftEdits } from "$state/agora/prioritizing-draft-edits.svelte.js";
   import {
     type ParticipantOwner,
     provideParticipantState,
   } from "$state/agora/workspace-projects.svelte.js";
   import AppShell from "$ui/agora/app-shell.svelte";
+  import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
   import NavigationIcon from "$ui/agora/navigation-icon.svelte";
   import type {
     AppShellProps,
+    CloseActionMenu,
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import type { ButtonNativeProps } from "$ui/shared/view-types.js";
 
   import ActivityPreviewDialog from "./activity-preview-dialog.svelte";
   import { provideActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import ActivitySharePopover from "./activity-share-popover.svelte";
+  import { setupDialogHistory } from "./dialog-history.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import EmailUpdateLink from "./email-update-link.svelte";
   import {
     emailUpdateHref,
     liveEmailUpdateBookmark,
   } from "./email-update-navigation.js";
   import { exploreEntryState } from "./explore-entry.js";
   import { provideExploreQueries } from "./explore-queries.js";
+  import ManagementEditActions from "./management-edit-actions.svelte";
   import {
+    activitySettingsHref,
+    activitySettingsParentHref,
     isManagementRoute,
     manageHref,
     managementConversationHref,
     managementConversationRoute,
+    managementConversationTab,
     managementDraftHref,
     managementDraftRoute,
     managementEmailDetailRoute,
@@ -82,6 +93,7 @@
     managementProjectSlugHref,
     manageRoute,
   } from "./management-navigation.js";
+  import { provideManagementToolbar } from "./management-toolbar.js";
   import { membershipHref, organizationsHref } from "./organization-links.js";
   import {
     isOrganizationRoute,
@@ -92,6 +104,7 @@
     organizationSource,
     previousScreenState,
     privateOrganizationEntry,
+    workspaceDestinationTitle,
   } from "./organization-navigation.js";
   import { getProjectManagementList } from "./project-management-list.js";
   import PublishedActivityReview from "./published-activity-review.svelte";
@@ -105,7 +118,10 @@
     backThroughWorkspaceEntries,
     previousWorkspaceEntryMatches,
   } from "./workspace-history.js";
-  import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
+  import {
+    provideWorkspaceTitleObserver,
+    type WorkspaceHeading,
+  } from "./workspace-page-header.js";
   import WorkspaceSettings from "./workspace-settings.svelte";
   import { workspaceSwitcherDescription } from "./workspace-switcher-description.js";
 
@@ -121,7 +137,18 @@
     participantOwner: ParticipantOwner | undefined;
   } = $props();
   const activeDialogEditor = provideEditorNavigation();
+  const dialogHistory = setupDialogHistory((dialogVisit) =>
+    goto((page.shallow?.url ?? page.url).href, {
+      shallow: true,
+      reset: false,
+      state: { ...page.state, dialogVisit },
+    }),
+  );
+  $effect(dialogHistory.observe);
   let previewButton = $state.raw<ButtonNativeProps["ref"]>(null);
+  let shareButton = $state.raw<HTMLButtonElement | null>(null);
+  let overflowButton = $state.raw<HTMLButtonElement | null>(null);
+  const desktop = new MediaQuery(desktopMediaQueries.md);
   const previewScopeKey = $derived(
     JSON.stringify([
       signedInUserId,
@@ -132,17 +159,25 @@
   );
   const previewScope = $derived({ key: previewScopeKey });
   const preview = provideActivityPreviewVisit(() => previewScope);
+  const toolbar = provideManagementToolbar(() => activitySettings);
+  const projectSlugId = $derived(
+    page.params.projectSlugId ?? toolbar.projectSlugId,
+  );
   const draftSave = $derived(preview.source?.draftSave);
+  const activityDirty = $derived(preview.dirty);
+  // A denial can retire all edits without changing the URL. A new edit after
+  // access returns must never revive an old prompt or its pending navigation.
+  const discardScope = $derived({ visit: previewScope, dirty: activityDirty });
   let discardDecision = $state.raw<{
-    scope: typeof previewScope;
+    scope: typeof discardScope;
     resume?: () => void;
   }>();
   const currentDiscard = $derived(
-    discardDecision?.scope === previewScope ? discardDecision : undefined,
+    discardDecision?.scope === discardScope ? discardDecision : undefined,
   );
   provideMappingDraftEdits(() => signedInUserId);
   provideGatheringDraftEdits(() => signedInUserId);
-  provideComparisonDraftEdits(() => signedInUserId);
+  providePrioritizingDraftEdits(() => signedInUserId);
   const projectManagement = getProjectManagementList();
   const isProjectList = $derived(page.route.id === manageRoute);
   const sidebarProjects = $derived(
@@ -162,7 +197,7 @@
     })),
   );
   const currentProjectLink = $derived(
-    sidebarProjects.find(({ value }) => value === page.params.projectSlugId),
+    sidebarProjects.find(({ value }) => value === projectSlugId),
   );
   const readInbox = getNotifications();
   const inbox = $derived(readInbox());
@@ -213,11 +248,43 @@
     if (tabs) revealAnalysisTabs(tabs);
   }
   let compactPage = $state.raw<AppShellProps["compactPage"]>();
+  let heading = $state.raw<WorkspaceHeading>();
   provideWorkspaceTitleObserver({
     getPane: () => contentRef,
+    onHeading: (current) => {
+      heading = current;
+    },
     onChange: (page) => {
       compactPage = page;
     },
+  });
+  // Back/Forward may revisit a page several navigations later. Keep only a
+  // few displayed names in this layout, never in snapshots or history state.
+  const recentHeadings = $derived({
+    userId: participantOwner?.userId,
+    signedInUserId,
+    titles: new SvelteMap<string, string>(),
+  });
+  onNavigate(({ from, shallow }) => {
+    if (
+      shallow ||
+      !from?.params ||
+      !heading ||
+      from.params.projectAddress?.startsWith("p_") ||
+      !(
+        from.params.projectAddress ||
+        from.params.conversationSlugId ||
+        from.params.draftSlugId ||
+        from.params.organizationSlug ||
+        from.route.id === managementProjectRoute
+      )
+    )
+      return;
+    const { titles } = recentHeadings;
+    titles.delete(from.url.pathname);
+    titles.set(from.url.pathname, heading.title);
+    const oldest = titles.keys().next();
+    if (titles.size > 12 && !oldest.done) titles.delete(oldest.value);
   });
   let pendingScroll: number | undefined;
   const scrollReady = $derived(
@@ -354,39 +421,77 @@
   const isManagedConversation = $derived(
     page.route.id === managementConversationRoute,
   );
+  const activityTab = $derived(
+    managementConversationTab({ section: page.params.section, url: page.url }),
+  );
   const activitySettings = $derived(
-    signedInUserId && page.params.section === undefined && preview.source
+    signedInUserId && page.params.section !== "settings" && preview.source
       ? isManagedDraft && page.params.draftSlugId
         ? managementDraftHref(page.params.draftSlugId, "settings")
         : isManagedConversation && page.params.conversationSlugId
-          ? managementConversationHref(
-              page.params.conversationSlugId,
-              "settings",
-            )
+          ? activitySettingsHref({
+              conversationSlugId: page.params.conversationSlugId,
+              tab: activityTab,
+              search: page.url.search,
+            })
           : undefined
       : undefined,
   );
+  async function followWorkspaceRoute({
+    url,
+    options,
+  }: {
+    url: URL | string;
+    options: GotoOptions;
+  }) {
+    const origin = page.url.href;
+    try {
+      await goto(url, options);
+    } catch {
+      // A newer navigation owns the screen and its focus.
+      if (page.url.href === origin && !navigating.type && !currentDiscard)
+        editorNavigationFailed = true;
+    }
+  }
+  function openActivitySettings({
+    href,
+    hash = "",
+  }: {
+    href: string;
+    hash?: string;
+  }) {
+    if (href !== activitySettings || editorBusy || navigating.type) return;
+    void followWorkspaceRoute({
+      url: href + hash,
+      options: { reset: false, state: previousScreenState(page.route.id) },
+    });
+  }
+  function activitySettingsClick(close: CloseActionMenu) {
+    return (event: MouseEvent) => {
+      const href = activitySettings;
+      if (!href || !isSameTabClick(event)) return;
+      event.preventDefault();
+      close(() => {
+        openActivitySettings({ href });
+      });
+    };
+  }
   const publishedSave = $derived(
     isManagedConversation &&
       !!signedInUserId &&
-      page.params.section === undefined &&
       (preview.publishedDirty || preview.publishedBusy),
   );
   const showSave = $derived(
-    publishedSave || (!!draftSave && (preview.dirty || draftSave.busy())),
+    publishedSave || (!!draftSave && (activityDirty || draftSave.busy())),
   );
   const showActivityActions = $derived(
     publishedSave ||
       (isManagedDraft &&
         !!activitySettings &&
-        (showSave || (!preview.dirty && !!preview.publicationOpener))),
+        (showSave || (!activityDirty && !!preview.publicationOpener))),
   );
   const editorBusy = $derived(preview.draftBusy || preview.publishedBusy);
-  const saveLabel = $derived(
-    publishedSave
-      ? m.project_survey_outer_save()
-      : m.participant_statement_draft_save(),
-  );
+  const compactActions = $derived(showSave && !desktop.current);
   const saveDisabled = $derived(
     editorBusy ||
       (publishedSave
@@ -394,23 +499,24 @@
         : !draftSave || draftSave.disabled()),
   );
   function saveActivity() {
-    if (!preview.dirty || saveDisabled || currentDiscard || navigating.type)
+    if (!activityDirty || saveDisabled || currentDiscard || navigating.type)
       return;
     if (publishedSave) preview.reviewPublished();
     else draftSave?.save();
   }
   function discardActivityChanges() {
-    if (!currentDiscard || editorBusy || !preview.dirty) return;
+    if (!currentDiscard || editorBusy || !activityDirty) return;
     const { resume } = currentDiscard;
     discardDecision = undefined;
     preview.discard();
     if (resume) resume();
     else preview.requestFocus(preview.available ? "preview" : "settings");
   }
-  function restoreHeaderFocus(target: "preview" | "settings") {
+  function restoreHeaderFocus(controlType: "preview" | "settings") {
     return (control: HTMLElement) => {
+      const target = preview.focusTarget;
       if (
-        preview.focusTarget !== target ||
+        (target === "share" ? "settings" : target) !== controlType ||
         !activitySettings ||
         (target === "preview" && !preview.available)
       )
@@ -419,8 +525,13 @@
       // when Keep returns from the settings route and remounts this control.
       const frame = requestAnimationFrame(() => {
         if (preview.focusTarget !== target || !control.isConnected) return;
-        control.focus({ preventScroll: true });
-        if (document.activeElement === control) preview.finishFocus();
+        const opener = compactActions
+          ? overflowButton
+          : target === "share" && shareButton
+            ? shareButton
+            : control;
+        opener?.focus({ preventScroll: true });
+        if (document.activeElement === opener) preview.finishFocus();
       });
       return () => {
         cancelAnimationFrame(frame);
@@ -430,9 +541,7 @@
   const restoreEye = restoreHeaderFocus("preview");
   const restoreSettings = restoreHeaderFocus("settings");
   const activeProjectHref = $derived(
-    page.params.projectSlugId
-      ? managementProjectSlugHref(page.params.projectSlugId)
-      : undefined,
+    projectSlugId ? managementProjectSlugHref(projectSlugId) : undefined,
   );
   const active = $derived<AppShellProps["active"]>(
     isOrganizationRoute(page.route.id)
@@ -463,8 +572,15 @@
   const settingsParentHref = $derived.by(() => {
     if (isManagedDraft && page.params.draftSlugId)
       return managementDraftHref(page.params.draftSlugId);
-    if (isManagedConversation && page.params.conversationSlugId)
+    if (isManagedConversation && page.params.conversationSlugId) {
+      if (page.params.section === "settings")
+        return activitySettingsParentHref({
+          conversationSlugId: page.params.conversationSlugId,
+          tab: activityTab,
+          search: page.url.search,
+        });
       return managementConversationHref(page.params.conversationSlugId);
+    }
     return projectsHref;
   });
   function previousScreenLink() {
@@ -474,13 +590,22 @@
       replace: (url) => goto(url, { replace: true }),
     });
   }
-  function workspaceBack(href: string, label: string, destination = label) {
-    const previous = previousScreenLink();
+  function workspaceBack(href: string, label: string) {
+    const origin = previousScreenLink();
+    const originPath = origin && new URL(origin.href).pathname;
+    const previous =
+      isManagedConversation &&
+      page.params.section !== "settings" &&
+      originPath &&
+      (originPath === settingsParentHref ||
+        originPath.startsWith(`${settingsParentHref}/`))
+        ? undefined
+        : origin;
     const previousPath = previous?.href.slice(page.url.origin.length);
     const link = previous ?? {
       href,
       label,
-      destination,
+      destination: label,
       follow: () => goto(href, { replace: true }),
     };
     return {
@@ -495,12 +620,17 @@
       },
     };
   }
-  const back = $derived.by(() => {
+  const backTarget = $derived.by(() => {
     const previous = page.state.activityAnalysisPrevious;
     if (
       previous?.startsWith("/") &&
       !previous.startsWith("//") &&
-      (isProjectDetail || participantConversation)
+      (isProjectDetail || participantConversation) &&
+      !(
+        isManagedConversation &&
+        (previous === settingsParentHref ||
+          previous.startsWith(`${settingsParentHref}/`))
+      )
     ) {
       const href = page.url.origin + previous;
       const label = m.participant_activity_back();
@@ -518,7 +648,11 @@
             })
           )
             history.back();
-          else void goto(href, { replace: true });
+          else
+            void followWorkspaceRoute({
+              url: href,
+              options: { replace: true },
+            });
         },
       };
     }
@@ -616,22 +750,19 @@
       if (!bookmark) return workspaceBack(projectsHref, m.app_nav_projects());
       const activity = bookmark.scope.conversationSlugId;
       const previous = previousScreenLink();
-      const source = previous && new URL(previous.href).pathname;
       const detailOrCompose = updateSlugId !== undefined || view === "new";
       const href = detailOrCompose
         ? emailUpdateHref(bookmark.scope)
         : activity
           ? managementConversationHref(activity)
           : managementProjectSlugHref(projectSlugId);
-      const label = source?.endsWith("/settings")
-        ? m.email_update_workspace_settings()
-        : source?.endsWith("/email-updates/new")
-          ? m.email_update_compose_back()
-          : (!source && detailOrCompose) ||
-              updateSlugId !== undefined ||
-              (view === "new" && source?.endsWith("/email-updates"))
-            ? m.email_update_workspace_back_to_sent()
-            : m.email_update_compose_back();
+      const label =
+        previous?.label ??
+        (detailOrCompose
+          ? m.email_update_sent()
+          : activity
+            ? (heading?.parentTitle ?? m.collection_activity())
+            : m.collection_project());
       return {
         href: previous?.href ?? href,
         label,
@@ -641,17 +772,35 @@
     }
     if (page.params.section === "settings")
       return workspaceBack(settingsParentHref, m.participant_activity_back());
-    if (
-      isManagedConversation &&
-      page.params.section &&
-      page.params.conversationSlugId
-    )
-      return workspaceBack(projectsHref, m.app_nav_projects());
-    return workspaceBack(
-      projectsHref,
-      m.project_create_back(),
-      m.app_nav_projects(),
-    );
+    if ((isManagedConversation || isManagedDraft) && activeProjectHref)
+      return workspaceBack(activeProjectHref, m.collection_project());
+    return workspaceBack(projectsHref, m.app_nav_projects());
+  });
+  const back = $derived.by(() => {
+    if (!backTarget) return;
+    const url = new URL(backTarget.href, page.url.href);
+    const { pathname } = url;
+    const currentTitle =
+      pathname === activeProjectHref && projectSlugId
+        ? (currentProjectLink?.label ?? toolbar.projectTitle(projectSlugId))
+        : pathname === page.url.pathname
+          ? heading?.title
+          : undefined;
+    const parentTitle =
+      (participantConversation &&
+        page.state.participantOrigin?.source === "project") ||
+      (page.params.organizationSlug &&
+        pathname === membershipHref(page.params.organizationSlug)) ||
+      (isEmailUpdates && pathname.includes("/manage/conversation/"))
+        ? heading?.parentTitle
+        : undefined;
+    const label = workspaceDestinationTitle({
+      url,
+      observed:
+        currentTitle ?? recentHeadings.titles.get(pathname) ?? parentTitle,
+      fallback: backTarget.destination,
+    });
+    return { ...backTarget, label, destination: label };
   });
 
   type NavigationDestination =
@@ -715,14 +864,14 @@
   function navigationGuard(leavingPreviewVisit: boolean) {
     // Close any nested editor first. Kept values are a page-level decision,
     // including when the editor that supplied them is already closed.
-    const needsDecision = leavingPreviewVisit && preview.dirty;
+    const needsDecision = leavingPreviewVisit && activityDirty;
     return (
       activeDialogEditor(needsDecision) ??
       (needsDecision
         ? {
             requestClose(afterClose: () => void) {
               if (!currentDiscard)
-                discardDecision = { scope: previewScope, resume: afterClose };
+                discardDecision = { scope: discardScope, resume: afterClose };
             },
           }
         : undefined)
@@ -741,18 +890,19 @@
         session === participantSession && origin === page.url.href,
     });
   }
-  // Done on an Analysis survey link returns to the Setup header to review
-  // staged settings. It is not a general exemption for Analysis navigation.
+  // Survey bookmarks can open Settings directly on Analysis.
   function returningFromSurveySettings({ type, from, to }: NavigationBase) {
     return (
       type === "goto" &&
       from?.route.id === managementConversationRoute &&
       from.params?.section === "analysis" &&
       hasSurveyQuestionBookmark(from.url) &&
-      to?.params?.section === undefined
+      to?.params?.section === "analysis" &&
+      !hasSurveyQuestionBookmark(to.url)
     );
   }
   beforeNavigate((navigation) => {
+    if (dialogHistory.handles(navigation)) return;
     if (preview.draftBusy) {
       navigation.cancel();
       return;
@@ -813,7 +963,7 @@
       ) {
         history.back();
       } else {
-        void goto(to.url, { replace: true });
+        void followWorkspaceRoute({ url: to.url, options: { replace: true } });
       }
       return;
     }
@@ -852,12 +1002,6 @@
     const staysInPreviewVisit =
       !navigation.willUnload &&
       from?.route.id === to?.route.id &&
-      (from?.params?.section === undefined ||
-        from.params.section === "settings" ||
-        (!!signedInUserId &&
-          preview.publishedDirty &&
-          returningFromSurveySettings(navigation))) &&
-      (to?.params?.section === undefined || to.params.section === "settings") &&
       ((from?.route.id === managementDraftRoute &&
         from.params?.draftSlugId !== undefined &&
         from.params.draftSlugId === to?.params?.draftSlugId) ||
@@ -936,23 +1080,29 @@
     if (!dialogEditor) {
       if (options && to) {
         navigation.cancel();
-        if (activityMainTabLink && toAnalysis) {
+        if (
+          activitySettings &&
+          to.url.href ===
+            new URL(activitySettings + to.url.hash, page.url.href).href
+        ) {
+          openActivitySettings({ href: activitySettings, hash: to.url.hash });
+        } else if (activityMainTabLink && toAnalysis) {
           const destination = new SvelteURL(to.url);
           const top = analysisNavigation.restoreVisit(destination);
           if (participantConversation) {
-            void goto(destination, options);
+            void followWorkspaceRoute({ url: destination, options });
             return;
           }
-          async function followAnalysis() {
-            await goto(destination, options);
-            if (page.url.href !== destination.href) return;
+          const followAnalysis = async () => {
+            await followWorkspaceRoute({ url: destination, options });
+            if (page.url.href !== destination.href || navigating.type) return;
             if (top !== undefined && contentRef)
               contentRef.scrollTo({ top, behavior: "instant" });
             else showAnalysisTabs();
-          }
+          };
           void followAnalysis();
         } else {
-          void goto(to.url, options);
+          void followWorkspaceRoute({ url: to.url, options });
         }
       }
       return;
@@ -1005,7 +1155,7 @@
       from?.params &&
       (from.params.section === "settings" ||
         returningFromSurveySettings(navigation)) &&
-      to?.params?.section === undefined &&
+      to?.params?.section !== "settings" &&
       from.route.id === to?.route.id &&
       (isManagedDraft || isManagedConversation) &&
       from.params.draftSlugId === to.params?.draftSlugId &&
@@ -1014,7 +1164,9 @@
       document.activeElement !== previewButton &&
       preview.focusTarget !== "preview"
     )
-      preview.requestFocus("settings");
+      preview.requestFocus(
+        from.url.hash === "#visibility" ? "share" : "settings",
+      );
   });
 
   const dir = $derived(getTextDirection());
@@ -1074,23 +1226,14 @@
       <WorkspaceConversationSwitcher
         {dir}
         target={{ draftSlugId: page.params.draftSlugId }}
-        compactTitle={compactPage?.title}
       />
     {:else if isManagedConversation && page.params.conversationSlugId}
       <WorkspaceConversationSwitcher
         {dir}
         target={{
           conversationSlugId: page.params.conversationSlugId,
-          section:
-            page.params.section === "moderation"
-              ? "moderation"
-              : page.params.section === "analysis" ||
-                  (page.params.section === "settings" &&
-                    page.url.searchParams.get("from") === "analysis")
-                ? "analysis"
-                : "setup",
+          section: activityTab,
         }}
-        compactTitle={compactPage?.title}
       />
     {:else}
       {#if currentProjectLink}
@@ -1105,10 +1248,8 @@
         >
           {#snippet icon()}<NavigationIcon name="folder" {dir} />{/snippet}
         </WorkspaceSwitcher>
-      {:else if compactPage}
-        <bdi class="min-w-0 truncate">{compactPage.title}</bdi>
       {:else if projectManagement.fetching && !projectManagement.showRetry}
-        <Skeleton class="h-6 w-36 max-w-full" />
+        <Skeleton class="h-8 w-11 shrink-0" />
       {/if}
       {#if projectManagement.showRetry}
         <Button
@@ -1127,52 +1268,23 @@
 {#snippet activityActions()}
   <div
     class="
-      flex min-w-0 justify-center gap-2
-      xl:max-w-lg
+      flex min-w-0 items-center gap-1
+      md:gap-2
     "
   >
     {#if showSave}
-      <Button
-        variant="danger"
-        size="control"
-        class="min-w-0"
-        aria-haspopup="dialog"
-        title={m.editor_discard_changes()}
-        disabled={editorBusy}
-        onclick={() => {
-          if (editorBusy || !preview.dirty || currentDiscard || navigating.type)
+      <ManagementEditActions
+        scope={publishedSave ? "published" : "draft"}
+        {saveDisabled}
+        saving={draftSave?.busy() ?? false}
+        discardDisabled={editorBusy}
+        onsave={saveActivity}
+        ondiscard={() => {
+          if (editorBusy || !activityDirty || currentDiscard || navigating.type)
             return;
-          discardDecision = { scope: previewScope };
+          discardDecision = { scope: discardScope };
         }}
-      >
-        <span
-          class="
-            wrap-anywhere whitespace-normal
-            xl:truncate
-          "
-        >
-          {m.editor_discard_changes()}
-        </span>
-      </Button>
-      <Button
-        variant="solid"
-        size="control"
-        class="min-w-0"
-        title={saveLabel}
-        aria-haspopup={publishedSave ? "dialog" : undefined}
-        disabled={saveDisabled}
-        loading={draftSave?.busy() ?? false}
-        onclick={saveActivity}
-      >
-        <span
-          class="
-            wrap-anywhere whitespace-normal
-            xl:truncate
-          "
-        >
-          {saveLabel}
-        </span>
-      </Button>
+      />
     {:else}
       {@render preview.publicationOpener?.()}
     {/if}
@@ -1202,24 +1314,135 @@
     aria-label={m.conversation_settings_title()}
     title={m.conversation_settings_title()}
     disabled={editorBusy || preview.source?.settingsDisabled?.()}
-    onclick={(event: MouseEvent) => {
-      if (!activitySettings || !isSameTabClick(event)) return;
-      event.preventDefault();
-      void goto(activitySettings, {
-        reset: false,
-        state: previousScreenState(page.route.id),
-      });
-    }}><Icon name="settings" /></Button
+    ><span class="icon-[lucide--sliders-horizontal] size-5" aria-hidden="true"
+    ></span></Button
   >
 {/snippet}
 
+{#snippet activityToolbar()}
+  {@const conversationSlugId = page.params.conversationSlugId}
+  {#if activitySettings}
+    {#if conversationSlugId && projectSlugId && !showSave}
+      <div
+        class="
+          hidden
+          md:contents
+        "
+      >
+        <EmailUpdateLink
+          {projectSlugId}
+          {conversationSlugId}
+          view="new"
+          shortcut
+        />
+      </div>
+    {/if}
+    <div
+      class={showSave
+        ? `
+          hidden
+          md:contents
+        `
+        : "contents"}
+    >
+      {@render previewAction()}
+    </div>
+    {#if conversationSlugId && toolbar.activityShare?.conversationSlugId === conversationSlugId && !showSave}
+      <ActivitySharePopover
+        activity={toolbar.activityShare}
+        settingsHref={activitySettings}
+        bind:triggerRef={shareButton}
+      />
+    {/if}
+    {#if showSave || (conversationSlugId && projectSlugId)}
+      <div
+        class="
+          flex
+          md:hidden
+        "
+      >
+        <ConversationActionMenu
+          bind:triggerRef={overflowButton}
+          label={m.project_conversation_actions_title({
+            title:
+              compactPage?.title ??
+              currentProjectLink?.label ??
+              m.draft_preview_setup(),
+          })}
+        >
+          {#snippet trigger()}<span class="grid size-9 place-items-center"
+              ><Icon name="more" /></span
+            >{/snippet}
+          {#snippet children(_: boolean, close: CloseActionMenu)}
+            {#if showSave}
+              <Button
+                variant="quiet"
+                class="w-full justify-start"
+                disabled={!preview.available || editorBusy}
+                onclick={() => {
+                  close(() => {
+                    preview.show();
+                  });
+                }}
+              >
+                <Icon name="eye" />{m.activity_preview_title()}
+              </Button>
+              <Button
+                variant="quiet"
+                class="w-full justify-start"
+                href={activitySettings}
+                disabled={editorBusy || preview.source?.settingsDisabled?.()}
+                onclick={activitySettingsClick(close)}
+              >
+                <span
+                  class="icon-[lucide--sliders-horizontal] size-5"
+                  aria-hidden="true"
+                ></span>{m.conversation_settings_title()}
+              </Button>
+            {/if}
+            {#if conversationSlugId && projectSlugId}
+              <Button
+                variant="quiet"
+                class="w-full justify-start"
+                href={emailUpdateHref({
+                  projectSlugId,
+                  conversationSlugId,
+                  suggested: true,
+                  view: "new",
+                })}
+                onclick={() => {
+                  close();
+                }}
+              >
+                <span class="icon-[lucide--mail] size-5" aria-hidden="true"
+                ></span>{m.email_update_create()}
+              </Button>
+            {/if}
+          {/snippet}
+        </ConversationActionMenu>
+      </div>
+    {/if}
+  {/if}
+  {#if showActivityActions}
+    {@render activityActions()}
+  {/if}
+{/snippet}
+
 <svelte:window onresize={resizeConversation} />
+
+{#if navigating.from && navigating.to && !navigating.willUnload && navigating.from.url.pathname !== navigating.to.url.pathname}
+  <LoadingStatus
+    variant="navigation"
+    delayMs={200}
+    label={m.workspace_page_loading()}
+  />
+{/if}
 
 <div
   {dir}
   style:--conversation-min-height={`${conversationMinHeight}px`}
   class={[
-    "flex h-dvh min-h-80 flex-col",
+    "flex h-(--viewport-height) min-h-80 flex-col",
     {
       "[--app-shell-content-background:var(--sky-white)]": isProjectDetail,
     },
@@ -1306,15 +1529,17 @@
           {back}
           {compactPage}
           bind:contentRef
+          headerCenter={isManagedConversation
+            ? toolbar.activityTabs
+            : undefined}
           headerStart={signedInUserId && isProjectDetail && !isEmailUpdates
             ? managementHeader
             : undefined}
-          headerCenter={showActivityActions ? activityActions : undefined}
           header={participant
             ? participantActions
-            : activitySettings
-              ? previewAction
-              : undefined}
+            : activitySettings || showActivityActions
+              ? activityToolbar
+              : toolbar.actions}
           oncreateproject={signedInUserId ||
           (projectManagement.login && !projectManagement.sessionRecovery)
             ? openCreation
@@ -1329,7 +1554,7 @@
               if (!next) preview.close();
             }
           }
-          opener={previewButton ?? null}
+          opener={compactActions ? overflowButton : (previewButton ?? null)}
           getInput={() => preview.source?.getInput()}
           preparation={preview.open
             ? preview.source?.getPreparation?.()
@@ -1345,7 +1570,7 @@
           />
         {:else}
           <EditorDecisionDialog
-            mode={currentDiscard && preview.dirty
+            mode={currentDiscard && activityDirty
               ? isManagedConversation
                 ? "published-discard"
                 : "discard"

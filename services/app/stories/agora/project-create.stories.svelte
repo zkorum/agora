@@ -31,15 +31,16 @@
         if (mode === "empty")
           return { organizations: [], defaultOwner: undefined };
         const defaultOrganization = {
-          value: "civic-tomorrow",
-          label: "Civic Tomorrow Collective",
+          organizationSlugId: "civic-tomorrow",
+          name: "Civic Tomorrow Collective",
+          organizationHandle: "civic_tomorrow",
         };
         return {
           organizations: [
             defaultOrganization,
-            { value: "agora", label: "Agora" },
+            { organizationSlugId: "agora", name: "Agora" },
           ],
-          defaultOwner: defaultOrganization.value,
+          defaultOwner: defaultOrganization.organizationSlugId,
         };
       },
       async create() {

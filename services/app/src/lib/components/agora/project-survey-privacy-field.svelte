@@ -47,6 +47,10 @@
   </div>
 </div>
 <Dialog
+  internal
+  reopen={() => {
+    requestChange(true);
+  }}
   headingRole="confirmation"
   {dir}
   title={m.project_survey_privacy_confirm_title()}

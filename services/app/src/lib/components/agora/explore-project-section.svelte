@@ -5,6 +5,7 @@
   import { navigating } from "$app/state";
   import { isSameTabClick } from "$components/agora/organization-navigation.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -21,6 +22,7 @@
     pending,
     failed,
     busy,
+    loadingMore = false,
     interactive,
     retry,
     refresh,
@@ -38,6 +40,7 @@
     pending: boolean;
     failed: boolean;
     busy: boolean;
+    loadingMore?: boolean;
     interactive: boolean;
     retry: () => Promise<string | undefined>;
     refresh: () => Promise<{ isError: boolean }>;
@@ -77,7 +80,7 @@
 <section
   class="grid min-w-0 gap-3"
   aria-label={title}
-  aria-busy={pending || busy}
+  aria-busy={pending || loadingMore}
 >
   {#if showHeading}
     <h2 class="text-lg font-semibold">
@@ -133,12 +136,7 @@
       {/snippet}
     </ParticipantProjectCollection>
   {:else if pending}
-    <div
-      role="status"
-      class="min-h-36 rounded-lg bg-sky-lightest p-4 text-ink-light"
-    >
-      {m.project_create_loading()}
-    </div>
+    <DirectorySkeleton view="compact-projects" {layout} />
   {:else if !failed && showEmpty}
     <p role="status" class="text-ink-light">{m.project_create_search_empty()}</p
     >
@@ -156,6 +154,7 @@
     <InfiniteScroll
       more
       {busy}
+      {loadingMore}
       {failed}
       auto={autoLoad && !navigating.to}
       loadMore={() => void loadMore()}

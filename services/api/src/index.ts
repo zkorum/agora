@@ -500,10 +500,17 @@ server.register(projectBannerRoutes, {
         ...images,
     }),
 });
+const checkInvitationDeliverability =
+    axiosReacher === undefined
+        ? undefined
+        : async (email: string) =>
+              await checkInvitationEmailDeliverability({ axiosReacher, email });
 server.register(projectOwnershipRoutes, {
     prefix: `${apiPrefix}/project/management/ownership`,
     db,
     auth,
+    ...images,
+    checkInvitationDeliverability,
 });
 server.register(organizationHandleRoutes, {
     prefix: `${apiPrefix}/organization`,
@@ -527,14 +534,7 @@ server.register(organizationRosterRoutes, {
     db,
     auth,
     ...images,
-    checkInvitationDeliverability:
-        axiosReacher === undefined
-            ? undefined
-            : async (email) =>
-                  await checkInvitationEmailDeliverability({
-                      axiosReacher,
-                      email,
-                  }),
+    checkInvitationDeliverability,
 });
 server.register(organizationDeletionRoutes, {
     prefix: `${apiPrefix}/organization/deletion`,

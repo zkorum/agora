@@ -3,15 +3,18 @@
   import type { LinkedConversationSuggestion } from "$logic/agora/linked-conversation.js";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
 
   let {
     suggestions,
+    creating,
     disabled,
     headingLevel = 4,
     oncreate,
     ondismiss,
   }: {
     suggestions: readonly LinkedConversationSuggestion[];
+    creating?: LinkedConversationSuggestion["targetType"];
     disabled: boolean;
     headingLevel?: 2 | 4;
     oncreate: (input: LinkedConversationPickerOpening) => void;
@@ -94,6 +97,7 @@
         "
       >
         {#each suggestions as suggestion, i (suggestion.targetType)}
+          {@const loading = creating === suggestion.targetType}
           {@const actionId = `${headingId}-${suggestion.targetType}`}
           {@const { action, prompt } = messages[suggestion.targetType]}
           <li
@@ -153,7 +157,8 @@
               "
               aria-labelledby={actionId}
               aria-describedby={`${actionId}-prompt`}
-              {disabled}
+              {loading}
+              disabled={disabled && !loading}
               onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
                 oncreate({ option: suggestion, opener: event.currentTarget });
               }}
@@ -170,7 +175,10 @@
                 class="
                   col-start-1 row-start-1 font-semibold text-primary-dark
                   group-enabled:group-hover:underline
-                ">{action()}</span
+                "
+                >{action()}{#if loading}<span
+                    class="ms-2 inline-flex align-middle"><Spinner /></span
+                  >{/if}</span
               >
               <span
                 aria-hidden="true"

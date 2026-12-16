@@ -7,6 +7,8 @@ import type {
 } from "#lib/api/gathering-draft.js";
 import type { draftAuthoringContentSchema } from "$logic/agora/conversation-authoring-content.js";
 
+import type { DraftSaveAttempt } from "./draft-save.js";
+
 export type GatheringDraftSnapshot = Pick<
   Extract<GatheringDraftResolution, { kind: "draft" }>,
   "draft" | "amendmentSource"
@@ -43,17 +45,12 @@ export interface GatheringVisibilityEdit {
   change: GatheringVisibilityChange;
 }
 
-export interface GatheringDraftAttempt {
-  readonly saveId: string;
-  readonly expectedRevision: number;
-}
-
 function createScope(userId: string | undefined) {
   return {
     userId,
     edits: new SvelteMap<string, GatheringDraftEdit>(),
     visibility: new SvelteMap<string, GatheringVisibilityEdit>(),
-    attempts: new SvelteMap<string, GatheringDraftAttempt>(),
+    attempts: new SvelteMap<string, DraftSaveAttempt>(),
   };
 }
 

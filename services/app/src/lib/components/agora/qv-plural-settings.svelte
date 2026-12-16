@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createQuery,
+    replaceEqualDeep,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
   import {
@@ -22,8 +26,8 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import {
     getPublishedPreviewSettings,
@@ -76,7 +80,6 @@
   const kept = getPublishedPreviewSettings().plural;
   const opening = getPublishedSettingsOpening();
   let edit = $state.raw(kept.current);
-  const dirty = $derived(!!edit);
   let busy = $state(false);
   const draft = $derived(
     edit?.draft ?? (configuration && qvPluralDraft(configuration)),
@@ -90,7 +93,7 @@
   let unconfirmed = $state.raw<Unconfirmed>();
   onDestroy(
     opening.register({
-      dirty: () => !!edit,
+      dirty: () => replaceEqualDeep(kept.current, edit) !== kept.current,
       busy: () => busy,
       canKeep: () => !busy && !unconfirmed && !staleDraft,
       keep: () => {
@@ -121,7 +124,6 @@
   }
 
   function discard() {
-    kept.set(undefined);
     edit = undefined;
     outcome = undefined;
   }
@@ -207,6 +209,7 @@
         }
         unconfirmed = undefined;
         retrySubmission = undefined;
+        kept.set(undefined);
         discard();
         outcome = "saved";
         invalidateQvPluralResults({ cache, conversationSlugId });
@@ -293,7 +296,7 @@
     <QvPluralEditor
       {configuration}
       {draft}
-      {dirty}
+      dirty={!!edit}
       disabled={busy ||
         unconfirmed !== undefined ||
         staleDraft ||
@@ -318,7 +321,7 @@
       }}
       onsubmit={() => {
         if (
-          !dirty &&
+          !edit &&
           configuration.canSubmit &&
           configuration.batchStatus !== "queued"
         )
@@ -334,6 +337,11 @@
           );
       }}
     />
+    {#if edit && !busy && !unconfirmed && !staleDraft}
+      <p class="text-sm text-ink-light" role="status">
+        {m.plural_settings_preview()}
+      </p>
+    {/if}
     {#if batchMessage}
       <p role="status">{batchMessage}</p>
     {/if}
@@ -350,8 +358,6 @@
     {/if}
   {:else if query.data === "unavailable"}
     <p role="status">{m.participant_conversation_not_found()}</p>
-  {:else if !query.isError}
-    <Skeleton class="h-20 w-full" />
   {/if}
   {#if unconfirmed && query.data !== "unavailable"}
     <p role="status"
@@ -369,14 +375,11 @@
         else void checkSubmission(unconfirmed);
       }}>{m.project_create_check_again()}</Button
     >
-  {:else if query.isError}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="quiet"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
+  {:else}
+    <ActivityReadFeedback
+      {query}
+      message={m.conversation_settings_load_error()}
+    />
   {/if}
   {#if staleDraft && !unconfirmed}
     <p role="status">{m.plural_settings_changed()}</p>

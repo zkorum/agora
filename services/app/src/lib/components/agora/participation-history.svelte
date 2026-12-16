@@ -9,7 +9,7 @@
   } from "#lib/api/generated/sdk.gen.js";
   import type { PostApiV1ParticipantHistoryResolveData } from "#lib/api/generated/types.gen.js";
   import { readPrivatePage } from "#lib/api/private-page.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
@@ -26,12 +26,14 @@
   } from "$state/agora/local-participation-history.js";
   import { createProjectInvitationMatches } from "$state/agora/project-invitation-matches.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+  import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
+  import CollectionToolbarSkeleton from "$ui/shared/collection-toolbar-skeleton.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
   import Tabs from "$ui/shared/tabs.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
@@ -204,10 +206,7 @@
     projects: createCollectionLayout("history-projects"),
   };
   const layout = $derived(layouts[tab]);
-  // Keep the retry control in place while an initial failure is being retried.
-  const retrying = $derived(
-    remote.isFetching && !remote.data && remote.errorUpdateCount > 0,
-  );
+  const showRetry = $derived(showReadRetry(remote));
   const invitationMatches = createProjectInvitationMatches({
     history: () => history,
     active: () => tab === "activities",
@@ -372,9 +371,17 @@
 >
   <div {@attach expire}><WorkspacePageHeading {title} /></div>
   <p class="text-base text-ink-light">{m.history_intro()}</p>
-  {#if (!session.userId && history.matchScope === undefined) || (remote.isFetching && !remote.data && !retrying)}
-    <div role="progressbar" aria-label={title} class="flex justify-center">
-      <Spinner />
+  {#if (!session.userId && history.matchScope === undefined) || (remote.isFetching && !remote.data && !showRetry)}
+    <div role="progressbar" aria-label={title} class="grid gap-6">
+      <CollectionToolbarSkeleton />
+      <div class="flex gap-4 border-b border-sky-lighter px-3 py-3.5">
+        <Skeleton class="w-24" />
+        <Skeleton class="w-20" />
+      </div>
+      <DirectorySkeleton
+        view={tab === "projects" ? "compact-projects" : "activities"}
+        layout={layout.value}
+      />
     </div>
   {:else}
     <CollectionToolbar
@@ -395,7 +402,7 @@
     >
       {#snippet panel(selected)}
         <div class="pt-6" {@attach fillMatches} {@attach restorePosition}>
-          {#if !remote.isError && !retrying}
+          {#if !showRetry}
             <p role="status" class="sr-only">
               {selected === "activities"
                 ? m.project_create_conversations()
@@ -410,7 +417,7 @@
               <Button
                 variant="quiet"
                 size="control"
-                disabled={invitationMatches.fetching}
+                loading={invitationMatches.fetching}
                 onclick={invitationMatches.retry}>{m.auth_retry()}</Button
               >
             {/if}
@@ -471,7 +478,7 @@
                 <bdi>{row.project.organization}</bdi>
               {/snippet}
             </ProjectCollection>
-          {:else if !remote.hasNextPage && !remote.isError && !retrying}
+          {:else if !remote.hasNextPage && !showRetry}
             <EmptyState
               title={selected === "activities"
                 ? m.history_no_activities()
@@ -507,7 +514,8 @@
           <InfiniteScroll
             more={remote.hasNextPage}
             busy={remote.isFetching}
-            failed={remote.isError || retrying}
+            loadingMore={remote.isFetchingNextPage}
+            failed={showRetry}
             loadMore={() => {
               if (
                 !remote.data ||

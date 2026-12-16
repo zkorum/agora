@@ -14,7 +14,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
+  import type { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import { collectionGrid } from "$ui/agora/directory-grid.js";
   import OrganizationDefaultBadge from "$ui/agora/organization-default-badge.svelte";
   import OrganizationDefaultMenu from "$ui/agora/organization-default-menu.svelte";
@@ -30,11 +30,13 @@
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
+    layout,
     organizations,
     client,
     userId,
     refreshMemberships,
   }: {
+    layout: ReturnType<typeof createCollectionLayout>;
     organizations: OrganizationMemberships;
     client: NonNullable<
       ReturnType<typeof getProjectManagementSession>["client"]
@@ -57,7 +59,6 @@
     { value: "manager", label: roleLabel.manager() },
     { value: "moderator", label: roleLabel.moderator() },
   ] as const);
-  const layout = createCollectionLayout("my-organizations");
   const batchSize = 24;
   let search = $state.raw<HTMLInputElement | null>(null);
   let query = $state("");

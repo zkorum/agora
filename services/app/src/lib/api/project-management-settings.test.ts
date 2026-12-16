@@ -1,10 +1,9 @@
 import { expect, test } from "vitest";
 
 import {
-  projectDefaultsMatch,
   type ProjectManagementSettings,
   projectSettingsMatches,
-  type SaveProjectDefaultsRequest,
+  type SaveProjectManagementSettingsRequest,
 } from "./project-management-settings.js";
 
 const confirmed: ProjectManagementSettings = {
@@ -23,33 +22,43 @@ const confirmed: ProjectManagementSettings = {
   surveyQuestionSlugIds: {},
 };
 
-test("a lost defaults reply is confirmed by the saved mode and language policy", () => {
-  const request: SaveProjectDefaultsRequest = {
+test("a lost project save requires the requested defaults as well as the content", () => {
+  const requested: SaveProjectManagementSettingsRequest = {
     projectSlugId: confirmed.projectSlugId,
     editToken: "before",
-    participationMode: "guest",
-    languageSettings: {
-      dynamicTranslationEnabled: false,
-      targetLanguageCodes: ["fr", "es"],
+    content: { projectTitle: confirmed.projectTitle, body: confirmed.body },
+    defaults: {
+      preModerationEnabled: false,
+      participationMode: "guest",
+      languageSettings: {
+        dynamicTranslationEnabled: false,
+        targetLanguageCodes: ["fr", "es"],
+      },
     },
   };
-  expect(projectDefaultsMatch({ settings: confirmed, request })).toBe(true);
+  expect(projectSettingsMatches({ confirmed, requested })).toBe(true);
   expect(
-    projectDefaultsMatch({
-      settings: { ...confirmed, participationMode: "email_verification" },
-      request,
+    projectSettingsMatches({
+      confirmed: { ...confirmed, preModerationEnabled: true },
+      requested,
     }),
   ).toBe(false);
   expect(
-    projectDefaultsMatch({
-      settings: {
+    projectSettingsMatches({
+      confirmed: { ...confirmed, participationMode: "email_verification" },
+      requested,
+    }),
+  ).toBe(false);
+  expect(
+    projectSettingsMatches({
+      confirmed: {
         ...confirmed,
         languageSettings: {
           ...confirmed.languageSettings,
           targetLanguageCodes: ["fr"],
         },
       },
-      request,
+      requested,
     }),
   ).toBe(false);
 });

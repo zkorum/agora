@@ -105,12 +105,14 @@ export async function readExploreProjects({
     reader,
     scope,
     query,
+    searchCredits = true,
     cursor,
     limit,
 }: {
     reader: ExploreReader;
     scope?: SQL;
     query?: string;
+    searchCredits?: boolean;
     cursor?: ProjectCursor;
     limit: number;
 }) {
@@ -123,7 +125,9 @@ export async function readExploreProjects({
         ? or(
               titleMatch,
               ilike(description, pattern),
-              matchesPublicCredit({ reader, pattern }),
+              searchCredits
+                  ? matchesPublicCredit({ reader, pattern })
+                  : undefined,
           )
         : undefined;
     const after =

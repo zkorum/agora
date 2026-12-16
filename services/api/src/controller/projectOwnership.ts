@@ -9,7 +9,12 @@ import {
     respondToProjectOwnershipInvitation,
     reviewManagedProjectOwnership,
     searchManagedProjectOwnership,
+    sendManagedOwnershipEmail,
 } from "@/service/projectOwnershipInvitations.js";
+import {
+    organizationInvitationEmailRejected,
+    type OrganizationInvitationEmailCheck,
+} from "@/shared/types/organization-roster.js";
 import * as dto from "@/shared/types/project-ownership.js";
 import {
     getRequestDisplayLanguage,
@@ -19,14 +24,31 @@ import {
 interface ProjectOwnershipOptions {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "requireAuthenticatedUserId">;
+    baseImageServiceUrl: string;
+    mediaOrigin: string;
+    checkInvitationDeliverability?: (
+        address: string,
+    ) => Promise<OrganizationInvitationEmailCheck>;
 }
 
 export const projectOwnershipRoutes: FastifyPluginCallbackZod<
     ProjectOwnershipOptions
-> = (api, { db, auth }, done) => {
+> = (
+    api,
+    {
+        db,
+        auth,
+        baseImageServiceUrl,
+        mediaOrigin,
+        checkInvitationDeliverability,
+    },
+    done,
+) => {
     const tags = ["project"];
     const scope = async (request: FastifyRequest) => ({
         db,
+        baseImageServiceUrl,
+        mediaOrigin,
         userId: await auth.requireAuthenticatedUserId(request),
         displayLanguage: getRequestDisplayLanguage(request),
     });
@@ -82,6 +104,36 @@ export const projectOwnershipRoutes: FastifyPluginCallbackZod<
             }),
     );
     api.post(
+        "/email",
+        {
+            config: {
+                rateLimit: {
+                    max: 30,
+                    timeWindow: 60_000,
+                    groupId: "organization-invitation-email",
+                },
+            },
+            schema: {
+                tags,
+                body: dto.projectOwnershipEmailRequest,
+                response: {
+                    200: dto.projectOwnershipEmailResponse,
+                    422: organizationInvitationEmailRejected,
+                },
+            },
+        },
+        async (request, reply) => {
+            const result = await sendManagedOwnershipEmail({
+                ...(await scope(request)),
+                ...request.body,
+                checkDeliverability: checkInvitationDeliverability,
+            });
+            return result.status === "pending"
+                ? result
+                : reply.code(422).send(result);
+        },
+    );
+    api.post(
         "/incoming",
         {
             schema: {
@@ -134,12 +186,13 @@ export const projectOwnershipRoutes: FastifyPluginCallbackZod<
             },
         },
         async (request) => {
-            const { decision, invitationSlugId } = request.body;
+            const { decision, invitationSlugId, targetSlugId } = request.body;
             const result = await respondToProjectOwnershipInvitation({
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 invitationId: invitationSlugId,
                 decision,
+                targetSlugId,
             });
             return { status: result.status };
         },

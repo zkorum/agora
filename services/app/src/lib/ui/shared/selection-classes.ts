@@ -1,5 +1,5 @@
 const boundedPopup =
-  "flex max-h-[min(340px,50dvh,var(--selection-available-height))] flex-col";
+  "flex max-h-[min(340px,var(--viewport-height)*0.5,var(--selection-available-height))] flex-col";
 
 export const selectionClasses = {
   boundedPopup,

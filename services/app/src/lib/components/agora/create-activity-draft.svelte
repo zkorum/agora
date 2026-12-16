@@ -3,15 +3,12 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import { defaultGatheringResponseFormat } from "#lib/api/agora/draft-authoring.js";
-  import type { DraftType } from "#lib/api/agora/projects.js";
+  import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
   import {
     hasHttpStatus,
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
-  import {
-    comparisonDraftQuery,
-    createComparisonDraft,
-  } from "#lib/api/comparison-draft.js";
+  import { createComparisonDraft } from "#lib/api/comparison-draft.js";
   import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import {
     createGatheringDraft,
@@ -27,8 +24,11 @@
     createMappingDraft,
     mappingDraftQuery,
   } from "#lib/api/mapping-draft.js";
-  import { createQvDraft, qvDraftQuery } from "#lib/api/qv-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import { prioritizingDraftQuery } from "#lib/api/prioritizing-draft.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
@@ -39,10 +39,13 @@
     type LinkedCatalogSource,
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
-  import { getComparisonDraftEdits } from "$state/agora/comparison-draft-edits.svelte.js";
+  import { getPrioritizingDraftEdits } from "$state/agora/prioritizing-draft-edits.svelte.js";
+  import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import LinkedConversationNext from "$ui/agora/linked-conversation-next.svelte";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
@@ -66,6 +69,7 @@
     catalog,
     context = "project",
     disabled = false,
+    shortcuts = false,
   }: {
     projectSlugId: string;
     userId: string;
@@ -74,10 +78,11 @@
     catalog?: readonly LinkedCatalogSource[];
     context?: "project" | "activity";
     disabled?: boolean;
+    shortcuts?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   let generationCheck = $state.raw<MappingGenerationVerifier>();
-  const getComparisonScope = getComparisonDraftEdits();
+  const getPrioritizingScope = getPrioritizingDraftEdits();
   const cache = useQueryClient();
   let shortcut = $state.raw<LinkedConversationPickerOpening>();
   let dismissed = $state(false);
@@ -97,9 +102,11 @@
   // Keep the existing project and direct-amendment bookmarks. Setup can
   // offer a direct amendment and a different linked creation on the same page.
   const bookmarkSource = $derived(
-    context === "activity"
-      ? `setup:${anchorId}`
-      : (anchorId ?? sourceConversationSlugId),
+    shortcuts
+      ? "shortcuts"
+      : context === "activity"
+        ? `setup:${anchorId}`
+        : (anchorId ?? sourceConversationSlugId),
   );
   const storageKey = $derived(
     `agora.pending-mapping-draft:${userId}:${projectSlugId}${bookmarkSource ? `:${bookmarkSource}` : ""}`,
@@ -113,8 +120,9 @@
       if (!id) return;
       if (separator === -1) return { type: "polis", id };
       const type = stored.slice(0, separator);
-      if (type === "gathering" || type === "prioritizing" || type === "qv")
-        return { type, id };
+      // Legacy QV bookmarks now resolve through the same Prioritizing read.
+      if (type === "qv") return { type: "prioritizing", id };
+      if (type === "gathering" || type === "prioritizing") return { type, id };
     } catch {
       /* Tab storage can be disabled. */
     }
@@ -140,7 +148,9 @@
     ).filter((source) => source.conversationType !== "prioritizing"),
   );
   let createButton = $state.raw<HTMLButtonElement | null>(null);
-  let busy = $state(false);
+  let operation = $state<DraftType | "checking">();
+  const busy = $derived(operation !== undefined);
+  const creating = $derived(operation === "checking" ? undefined : operation);
   let failed = $state(false);
   let generationLimited = $state(false);
   let missing = $state(false);
@@ -195,7 +205,7 @@
     }
   }
   async function check({ id, type }: Bookmark) {
-    const owner = getComparisonScope();
+    const owner = getPrioritizingScope();
     const scope = {
       client: session.client,
       getUserId: () => session.userId,
@@ -208,17 +218,17 @@
         ? await cache.query(gatheringDraftQuery(scope))
         : type === "prioritizing"
           ? await cache.query(
-              comparisonDraftQuery({
-                ...scope,
-                onUnavailable: () => {
-                  if (owner && getComparisonScope() === owner)
-                    owner.edits.delete(id);
+              prioritizingDraftQuery({
+                scope: {
+                  ...scope,
+                  onUnavailable: () => {
+                    if (owner && getPrioritizingScope() === owner)
+                      owner.edits.delete(id);
+                  },
                 },
               }),
             )
-          : type === "qv"
-            ? await cache.query(qvDraftQuery(scope))
-            : await cache.query(mappingDraftQuery(scope));
+          : await cache.query(mappingDraftQuery(scope));
     if (!active()) return;
     if (result.kind !== "unavailable")
       refreshDraftOverview({ cache, userId, projectSlugId });
@@ -231,7 +241,7 @@
   async function submit(type?: DraftType, source?: LinkedDraftSource) {
     const client = session.client;
     if (busy || !client || !active()) return;
-    busy = true;
+    operation = pending ? "checking" : type;
     failed = false;
     generationLimited = false;
     missing = false;
@@ -278,19 +288,13 @@
             client,
             cache,
             getUserId: () => session.userId,
-            body: sourceConversationSlugId
-              ? { ...body, sourceConversationSlugId }
-              : { ...body, responseFormat: defaultGatheringResponseFormat() },
+            body:
+              sourceConversationSlugId && !shortcuts
+                ? { ...body, sourceConversationSlugId }
+                : { ...body, responseFormat: defaultGatheringResponseFormat() },
           });
         } else if (type === "prioritizing") {
           await createComparisonDraft({
-            client,
-            cache,
-            getUserId: () => session.userId,
-            body,
-          });
-        } else if (type === "qv") {
-          await createQvDraft({
             client,
             cache,
             getUserId: () => session.userId,
@@ -322,7 +326,7 @@
     } catch {
       if (active()) failed = true;
     } finally {
-      if (mounted) busy = false;
+      if (mounted) operation = undefined;
     }
   }
 
@@ -382,18 +386,47 @@
     if (pending) void submit();
   }}
 />
-{#if next?.followUps.length}
+{#if shortcuts}
+  <div
+    class="
+      rounded-xl border border-dashed border-sky-light p-[clamp(16px,2vw,32px)]
+    "
+    aria-busy={busy}
+  >
+    <h3 class="mb-3.5 text-sm text-ink-light"
+      >{m.project_detail_new_conversation()}</h3
+    >
+    <div
+      class="
+        grid grid-cols-[repeat(auto-fit,minmax(min(166px,100%),1fr))] gap-3
+      "
+    >
+      {#each draftTypes as type (type)}
+        <SelectionCard
+          mode="action"
+          loading={creating === type}
+          disabled={disabled || (creating !== type && (busy || !!pending))}
+          onclick={() => void create(type)}
+        >
+          {#snippet heading()}<ConversationBadge kind={type} />{/snippet}
+          {conversationKinds[type].shortDescription()}
+        </SelectionCard>
+      {/each}
+    </div>
+  </div>
+{:else if next?.followUps.length}
   <LinkedConversationFollowUps followUps={next.followUps} />
 {:else if next?.suggestions.length && !dismissed}
   <LinkedConversationNext
     suggestions={next.suggestions}
     headingLevel={context === "activity" ? 2 : 4}
+    creating={pickerOpen || mappingSource ? undefined : creating}
     disabled={disabled || busy || !!pending}
     oncreate={start}
     ondismiss={dismiss}
   />
 {/if}
-{#if !anchorId || pending !== undefined || failed}
+{#if (!anchorId && !shortcuts) || (!creating && (pending !== undefined || failed))}
   <div class="flex flex-wrap items-center gap-3">
     {#if !busy && (pending !== undefined || failed)}<p role="status"
         >{missing
@@ -402,10 +435,11 @@
             ? m.mapping_draft_unconfirmed()
             : m.authoring_action_failed()}</p
       >{/if}
-    {#if !anchorId || pending}<Button
+    {#if (!anchorId && !shortcuts) || pending}<Button
         bind:ref={createButton}
         variant="solid"
-        loading={busy}
+        {disabled}
+        loading={busy && !pickerOpen}
         onclick={async () => {
           if (pending) {
             await submit();
@@ -414,7 +448,7 @@
             await create("gathering");
           } else pickerOpen = true;
         }}
-        >{pending && !busy
+        >{pending && !creating
           ? m.project_create_check_again()
           : sourceConversationSlugId
             ? m.linked_conversation_project_create_amendment()
@@ -435,14 +469,17 @@
   <ProjectConversationPicker
     bind:open={() => pickerOpen, setPickerOpen}
     direction={getTextDirection()}
-    pending={busy || sourcesQuery.isPending}
+    loadingSources={sourcesQuery.isPending && !catalog}
     {sources}
     initialSourceId={shortcut?.option.sourceId}
-    availableTypes={shortcut ? ["prioritizing"] : undefined}
+    initialType={shortcut ? "prioritizing" : undefined}
     submit={create}
     {picker}
-    retrySources={sourcesQuery.isError
-      ? () => void sourcesQuery.refetch()
+    retrySources={showReadRetry(sourcesQuery)
+      ? {
+          loading: sourcesQuery.isFetching,
+          retry: () => void sourcesQuery.refetch(),
+        }
       : undefined}
   />
 {/if}

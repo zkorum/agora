@@ -4,6 +4,7 @@ import {
   type EditChoice,
   type EditValues,
 } from "../shared/compare-edit.js";
+import type { PrioritizationMethod } from "./prioritization-method.js";
 
 export type Settings = ReturnType<typeof Dto.conversationDraftSettings.parse>;
 export type Gathering = ReturnType<typeof Dto.gatheringDraftEditor.parse>;
@@ -27,7 +28,9 @@ type Field =
   | ({ field: "surveyQuestion"; id: string } & EditValues<
       NonNullable<Settings["surveyConfig"]>["questions"][number]
     >)
-  | ({ field: "comparisonMethod" } & EditValues<"pairwise" | "bws" | undefined>)
+  | ({ field: "comparisonMethod" } & EditValues<
+      PrioritizationMethod | undefined
+    >)
   | ({
       field:
         | "allowParticipantStatements"

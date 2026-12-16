@@ -25,7 +25,7 @@
     title: string;
     isClosed: boolean;
     method: VisibilityMethod;
-    trigger?: Snippet<[show: () => void, label: string]>;
+    trigger: Snippet<[show: () => void, label: string, unknown: boolean]>;
     readFresh: () => Promise<
       { projectSlugId: string; isClosed: boolean } | undefined
     >;
@@ -37,6 +37,7 @@
   let status = $state<"review" | "saving" | "checking" | "unknown" | "failed">(
     "review",
   );
+  const busy = $derived(status === "saving" || status === "checking");
   const label = $derived(
     status === "unknown"
       ? m.project_create_check_again()
@@ -44,16 +45,18 @@
         ? m.project_conversation_actions_reopen()
         : m.project_conversation_actions_close(),
   );
-  let opener = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
+  let opener: HTMLButtonElement | undefined;
   let mounted = true;
   onDestroy(() => {
     mounted = false;
   });
 
   function show() {
-    // A card menu releases focus to its persistent trigger before calling us.
-    if (trigger && document.activeElement instanceof HTMLButtonElement)
-      opener = document.activeElement;
+    // Both the card menu and Share return focus before handing off to us.
+    opener =
+      document.activeElement instanceof HTMLButtonElement
+        ? document.activeElement
+        : undefined;
     if (status !== "unknown") {
       closing = !isClosed;
       status = "review";
@@ -123,21 +126,12 @@
   }
 </script>
 
-{#if trigger}
-  {@render trigger(show, label)}
-{:else}
-  <Button
-    bind:ref={opener}
-    variant="neutral"
-    aria-haspopup="dialog"
-    onclick={show}>{label}</Button
-  >
-{/if}
+{@render trigger(show, label, status === "unknown")}
 
 <EditorDialog
   bind:open
   dirty={false}
-  busy={status === "saving" || status === "checking"}
+  {busy}
   guardNavigation={false}
   dir={getTextDirection()}
   headingRole="confirmation"
@@ -154,30 +148,28 @@
   }}
   {footer}
 >
-  {#if status === "failed" || status === "unknown"}
+  {#if status === "unknown"}
+    <p role="status">{m.settings_change_unconfirmed()}</p>
+  {:else if status === "failed"}
     <p role="status">{m.authoring_action_failed()}</p>
   {/if}
 </EditorDialog>
 
 {#snippet footer(close: () => void)}
-  <Button variant="neutral" onclick={close}>{m.project_create_cancel()}</Button>
-  {#if status === "review" || status === "saving"}
+  <Button variant="neutral" disabled={busy} onclick={close}
+    >{m.project_create_cancel()}</Button
+  >
+  {#if status !== "failed"}
     <Button
       variant="solid"
-      loading={status === "saving"}
-      onclick={() => void changeLifecycle(false)}
+      loading={busy}
+      onclick={() => void changeLifecycle(status === "unknown")}
     >
-      {closing
-        ? m.project_conversation_actions_close()
-        : m.project_conversation_actions_reopen()}
-    </Button>
-  {:else if status === "unknown" || status === "checking"}
-    <Button
-      variant="solid"
-      loading={status === "checking"}
-      onclick={() => void changeLifecycle(true)}
-    >
-      {m.project_create_check_again()}
+      {status === "unknown" || status === "checking"
+        ? m.project_create_check_again()
+        : closing
+          ? m.project_conversation_actions_close()
+          : m.project_conversation_actions_reopen()}
     </Button>
   {/if}
 {/snippet}

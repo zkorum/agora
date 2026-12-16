@@ -152,6 +152,7 @@
         coverImageSrc={project?.bannerImageUrl}
         titleRegionAttachment={observeTitle({
           title: text.title,
+          parentTitle: conversation.projectTitle,
           activity: kind === "prioritizing" ? { kind, method } : { kind },
         })}
       >

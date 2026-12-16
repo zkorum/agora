@@ -5,16 +5,21 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
+  import { adaptivePillLinkClass } from "$ui/shared/tabs.svelte";
 
   import { managementConversationHref } from "./management-navigation.js";
   import ModerationCount from "./moderation-count.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
-  let { conversationSlugId }: { conversationSlugId: string } = $props();
+  let {
+    conversationSlugId,
+    active,
+  }: { conversationSlugId: string; active: boolean } = $props();
   const session = getProjectManagementSession();
   const pending = createQuery(() => {
     const { userId, client } = session;
@@ -51,15 +56,18 @@
     };
   });
   const retryable = $derived(
-    pending.isError && isTransientReadFailure(pending.error),
+    showReadRetry(pending) &&
+      (!pending.isError || isTransientReadFailure(pending.error)),
   );
 </script>
 
 <Button
-  variant="neutral"
+  variant="unstyled"
+  class={adaptivePillLinkClass}
+  aria-current={active ? "page" : undefined}
   href={managementConversationHref(conversationSlugId, "moderation")}
 >
-  {m.opinion_feed_title()}
+  <span class="min-w-0">{m.opinion_feed_title()}</span>
   {#if pending.isEnabled && (!pending.isError || retryable) && pending.data}
     {#if pending.data.count}<ModerationCount
         count={pending.data.count}
@@ -72,14 +80,15 @@
   {/if}
 </Button>
 {#if retryable}
-  <span role="status" class="self-center text-sm"
-    >{m.submission_updates_failed()}</span
-  >
+  <span role="status" class="sr-only">{m.submission_updates_failed()}</span>
   <Button
     variant="quiet"
+    size="icon"
+    aria-label={m.project_create_retry()}
+    title={m.submission_updates_failed()}
     loading={pending.isFetching}
     onclick={() => void pending.refetch()}
   >
-    {m.project_create_retry()}
+    <span class="icon-[lucide--refresh-cw] size-4" aria-hidden="true"></span>
   </Button>
 {/if}

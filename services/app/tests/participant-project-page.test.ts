@@ -923,7 +923,7 @@ test("participant onboarding Back edits the recipient, then returns to the activ
   expect(sends).toBe(1);
   await page
     .getByRole("banner")
-    .getByRole("link", { name: en.app_nav_back_project })
+    .getByRole("link", { name: "The neighbourhood", exact: true })
     .click();
   await expect(page).toHaveURL(`/project/${listedAddress}`);
   await page.goForward();

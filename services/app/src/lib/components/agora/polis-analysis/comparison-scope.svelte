@@ -35,6 +35,8 @@
           text-ink-dark
           hover:bg-sky-lighter
           focus-visible:outline-2 focus-visible:outline-primary-base
+          pointer-coarse:relative
+          pointer-coarse:before:absolute pointer-coarse:before:size-10
         `,
         presentation === "compact" ? "size-6" : "size-7",
       ]}

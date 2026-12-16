@@ -15,6 +15,7 @@
   } from "#lib/api/published-preview-content.js";
   import { publishedPreviewContextOptions } from "#lib/api/published-preview-context.js";
   import type { VisibilityMethod } from "#lib/api/results-visibility.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -74,7 +75,8 @@
   }));
   const publishedAnalysis = $derived.by(
     (): PublishedPreviewAnalysis | undefined => {
-      if (!publicClient || analysis.isError) return { kind: "unavailable" };
+      if (!publicClient || showReadRetry(analysis))
+        return { kind: "unavailable" };
       const report = analysis.data;
       if (analysis.isFetching || !report) return undefined;
       const preference = kept.mappingPreference.current;
@@ -187,9 +189,26 @@
     notifyOnChangeProps: "all",
   }));
   const reads = [context, participant, survey];
-  function retry() {
-    for (const query of reads) void query.refetch();
+  // The failed read can recover before its siblings. Keep its Retry target
+  // until the complete preview is ready to replace the message.
+  let retryMessage = $state<string>();
+  async function retry() {
+    if (retryMessage) return;
+    retryMessage = conflict
+      ? m.mapping_draft_conflict()
+      : m.authoring_action_failed();
+    try {
+      await Promise.all(
+        reads.map((read) => read.refetch({ cancelRefetch: false })),
+      );
+    } finally {
+      retryMessage = undefined;
+    }
   }
+  const recovery = $derived({
+    loading: !!retryMessage || reads.some((read) => read.isFetching),
+    retry,
+  });
   const projected = $derived(
     participant.data
       ? projectPreviewContent({
@@ -311,29 +330,30 @@
       getPreparation: () =>
         input
           ? undefined
-          : conflict
+          : retryMessage || conflict
             ? {
                 kind: "unavailable",
-                message: m.mapping_draft_conflict(),
-                retry,
+                message: retryMessage ?? m.mapping_draft_conflict(),
+                recovery,
               }
             : !publicClient ||
                 reads.some(
                   (query) =>
-                    query.isError ||
+                    showReadRetry(query) ||
                     query.data === null ||
                     query.data === "unavailable",
                 )
               ? {
                   kind: "unavailable",
                   message: m.authoring_action_failed(),
-                  retry,
+                  recovery,
                 }
               : { kind: "loading" },
       getRetryRefresh: () =>
-        input && analysis.isError
-          ? () => {
-              void analysis.refetch();
+        input && showReadRetry(analysis)
+          ? {
+              loading: analysis.isFetching,
+              retry: () => void analysis.refetch(),
             }
           : undefined,
     }),

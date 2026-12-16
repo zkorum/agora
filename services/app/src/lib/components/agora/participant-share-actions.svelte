@@ -24,8 +24,11 @@
     open: boolean;
     onclose: () => void;
   } & (
-    | { variant: "participant"; onqr: () => void; onembed?: () => void }
-    | { variant: "workspace"; onqr: () => void; onembed?: never }
+    | {
+        variant: "participant" | "workspace";
+        onqr: () => void;
+        onembed?: () => void;
+      }
     | { variant: "card" | "qr"; onqr?: never; onembed?: never }
   ) = $props();
   const nativeData = $derived.by(() => {
@@ -171,12 +174,12 @@
       variant="quiet"
       size="control"
       class={[
-        "w-full justify-start gap-3 text-start whitespace-normal",
+        "w-full justify-start text-start whitespace-normal",
         variant === "workspace"
-          ? "min-h-[34px] px-1 py-0.5"
+          ? "min-h-10 px-2"
           : variant === "card"
-            ? "min-h-11 px-3"
-            : "min-h-12 px-2",
+            ? "min-h-11 gap-3 px-3"
+            : "min-h-12 gap-3 px-2",
         !url && "disabled:text-ink-light disabled:opacity-100",
       ]}
       disabled={!url}
@@ -187,11 +190,8 @@
     >
       <span
         class={[
-          "grid flex-none place-items-center",
-          variant === "card" ? "size-4" : "size-7",
-          variant === "workspace"
-            ? "rounded-md bg-sky-lightest"
-            : "text-ink-light",
+          "grid flex-none place-items-center text-ink-light",
+          variant === "participant" && "size-7",
         ]}
         aria-hidden="true"
         ><span class={[action.icon, variant === "card" ? "size-4" : "size-5"]}
@@ -228,14 +228,14 @@
     >
       <div
         class="
-          grid aspect-square w-full max-w-[58dvh] place-items-center
-          justify-self-center rounded-2xl border border-sky-lighter bg-white
-          shadow-sm
+          grid aspect-square w-full max-w-[calc(var(--viewport-height)*0.58)]
+          place-items-center justify-self-center rounded-2xl border
+          border-sky-lighter bg-white shadow-sm
         "
       >
         {#if open && url}
           {#await encodeQr(url)}
-            <span role="status" aria-label={m.selector_loading()}
+            <span role="progressbar" aria-label={m.participant_share_qr_title()}
               ><Spinner /></span
             >
           {:then image}

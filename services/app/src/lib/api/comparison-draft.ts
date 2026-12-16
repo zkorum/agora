@@ -4,8 +4,6 @@ import { ApiRequestError, isUncertainWrite } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import {
   cacheSavedDraft,
-  draftQuery,
-  type DraftRead,
   type DraftWrite,
   refreshDraftOverview,
 } from "./draft-cache.js";
@@ -15,7 +13,6 @@ import {
   postApiV1ConversationDraftComparisonsDiscard,
   postApiV1ConversationDraftComparisonsDuplicate,
   postApiV1ConversationDraftComparisonsPublish,
-  postApiV1ConversationDraftComparisonsResolve,
   postApiV1ConversationDraftComparisonsSave,
 } from "./generated/sdk.gen.js";
 import type {
@@ -26,9 +23,9 @@ import type {
   PostApiV1ConversationDraftComparisonsResolveResponse,
   PostApiV1ConversationDraftComparisonsSaveData,
 } from "./generated/types.gen.js";
+import { prioritizingDraftKey } from "./prioritizing-draft.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
-export const comparisonDraftKey = "comparison-draft";
 export type ComparisonDraftResolution =
   PostApiV1ConversationDraftComparisonsResolveResponse;
 export type ComparisonDraftChange =
@@ -141,17 +138,9 @@ export async function saveComparisonDraft({
     data.revision !== body.expectedRevision + 1
   )
     throw new ApiRequestError({ kind: "invalid-response" });
-  // The method response omits settings. Don't attach the new revision to
-  // stale settings while the editor refreshes the full authorized snapshot.
-  if (!body.settings)
-    cacheSavedDraft({ cache, userId, key: comparisonDraftKey, draft: data });
+  // The method response omits settings. A switch also changes whether
+  // submission approval applies, so wait for the full authorized snapshot.
+  if (!body.settings && !body.change.switchTo)
+    cacheSavedDraft({ cache, userId, key: prioritizingDraftKey, draft: data });
   return data;
-}
-
-export function comparisonDraftQuery(scope: DraftRead) {
-  return draftQuery({
-    key: comparisonDraftKey,
-    resolve: postApiV1ConversationDraftComparisonsResolve<true>,
-    scope,
-  });
 }

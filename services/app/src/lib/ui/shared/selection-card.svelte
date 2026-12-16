@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
 
   import Button from "./button.svelte";
+  import Spinner from "./spinner.svelte";
   const base =
     "flex min-w-0 flex-col rounded-xl border bg-sky-white text-start text-ink-light motion-safe:transition-colors";
   const interactive =
@@ -22,7 +23,7 @@
         describedBy?: string;
         onselect: (value: Value) => void;
       }
-    | { mode: "action"; onclick: () => void }
+    | { mode: "action"; loading?: boolean; onclick: () => void }
   );
   let props: Props = $props();
   const spacing = $derived(
@@ -38,7 +39,8 @@
 {#snippet body(control?: Snippet)}
   <span class="flex flex-wrap items-center gap-2"
     ><span id={headingId}>{@render props.heading()}</span
-    >{@render control?.()}</span
+    >{#if props.mode === "action" && props.loading}<Spinner
+      />{/if}{@render control?.()}</span
   >
   {#if props.children}<span id={descriptionId}>{@render props.children()}</span
     >{/if}
@@ -100,6 +102,7 @@
     type="button"
     aria-labelledby={headingId}
     aria-describedby={props.children ? descriptionId : undefined}
+    loading={props.loading}
     disabled={props.disabled}
     onclick={props.onclick}>{@render body()}</Button
   >{/if}

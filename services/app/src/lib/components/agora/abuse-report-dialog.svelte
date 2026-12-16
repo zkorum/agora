@@ -130,6 +130,7 @@
 </script>
 
 <Dialog
+  internal
   bind:open
   title={reportLabels[target.kind]()}
   closeLabel={m.workspace_dialog_close()}

@@ -75,6 +75,7 @@
     live={{
       more: false,
       loading: false,
+      loadingMore: false,
       failed: false,
       loadMore: () => Promise.resolve(),
     }}
@@ -117,7 +118,7 @@
       {#if open}
         <ProjectConversationPicker
           direction={dir}
-          pending={false}
+          loadingSources={false}
           sources={empty ? [] : sources}
           bind:open={() => open, set}
           submit={() => Promise.resolve(true)}

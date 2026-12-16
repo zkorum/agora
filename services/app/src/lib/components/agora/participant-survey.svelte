@@ -114,18 +114,51 @@
 
   type SurveyScreen = Pick<
     DialogProps,
-    | "title"
-    | "description"
-    | "headingRole"
-    | "backAction"
-    | "children"
-    | "footer"
-  > & { focus: () => boolean };
+    "title" | "description" | "headingRole" | "children" | "footer"
+  > & {
+    back?: { label: string; onclick: () => void };
+    focus: () => boolean;
+  };
+
+  const summaryBack = $derived({
+    label: m.participant_survey_my_answers(),
+    onclick: returnToSummary,
+  });
+  function verificationHeading(): Pick<SurveyScreen, "title" | "back"> {
+    if (verificationStep?.step === "code")
+      return {
+        title: m.auth_code_label(),
+        back: {
+          label:
+            verificationStep.method === "phone"
+              ? m.auth_change_phone()
+              : m.auth_change_email(),
+          onclick: editContact,
+        },
+      };
+    if (
+      verificationStep &&
+      practiceVerificationMethods[verificationStep.requirement].length > 1
+    )
+      return {
+        title:
+          verificationStep.method === "phone"
+            ? m.participant_verification_phone()
+            : m.participant_verification_email(),
+        back: {
+          label: m.participant_verification_title(),
+          onclick: () => {
+            if (!busy()) choice = undefined;
+          },
+        },
+      };
+    return { title: m.participant_verification_title() };
+  }
 
   const screen = $derived.by((): SurveyScreen | undefined => {
     if (verification)
       return {
-        title: m.participant_verification_title(),
+        ...verificationHeading(),
         children: verificationBody,
         footer: verificationActions,
         focus: () =>
@@ -167,7 +200,7 @@
             ? m.participant_survey_withdraw_project_help()
             : m.participant_survey_withdraw_activity_help(),
         headingRole: "confirmation",
-        backAction: summaryBack,
+        back: summaryBack,
         footer: withdrawalActions,
         focus: () => focusFirst([`${id}-cancel`]),
       };
@@ -180,7 +213,7 @@
       return {
         title,
         description: intro,
-        backAction: editing ? summaryBack : undefined,
+        back: report ? summaryBack : undefined,
         children: questionBody,
         footer: editing ? editActions : questionNavigation,
         focus: () => focusFirst([`${id}-page-${stage.page}`]),
@@ -295,8 +328,7 @@
   function close() {
     if (!open || busy()) return;
     leavingEntry = entry;
-    // Close/Escape dismiss the whole sheet; browser Back from its child
-    // returns to the summary that opened that child.
+    // Close dismisses the whole sheet, including the underlying summary.
     navigation.back(report && entry?.action ? 2 : 1);
     if (report) flow.forgetVisit(flow.visit);
   }
@@ -370,20 +402,10 @@
     choice = { ...verificationStep, step: "code" };
     void focusAfterRender();
   }
-  async function verificationBack() {
-    if (busy()) return;
-    if (!verificationStep) {
-      close();
-      return;
-    }
-    if (verificationStep.step === "code") {
-      choice = { ...verificationStep, step: "contact" };
-      await focusAfterRender();
-    } else if (
-      practiceVerificationMethods[verificationStep.requirement].length > 1
-    )
-      choice = undefined;
-    else close();
+  function editContact() {
+    if (verificationStep?.step !== "code" || busy()) return;
+    choice = { ...verificationStep, step: "contact" };
+    void focusAfterRender();
   }
   async function navigate(action: "back" | "next") {
     if (verification || emailUpdates || !stage || busy()) return;
@@ -398,12 +420,10 @@
   }
 </script>
 
-{#snippet summaryBack()}
-  <DialogBackButton
-    iconOnly
-    label={m.participant_activity_back()}
-    onclick={returnToSummary}
-  />
+{#snippet backButton()}
+  {#if screen?.back}
+    <DialogBackButton {...screen.back} />
+  {/if}
 {/snippet}
 
 {#snippet verificationBody()}
@@ -424,8 +444,8 @@
 {/snippet}
 
 {#snippet verificationActions()}
-  <Button variant="neutral" size="control" onclick={verificationBack}
-    >{m.participant_activity_back()}</Button
+  <Button variant="neutral" size="control" onclick={close}
+    >{m.project_create_cancel()}</Button
   >
   {#if verificationStep}
     <Button
@@ -547,7 +567,7 @@
     }
   }
   variant="survey"
-  backAction={screen?.backAction}
+  backAction={screen?.back ? backButton : undefined}
   children={screen?.children}
   footer={screen?.footer}
   headingRole={screen?.headingRole ?? "compact"}
@@ -556,6 +576,11 @@
   closeLabel={m.participant_activity_close_survey()}
   {dir}
   contentProps={{
+    onEscapeKeydown(event: KeyboardEvent) {
+      if (!screen?.back) return;
+      event.preventDefault();
+      screen.back.onclick();
+    },
     onOpenAutoFocus(event: Event) {
       if (screen?.focus()) event.preventDefault();
     },

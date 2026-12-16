@@ -15,12 +15,10 @@
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import HighlightedRichText from "./highlighted-rich-text.svelte";
-  import { managementConversationHref } from "./management-navigation.js";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -28,8 +26,10 @@
 
   let {
     conversationSlugId,
+    isQv,
   }: {
     conversationSlugId: string;
+    isQv: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -40,7 +40,9 @@
   const feed = createModerationFeed(() => conversationSlugId);
   const query = feed.query;
   const result = $derived(feed.result);
-  const rows = $derived(result?.kind === "comparisons" ? result : undefined);
+  const rows = $derived(
+    result?.kind === "comparisons" && feed.isQv === isQv ? result : undefined,
+  );
   let selected = $state.raw<{
     account: NonNullable<typeof account>;
     item: ComparisonModerationItem;
@@ -168,37 +170,17 @@
 
 <section
   class="
-    mx-auto grid max-w-3xl gap-5 p-4
-    md:p-10
+    mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
+    md:gap-6 md:p-6
   "
 >
-  {#if query.isError && !query.isFetchNextPageError && !feed.denied}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      onclick={() => void query.refetch()}
-    >
-      {m.project_create_retry()}
-    </Button>
-  {/if}
   {#if rows}
-    {#if rows.canEditConversation}
-      <Button
-        class="justify-self-start"
-        variant="quiet"
-        href={managementConversationHref(conversationSlugId)}
-      >
-        {m.draft_preview_setup()}
-      </Button>
-    {/if}
     <WorkspacePageHeading title={rows.title} />
-    <h2 class="text-title-sm font-semibold">{m.opinion_feed_title()}</h2>
   {/if}
   {#if feed.denied || (result && !rows)}
     <p role="status">{m.participant_conversation_not_found()}</p>
   {:else if account}
-    <ModerationFeedControls {feed} {conversationSlugId} />
+    <ModerationFeedControls {feed} {conversationSlugId} {isQv} />
     {#if rows}
       {#each rows.items as item (item.itemSlugId)}
         {@const review = feed.review(item.itemSlugId)}
@@ -221,7 +203,7 @@
               onError={feed.reportError}
               refresh={feed.refresh}
             />{/if}
-          {#if review?.canModerate && !feed.isQv}<Button
+          {#if review?.canModerate && !isQv}<Button
               class="justify-self-start"
               variant="neutral"
               aria-haspopup="dialog"
@@ -237,8 +219,6 @@
         </article>
       {/each}
       <InfiniteScroll {...feed.pager} />
-    {:else if !query.isError}
-      <Skeleton class="h-24 w-full rounded-xl" />
     {/if}
   {/if}
 </section>
@@ -292,7 +272,7 @@
     <Button
       variant="solid"
       loading={busy}
-      disabled={!reason.trim() || busy}
+      disabled={stage === "review" && !reason.trim()}
       onclick={moderate}
     >
       {stage === "unknown" || stage === "checking"

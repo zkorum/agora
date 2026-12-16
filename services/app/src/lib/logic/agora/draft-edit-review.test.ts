@@ -14,11 +14,10 @@ import { changedDraftItems } from "#lib/api/prioritizing-draft-items.js";
 
 import {
   type MappingDraftChanges,
-  reviewComparisonDraft,
   reviewDraftSettings,
   reviewGatheringDraft,
   reviewMappingDraft,
-  reviewQvDraft,
+  reviewPrioritizingDraft,
 } from "./draft-edit-review.js";
 
 type Live<T> = Extract<T, { kind: "draft" }>;
@@ -31,10 +30,9 @@ test("the SDK's successful resolves fit directly and ready patches fit the save 
   expectTypeOf<Mapping>().toExtend<
     Parameters<typeof reviewMappingDraft>[0]["current"]
   >();
-  expectTypeOf<Comparison>().toExtend<
-    Parameters<typeof reviewComparisonDraft>[0]["current"]
+  expectTypeOf<Comparison | Qv>().toExtend<
+    Parameters<typeof reviewPrioritizingDraft>[0]["current"]
   >();
-  expectTypeOf<Qv>().toExtend<Parameters<typeof reviewQvDraft>[0]["current"]>();
   expectTypeOf<Gathering>().toExtend<
     Parameters<typeof reviewGatheringDraft>[0]["current"]
   >();
@@ -44,24 +42,19 @@ test("the SDK's successful resolves fit directly and ready patches fit the save 
   expectTypeOf<Partial<Comparison["settings"]>>().toExtend<
     Parameters<typeof reviewDraftSettings>[0]["mine"]
   >();
-  expectTypeOf<
-    PostApiV1ConversationDraftComparisonsSaveData["body"]["change"]
-  >().toExtend<Parameters<typeof reviewComparisonDraft>[0]["mine"]>();
-  expectTypeOf<
-    PostApiV1ConversationDraftQvSaveData["body"]["change"]
-  >().toExtend<Parameters<typeof reviewQvDraft>[0]["mine"]>();
+  type PrioritizingChange =
+    | PostApiV1ConversationDraftComparisonsSaveData["body"]["change"]
+    | PostApiV1ConversationDraftQvSaveData["body"]["change"];
+  expectTypeOf<PrioritizingChange>().toExtend<
+    Parameters<typeof reviewPrioritizingDraft>[0]["mine"]
+  >();
   expectTypeOf<
     PostApiV1ConversationDraftGatheringSaveData["body"]["change"]
   >().toExtend<Parameters<typeof reviewGatheringDraft>[0]["mine"]>();
   type Ready<T> = Extract<T, { kind: "ready" }>;
   expectTypeOf<
-    Ready<ReturnType<typeof reviewComparisonDraft>>["changes"]
-  >().toExtend<
-    PostApiV1ConversationDraftComparisonsSaveData["body"]["change"]
-  >();
-  expectTypeOf<Ready<ReturnType<typeof reviewQvDraft>>["changes"]>().toExtend<
-    PostApiV1ConversationDraftQvSaveData["body"]["change"]
-  >();
+    Ready<ReturnType<typeof reviewPrioritizingDraft>>["changes"]
+  >().toExtend<PrioritizingChange>();
   expectTypeOf<
     Ready<ReturnType<typeof reviewGatheringDraft>>["changes"]
   >().toExtend<PostApiV1ConversationDraftGatheringSaveData["body"]["change"]>();
@@ -251,7 +244,7 @@ test.each(["pairwise", "bws"] as const)(
       },
     };
     expect(
-      reviewComparisonDraft({
+      reviewPrioritizingDraft({
         original: { draft: base },
         current: { draft: current },
         mine: { ...patch, conversationTitle: "Park", comparisonMethod },
@@ -286,7 +279,7 @@ test("a first method selection competes with a different choice but not the part
       change: { ...base.draft.change, comparisonMethod: "pairwise" },
     },
   } satisfies Pick<Comparison, "draft">;
-  const review = reviewComparisonDraft({
+  const review = reviewPrioritizingDraft({
     original: base,
     current,
     mine: { comparisonMethod: "bws", allowParticipantStatements: true },
@@ -304,7 +297,7 @@ test("QV resolves competing order separately from competing content and keeps an
   const current = ranked(["b", "a", "c"]);
   current.draft.revision++;
   current.draft.change.seedItems[1] = "Edited";
-  const review = reviewQvDraft({
+  const review = reviewPrioritizingDraft({
     original: base,
     current,
     mine: {
@@ -324,7 +317,7 @@ test("QV resolves competing order separately from competing content and keeps an
       items: [{ kind: "remove", draftSeedItemSlugId: "c" }],
     },
   });
-  const order = reviewQvDraft({
+  const order = reviewPrioritizingDraft({
     original: base,
     current,
     mine: {
@@ -363,19 +356,25 @@ test("inserting into a reordered list never reverts a peer move", () => {
     PostApiV1ConversationDraftQvSaveData["body"]["change"]["items"]
   >[number];
   const mine = { items: [addition], itemOrder: ["a", "d", "b", "c"] };
-  expect(reviewQvDraft({ original: base, current, mine })).toMatchObject({
+  expect(
+    reviewPrioritizingDraft({ original: base, current, mine }),
+  ).toMatchObject({
     kind: "ready",
     changes: { itemOrder: ["c", "d", "a", "b"] },
   });
   expect(
-    reviewQvDraft({
+    reviewPrioritizingDraft({
       original: base,
       current: ranked(["c", "d", "a", "b"]),
       mine,
     }),
   ).toEqual({ kind: "satisfied" });
   const alreadyAdded = ranked(["a", "b", "c", "d"]);
-  const moved = reviewQvDraft({ original: base, current: alreadyAdded, mine });
+  const moved = reviewPrioritizingDraft({
+    original: base,
+    current: alreadyAdded,
+    mine,
+  });
   if (moved.kind !== "conflict") throw new Error("Missing placement review");
   expect(moved.conflicts).toMatchObject([{ key: "itemOrder" }]);
   expect(moved.resolve(new Map([["itemOrder", "current"]]))).toEqual({
@@ -386,7 +385,7 @@ test("inserting into a reordered list never reverts a peer move", () => {
     expectedRevision: 4,
     changes: { itemOrder: mine.itemOrder },
   });
-  const collision = reviewQvDraft({
+  const collision = reviewPrioritizingDraft({
     original: base,
     current: alreadyAdded,
     mine: {
@@ -402,7 +401,7 @@ test("inserting into a reordered list never reverts a peer move", () => {
     kind: "satisfied",
   });
   expect(
-    reviewQvDraft({
+    reviewPrioritizingDraft({
       original: base,
       current,
       mine,
@@ -425,7 +424,8 @@ test("rejects older snapshots, cross-draft comparison and ambiguous identities",
     { ...base.draft, draftSeedItemSlugIds: ["a"] },
   ]) {
     expect(
-      reviewQvDraft({ original: base, current: { draft }, mine }).kind,
+      reviewPrioritizingDraft({ original: base, current: { draft }, mine })
+        .kind,
     ).toBe("blocked");
   }
 });

@@ -66,6 +66,8 @@ import {
     revokeOrganizationInvitation,
 } from "../src/service/organizationInvitations.js";
 import { organizationRosterRoutes } from "../src/controller/organizationRoster.js";
+import { projectOwnershipRoutes } from "../src/controller/projectOwnership.js";
+import { projectOwnershipEmailResponse } from "../src/shared/types/project-ownership.js";
 import { deleteSurveyConfigByAuthor } from "../src/service/survey.js";
 import {
     organizationPendingInvitation,
@@ -96,7 +98,6 @@ import {
     removeProjectOwningOrganization,
     respondToProjectOwnershipInvitation,
     reviewProjectOwnershipInvitation,
-    searchProjectOwnershipTargets,
 } from "../src/service/projectOwnershipInvitations.js";
 
 function hasConstraint(constraint: GovernanceConstraint) {
@@ -224,6 +225,19 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     }
 
     describe("project ownership invitations", () => {
+        async function searchScope() {
+            const [project] = await db
+                .select({ projectSlugId: projectTable.slugId })
+                .from(projectTable)
+                .where(eq(projectTable.id, 2));
+            return {
+                path: "search",
+                actor: alice,
+                senderSlugId: rosterOrganizationSlugId,
+                ...project,
+            };
+        }
+
         function issueScope() {
             return {
                 db,
@@ -280,32 +294,42 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         });
 
         it("searches identical names by handle and requires an Admin of the named sender", async () => {
-            const search = {
-                ...issueScope(),
-                displayLanguage: "en",
-            } as const;
-            expect(
-                await searchProjectOwnershipTargets({
-                    ...search,
-                    query: "Organization",
-                }),
-            ).toMatchObject([
-                { organizationSlug: "a", alreadyOwner: true },
-                { organizationSlug: "b", canAddDirectly: false },
+            const { ownership } = rosterApi();
+            const search = await searchScope();
+            await db.insert(schema.organizationHandleTable).values([
+                { organizationId: 1, handle: "council", isCurrent: true },
+                { organizationId: 2, handle: "library", isCurrent: true },
+                { organizationId: 2, handle: "former", isCurrent: false },
             ]);
+            await db
+                .update(organizationTable)
+                .set({ imagePath: "library.png" })
+                .where(eq(organizationTable.id, 2));
+            const library = {
+                organizationHandle: "library",
+                imageUrl: "https://images.example.org/library.png",
+                action: "invite",
+            };
+            const results = await ownership({
+                ...search,
+                query: "Organization",
+            });
+            expect(results.json()).toMatchObject([
+                { organizationHandle: "council", action: "owner" },
+                library,
+            ]);
+            const request = { ...search, query: "@LIBRARY" };
+            expect((await ownership(request)).json()).toMatchObject([library]);
             expect(
-                await searchProjectOwnershipTargets({
-                    ...search,
-                    query: "@B",
-                }),
-            ).toMatchObject([{ organizationId: 2, organizationSlug: "b" }]);
-            expect(
-                await searchProjectOwnershipTargets({
-                    ...search,
-                    userId: bob,
-                    query: "@b",
-                }),
+                (await ownership({ ...search, query: "@former" })).json(),
             ).toEqual([]);
+            expect(
+                (await ownership({ ...request, actor: bob })).statusCode,
+            ).toBe(403);
+            await issueOffer();
+            expect((await ownership(request)).json()).toMatchObject([
+                { ...library, action: "pending" },
+            ]);
             await expect(
                 offerProjectOwnership({
                     ...issueScope(),
@@ -489,13 +513,15 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             expect(await reviewProjectOwnershipInvitation(recipient)).toEqual({
                 status: "unavailable",
             });
-            expect(
-                await searchProjectOwnershipTargets({
-                    ...issueScope(),
-                    query: "@b",
-                    displayLanguage: "en",
-                }),
-            ).toMatchObject([{ alreadyOwner: true, invitationPending: false }]);
+            const { ownership } = rosterApi();
+            const search = await ownership({
+                ...(await searchScope()),
+                query: "Organization",
+            });
+            expect(search.json()).toMatchObject([
+                { action: "owner" },
+                { action: "owner" },
+            ]);
 
             await removeProjectOwningOrganization({
                 ...issueScope(),
@@ -639,8 +665,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         const api = Fastify();
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
-        api.register(organizationRosterRoutes, {
-            prefix: "/api/v1/organization",
+        const options = {
             db,
             baseImageServiceUrl: "https://images.example.org/",
             mediaOrigin: "https://api.example.org",
@@ -653,6 +678,14 @@ describe("organization roles and PostgreSQL governance integrity", () => {
                     return Promise.resolve(userId);
                 },
             },
+        } satisfies Parameters<typeof organizationRosterRoutes>[1];
+        api.register(organizationRosterRoutes, {
+            ...options,
+            prefix: "/api/v1/organization",
+        });
+        api.register(projectOwnershipRoutes, {
+            ...options,
+            prefix: "/api/v1/project/management/ownership",
         });
         onTestFinished(async () => {
             await api.close();
@@ -685,8 +718,301 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             schemaRosterResponse.parse(
                 (await post({ path: "members/get", actor: alice })).json(),
             );
-        return { post, roster };
+        function ownership({
+            actor,
+            path,
+            ...payload
+        }: {
+            actor: string;
+            path: string;
+            [field: string]: unknown;
+        }) {
+            return api.inject({
+                method: "POST",
+                url: `/api/v1/project/management/ownership/${path}`,
+                headers: { authorization: actor },
+                payload,
+            });
+        }
+        return { post, roster, ownership };
     }
+
+    it("requires a verified email and a current admin choice without granting membership", async () => {
+        const { ownership } = rosterApi();
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 2));
+        const [target] = await db
+            .select({ targetSlugId: organizationTable.slugId })
+            .from(organizationTable)
+            .where(eq(organizationTable.id, 2));
+        const email = "carol@example.org";
+        const request = {
+            path: "email",
+            ...project,
+            email: " CAROL@example.org ",
+            senderSlugId: rosterOrganizationSlugId,
+        };
+        expect((await ownership({ ...request, actor: bob })).statusCode).toBe(
+            403,
+        );
+        const [sent, duplicate] = await Promise.all([
+            ownership({ ...request, actor: alice }),
+            ownership({ ...request, actor: alice }),
+        ]);
+        expect(sent.statusCode, sent.body).toBe(200);
+        const { invitationSlugId } = projectOwnershipEmailResponse.parse(
+            sent.json(),
+        );
+        const reference = { invitationSlugId };
+        expect(duplicate.json()).toEqual(sent.json());
+        expect(
+            (
+                await ownership({ path: "read", actor: alice, ...project })
+            ).json(),
+        ).toMatchObject({
+            invitations: [{ ...reference, recipientEmail: email }],
+        });
+        expect(
+            (await ownership({ path: "read", actor: bob, ...project })).body,
+        ).not.toContain(email);
+        const review = { path: "review", actor: carol, ...reference };
+        expect((await ownership(review)).json()).toEqual({
+            status: "unavailable",
+        });
+        await db
+            .insert(emailTable)
+            .values({ email, userId: carol, type: "primary" });
+        const recipient = await ownership({ path: "incoming", actor: carol });
+        expect(recipient.json()).toMatchObject([
+            { ...reference, projectTitle: "A" },
+        ]);
+        expect(recipient.body).not.toContain(email);
+        expect((await ownership(review)).json()).toMatchObject({
+            status: "pending",
+            organizations: [
+                {
+                    organizationSlugId: target.targetSlugId,
+                    alreadyOwner: false,
+                },
+            ],
+        });
+        const membership = await createOrganizationInvitation({
+            db,
+            userId: alice,
+            organizationSlug: "a",
+            email,
+            role: "manager",
+        });
+        expect(
+            await listRecipientOrganizationInvitations({ db, userId: carol }),
+        ).toMatchObject([{ invitationId: membership.invitationId }]);
+        await expect(
+            respondToOrganizationInvitation({
+                db,
+                userId: carol,
+                invitationId: reference.invitationSlugId,
+                decision: "accept",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        const accept = { ...review, path: "decide", decision: "accept" };
+        expect((await ownership(accept)).statusCode).toBe(400);
+        expect(
+            (
+                await ownership({
+                    ...accept,
+                    targetSlugId: rosterOrganizationSlugId,
+                })
+            ).statusCode,
+        ).toBe(403);
+        expect(
+            (await ownership({ ...accept, ...target, actor: bob })).statusCode,
+        ).toBe(404);
+        const direct = await offerProjectOwnership({
+            db,
+            userId: alice,
+            projectId: 2,
+            invitingOrganizationId: 1,
+            targetOrganizationId: 2,
+            action: "invite",
+        });
+        if (direct.status !== "pending" || !direct.offerSlugId)
+            throw new Error("Expected a separate organization invitation");
+        expect(
+            await deliverNextOrganizationInvitation({
+                db,
+                ...reference,
+                frontendOrigin: new URL("https://ui.example.org"),
+                deliver: async (message) => {
+                    expect(message.to).toBe(email);
+                    expect(message.text).toContain(
+                        `/invitations/project-ownership/${reference.invitationSlugId}`,
+                    );
+                },
+            }),
+        ).toBe("sent");
+        const decisions = await Promise.all([
+            ownership({ ...accept, ...target }),
+            ownership({ ...accept, ...target }),
+        ]);
+        expect(decisions.map((reply) => reply.json())).toEqual([
+            { status: "accepted" },
+            { status: "accepted" },
+        ]);
+        expect(
+            (
+                await ownership({
+                    ...review,
+                    invitationSlugId: direct.offerSlugId,
+                })
+            ).json(),
+        ).toEqual({ status: "unavailable" });
+        expect((await ownership(review)).json()).toEqual({
+            status: "accepted",
+            ...reference,
+            ...project,
+        });
+        expect((await ownership(accept)).statusCode).toBe(404);
+        expect(
+            (
+                await ownership({
+                    ...accept,
+                    targetSlugId: rosterOrganizationSlugId,
+                })
+            ).statusCode,
+        ).toBe(404);
+        expect((await ownership({ ...review, actor: alice })).json()).toEqual({
+            status: "unavailable",
+        });
+        expect(
+            await db
+                .select({ org: organizationMembershipTable.organizationId })
+                .from(organizationMembershipTable)
+                .where(eq(organizationMembershipTable.userId, carol)),
+        ).toEqual([{ org: 2 }]);
+        expect(
+            await db
+                .select({ email: organizationInvitationTable.recipientEmail })
+                .from(organizationInvitationTable)
+                .where(
+                    eq(
+                        organizationInvitationTable.slugId,
+                        reference.invitationSlugId,
+                    ),
+                ),
+        ).toEqual([{ email: null }]);
+    });
+
+    it("lets recipients with no eligible organizations decline and fences a removed sender's email", async () => {
+        const { ownership } = rosterApi();
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 1));
+        const email = "bob@example.org";
+        await db
+            .insert(emailTable)
+            .values({ email, userId: bob, type: "primary" });
+        async function invite() {
+            const sent = await ownership({
+                path: "email",
+                actor: alice,
+                ...project,
+                email,
+                senderSlugId: rosterOrganizationSlugId,
+            });
+            const { invitationSlugId } = projectOwnershipEmailResponse.parse(
+                sent.json(),
+            );
+            return { invitationSlugId };
+        }
+        const first = await invite();
+        const review = { path: "review", actor: bob, ...first };
+        expect((await ownership(review)).json()).toMatchObject({
+            status: "pending",
+            organizations: [],
+        });
+        expect(
+            (
+                await ownership({
+                    ...review,
+                    path: "decide",
+                    decision: "decline",
+                })
+            ).json(),
+        ).toEqual({ status: "declined" });
+        expect((await ownership(review)).json()).toEqual({
+            status: "declined",
+            ...first,
+        });
+        const second = await invite();
+        expect(
+            (
+                await ownership({
+                    path: "decide",
+                    actor: alice,
+                    decision: "cancel",
+                    ...second,
+                })
+            ).json(),
+        ).toEqual({ status: "revoked" });
+        expect(
+            (
+                await ownership({
+                    path: "cancellation",
+                    actor: alice,
+                    ...second,
+                })
+            ).json(),
+        ).toEqual({ revoked: true });
+        expect((await ownership({ ...review, ...second })).json()).toEqual({
+            status: "unavailable",
+        });
+        // Start removal before issuance commits, with the sender first in line.
+        const { sending, removing } = await db.transaction(async (tx) => {
+            await tx
+                .select({ id: projectTable.id })
+                .from(projectTable)
+                .where(eq(projectTable.id, 1))
+                .for("update");
+            const sending = invite();
+            await waitForBlockedQueries({ db, databaseName });
+            const removing = removeProjectOwningOrganization({
+                db,
+                userId: carol,
+                projectId: 1,
+                actingOrganizationId: 2,
+                targetOrganizationId: 1,
+            });
+            await waitForBlockedQueries({ db, databaseName, minimumCount: 2 });
+            return { sending, removing };
+        });
+        const [third] = await Promise.all([sending, removing]);
+        const [closed] = await db
+            .select({
+                status: organizationInvitationTable.status,
+                address: organizationInvitationTable.recipientEmail,
+            })
+            .from(organizationInvitationTable)
+            .where(
+                eq(organizationInvitationTable.slugId, third.invitationSlugId),
+            );
+        expect(closed).toEqual({ status: "revoked", address: null });
+        expect((await ownership({ ...review, ...third })).json()).toEqual({
+            status: "unavailable",
+        });
+        expect(
+            await deliverNextOrganizationInvitation({
+                db,
+                ...third,
+                frontendOrigin: new URL("https://ui.example.org"),
+                deliver: async () => {
+                    throw new Error("Should not send");
+                },
+            }),
+        ).toBe("idle");
+    });
 
     it("keeps localized membership data separate from a current public address", async () => {
         const { post } = rosterApi();
@@ -1530,6 +1856,44 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         ).rejects.toMatchObject({ statusCode: 429 });
     });
 
+    it("counts a membership invitation that commits while an ownership email waits for the last daily slot", async () => {
+        const { ownership } = rosterApi();
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 2));
+        await db.insert(organizationInvitationTable).values(
+            Array.from({ length: 49 }, (_, i) => ({
+                organizationId: 1,
+                createdByUserId: alice,
+                recipientEmail: `member-${String(i)}@example.org`,
+                role: "manager" as const,
+                expiresAt: new Date(Date.now() + 86_400_000),
+            })),
+        );
+        const { pending } = await db.transaction(async (tx) => {
+            await createOrganizationInvitation({
+                db: tx,
+                userId: alice,
+                organizationSlug: "a",
+                email: "last@example.org",
+                role: "manager",
+            });
+            const pending = Promise.resolve(
+                ownership({
+                    path: "email",
+                    actor: alice,
+                    ...project,
+                    senderSlugId: rosterOrganizationSlugId,
+                    email: "owner@example.org",
+                }),
+            );
+            await waitForBlockedQueries({ db, databaseName });
+            return { pending };
+        });
+        expect((await pending).statusCode).toBe(429);
+    });
+
     it("claims a single email, retries temporary failure, and reuses the same review link for a resend", async () => {
         const request = { db, userId: alice, organizationSlug: "a" };
         const { invitationId, invitationSlugId } =
@@ -1839,8 +2203,14 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     it("distinguishes an explicit owner preference from the same New project fallback", async () => {
         const scope = { db, userId: bob };
         expect(
-            (await getManagedProjectCreationOptions(scope))
-                .defaultOwnerOrganizationSlugId,
+            (
+                await getManagedProjectCreationOptions({
+                    ...scope,
+                    displayLanguage: "en",
+                    baseImageServiceUrl: "https://images.example.org",
+                    mediaOrigin: "https://api.example.org",
+                })
+            ).defaultOwnerOrganizationSlugId,
         ).toBe(rosterOrganizationSlugId);
         expect(
             (await getManagedProjectOwnerPreference(scope))

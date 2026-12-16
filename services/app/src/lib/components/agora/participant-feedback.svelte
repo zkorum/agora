@@ -15,6 +15,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
@@ -266,13 +267,13 @@
       </article>
     {/if}
   {/each}
-  {#if query.isPending}
-    <ActivitySkeleton view={statement ? "statements" : "responses"} />
-  {:else if query.isError && (!query.isFetchNextPageError || !cards.size)}
+  {#if showReadRetry(query) && (!query.isFetchNextPageError || !cards.size)}
     <p role="status">{m.participant_conversation_load_error()}</p>
     <Button variant="neutral" loading={query.isFetching} onclick={refresh}
       >{m.auth_retry()}</Button
     >
+  {:else if query.isPending}
+    <ActivitySkeleton view={statement ? "statements" : "responses"} />
   {:else if !cards.size}
     <p role="status"
       >{view === "mine"
@@ -286,6 +287,7 @@
       auto={false}
       more={query.hasNextPage}
       busy={query.isFetching}
+      loadingMore={query.isFetchingNextPage}
       failed={query.isFetchNextPageError}
       loadMore={() => void query.fetchNextPage({ cancelRefetch: false })}
     />

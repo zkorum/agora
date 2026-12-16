@@ -24,6 +24,7 @@
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
@@ -36,7 +37,10 @@
     mappingFramePresentation,
   } from "./mapping-report-presentation.js";
   import ParticipantActionBar from "./participant-action-bar.svelte";
-  import { isInitialReportRead } from "./participant-activity-report.js";
+  import {
+    isInitialReportRead,
+    reportReadRetry,
+  } from "./participant-activity-report.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
   import OpinionGroups from "./polis-analysis/opinion-groups.svelte";
   import OpinionResult from "./polis-analysis/opinion-result.svelte";
@@ -392,9 +396,7 @@
       presentation?.candidate.groups.length,
   );
   const problem = $derived(
-    liveQuery.isError ||
-      (separateFrame && selectedQuery.isError) ||
-      labelsQuery.isError,
+    reportReadRetry([liveQuery, selectedQuery, labelsQuery]),
   );
   // Keep the tabs mounted through retries and visibility resets, and let a
   // direct Survey visit load independently of the Mapping report.
@@ -463,15 +465,6 @@
       };
     }
   }
-
-  function retry() {
-    // The Retry control can disappear as soon as the read starts.
-    document.getElementById(headingId)?.focus();
-    if (labelsQuery.isError) void labelsQuery.refetch();
-    if (liveQuery.isError) void liveQuery.refetch();
-    if (separateFrame && current && selectedQuery.isError)
-      void selectedQuery.refetch();
-  }
 </script>
 
 {#snippet readOpinion(opinion: PolisOpinion, body: Snippet<[string]>)}
@@ -508,14 +501,9 @@
 {/snippet}
 
 {#snippet reportError()}
-  <p role="status">{m.participant_conversation_load_error()}</p>
-  <Button
-    variant="neutral"
-    loading={(liveQuery.isError && liveQuery.isFetching) ||
-      (labelsQuery.isError && labelsQuery.isFetching) ||
-      (selectedQuery.isError && selectedQuery.isFetching)}
-    onclick={retry}>{m.auth_retry()}</Button
-  >
+  {#if problem}
+    <ReadRetry message={m.participant_conversation_load_error()} {...problem} />
+  {/if}
 {/snippet}
 
 {#snippet missingCheckpoint()}
@@ -663,9 +651,7 @@
       {:else if selected?.kind === "missing-checkpoint"}
         {@render missingCheckpoint()}
       {:else}
-        {#if problem}
-          {@render reportError()}
-        {/if}
+        {@render reportError()}
         {#if report}
           {#if report.servedInputMode}
             <p>

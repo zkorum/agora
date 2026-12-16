@@ -11,11 +11,13 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import { confirmWrite } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { localStatuses, reasons } from "./abuse-report.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -159,12 +161,22 @@
     {m.abuse_reviews()} · {review.openCount}
   </Button>
   {#if expanded}
-    {#if query.isError}<Button
+    {@const showRetry = showReadRetry(query)}
+    {#if showRetry}<Button
         variant="neutral"
+        loading={query.isFetching}
         onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     {/if}
-    {#if query.isPending}<p role="status">{m.project_create_loading()}</p>
+    {#if query.isPending && !showRetry}
+      <div
+        role="progressbar"
+        aria-label={m.abuse_reviews()}
+        class="grid gap-2 border-s-2 border-sky-lighter ps-3"
+      >
+        <Skeleton class="w-2/3" />
+        <Skeleton class="w-1/2" />
+      </div>
     {:else}
       {#each groups as group (group.reason)}
         <section class="grid gap-1 border-s-2 border-sky-lighter ps-3">
@@ -189,7 +201,8 @@
         <Button
           class="justify-self-start"
           variant="neutral"
-          disabled={busy || query.isFetching || query.isError}
+          loading={busy}
+          disabled={query.isFetching || query.isError}
           onclick={() => void resolve()}
         >
           {uncertain ? m.project_create_check_again() : m.abuse_dismiss()}

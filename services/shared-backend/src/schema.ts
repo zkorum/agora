@@ -2930,7 +2930,19 @@ export const organizationInvitationTable = pgTable(
             () => userTable.id,
             { onDelete: "set null" },
         ),
-        role: organizationRoleEnum("role").notNull(),
+        // An email offers either membership or project ownership, never both.
+        // Bind the offer to the original grant so re-adding a sender cannot revive it.
+        role: organizationRoleEnum("role"),
+        invitingOwnershipId: integer("inviting_ownership_id").references(
+            () => projectOrganizationOwnershipTable.id,
+        ),
+        acceptedOwnershipId: integer("accepted_ownership_id")
+            .unique()
+            .references(() => projectOrganizationOwnershipTable.id),
+        resolvedByUserId: uuid("resolved_by_user_id").references(
+            () => userTable.id,
+            { onDelete: "set null" },
+        ),
         status: organizationInvitationStatusEnum("status")
             .notNull()
             .default("pending"),
@@ -2961,6 +2973,11 @@ export const organizationInvitationTable = pgTable(
         check("organization_invitation_slug_id_format", urlIdFormat(t.slugId)),
         uniqueIndex("organization_invitation_pending_unique")
             .on(t.organizationId, t.recipientEmail)
+            .where(
+                sqlAnd(eq(t.status, "pending"), isNull(t.invitingOwnershipId)),
+            ),
+        uniqueIndex("organization_invitation_ownership_pending_unique")
+            .on(t.invitingOwnershipId, t.recipientEmail)
             .where(eq(t.status, "pending")),
         index("organization_invitation_recipient_idx")
             .on(t.recipientEmail)
@@ -2988,6 +3005,21 @@ export const organizationInvitationTable = pgTable(
             gt(t.expiresAt, t.createdAt),
         ),
         check(
+            "organization_invitation_purpose_check",
+            sqlOr(
+                sqlAnd(
+                    isNull(t.invitingOwnershipId),
+                    isNotNull(t.role),
+                    isNull(t.resolvedByUserId),
+                ),
+                sqlAnd(
+                    isNotNull(t.invitingOwnershipId),
+                    isNull(t.role),
+                    eq(t.recipientPurged, false),
+                ),
+            ),
+        ),
+        check(
             "organization_invitation_state_check",
             sqlOr(
                 sqlAnd(
@@ -2996,16 +3028,30 @@ export const organizationInvitationTable = pgTable(
                     isNotNull(t.recipientEmail),
                     isNull(t.acceptedEmailId),
                     isNull(t.acceptedMembershipId),
+                    isNull(t.acceptedOwnershipId),
+                    isNull(t.resolvedByUserId),
                 ),
                 sqlAnd(
                     eq(t.status, "accepted"),
                     isNull(t.recipientEmail),
+                    isNull(t.invitingOwnershipId),
+                    isNull(t.acceptedOwnershipId),
                     actorOrPurged(t.acceptedEmailId, t.recipientPurged),
                     actorOrPurged(t.acceptedMembershipId, t.recipientPurged),
                 ),
                 sqlAnd(
+                    eq(t.status, "accepted"),
+                    isNotNull(t.invitingOwnershipId),
+                    isNotNull(t.acceptedOwnershipId),
+                    ne(t.invitingOwnershipId, t.acceptedOwnershipId),
+                    isNull(t.recipientEmail),
+                    isNull(t.acceptedEmailId),
+                    isNull(t.acceptedMembershipId),
+                ),
+                sqlAnd(
                     inArray(t.status, ["declined", "revoked", "expired"]),
                     eq(t.recipientPurged, false),
+                    isNull(t.acceptedOwnershipId),
                     isNull(t.recipientEmail),
                     isNull(t.acceptedEmailId),
                     isNull(t.acceptedMembershipId),

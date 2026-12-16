@@ -13,7 +13,7 @@
     PostApiV1EmailSettingsSaveData,
   } from "#lib/api/generated/types.gen.js";
   import { readPrivatePage } from "#lib/api/private-page.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import { confirmWrite } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -21,6 +21,7 @@
   import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
   type Read = PostApiV1EmailSettingsReadData["body"];
   type Change = PostApiV1EmailSettingsSaveData["body"]["change"];
   let {
@@ -45,9 +46,22 @@
   let group = $state<string>();
   let search = $state("");
   let filter = $state<Read["filter"]>("all");
-  let busy = $state(false);
+  let saving = $state.raw<Change | "check">();
+  const busy = $derived(saving !== undefined);
   let pending = $state<string>();
   let notice = $state("");
+
+  function saveState(action: Change) {
+    const loading =
+      saving !== "check" &&
+      saving?.kind === action.kind &&
+      (action.kind === "global" ||
+        (saving.kind !== "global" &&
+          saving.key === action.key &&
+          saving.value === action.value));
+    return { loading, disabled: !loading && (busy || !!pending) };
+  }
+
   const request = $derived({
     target: group ? { kind: "group", projectKey: group } : target,
     language: displayLanguageCode(getLocale()),
@@ -82,6 +96,7 @@
     };
   });
   const pages = $derived(settings.data?.pages);
+  const showRetry = $derived(showReadRetry(settings));
   const account = $derived(pages?.[0]);
   const items = $derived(pages?.flatMap((page) => page.items) ?? []);
   const labels = $derived({
@@ -104,7 +119,7 @@
     )
       return;
     const reference = pending ?? crypto.randomUUID();
-    busy = true;
+    saving = change ?? "check";
     notice = "";
     try {
       const confirmed = await confirmWrite({
@@ -138,7 +153,7 @@
     } catch {
       notice = m.settings_change_unconfirmed();
     } finally {
-      busy = false;
+      saving = undefined;
     }
   }
   function show(key?: string) {
@@ -159,10 +174,14 @@
         }}>{m.participant_activity_back()}</Button
       >
     {:else if account}
+      {@const change = {
+        kind: "global",
+        paused: !account.paused,
+      } satisfies Change}
       <Button
         variant="neutral"
-        disabled={busy || !!pending}
-        onclick={() => void save({ kind: "global", paused: !account.paused })}
+        {...saveState(change)}
+        onclick={() => void save(change)}
         >{account.paused ? m.email_resume() : m.email_pause()}</Button
       >
     {/if}
@@ -184,7 +203,8 @@
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if pending}<Button
       variant="neutral"
-      disabled={busy}
+      loading={saving === "check"}
+      disabled={busy && saving !== "check"}
       onclick={() => void save()}>{m.auth_retry()}</Button
     >{/if}
   {#if account && !account.verified && verifyHref}
@@ -206,32 +226,40 @@
       {#if !item.available}<p>{m.email_unavailable()}</p>{/if}
       <div class="flex flex-wrap gap-2">
         {#each ["on", "off"] as const as value (value)}
+          {@const change = item.activity
+            ? ({ kind: "activity", key: item.key, value } satisfies Change)
+            : ({ kind: "project", key: item.key, value } satisfies Change)}
+          {@const state = saveState(change)}
           <Button
             variant={item.choice === value ? "solid" : "neutral"}
             aria-pressed={item.choice === value}
-            disabled={busy ||
-              !!pending ||
+            loading={state.loading}
+            disabled={state.disabled ||
               (value === "on" && (!item.available || !account?.verified))}
-            onclick={() =>
-              void save(
-                item.activity
-                  ? { kind: "activity", key: item.key, value }
-                  : { kind: "project", key: item.key, value },
-              )}>{labels[value]}</Button
+            onclick={() => void save(change)}>{labels[value]}</Button
           >
         {/each}
         {#if item.activity}
+          {@const change = {
+            kind: "activity",
+            key: item.key,
+            value: "inherit",
+          } satisfies Change}
           <Button
             variant={item.choice === "inherit" ? "solid" : "neutral"}
             aria-pressed={item.choice === "inherit"}
-            disabled={busy || !!pending}
-            onclick={() =>
-              void save({ kind: "activity", key: item.key, value: "inherit" })}
+            {...saveState(change)}
+            onclick={() => void save(change)}
             >{labels.inherit}{item.choice === "inherit"
               ? ` (${item.enabled ? labels.on : labels.off})`
               : ""}</Button
           >
         {:else}
+          {@const change = {
+            kind: "project",
+            key: item.key,
+            value: "unsubscribe",
+          } satisfies Change}
           {#if target.kind === "account"}<Button
               variant="neutral"
               onclick={() => {
@@ -240,22 +268,29 @@
             >{/if}
           <Button
             variant="neutral"
-            disabled={busy || !!pending}
-            onclick={() =>
-              void save({
-                kind: "project",
-                key: item.key,
-                value: "unsubscribe",
-              })}>{m.email_unsubscribe_project()}</Button
+            {...saveState(change)}
+            onclick={() => void save(change)}
+            >{m.email_unsubscribe_project()}</Button
           >
         {/if}
       </div>
     </article>
   {/each}
+  {#if settings.isPending && !showRetry}
+    <div
+      role="progressbar"
+      aria-label={m.settings_email_updates()}
+      class="grid gap-3"
+    >
+      <Skeleton class="h-5 w-2/3" />
+      <Skeleton class="h-10 w-36 max-w-full" />
+    </div>
+  {/if}
   <InfiniteScroll
-    more={settings.hasNextPage || settings.isPending}
+    more={settings.hasNextPage}
     busy={settings.isFetching}
-    failed={settings.isError}
+    loadingMore={settings.isFetchingNextPage}
+    failed={showRetry}
     loadMore={() => {
       if (
         !settings.data ||

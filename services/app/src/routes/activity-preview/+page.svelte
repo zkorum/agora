@@ -8,7 +8,7 @@
 
 <div
   id="activity-preview-root"
-  class="h-dvh bg-sky-off-white font-sans text-ink-dark"
+  class="h-(--viewport-height) bg-sky-off-white font-sans text-ink-dark"
 >
   <p role="alert" class="p-4">{m.authoring_action_failed()}</p>
 </div>

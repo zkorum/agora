@@ -5,7 +5,13 @@ import type {
   UndoItem,
 } from "./published-prioritization-review.js";
 
-export interface PrioritizationDetailsEditor {
+export interface PublishedSetupEditor<Setup> {
+  setup: Setup;
+  userId: string;
+  readFresh: () => Promise<Setup | undefined>;
+}
+
+export interface PublishedDetailsEditor {
   previewContent(): { title: string; description: string } | undefined;
 }
 

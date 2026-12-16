@@ -70,13 +70,13 @@
   async function load() {
     if (busy) return;
     action = "load";
-    error = undefined;
     try {
       if (step === "username") {
         username = await api.readUsername();
       } else {
         spokenLanguages = await api.readLanguages();
       }
+      error = undefined;
       loaded = true;
     } catch (cause) {
       onerror(cause);
@@ -220,13 +220,10 @@
         aria-label={m.auth_suggest()}
         title={m.auth_suggest()}
         disabled={!loaded || confirmation !== "editable" || action === "submit"}
-        aria-disabled={action === "suggest" || undefined}
-        aria-busy={action === "suggest"}
+        loading={action === "suggest"}
         onclick={suggest}
       >
-        {#if action === "suggest"}<Spinner />{:else}
-          <span class="icon-[lucide--shuffle] size-5" aria-hidden="true"></span>
-        {/if}
+        <span class="icon-[lucide--shuffle] size-5" aria-hidden="true"></span>
       </Button>
     </div>
     <p role="status" class="sr-only">
@@ -248,7 +245,9 @@
       {errorMessages[error]()}
     </p>{/if}
   {#if !loaded && error}
-    <Button variant="neutral" onclick={load}>{m.auth_retry()}</Button>
+    <Button variant="neutral" loading={action === "load"} onclick={load}
+      >{m.auth_retry()}</Button
+    >
   {/if}
   {#if confirmation === "changed"}
     <p role="alert">{m.auth_signup_username_changed()}</p>
@@ -259,7 +258,6 @@
     <Button
       size="block"
       loading={action === "check"}
-      disabled={busy}
       onclick={checkConfirmation}
     >
       {m.auth_retry()}

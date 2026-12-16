@@ -18,13 +18,17 @@
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import ComparisonRankingScore from "$ui/agora/comparison-ranking-score.svelte";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
   import LiveRankingRow from "./live-ranking-row.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import ParticipantActionBar from "./participant-action-bar.svelte";
-  import { isInitialReportRead } from "./participant-activity-report.js";
+  import {
+    isInitialReportRead,
+    reportReadRetry,
+  } from "./participant-activity-report.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
   import PrioritizationHelp from "./prioritization-help.svelte";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
@@ -119,10 +123,7 @@
   const frame = $derived(
     current && selected?.kind === "report" ? selected.frame : undefined,
   );
-  const problem = $derived(
-    liveQuery.isError ||
-      (checkpointSlugId !== undefined && checkpointQuery.isError),
-  );
+  const problem = $derived(reportReadRetry([liveQuery, checkpointQuery]));
   const unavailable = $derived(
     live?.kind === "unavailable" || selected?.kind === "unavailable",
   );
@@ -389,17 +390,10 @@
         >
       {:else}
         {#if problem}
-          <p role="status">{m.participant_conversation_load_error()}</p>
-          <Button
-            variant="neutral"
-            loading={(liveQuery.isError && liveQuery.isFetching) ||
-              (checkpointQuery.isError && checkpointQuery.isFetching)}
-            onclick={() => {
-              if (liveQuery.isError) void liveQuery.refetch();
-              if (checkpointSlugId !== undefined && checkpointQuery.isError)
-                void checkpointQuery.refetch();
-            }}>{m.auth_retry()}</Button
-          >
+          <ReadRetry
+            message={m.participant_conversation_load_error()}
+            {...problem}
+          />
         {/if}
         {#if frame && current}
           <p class="mt-1 text-sm text-ink-light">

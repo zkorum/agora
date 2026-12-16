@@ -49,6 +49,7 @@
   <Button
     variant="unstyled"
     href={item.href}
+    title={compact ? item.label : undefined}
     class={[
       `
         flex min-w-0 cursor-pointer items-center gap-2 rounded-md text-start
@@ -58,7 +59,7 @@
         focus-visible:outline-primary-base
       `,
       compact
-        ? "min-h-8 max-w-full"
+        ? "min-h-8 max-w-full grow basis-52"
         : `
           min-h-11 w-full px-3 py-2
           hover:bg-sky-lighter
@@ -66,7 +67,7 @@
     ]}
   >
     <ConversationBadge kind={item.kind} method={item.method} variant="icon" />
-    <bdi class={compact ? "truncate" : "min-w-0 flex-1 wrap-anywhere"}
+    <bdi class={compact ? "min-w-0 truncate" : "min-w-0 flex-1 wrap-anywhere"}
       >{item.label}</bdi
     >
     <ConversationBadge status={item.status} />
@@ -82,7 +83,9 @@
 
 <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-ink-light">
   {#if items.length === 1}
-    <span>{m.linked_conversation_follow_up()}</span>
+    <span class="max-w-full wrap-anywhere"
+      >{m.linked_conversation_follow_up()}</span
+    >
     {@render link(items[0], true)}
   {:else}
     <span id={countId}>

@@ -4446,6 +4446,7 @@ export interface ApiV1ConversationDraftComparisonsSavePostRequestChange {
     'allowParticipantStatements'?: boolean;
     'items'?: Array<ApiV1ConversationDraftQvSavePostRequestChangeItemsInner>;
     'itemOrder'?: Array<string>;
+    'switchTo'?: ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum;
 }
 
 export const ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum = {
@@ -4454,6 +4455,12 @@ export const ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMet
 } as const;
 
 export type ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum = typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum[keyof typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum];
+export const ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum = {
+    Bws: 'bws',
+    Pairwise: 'pairwise',
+} as const;
+
+export type ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum = typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum[keyof typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum];
 
 export interface ApiV1ConversationDraftCreatePost200Response {
     'projectSlug': string;
@@ -6185,7 +6192,15 @@ export interface ApiV1ConversationDraftQvSavePostRequestChange {
     'allowOpposition'?: boolean;
     'items'?: Array<ApiV1ConversationDraftQvSavePostRequestChangeItemsInner>;
     'itemOrder'?: Array<string>;
+    'switchTo'?: ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum;
 }
+
+export const ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum = {
+    Qv: 'qv',
+} as const;
+
+export type ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum = typeof ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum[keyof typeof ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum];
+
 /**
  * @type ApiV1ConversationDraftQvSavePostRequestChangeItemsInner
  */
@@ -15012,7 +15027,7 @@ export interface ApiV1OrganizationDirectoryPostRequest {
     'query'?: string;
     'after'?: string;
 }
-export interface ApiV1OrganizationHandleGetPost200Response {
+export interface ApiV1OrganizationHandleSuggestPostRequest {
     'organizationHandle': string;
 }
 export interface ApiV1OrganizationHandleUpdatePostRequest {
@@ -15036,17 +15051,6 @@ export interface ApiV1OrganizationInvitationsCheckEmailPostRequest {
     'organizationSlugId': string;
     'email': string;
 }
-export interface ApiV1OrganizationInvitationsCreatePost422Response {
-    'status': ApiV1OrganizationInvitationsCreatePost422ResponseStatusEnum;
-}
-
-export const ApiV1OrganizationInvitationsCreatePost422ResponseStatusEnum = {
-    Invalid: 'invalid',
-    Disposable: 'disposable',
-} as const;
-
-export type ApiV1OrganizationInvitationsCreatePost422ResponseStatusEnum = typeof ApiV1OrganizationInvitationsCreatePost422ResponseStatusEnum[keyof typeof ApiV1OrganizationInvitationsCreatePost422ResponseStatusEnum];
-
 export interface ApiV1OrganizationInvitationsCreatePostRequest {
     'organizationSlugId': string;
     'email': string;
@@ -15189,6 +15193,7 @@ export interface ApiV1OrganizationManagementCreatePost200Response {
 export interface ApiV1OrganizationManagementCreatePostRequest {
     'organizationSlugId': string;
     'displayName': string;
+    'organizationHandle'?: string;
     'defaultLanguageCode': ApiV1OrganizationManagementCreatePostRequestDefaultLanguageCodeEnum;
 }
 
@@ -15319,7 +15324,7 @@ export interface ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInn
     'organizationHandle'?: string;
     'description'?: string;
     'imageUrl'?: string;
-    'publicProfile'?: ApiV1OrganizationHandleGetPost200Response;
+    'publicProfile'?: ApiV1OrganizationHandleSuggestPostRequest;
 }
 
 export const ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRoleEnum = {
@@ -15332,6 +15337,7 @@ export type ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRol
 
 export interface ApiV1OrganizationProfileEditGetPost200Response {
     'organizationHandle': string;
+    'websiteUrl'?: string;
     'defaultLanguageCode': ApiV1OrganizationProfileEditGetPost200ResponseDefaultLanguageCodeEnum;
     'original': ApiV1OrganizationProfileEditGetPost200ResponseOriginal;
     'localizations': Array<ApiV1OrganizationProfileEditGetPost200ResponseLocalizationsInner>;
@@ -15394,6 +15400,7 @@ export interface ApiV1OrganizationProfileEditGetPost200ResponseOriginal {
 export interface ApiV1OrganizationProfileEditSavePostRequest {
     'organizationSlugId': string;
     'expectedRevision': string;
+    'websiteUrl'?: ApiV1OrganizationProfileEditSavePostRequestWebsiteUrl;
     'original'?: ApiV1OrganizationProfileEditGetPost200ResponseOriginal;
     'localizations'?: Array<ApiV1OrganizationProfileEditGetPost200ResponseLocalizationsInner>;
     'logo'?: ApiV1OrganizationProfileEditSavePostRequestLogo;
@@ -15404,6 +15411,8 @@ export interface ApiV1OrganizationProfileEditSavePostRequest {
  */
 export type ApiV1OrganizationProfileEditSavePostRequestLogo = ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf | ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf1;
 
+export interface ApiV1OrganizationProfileEditSavePostRequestWebsiteUrl {
+}
 /**
  * @type ApiV1OrganizationProfilePost200Response
  */
@@ -15413,10 +15422,10 @@ export interface ApiV1OrganizationProfilePost200ResponseOneOf {
     'found': boolean;
 }
 export interface ApiV1OrganizationProfilePost200ResponseOneOf1 {
+    'projects': Array<ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInner>;
+    'next'?: string;
     'found': boolean;
     'profile': ApiV1OrganizationProfilePost200ResponseOneOf1Profile;
-    'projects': Array<ApiV1OrganizationProfilePost200ResponseOneOf1ProjectsInner>;
-    'next'?: string;
 }
 export interface ApiV1OrganizationProfilePost200ResponseOneOf1Profile {
     'organizationSlugId': string;
@@ -15428,16 +15437,10 @@ export interface ApiV1OrganizationProfilePost200ResponseOneOf1Profile {
     'projectCount': number;
     'coverImageUrl'?: string;
 }
-export interface ApiV1OrganizationProfilePost200ResponseOneOf1ProjectsInner {
-    'publicSlug': string;
-    'sourceVersion': string;
-    'title': string;
-    'description'?: string;
-}
 export interface ApiV1OrganizationProfilePostRequest {
-    'organizationHandle': string;
     'query'?: string;
     'after'?: string;
+    'organizationHandle': string;
 }
 export interface ApiV1ParticipantHistoryListPost200Response {
     'next'?: number;
@@ -16710,8 +16713,14 @@ export interface ApiV1ProjectManagementConversationOrderSavePostRequest {
     'activities': Array<ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSource>;
 }
 export interface ApiV1ProjectManagementCreateOptionsPost200Response {
-    'organizations': Array<ApiV1UserDeleteReviewPost200ResponseBlockingOrganizationsInner>;
+    'organizations': Array<ApiV1ProjectManagementCreateOptionsPost200ResponseOrganizationsInner>;
     'defaultOwnerOrganizationSlugId'?: string;
+}
+export interface ApiV1ProjectManagementCreateOptionsPost200ResponseOrganizationsInner {
+    'organizationSlugId': string;
+    'name': string;
+    'organizationHandle'?: string;
+    'imageUrl'?: string;
 }
 export interface ApiV1ProjectManagementCreatePostRequest {
     'projectSlugId': string;
@@ -17077,6 +17086,7 @@ export type ApiV1ProjectManagementOwnershipDecidePost200ResponseStatusEnum = typ
 export interface ApiV1ProjectManagementOwnershipDecidePostRequest {
     'invitationSlugId': ApiV1ProjectManagementOwnershipReviewPostRequestInvitationSlugId;
     'decision': ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum;
+    'targetSlugId'?: string;
 }
 
 export const ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum = {
@@ -17087,6 +17097,41 @@ export const ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum = {
 
 export type ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum = typeof ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum[keyof typeof ApiV1ProjectManagementOwnershipDecidePostRequestDecisionEnum];
 
+export interface ApiV1ProjectManagementOwnershipEmailPost200Response {
+    'status': ApiV1ProjectManagementOwnershipEmailPost200ResponseStatusEnum;
+    'invitationSlugId': string;
+}
+
+export const ApiV1ProjectManagementOwnershipEmailPost200ResponseStatusEnum = {
+    Pending: 'pending',
+} as const;
+
+export type ApiV1ProjectManagementOwnershipEmailPost200ResponseStatusEnum = typeof ApiV1ProjectManagementOwnershipEmailPost200ResponseStatusEnum[keyof typeof ApiV1ProjectManagementOwnershipEmailPost200ResponseStatusEnum];
+
+export interface ApiV1ProjectManagementOwnershipEmailPost422Response {
+    'status': ApiV1ProjectManagementOwnershipEmailPost422ResponseStatusEnum;
+}
+
+export const ApiV1ProjectManagementOwnershipEmailPost422ResponseStatusEnum = {
+    Invalid: 'invalid',
+    Disposable: 'disposable',
+} as const;
+
+export type ApiV1ProjectManagementOwnershipEmailPost422ResponseStatusEnum = typeof ApiV1ProjectManagementOwnershipEmailPost422ResponseStatusEnum[keyof typeof ApiV1ProjectManagementOwnershipEmailPost422ResponseStatusEnum];
+
+export interface ApiV1ProjectManagementOwnershipEmailPostRequest {
+    'projectSlugId': string;
+    'senderSlugId': string;
+    'email': string;
+}
+export interface ApiV1ProjectManagementOwnershipIncomingPost200ResponseInner {
+    'invitationSlugId': string;
+    'projectTitle': string;
+    'sender': ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
+    'recipient'?: ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
+    'createdAt': string;
+    'expiresAt': string;
+}
 export interface ApiV1ProjectManagementOwnershipReadPost200Response {
     'owners': Array<ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner>;
     'senderSlugIds': Array<string>;
@@ -17096,13 +17141,15 @@ export interface ApiV1ProjectManagementOwnershipReadPost200ResponseInvitationsIn
     'invitationSlugId': string;
     'projectTitle': string;
     'sender': ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
-    'recipient': ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
+    'recipient'?: ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
     'createdAt': string;
     'expiresAt': string;
+    'recipientEmail'?: string;
 }
 export interface ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner {
     'organizationSlugId': string;
     'organizationHandle'?: string;
+    'imageUrl'?: string;
     'name': string;
 }
 /**
@@ -17114,10 +17161,11 @@ export interface ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf {
     'invitationSlugId': string;
     'projectTitle': string;
     'sender': ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
-    'recipient': ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
+    'recipient'?: ApiV1ProjectManagementOwnershipReadPost200ResponseOwnersInner;
     'createdAt': string;
     'expiresAt': string;
     'status': ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum;
+    'organizations'?: Array<ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfOrganizationsInner>;
 }
 
 export const ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum = {
@@ -17159,6 +17207,13 @@ export const ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf3StatusEnu
 
 export type ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf3StatusEnum = typeof ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf3StatusEnum[keyof typeof ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf3StatusEnum];
 
+export interface ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfOrganizationsInner {
+    'organizationSlugId': string;
+    'organizationHandle'?: string;
+    'imageUrl'?: string;
+    'name': string;
+    'alreadyOwner': boolean;
+}
 export interface ApiV1ProjectManagementOwnershipReviewPostRequest {
     'invitationSlugId': ApiV1ProjectManagementOwnershipReviewPostRequestInvitationSlugId;
 }
@@ -17167,6 +17222,7 @@ export interface ApiV1ProjectManagementOwnershipReviewPostRequestInvitationSlugI
 export interface ApiV1ProjectManagementOwnershipSearchPost200ResponseInner {
     'organizationSlugId': string;
     'organizationHandle'?: string;
+    'imageUrl'?: string;
     'name': string;
     'websiteUrl'?: string;
     'action': ApiV1ProjectManagementOwnershipSearchPost200ResponseInnerActionEnum;
@@ -17223,7 +17279,7 @@ export interface ApiV1ProjectManagementSettingsDefaultsSavePostRequest {
     'preModerationEnabled'?: boolean;
     'editToken': string;
     'participationMode': ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum;
-    'languageSettings': ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettings;
+    'languageSettings': ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettings;
 }
 
 export const ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum = {
@@ -17234,29 +17290,6 @@ export const ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationM
 } as const;
 
 export type ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum = typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum[keyof typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum];
-
-export interface ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettings {
-    'dynamicTranslationEnabled': boolean;
-    'targetLanguageCodes': Array<ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum>;
-}
-
-export const ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum = typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum[keyof typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum];
 
 export interface ApiV1ProjectManagementSettingsGetPost200Response {
     'projectSlugId': string;
@@ -17293,6 +17326,7 @@ export interface ApiV1ProjectManagementSettingsSavePostRequest {
     'projectSlugId': string;
     'editToken': string;
     'content'?: ApiV1ProjectManagementSettingsSavePostRequestContent;
+    'defaults'?: ApiV1ProjectManagementSettingsSavePostRequestDefaults;
     'contact'?: ApiV1ProjectManagementSettingsSavePostRequestContact | null;
     'surveyEdit'?: ApiV1ProjectManagementSettingsSavePostRequestSurveyEdit;
 }
@@ -17307,6 +17341,44 @@ export interface ApiV1ProjectManagementSettingsSavePostRequestContent {
     'projectTitle': string;
     'body': string;
 }
+export interface ApiV1ProjectManagementSettingsSavePostRequestDefaults {
+    'preModerationEnabled'?: boolean;
+    'participationMode': ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum;
+    'languageSettings': ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettings;
+}
+
+export const ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum = {
+    AccountRequired: 'account_required',
+    StrongVerification: 'strong_verification',
+    EmailVerification: 'email_verification',
+    Guest: 'guest',
+} as const;
+
+export type ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum = typeof ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum[keyof typeof ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum];
+
+export interface ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettings {
+    'dynamicTranslationEnabled': boolean;
+    'targetLanguageCodes': Array<ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettingsTargetLanguageCodesEnum>;
+}
+
+export const ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettingsTargetLanguageCodesEnum = {
+    En: 'en',
+    Ar: 'ar',
+    ZhHans: 'zh-Hans',
+    ZhHant: 'zh-Hant',
+    Fr: 'fr',
+    De: 'de',
+    He: 'he',
+    Hi: 'hi',
+    Ja: 'ja',
+    Ky: 'ky',
+    Fa: 'fa',
+    Ru: 'ru',
+    Es: 'es',
+} as const;
+
+export type ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettingsTargetLanguageCodesEnum = typeof ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettingsTargetLanguageCodesEnum[keyof typeof ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettingsTargetLanguageCodesEnum];
+
 export interface ApiV1ProjectManagementSettingsSavePostRequestSurveyEdit {
     'expectedRevision': number;
     'survey': ApiV1ProjectSurveySavePostRequestSurvey | null;
@@ -45117,6 +45189,44 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @param {ApiV1OrganizationHandleSuggestPostRequest} apiV1OrganizationHandleSuggestPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1OrganizationHandleSuggestPost: async (apiV1OrganizationHandleSuggestPostRequest: ApiV1OrganizationHandleSuggestPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1OrganizationHandleSuggestPostRequest' is not null or undefined
+            assertParamExists('apiV1OrganizationHandleSuggestPost', 'apiV1OrganizationHandleSuggestPostRequest', apiV1OrganizationHandleSuggestPostRequest)
+            const localVarPath = `/api/v1/organization/handle/suggest`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1OrganizationHandleSuggestPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1OrganizationHandleUpdatePostRequest} apiV1OrganizationHandleUpdatePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -45877,10 +45987,22 @@ export const OrganizationApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationHandleGetPost200Response>> {
+        async apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationHandleGetPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1OrganizationHandleSuggestPostRequest} apiV1OrganizationHandleSuggestPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest: ApiV1OrganizationHandleSuggestPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationHandleSuggestPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -45889,7 +46011,7 @@ export const OrganizationApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest: ApiV1OrganizationHandleUpdatePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationHandleGetPost200Response>> {
+        async apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest: ApiV1OrganizationHandleUpdatePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationHandleUpdatePost']?.[localVarOperationServerIndex]?.url;
@@ -46152,8 +46274,17 @@ export const OrganizationApiFactory = function (configuration?: Configuration, b
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationHandleGetPost200Response> {
+        apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest> {
             return localVarFp.apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1OrganizationHandleSuggestPostRequest} apiV1OrganizationHandleSuggestPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest: ApiV1OrganizationHandleSuggestPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest> {
+            return localVarFp.apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -46161,7 +46292,7 @@ export const OrganizationApiFactory = function (configuration?: Configuration, b
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest: ApiV1OrganizationHandleUpdatePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationHandleGetPost200Response> {
+        apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest: ApiV1OrganizationHandleUpdatePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationHandleSuggestPostRequest> {
             return localVarFp.apiV1OrganizationHandleUpdatePost(apiV1OrganizationHandleUpdatePostRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -46374,6 +46505,16 @@ export class OrganizationApi extends BaseAPI {
      */
     public apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig) {
         return OrganizationApiFp(this.configuration).apiV1OrganizationHandleGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1OrganizationHandleSuggestPostRequest} apiV1OrganizationHandleSuggestPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest: ApiV1OrganizationHandleSuggestPostRequest, options?: RawAxiosRequestConfig) {
+        return OrganizationApiFp(this.configuration).apiV1OrganizationHandleSuggestPost(apiV1OrganizationHandleSuggestPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -47404,6 +47545,44 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ProjectManagementOwnershipEmailPostRequest} apiV1ProjectManagementOwnershipEmailPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectManagementOwnershipEmailPost: async (apiV1ProjectManagementOwnershipEmailPostRequest: ApiV1ProjectManagementOwnershipEmailPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ProjectManagementOwnershipEmailPostRequest' is not null or undefined
+            assertParamExists('apiV1ProjectManagementOwnershipEmailPost', 'apiV1ProjectManagementOwnershipEmailPostRequest', apiV1ProjectManagementOwnershipEmailPostRequest)
+            const localVarPath = `/api/v1/project/management/ownership/email`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectManagementOwnershipEmailPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {object} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -48087,11 +48266,23 @@ export const ProjectApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ProjectManagementOwnershipEmailPostRequest} apiV1ProjectManagementOwnershipEmailPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest: ApiV1ProjectManagementOwnershipEmailPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementOwnershipEmailPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ProjectApi.apiV1ProjectManagementOwnershipEmailPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {object} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ProjectManagementOwnershipIncomingPost(body: object, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiV1ProjectManagementOwnershipReadPost200ResponseInvitationsInner>>> {
+        async apiV1ProjectManagementOwnershipIncomingPost(body: object, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiV1ProjectManagementOwnershipIncomingPost200ResponseInner>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementOwnershipIncomingPost(body, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ProjectApi.apiV1ProjectManagementOwnershipIncomingPost']?.[localVarOperationServerIndex]?.url;
@@ -48421,11 +48612,20 @@ export const ProjectApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1ProjectManagementOwnershipEmailPostRequest} apiV1ProjectManagementOwnershipEmailPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest: ApiV1ProjectManagementOwnershipEmailPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementOwnershipEmailPost200Response> {
+            return localVarFp.apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {object} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ProjectManagementOwnershipIncomingPost(body: object, options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiV1ProjectManagementOwnershipReadPost200ResponseInvitationsInner>> {
+        apiV1ProjectManagementOwnershipIncomingPost(body: object, options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiV1ProjectManagementOwnershipIncomingPost200ResponseInner>> {
             return localVarFp.apiV1ProjectManagementOwnershipIncomingPost(body, options).then((request) => request(axios, basePath));
         },
         /**
@@ -48737,6 +48937,16 @@ export class ProjectApi extends BaseAPI {
      */
     public apiV1ProjectManagementOwnershipDecidePost(apiV1ProjectManagementOwnershipDecidePostRequest: ApiV1ProjectManagementOwnershipDecidePostRequest, options?: RawAxiosRequestConfig) {
         return ProjectApiFp(this.configuration).apiV1ProjectManagementOwnershipDecidePost(apiV1ProjectManagementOwnershipDecidePostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ProjectManagementOwnershipEmailPostRequest} apiV1ProjectManagementOwnershipEmailPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest: ApiV1ProjectManagementOwnershipEmailPostRequest, options?: RawAxiosRequestConfig) {
+        return ProjectApiFp(this.configuration).apiV1ProjectManagementOwnershipEmailPost(apiV1ProjectManagementOwnershipEmailPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

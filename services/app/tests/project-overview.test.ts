@@ -142,6 +142,145 @@ async function setup(page: Page) {
   };
 }
 
+test("list and grid retain the three creation shortcuts on a nonempty project", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const cards = main.getByRole("article");
+  await expect(cards).toHaveCount(3);
+  const sameRow = () =>
+    cards.evaluateAll(
+      ([first, second]) =>
+        first.getBoundingClientRect().top ===
+        second.getBoundingClientRect().top,
+    );
+  await expect(
+    main.getByRole("heading", {
+      name: messages.linked_conversation_project_next,
+    }),
+  ).toBeVisible();
+  await main.getByRole("radio", { name: messages.collection_grid }).click();
+  await expect.poll(sameRow).toBe(true);
+  await main.getByRole("radio", { name: messages.collection_list }).click();
+  await expect.poll(sameRow).toBe(false);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect
+    .poll(() =>
+      main.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  const families = [
+    messages.project_detail_gathering,
+    messages.project_detail_polis,
+    messages.project_detail_prioritization,
+  ];
+  for (const name of families)
+    await expect(main.getByRole("button", { name, exact: true })).toBeVisible();
+  await main
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(picker.getByRole("radio")).toHaveCount(3);
+  for (const name of families)
+    await expect(
+      picker.getByRole("radio", { name, exact: true }),
+    ).toBeEnabled();
+});
+
+test("New activity stays dismissible while sources load and only reports creation on submit", async ({
+  page,
+}) => {
+  await setup(page);
+  const sources = Promise.withResolvers<undefined>();
+  const creation = Promise.withResolvers<undefined>();
+  await page.route("**/conversation/draft/linked/sources", async (route) => {
+    await sources.promise;
+    await route.fallback();
+  });
+  await page.route("**/conversation/draft/gathering/create", async (route) => {
+    await creation.promise;
+    await route.fulfill({ status: 400 });
+  });
+  await page.goto(projectPath);
+  const opener = page.getByRole("main").getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  const picker = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  const create = picker.getByRole("button", {
+    name: messages.project_workspace_activity_create,
+    exact: true,
+  });
+  try {
+    await opener.click();
+    await expect(picker.getByText(messages.selector_loading)).toBeVisible();
+    await expect(create).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await opener.click();
+    const gathering = picker.getByRole("radio", {
+      name: messages.project_detail_gathering,
+    });
+    await gathering.press("Space");
+    await expect(gathering).toBeChecked();
+    await expect(create).toBeDisabled();
+    sources.resolve(undefined);
+    await create.click();
+    await expect(
+      picker.getByRole("button", {
+        name: messages.project_workspace_activity_creating,
+      }),
+    ).toBeDisabled();
+    creation.resolve(undefined);
+    await expect(create).toBeEnabled();
+    await expect(gathering).toBeChecked();
+  } finally {
+    sources.resolve(undefined);
+    creation.resolve(undefined);
+  }
+});
+
+test("a pending shortcut keeps keyboard focus and submits only once", async ({
+  page,
+}) => {
+  await setup(page);
+  const creation = Promise.withResolvers<undefined>();
+  let writes = 0;
+  await page.route("**/conversation/draft/gathering/create", async (route) => {
+    writes++;
+    await creation.promise;
+    await route.fulfill({ status: 400 });
+  });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const shortcut = main.getByRole("button", {
+    name: messages.project_detail_gathering,
+    exact: true,
+  });
+  try {
+    await shortcut.press("Enter");
+    await expect(shortcut).toHaveAttribute("aria-busy", "true");
+    await expect(shortcut).toBeFocused();
+    await expect(
+      main.getByRole("button", {
+        name: messages.project_detail_polis,
+        exact: true,
+      }),
+    ).toBeDisabled();
+    await page.keyboard.press("Enter");
+  } finally {
+    creation.resolve(undefined);
+  }
+  await expect(shortcut).toBeEnabled();
+  await expect(shortcut).toBeFocused();
+  expect(writes).toBe(1);
+});
+
 test("Back from a loaded activity restores the project and its cards", async ({
   page,
 }) => {
@@ -209,25 +348,10 @@ test("summary targets original Settings controls and restores the opener through
       }),
     ],
     [
-      messages.project_banner_title,
-      dialog.getByRole("button", { name: messages.project_banner_title }),
-    ],
-    [
       messages.project_create_authentication,
       dialog.getByRole("combobox", {
         name: messages.project_create_authentication,
       }),
-    ],
-    [
-      messages.project_create_contact_heading,
-      dialog.getByRole("textbox", {
-        name: messages.project_create_contact_email,
-        exact: true,
-      }),
-    ],
-    [
-      messages.project_survey_heading,
-      dialog.getByRole("button", { name: messages.survey_add }),
     ],
   ] as const) {
     const opener = main.getByRole("link", {
@@ -253,12 +377,23 @@ test("summary targets original Settings controls and restores the opener through
   }
   await page.goForward();
   await expect(
-    dialog.getByRole("button", { name: messages.survey_add }),
+    dialog.getByRole("combobox", {
+      name: messages.project_create_authentication,
+    }),
   ).toBeFocused();
+  await expect(
+    dialog.getByRole("textbox", {
+      name: messages.project_create_contact_email,
+      exact: true,
+    }),
+  ).toBeAttached();
+  await expect(
+    dialog.getByRole("button", { name: messages.project_banner_title }),
+  ).toBeAttached();
   await page.goBack();
   await expect(
     main.getByRole("link", {
-      name: `Edit: ${messages.project_survey_heading}`,
+      name: `Edit: ${messages.project_create_authentication}`,
     }),
   ).toBeFocused();
 });

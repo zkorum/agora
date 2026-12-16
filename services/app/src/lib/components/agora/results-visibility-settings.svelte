@@ -20,10 +20,10 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
   import Select from "$ui/shared/select.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
   import type { SelectItem } from "$ui/shared/view-types.js";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import {
     getPublishedPreviewSettings,
@@ -249,17 +249,15 @@
     {/if}
     {#if failed}<p role="status">{m.authoring_action_failed()}</p>{/if}
   </div>
-{:else if query.isPending}
-  <Skeleton class="h-16 w-full rounded-xl" />
 {/if}
 {#if unknown}
   <p role="status">{m.project_settings_save_unconfirmed()}</p>
-{/if}
-{#if unknown || query.isError}
-  <Button
-    variant="neutral"
-    loading={query.isFetching}
-    onclick={() => void (unknown ? checkSaved() : query.refetch())}
+  <Button variant="neutral" loading={query.isFetching} onclick={checkSaved}
     >{m.project_create_check_again()}</Button
   >
+{:else}
+  <ActivityReadFeedback
+    {query}
+    message={m.conversation_settings_load_error()}
+  />
 {/if}

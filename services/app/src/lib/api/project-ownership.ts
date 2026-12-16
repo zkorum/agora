@@ -14,6 +14,7 @@ import {
   postApiV1ProjectManagementOwnershipCancellation,
   postApiV1ProjectManagementOwnershipChange,
   postApiV1ProjectManagementOwnershipDecide,
+  postApiV1ProjectManagementOwnershipEmail,
   postApiV1ProjectManagementOwnershipIncoming,
   postApiV1ProjectManagementOwnershipRead,
   postApiV1ProjectManagementOwnershipReview,
@@ -22,6 +23,7 @@ import {
 import type {
   PostApiV1ProjectManagementOwnershipChangeData,
   PostApiV1ProjectManagementOwnershipDecideData,
+  PostApiV1ProjectManagementOwnershipEmailData,
   PostApiV1ProjectManagementOwnershipIncomingResponse,
   PostApiV1ProjectManagementOwnershipReadResponse,
   PostApiV1ProjectManagementOwnershipReviewResponse,
@@ -66,7 +68,10 @@ export function clearUnavailableOwnershipGrants({
           );
         return (
           state.fetchStatus !== "idle" ||
-          !!rows?.some((row) => lostAdmin(row.recipient.organizationSlugId))
+          !!rows?.some(
+            (row) =>
+              row.recipient && lostAdmin(row.recipient.organizationSlugId),
+          )
         );
       }
       if (section === "review") {
@@ -74,9 +79,13 @@ export function clearUnavailableOwnershipGrants({
           cache.getQueryData<PostApiV1ProjectManagementOwnershipReviewResponse>(
             queryKey,
           );
-        return data?.status === "pending"
+        if (state.fetchStatus !== "idle") return true;
+        if (data?.status !== "pending") return false;
+        return data.recipient
           ? lostAdmin(data.recipient.organizationSlugId)
-          : state.fetchStatus !== "idle";
+          : !!data.organizations?.some((org) =>
+              lostAdmin(org.organizationSlugId),
+            );
       }
       return false;
     },
@@ -264,11 +273,16 @@ export function searchProjectOwnershipOptions(
     read:
       !senderSlugId || !query
         ? undefined
-        : (options) =>
-            postApiV1ProjectManagementOwnershipSearch({
+        : async (options) => {
+            // TanStack cancels the previous term as the input changes. Let it
+            // settle before asking the API to search localized names and handles.
+            await new Promise<void>((resolve) => setTimeout(resolve, 250));
+            options.signal.throwIfAborted();
+            return await postApiV1ProjectManagementOwnershipSearch({
               ...options,
               body: { projectSlugId, senderSlugId, query },
-            }),
+            });
+          },
   });
 }
 
@@ -376,6 +390,21 @@ export async function changeProjectOwnership({
   body: PostApiV1ProjectManagementOwnershipChangeData["body"];
 }) {
   const { data } = await postApiV1ProjectManagementOwnershipChange({
+    client,
+    body,
+    throwOnError: true,
+  });
+  return data;
+}
+
+export async function inviteProjectOwnerByEmail({
+  client,
+  body,
+}: {
+  client: Client;
+  body: PostApiV1ProjectManagementOwnershipEmailData["body"];
+}) {
+  const { data } = await postApiV1ProjectManagementOwnershipEmail({
     client,
     body,
     throwOnError: true,

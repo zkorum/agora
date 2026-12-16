@@ -95,7 +95,7 @@ test("a private project bookmark keeps its heading, navigation and address throu
     await expect(
       page
         .getByRole("banner")
-        .getByRole("link", { name: messages.project_create_back }),
+        .getByRole("link", { name: messages.app_nav_projects }),
     ).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
@@ -169,6 +169,42 @@ test("Back from an authorized project restores the filtered Projects list and ke
   await expect(page).toHaveURL(href);
 });
 
+test("retrying the first project read keeps keyboard focus and blocks repeat activation", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedIn });
+  const reply = Promise.withResolvers<undefined>();
+  let reads = 0;
+  await page.route("**/api/v1/project/management/list", async (route) => {
+    if (++reads <= 2) {
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    await reply.promise;
+    await route.fulfill({ json: { projects: [] } });
+  });
+  const main = page.getByRole("main");
+  const retry = main.getByRole("button", {
+    name: messages.project_create_retry,
+  });
+  try {
+    await page.goto("/manage");
+    await expect(retry).toBeEnabled();
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeDisabled();
+    await expect(main.getByText(messages.project_create_loading)).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Enter");
+  } finally {
+    reply.resolve(undefined);
+  }
+  await expect(main.getByText(messages.project_create_empty)).toBeVisible();
+  expect(reads).toBe(3);
+});
+
 test("losing access to the only cached project does not confirm an empty list", async ({
   page,
 }) => {
@@ -209,9 +245,7 @@ test("losing access to the only cached project does not confirm an empty list", 
     ).toBeVisible();
     await refresh.promise;
     await page.goBack();
-    await expect(
-      main.getByText(messages.project_create_loading),
-    ).toBeAttached();
+    await expect(main.getByText(messages.project_create_loading)).toBeVisible();
     await expect(main.getByText(messages.project_create_empty)).toHaveCount(0);
     reply.resolve(undefined);
     const retry = main.getByRole("button", {

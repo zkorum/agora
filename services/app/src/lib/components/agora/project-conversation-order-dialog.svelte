@@ -6,6 +6,7 @@
   import { conversationOrderViolation } from "$logic/agora/project-conversation-order.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import EditorDialog from "./editor-dialog.svelte";
@@ -220,6 +221,7 @@
         // Retain every reviewed row if the next reconciliation read fails.
         original = base;
         latest = undefined;
+        operation = "reading";
         return await readLatest();
       } else {
         error = m.project_order_save_failed();
@@ -355,8 +357,23 @@
       >{m.project_order_membership_changed()}</p
     >
   {/if}
-  {#if !original && busy}
-    <p role="status">{m.project_create_loading()}</p>
+  {#if !original && busy && !refreshFailed}
+    <div
+      role="progressbar"
+      aria-label={m.project_order_title()}
+      class="grid gap-2 p-1"
+    >
+      {#each ["w-2/3", "w-3/4", "w-1/2"] as width (width)}
+        <div
+          class="
+            flex items-center gap-3 rounded-xl border border-sky-lighter p-4
+          "
+        >
+          <Skeleton class="size-8 shrink-0" />
+          <Skeleton class={width} />
+        </div>
+      {/each}
+    </div>
   {/if}
   <ol class="grid min-w-0 gap-2 p-1" {@attach attachDrag}>
     {#each rows as row (row.source.id)}
@@ -405,21 +422,21 @@
             {m.project_order_use_saved()}
           </Button>
         {/if}
-        {#if needsRead}
+        {#if needsRead && (original !== undefined || refreshFailed)}
           <Button
             size="control"
             variant="solid"
-            disabled={busy}
+            loading={operation === "reading"}
             onclick={refresh}
           >
             {m.project_create_check_again()}
           </Button>
-        {:else}
+        {:else if !needsRead}
           <Button
             size="control"
             variant="solid"
             loading={operation === "saving"}
-            disabled={saveBlocked}
+            disabled={saveBlocked && operation !== "saving"}
             onclick={async () => {
               if (await save()) open = false;
             }}

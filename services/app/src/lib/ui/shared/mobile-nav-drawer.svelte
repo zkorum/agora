@@ -10,6 +10,7 @@
 
   let {
     open = $bindable(false),
+    desktop,
     links = [],
     onNavigate,
     action,
@@ -26,15 +27,16 @@
 
   const workspaceDesktop = new MediaQuery(desktopMediaQueries.md);
   const landingDesktop = new MediaQuery(desktopMediaQueries.lg);
-  const desktop = $derived(
-    appearance === "sidebar"
-      ? workspaceDesktop.current
-      : landingDesktop.current,
+  const showDesktop = $derived(
+    desktop ??
+      (appearance === "sidebar"
+        ? workspaceDesktop.current
+        : landingDesktop.current),
   );
 
   // Close the portaled dialog on desktop so it releases focus and scroll lock.
   $effect(() => {
-    if (desktop && open) open = false;
+    if (open && showDesktop) open = false;
   });
 </script>
 
@@ -82,9 +84,10 @@
       <div class="flex shrink-0 items-center justify-end px-6 py-4">
         <Dialog.Close
           class="
-            inline-flex items-center justify-center rounded-full p-2
-            text-foreground
+            inline-flex size-[44px] items-center justify-center rounded-lg
+            text-ink-light
             hover:bg-sky-lightest
+            focus-visible:outline-3 focus-visible:outline-primary-base
           "
           aria-label={closeLabel}
         >

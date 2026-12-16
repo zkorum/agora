@@ -2,7 +2,9 @@
   import * as m from "#lib/paraglide/messages.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
   import type { ModerationFeed } from "./moderation-feed.svelte.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -11,10 +13,12 @@
     feed,
     conversationSlugId,
     gatheringMode = false,
+    isQv = false,
   }: {
     feed: ModerationFeed;
     conversationSlugId: string;
     gatheringMode?: boolean;
+    isQv?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const gathering = $derived(
@@ -34,20 +38,25 @@
 {#key `${conversationSlugId}:${session.userId}`}
   <SubmissionFilters
     gathering={gatheringMode}
-    isQv={feed.isQv}
+    {isQv}
     value={feed.filter}
     counts={feed.counts}
     onchange={feed.filterBy}
     bind:search={feed.search}
   />
-  {#if feed.updatesFailed}
-    <p role="status">{m.submission_updates_failed()}</p>
-    <Button variant="neutral" onclick={feed.retryUpdates}
-      >{m.project_create_retry()}</Button
-    >
+  {#if !feed.query.isFetchNextPageError}
+    <ActivityReadFeedback query={feed.query} />
+  {/if}
+  {#if feed.updatesRetry}
+    <ReadRetry
+      message={m.submission_updates_failed()}
+      label={m.project_create_retry()}
+      {...feed.updatesRetry}
+    />
   {:else if (feed.newCount ?? 0) > 0 || feed.changed}
     <Button
       variant="neutral"
+      loading={feed.refreshing}
       onclick={(event: MouseEvent) => {
         if (event.currentTarget instanceof HTMLElement)
           event.currentTarget.closest("main")?.scrollTo({ top: 0 });
@@ -60,7 +69,7 @@
         : m.submission_refresh_changes()}</Button
     >
   {/if}
-  {#if !feed.isQv}<ContributionSubmissions
+  {#if !isQv}<ContributionSubmissions
       facilitator
       search={feed.search}
       {conversationSlugId}

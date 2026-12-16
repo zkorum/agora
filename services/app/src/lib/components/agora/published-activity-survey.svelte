@@ -10,9 +10,9 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
+  import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import {
     activitySurveyFromConfig,
     type ChoiceDisplays,
@@ -126,14 +126,7 @@
   });
 </script>
 
-{#if query.isError}
-  <p role="status">{m.project_create_workspace_error()}</p>
-  <Button
-    variant="neutral"
-    loading={query.isFetching}
-    onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-  >
-{/if}
+<ActivityReadFeedback {query} message={m.conversation_settings_load_error()} />
 {#if saved && field}
   <section class="grid min-w-0 gap-2" aria-label={m.project_survey_heading()}>
     <h3 class="font-semibold">{m.project_survey_heading()}</h3>
@@ -205,8 +198,6 @@
       >
     {/if}
   </section>
-{:else if query.isPending}
-  <Skeleton class="h-36 w-full rounded-xl" />
 {:else if query.data === "unavailable"}
   <p role="status">{m.participant_conversation_not_found()}</p>
 {/if}

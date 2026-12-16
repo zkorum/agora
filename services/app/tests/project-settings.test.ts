@@ -9,7 +9,6 @@ import {
 } from "../../shared/src/projectSurvey.js";
 import messages from "../messages/en.json" with { type: "json" };
 import type {
-  PostApiV1ProjectManagementSettingsDefaultsSaveData,
   PostApiV1ProjectManagementSettingsGetResponse,
   PostApiV1ProjectManagementSettingsSaveData,
 } from "../src/lib/api/generated/types.gen.js";
@@ -87,41 +86,45 @@ async function setupProject(page: Page) {
   };
 }
 
-test("defaults recovery keeps staged project details and returns focus after the separate save", async ({
+function projectSave(page: Page) {
+  return page.getByRole("button", {
+    name: messages.project_survey_outer_save,
+    exact: true,
+  });
+}
+
+async function stageSettings(page: Page) {
+  await page
+    .getByRole("dialog", {
+      name: messages.project_detail_settings,
+      exact: true,
+    })
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  await expect(page).toHaveURL(projectPath);
+}
+
+test("one save recovers staged project details and defaults after a lost reply and restores focus", async ({
   page,
 }) => {
   const update = await setupProject(page);
-  const defaultsToken = "1".repeat(64);
-  const updatedToken = "2".repeat(64);
-  const defaultsWrites: unknown[] = [];
-  await page.route(
-    "**/api/v1/project/management/settings/defaults/save",
-    (route) => {
-      expectBearerToken(route.request());
-      defaultsWrites.push(route.request().postDataJSON());
-      update({
-        preModerationEnabled: true,
-        participationMode: "account_required",
-        editToken: defaultsToken,
-      });
-      return route.abort("connectionreset");
-    },
-  );
   const stagedBody = "Bring a neighbour to the next meeting.";
-  const detailsWrites: unknown[] = [];
+  const writes: unknown[] = [];
   await page.route("**/api/v1/project/management/settings/save", (route) => {
     expectBearerToken(route.request());
-    detailsWrites.push(route.request().postDataJSON());
-    const settings = update({
+    writes.push(route.request().postDataJSON());
+    update({
+      preModerationEnabled: true,
+      participationMode: "account_required",
       body: `<p>${stagedBody}</p>`,
-      editToken: updatedToken,
+      editToken: "1".repeat(64),
     });
-    return route.fulfill({ json: settings });
+    return route.abort("connectionreset");
   });
 
   await page.goto(projectPath);
   const name = { name: messages.project_detail_settings, exact: true };
-  const opener = page.getByRole("main").getByRole("link", name);
+  const opener = page.getByRole("link", name);
   await opener.press("Enter");
   await expect(page).toHaveURL(`${projectPath}/settings`);
   const dialog = page.getByRole("dialog", name);
@@ -131,7 +134,7 @@ test("defaults recovery keeps staged project details and returns focus after the
   });
   await body.fill(stagedBody);
   const defaults = dialog.getByRole("region", {
-    name: messages.project_defaults_heading,
+    name: messages.project_detail_participation,
   });
   await defaults
     .getByRole("combobox", { name: messages.project_create_authentication })
@@ -139,49 +142,199 @@ test("defaults recovery keeps staged project details and returns focus after the
   await page
     .getByRole("option", { name: messages.project_create_account, exact: true })
     .click();
-  await defaults
-    .getByRole("button", { name: messages.pre_moderation_on })
+  await dialog
+    .getByRole("button", { name: messages.moderation_section, exact: true })
     .click();
-  await defaults
-    .getByRole("button", { name: messages.project_defaults_save })
+  const approval = dialog
+    .getByRole("region", { name: messages.moderation_section })
+    .getByRole("switch", { name: messages.pre_moderation_heading });
+  await expect(approval).toBeInViewport();
+  await expect(approval).not.toBeChecked();
+  await expect(approval).toHaveAccessibleDescription(
+    messages.pre_moderation_off_hint,
+  );
+  await approval.press("Space");
+  await expect(approval).toHaveAccessibleDescription(
+    messages.pre_moderation_on_hint,
+  );
+  await dialog
+    .getByRole("link", { name: messages.email_update_create })
     .click();
-  await expect(
-    defaults.getByText(messages.project_workspace_settings_saved),
-  ).toBeVisible();
-  await expect(body).toHaveText(stagedBody);
-  expect(detailsWrites).toEqual([]);
-  expect(defaultsWrites).toEqual([
-    {
-      projectSlugId,
-      editToken: initialToken,
-      preModerationEnabled: true,
-      participationMode: "account_required",
-      languageSettings,
-    },
-  ] satisfies PostApiV1ProjectManagementSettingsDefaultsSaveData["body"][]);
-
-  await page.evaluate(() => {
-    history.back();
-  });
   await page
     .getByRole("button", { name: messages.editor_keep_editing })
     .click();
   await expect(body).toHaveText(stagedBody);
-  await dialog
-    .getByRole("button", {
-      name: messages.project_workspace_settings_save,
-      exact: true,
-    })
-    .click();
-  await expect(page).toHaveURL(projectPath);
+  await stageSettings(page);
   await expect(opener).toBeFocused();
-  expect(detailsWrites).toEqual([
+  await expect(page.getByText(stagedBody)).toBeVisible();
+  await opener.press("Enter");
+  await expect(body).toHaveText(stagedBody);
+  await expect(approval).toBeChecked();
+  await expect(
+    defaults.getByRole("combobox", {
+      name: messages.project_create_authentication,
+    }),
+  ).toContainText(messages.project_create_account);
+  await stageSettings(page);
+  expect(writes).toEqual([]);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.getByText(stagedBody)).toBeVisible();
+  expect(writes).toEqual([
     {
       projectSlugId,
-      editToken: defaultsToken,
+      editToken: initialToken,
       content: { projectTitle, body: `<p>${stagedBody}</p>` },
+      defaults: {
+        preModerationEnabled: true,
+        participationMode: "account_required",
+        languageSettings,
+      },
     },
   ] satisfies PostApiV1ProjectManagementSettingsSaveData["body"][]);
+});
+
+test("long project descriptions can be read and followed without opening the editor", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const url = "https://example.org/garden";
+  update({
+    body: `<p>Read the <strong>${url}</strong> plan.</p><p>${"Plant trees near schools. ".repeat(20)}</p>`,
+  });
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const link = main.getByRole("link", { name: url });
+  await expect(link).toHaveAttribute("href", url);
+  await link.click({ trial: true });
+  await main.getByRole("button", { name: messages.common_see_more }).click();
+  await main.getByRole("button", { name: messages.common_see_less }).click();
+  await expect(page).toHaveURL(projectPath);
+  await main
+    .getByRole("link", {
+      name: m.project_summary_edit({ field: messages.project_create_body }),
+    })
+    .click({ position: { x: 10, y: 12 } });
+  await expect(
+    page.getByRole("textbox", { name: messages.project_create_body }),
+  ).toBeFocused();
+});
+
+test("mobile settings Back preserves drafts across survey privacy and Close exits the flow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 680 });
+  await setupProject(page);
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const name = dialog.getByRole("textbox", {
+    name: messages.project_create_name,
+    exact: true,
+  });
+  await name.fill("Garden draft");
+  const add = button(messages.survey_add);
+  await add.click();
+  const question = dialog.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  await question.fill("Which garden?");
+  await button(messages.authoring_preview).scrollIntoViewIfNeeded();
+  const heading = dialog.getByRole("heading", {
+    name: messages.project_survey_heading,
+  });
+  await expect(heading).not.toBeInViewport();
+  await expect(button(messages.project_detail_settings)).toBeInViewport();
+  await button(messages.project_survey_heading).click();
+  await expect(heading).toBeInViewport();
+  const privacy = dialog.getByRole("checkbox", {
+    name: m.project_survey_privacy_label({ maxHiddenResponses: "4" }),
+  });
+  await privacy.uncheck();
+  await privacy.click();
+  await expect(dialog).toHaveAccessibleName(
+    messages.project_survey_privacy_confirm_title,
+  );
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.goBack();
+  await expect(privacy).toBeFocused();
+  await expect(question).toHaveValue("Which garden?");
+  await page.goForward();
+  await button(messages.project_survey_heading).click();
+  await expect(privacy).toBeFocused();
+  await page.goBack();
+  await page
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+  await expect(question).toHaveValue("Which garden?");
+  await button(messages.project_detail_settings).click();
+  await button(messages.editor_discard_changes).click();
+  await expect(add).toBeFocused();
+  await expect(name).toHaveValue("Garden draft");
+  await add.click();
+  await privacy.uncheck();
+  await privacy.click();
+  await button(messages.workspace_dialog_close).click();
+  await button(messages.editor_discard_changes).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(projectPath);
+});
+
+test("Discard resets the survey and project defaults together across settings visits", async ({
+  page,
+}) => {
+  await setupProject(page);
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/**save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400 });
+  });
+  await page.goto(projectPath);
+  const add = page.getByRole("button", { name: messages.survey_add });
+  await add.click();
+  const survey = page.getByRole("dialog");
+  await survey
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  await survey
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  const access = page.getByRole("link", {
+    name: m.project_summary_edit({
+      field: messages.project_create_authentication,
+    }),
+  });
+  await access.click();
+  const mode = page.getByRole("combobox", {
+    name: messages.project_create_authentication,
+  });
+  await expect(mode).toBeFocused();
+  await mode.click();
+  await page
+    .getByRole("option", { name: messages.project_create_account, exact: true })
+    .click();
+  await stageSettings(page);
+  await expect(access).toBeFocused();
+  await expect(access).toHaveText(messages.project_create_account);
+  await expect(
+    page.getByRole("button", {
+      name: new RegExp(messages.survey_edit_questions),
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: messages.editor_discard_changes, exact: true })
+    .click();
+  await expect(add).toBeVisible();
+  await expect(access).toHaveText(messages.project_create_guest);
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 test("email updates require a public contact even if the contact has no name", async ({
@@ -201,10 +354,7 @@ test("email updates require a public contact even if the contact has no name", a
   await email.clear();
   await page
     .getByRole("dialog")
-    .getByRole("button", {
-      name: messages.project_workspace_settings_save,
-      exact: true,
-    })
+    .getByRole("button", { name: messages.authoring_done, exact: true })
     .click();
   await expect(email).toBeFocused();
   await expect(email).toHaveValue("");
@@ -239,12 +389,14 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
   const firstName = page.getByRole("textbox", {
     name: messages.project_create_contact_first_name,
   });
-  const save = page.getByRole("button", {
-    name: messages.project_workspace_settings_save,
+  const save = projectSave(page);
+  const settings = page.getByRole("link", {
+    name: messages.project_detail_settings,
     exact: true,
   });
   await title.fill("My garden");
   await firstName.fill("Grace");
+  await stageSettings(page);
   update({
     editToken: firstToken,
     projectTitle: "Their garden",
@@ -268,8 +420,10 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
   await expect(apply).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(save).toBeFocused();
+  await settings.click();
   await expect(title).toHaveValue("My garden");
   await expect(firstName).toHaveValue("Grace");
+  await stageSettings(page);
   await save.click();
   await expect(review.getByRole("group")).toHaveCount(2);
   await expect(review.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -279,7 +433,9 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
     .last()
     .check();
   await apply.click();
+  await settings.click();
   await expect(firstName).toHaveValue("Jo");
+  await stageSettings(page);
   expect(writes).toEqual([]);
   await save.click();
   await expect(review.getByText("Changed again")).toBeVisible();
@@ -289,7 +445,7 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
   await expect(save).toBeFocused();
   expect(writes).toHaveLength(1);
   await save.click();
-  await expect(page).toHaveURL(projectPath);
+  await expect(save).toHaveCount(0);
   expect(writes).toEqual(
     [firstToken, nextToken].map((editToken) => ({
       projectSlugId,
@@ -299,43 +455,34 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
   );
 });
 
-test("defaults resolve only participation and keep the latest languages without submitting project details", async ({
+test("a participation conflict preserves staged project details and the latest saved languages and moderation", async ({
   page,
 }) => {
   const update = await setupProject(page);
   const writes: unknown[] = [];
   const currentToken = "a".repeat(64);
   await page.route("**/api/v1/project/management/settings/save", (route) => {
+    expectBearerToken(route.request());
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 400 });
+    return route.fulfill({
+      json: update({
+        projectTitle: "Still staged",
+        participationMode: "account_required",
+        editToken: "b".repeat(64),
+      }),
+    });
   });
   const languages = {
     dynamicTranslationEnabled: true,
     targetLanguageCodes: ["de"],
   } satisfies PostApiV1ProjectManagementSettingsGetResponse["languageSettings"];
-  await page.route(
-    "**/api/v1/project/management/settings/defaults/save",
-    (route) => {
-      expectBearerToken(route.request());
-      writes.push(route.request().postDataJSON());
-      return route.fulfill({
-        json: {
-          kind: "saved",
-          settings: update({
-            participationMode: "account_required",
-            editToken: "b".repeat(64),
-          }),
-        },
-      });
-    },
-  );
   await page.goto(`${projectPath}/settings`);
   const title = page.getByRole("textbox", {
     name: messages.project_create_name,
   });
   await title.fill("Still staged");
   const defaults = page.getByRole("region", {
-    name: messages.project_defaults_heading,
+    name: messages.project_detail_participation,
   });
   await defaults
     .getByRole("combobox", { name: messages.project_create_authentication })
@@ -343,15 +490,14 @@ test("defaults resolve only participation and keep the latest languages without 
   await page
     .getByRole("option", { name: messages.project_create_account, exact: true })
     .click();
+  await stageSettings(page);
   update({
     editToken: currentToken,
     participationMode: "email_verification",
     languageSettings: languages,
     preModerationEnabled: true,
   });
-  const save = defaults.getByRole("button", {
-    name: messages.project_defaults_save,
-  });
+  const save = projectSave(page);
   await save.click();
   const review = page.getByRole("dialog", {
     name: messages.editor_conflict_title,
@@ -368,16 +514,19 @@ test("defaults resolve only participation and keep the latest languages without 
   await expect(save).toBeFocused();
   expect(writes).toEqual([]);
   await save.click();
+  await expect(save).toHaveCount(0);
   await expect(
-    defaults.getByText(messages.project_workspace_settings_saved),
+    page.getByRole("heading", { name: "Still staged" }),
   ).toBeVisible();
-  await expect(title).toHaveValue("Still staged");
   expect(writes).toEqual([
     {
       projectSlugId,
       editToken: currentToken,
-      participationMode: "account_required",
-      languageSettings: languages,
+      content: { projectTitle: "Still staged", body: "" },
+      defaults: {
+        participationMode: "account_required",
+        languageSettings: languages,
+      },
     },
   ]);
 });
@@ -414,10 +563,7 @@ async function openSurvey(page: Page) {
   });
   await page.goto(projectPath);
   await page.getByRole("button", { name: messages.survey_add }).click();
-  const save = page.getByRole("button", {
-    name: messages.project_survey_outer_save,
-    exact: true,
-  });
+  const save = projectSave(page);
   return {
     writes,
     save,
@@ -425,8 +571,7 @@ async function openSurvey(page: Page) {
       const count = writes.length;
       await button.click();
       await expect.poll(() => writes.length).toBe(count + 1);
-      await expect(save).not.toHaveAttribute("aria-busy", "true");
-      await expect(save).toBeDisabled();
+      await expect(save).toHaveCount(0);
     },
   };
 }

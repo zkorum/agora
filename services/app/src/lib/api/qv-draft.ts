@@ -2,33 +2,24 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { ApiRequestError, isUncertainWrite } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
-import {
-  cacheSavedDraft,
-  draftQuery,
-  type DraftRead,
-  type DraftWrite,
-  refreshDraftOverview,
-} from "./draft-cache.js";
+import { cacheSavedDraft, type DraftWrite } from "./draft-cache.js";
 import type { Client } from "./generated/client/index.js";
 import {
-  postApiV1ConversationDraftQvCreate,
   postApiV1ConversationDraftQvDiscard,
   postApiV1ConversationDraftQvDuplicate,
   postApiV1ConversationDraftQvPublish,
-  postApiV1ConversationDraftQvResolve,
   postApiV1ConversationDraftQvSave,
 } from "./generated/sdk.gen.js";
 import type {
-  PostApiV1ConversationDraftQvCreateData,
   PostApiV1ConversationDraftQvDiscardData,
   PostApiV1ConversationDraftQvDuplicateData,
   PostApiV1ConversationDraftQvPublishData,
   PostApiV1ConversationDraftQvResolveResponse as Resolution,
   PostApiV1ConversationDraftQvSaveData,
 } from "./generated/types.gen.js";
+import { prioritizingDraftKey } from "./prioritizing-draft.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
-export const qvDraftKey = "qv-draft";
 export type QvDraftResolution = Resolution;
 export type QvDraftChange =
   PostApiV1ConversationDraftQvSaveData["body"]["change"];
@@ -91,29 +82,6 @@ export async function publishQvDraft({
   }
 }
 
-export async function createQvDraft({
-  client,
-  body,
-  cache,
-  getUserId,
-}: DraftWrite & { body: PostApiV1ConversationDraftQvCreateData["body"] }) {
-  const userId = getUserId();
-  if (!userId) throw new SessionChangedError();
-  const { data } = await postApiV1ConversationDraftQvCreate({
-    client,
-    body,
-    throwOnError: true,
-  });
-  if (userId !== getUserId()) throw new SessionChangedError();
-  if (data.draftSlugId !== body.draftSlugId)
-    throw new ApiRequestError({ kind: "invalid-response" });
-  refreshDraftOverview({
-    cache,
-    userId,
-    projectSlugId: body.projectSlugId,
-  });
-}
-
 export async function saveQvDraft({
   client,
   body,
@@ -138,14 +106,6 @@ export async function saveQvDraft({
     data.revision !== body.expectedRevision + 1
   )
     throw new ApiRequestError({ kind: "invalid-response" });
-  if (!body.settings)
-    cacheSavedDraft({ cache, userId, key: qvDraftKey, draft: data });
-}
-
-export function qvDraftQuery(scope: DraftRead) {
-  return draftQuery({
-    key: qvDraftKey,
-    resolve: postApiV1ConversationDraftQvResolve<true>,
-    scope,
-  });
+  if (!body.settings && !body.change.switchTo)
+    cacheSavedDraft({ cache, userId, key: prioritizingDraftKey, draft: data });
 }

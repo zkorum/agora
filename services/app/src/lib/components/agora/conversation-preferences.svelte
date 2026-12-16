@@ -12,11 +12,13 @@
     defaults,
     value,
     disabled,
+    discoveryRef = $bindable(null),
     onchange,
   }: {
     defaults: ParticipationSettings["defaults"];
     value: Preferences;
     disabled: boolean;
+    discoveryRef?: HTMLElement | null;
     onchange: (change: Partial<Preferences>) => void;
   } = $props();
   const dir = $derived(getTextDirection());
@@ -108,6 +110,7 @@
 {/if}
 <SettingRow
   icon="globe"
+  bind:ref={discoveryRef}
   title={m.conversation_settings_discovery()}
   description={defaults.directoryVisibility === "unlisted"
     ? m.conversation_settings_unlisted()

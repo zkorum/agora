@@ -14,6 +14,7 @@
     organizationPages,
     organizationsFromPages,
   } from "#lib/api/organization-pages.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
@@ -31,6 +32,7 @@
     newShelfPreviewSize,
   } from "$logic/agora/participant-paths.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
+  import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -113,7 +115,7 @@
     organizationsFromPages(organizations.data?.pages),
   );
   const organizationsFailed = $derived(
-    organizations.isError || organizations.data?.pages.length === 0,
+    showReadRetry(organizations) || organizations.data?.pages.length === 0,
   );
   const rows = $derived(exploreProjectRows(projects.data?.pages));
   const active = $derived(shelves.data?.active);
@@ -288,8 +290,9 @@
           : organizationRows.slice(0, previewSize)}
         layout={layout.value}
       />
-    {:else if organizations.isPending}
-      <p role="status">{m.project_create_options_loading()}</p>
+    {:else if organizations.isPending && !organizationsFailed}
+      <p role="status" class="sr-only">{m.project_create_options_loading()}</p>
+      <DirectorySkeleton view="organizations" layout={layout.value} />
     {:else if !organizationsFailed}
       <p role="status" class="text-ink-light">{m.explore_no_organizations()}</p>
     {/if}
@@ -306,6 +309,7 @@
       <InfiniteScroll
         more={organizations.hasNextPage}
         busy={organizations.isFetching}
+        loadingMore={organizations.isFetchingNextPage}
         failed={organizations.isFetchNextPageError}
         auto={tab === "organizations"}
         loadMore={loadOrganizations}
@@ -317,14 +321,20 @@
 {/snippet}
 
 {#snippet projectPage(label: string, full: boolean)}
+  {@const failed = showReadRetry(projects) || projects.data?.pages[0] === null}
+  {@const pending = (!searching || !!query) && projects.isPending && !failed}
+  {#if pending}
+    <p role="status" class="sr-only">{m.project_create_loading()}</p>
+  {/if}
   <ExploreProjectSection
     title={label}
     {rows}
     layout={layout.value}
-    pending={(!searching || !!query) && projects.isPending}
+    {pending}
     busy={projects.isFetching || appendPending}
+    loadingMore={projects.isFetchingNextPage || appendPending}
     interactive={mounted}
-    failed={projects.isError || projects.data?.pages[0] === null}
+    {failed}
     retry={retryProjects}
     refresh={() => projects.refetch({ cancelRefetch: false })}
     readScope={JSON.stringify(["explore-page", pageInput])}
@@ -377,11 +387,16 @@
   {:else if shelf}
     {@render projectPage(title, true)}
   {:else}
+    {@const failed = showReadRetry(shelves) || shelves.data === null}
+    {@const pending = shelves.isPending && !failed}
+    {#if pending}
+      <p role="status" class="sr-only">{m.project_create_loading()}</p>
+    {/if}
     <ExploreProjectSection
       title={projectShelfTitle.active()}
       rows={activeRows}
       layout={layout.value}
-      pending={shelves.isPending}
+      {pending}
       busy={shelves.isFetching}
       interactive={mounted}
       failed={false}
@@ -398,10 +413,10 @@
       title={projectShelfTitle.newest()}
       rows={newestRows}
       layout={layout.value}
-      pending={shelves.isPending}
+      {pending}
       busy={shelves.isFetching}
       interactive={mounted}
-      failed={shelves.isError || shelves.data === null}
+      {failed}
       retry={retryShelves}
       refresh={() => shelves.refetch({ cancelRefetch: false })}
       readScope={JSON.stringify(["explore-shelves", previewSize])}

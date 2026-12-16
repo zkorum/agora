@@ -25,7 +25,6 @@
     refreshActiveSession,
   } from "#lib/api/active-session.js";
   import { resetActivityReports } from "#lib/api/activity-report-cache.js";
-  import { comparisonDraftKey } from "#lib/api/comparison-draft.js";
   import {
     deviceSessionsKey,
     logoutEverywhere,
@@ -36,13 +35,13 @@
   import { ownGatheringResponseKey } from "#lib/api/gathering-participant-read.js";
   import { linkedOpinionKey } from "#lib/api/linked-opinion.js";
   import { mappingDraftKey } from "#lib/api/mapping-draft.js";
+  import { prioritizingDraftKey } from "#lib/api/prioritizing-draft.js";
   import { projectManagementSettingsKey } from "#lib/api/project-management-cache.js";
   import {
     projectManagementQueryKey,
     projectManagementQueryOptions,
   } from "#lib/api/project-management-query.js";
   import { publishedQvSetupKey, qvResultsKey } from "#lib/api/published-qv.js";
-  import { qvDraftKey } from "#lib/api/qv-draft.js";
   import { readDeviceLoginStatus } from "#lib/api/read-device-login-status.js";
   import {
     isTransientReadFailure,
@@ -76,13 +75,12 @@
     mergeStatementDrafts,
   } from "$state/agora/participant-statement-draft.js";
   import { createParticipationHistoryScope } from "$state/agora/participation-history.svelte.js";
-  import { provideQvDraftEdits } from "$state/agora/qv-draft-edits.js";
   import { provideStatementDraftSession } from "$state/agora/statement-draft-session.svelte.js";
   import type { ParticipantOwner } from "$state/agora/workspace-projects.svelte.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
   import type { WorkspaceLoginTarget } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import {
     dismissToast,
     showStatusToast,
@@ -136,7 +134,6 @@
     >;
   } = $props();
   const queryClient = useQueryClient();
-  const qvDraftEdits = provideQvDraftEdits();
   const draftSettingsEdits = provideDraftSettingsEdits();
   let client = $state.raw<ReturnType<typeof createConfiguredSessionClient>>();
   const liveRefresh = createLiveRefresh({
@@ -942,7 +939,7 @@
     const inPage = !!button.closest("main");
     await retry();
     await tick();
-    // Loading disables Retry. Only restore focus if it was lost in this visit.
+    // Successful recovery can remove Retry. Restore focus only in this visit.
     if (
       !focused ||
       lifetime.signal.aborted ||
@@ -1084,8 +1081,7 @@
     projectManagementSettingsKey,
     mappingDraftKey,
     gatheringDraftKey,
-    comparisonDraftKey,
-    qvDraftKey,
+    prioritizingDraftKey,
     publishedQvSetupKey,
     qvResultsKey,
   ]);
@@ -1093,7 +1089,6 @@
     const owner = signedInUserId;
     if (!owner) return;
     return () => {
-      qvDraftEdits.clear();
       draftSettingsEdits.clear();
       const filters: QueryFilters = {
         predicate: ({ meta, queryKey: [key, userId] }) =>
@@ -1308,7 +1303,7 @@
     <Button
       variant="neutral"
       size={compact ? "icon" : "sm"}
-      disabled={signingOut || session.isFetching || accountDeletionWorking}
+      loading={signingOut || session.isFetching || accountDeletionWorking}
       aria-label={pendingLogoutAll ? m.sessions_check() : m.auth_retry()}
       title={pendingLogoutAll ? m.sessions_check() : m.auth_retry()}
       onclick={retry}
@@ -1401,15 +1396,15 @@
     {#if blocked}
       {@render status(false)}
     {:else if identityStatus === "checking"}
-      <div role="status" class="grid gap-3">
-        <span class="sr-only">{m.auth_session_checking()}</span>
-        <Skeleton class="h-4 w-44" />
-        <Skeleton class="h-9 w-20" />
-      </div>
+      <LoadingStatus label={m.auth_session_checking()} />
     {:else if initialCheckFailed}
       {@render retrySession()}
     {:else if client !== undefined}
-      <p class="text-sm text-ink-light">{m.auth_login_required()}</p>
+      <p class="text-sm text-ink-light">
+        {page.params.offerId
+          ? m.project_ownership_login_hint()
+          : m.auth_login_required()}
+      </p>
       <Button
         bind:ref={gateButton}
         disabled={!canLogin}

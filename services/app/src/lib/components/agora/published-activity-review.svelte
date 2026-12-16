@@ -35,6 +35,32 @@
     !lifetime.signal.aborted && !!opening && opening === visit.publishedReview;
   const register = getEditorRegistration();
   let result = $state.raw<PublishedReview>();
+  const groups = $derived.by(() => {
+    if (result?.kind !== "ready") return [];
+    const { summary } = result;
+    return [
+      {
+        label: m.draft_preview_setup(),
+        items: summary.filter((item) => item.section === "setup"),
+      },
+      {
+        label: m.project_detail_participation(),
+        items: summary.filter((item) => item.section === "participation"),
+      },
+      {
+        label: m.activity_survey_title(),
+        items: summary.filter((item) => item.section === "survey"),
+      },
+      {
+        label: m.draft_preview_analysis(),
+        items: summary.filter(
+          (item) =>
+            item.section === "visibility" ||
+            item.section === "resultPreference",
+        ),
+      },
+    ].filter((group) => group.items.length);
+  });
   let busy = $state(false);
   let receipt = $state.raw<PublishedReceipt>();
   let abandoning = $state(false);
@@ -93,7 +119,8 @@
   async function review() {
     if (!opening || !active() || busy || receipt) return;
     busy = true;
-    result = undefined;
+    // Preserve the keyboard user's Retry target while re-reading a failed review.
+    if (result?.kind !== "blocked") result = undefined;
     try {
       const parts = opening.parts.filter((part) => part.dirty());
       const sections = await Promise.all(
@@ -236,42 +263,80 @@
       {#if receipt}
         <p role="alert">{m.published_comparison_save_unconfirmed()}</p>
       {/if}
-      <ul class="divide-y divide-sky-lighter">
-        {#each result.summary as item (item.key)}
-          <li class="grid gap-2 py-3 wrap-anywhere">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold">{item.label}</span>
-              {#if !receipt}
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  disabled={busy}
-                  aria-label={`${m.published_activity_review_undo()} · ${item.label}`}
-                  onclick={() => {
-                    if (busy || receipt || !active()) return;
-                    item.undo();
-                    void review();
-                  }}>{m.published_activity_review_undo()}</Button
-                >
-              {/if}
-            </div>
-            <dl class="grid gap-2">
-              <div class="text-ink-light">
-                <dt>{m.editor_conflict_current()}</dt>
-                <dd class="whitespace-pre-wrap"
-                  ><bdi>{item.before || m.editor_conflict_empty()}</bdi></dd
-                >
-              </div>
-              <div>
-                <dt>{m.editor_conflict_mine()}</dt>
-                <dd class="whitespace-pre-wrap"
-                  ><bdi>{item.after || m.editor_conflict_empty()}</bdi></dd
-                >
-              </div>
-            </dl>
-          </li>
+      <div class="grid min-w-0 gap-5">
+        {#each groups as group (group.label)}
+          <section class="grid min-w-0 gap-2">
+            <h3 class="text-sm font-semibold text-primary-dark"
+              >{group.label}</h3
+            >
+            <ul
+              class="
+                divide-y divide-sky-lighter rounded-xl border border-sky-lighter
+                px-4
+              "
+            >
+              {#each group.items as item (item.key)}
+                <li class="grid min-w-0 gap-2 py-3 wrap-anywhere">
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span class="font-semibold">{item.label}</span>
+                    {#if !receipt}
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={`${m.published_activity_review_undo()} · ${item.label}`}
+                        onclick={() => {
+                          if (busy || receipt || !active()) return;
+                          item.undo();
+                          void review();
+                        }}
+                        ><span
+                          class="
+                            icon-[lucide--undo-2] size-4
+                            rtl:-scale-x-100
+                          "
+                          aria-hidden="true"
+                        ></span>{m.published_activity_review_undo()}</Button
+                      >
+                    {/if}
+                  </div>
+                  <dl
+                    class="
+                      grid gap-2 text-sm
+                      sm:grid-cols-2
+                    "
+                  >
+                    <div
+                      class="
+                        min-w-0 rounded-lg bg-sky-lightest p-3 text-ink-light
+                      "
+                    >
+                      <dt class="mb-1 text-xs font-medium"
+                        >{m.editor_conflict_current()}</dt
+                      >
+                      <dd class="whitespace-pre-wrap"
+                        ><bdi>{item.before || m.editor_conflict_empty()}</bdi
+                        ></dd
+                      >
+                    </div>
+                    <div class="min-w-0 rounded-lg bg-primary-base/5 p-3">
+                      <dt class="mb-1 text-xs font-medium text-primary-dark"
+                        >{m.editor_conflict_mine()}</dt
+                      >
+                      <dd class="whitespace-pre-wrap"
+                        ><bdi>{item.after || m.editor_conflict_empty()}</bdi
+                        ></dd
+                      >
+                    </div>
+                  </dl>
+                </li>
+              {/each}
+            </ul>
+          </section>
         {/each}
-      </ul>
+      </div>
     {:else if result?.kind === "blocked"}
       <p role="alert">{result.message}</p>
     {:else if result?.kind === "satisfied" && !busy}
@@ -283,25 +348,25 @@
       <Button variant="neutral" size="control" disabled={busy} onclick={close}
         >{receipt
           ? m.editor_discard_changes()
-          : m.editor_keep_editing()}</Button
+          : m.project_create_cancel()}</Button
       >
       {#if result?.kind === "ready"}
         <Button
           variant="solid"
           size="control"
           loading={busy}
-          disabled={busy || !session.client}
+          disabled={!session.client}
           onclick={submit}
           >{receipt
             ? m.org_check_again()
             : m.conversation_settings_save()}</Button
         >
       {:else if result?.kind === "blocked"}
-        <Button variant="solid" size="control" onclick={review}
+        <Button variant="solid" size="control" loading={busy} onclick={review}
           >{m.auth_retry()}</Button
         >
-      {:else if result?.kind === "satisfied" && !busy}
-        <Button variant="solid" size="control" onclick={refresh}
+      {:else if result?.kind === "satisfied"}
+        <Button variant="solid" size="control" loading={busy} onclick={refresh}
           >{m.org_check_again()}</Button
         >
       {/if}

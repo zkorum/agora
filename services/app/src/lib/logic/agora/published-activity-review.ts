@@ -7,6 +7,7 @@ export type PublishedMethod = Save["method"];
 
 export interface PublishedSummary {
   key: string;
+  section?: PublishedContributor["section"];
   label: string;
   before: string;
   after: string;
@@ -70,7 +71,7 @@ export function combinePublishedReviews(
     if (!review.summary.length)
       throw new Error("Missing published activity summary");
     for (const item of review.summary)
-      summary.push({ ...item, key: `${section}:${item.key}` });
+      summary.push({ ...item, section, key: `${section}:${item.key}` });
 
     // Setup, result preference and visibility share one setup object.
     // Silently replacing another section's reviewed edit is never safe.

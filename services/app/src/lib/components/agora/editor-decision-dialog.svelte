@@ -103,9 +103,10 @@
         onclick={oncancel}>{m.editor_keep_editing()}</Button
       >
       <Button
-        variant="danger"
+        variant={statement ? "danger" : "neutral"}
         size="control"
-        disabled={pending}
+        loading={pending && !leave && !statement}
+        disabled={pending && (leave || statement)}
         onclick={() => onresolve("discard")}
       >
         {statement
@@ -116,7 +117,8 @@
         <Button
           variant="solid"
           size="control"
-          disabled={pending || saveDisabled}
+          loading={pending}
+          disabled={!pending && saveDisabled}
           onclick={() => onresolve("save")}
           >{statement
             ? m.participant_statement_draft_save()

@@ -22,8 +22,21 @@
   }: ButtonProps = $props();
 
   const unavailable = $derived(loading || disabled === true);
+  // Native disabling drops keyboard focus. Keep ordinary actions focusable
+  // during a request, but retain native disabling for submit and reset.
+  const pendingAction = $derived(
+    loading &&
+      !disabled &&
+      attributes.href === undefined &&
+      (attributes.type ?? "button") === "button",
+  );
+
+  function blockActivation(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
   const baseClasses =
-    "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap no-underline cursor-pointer transition-all duration-150 ease-out focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-base focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100";
+    "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap no-underline cursor-pointer transition-[background-color,border-color,color,box-shadow,opacity,scale] duration-150 ease-out focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-base focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100";
 
   const variantClasses: Record<ButtonVariant, string> = {
     unstyled: "",
@@ -70,8 +83,7 @@
     event: Parameters<NonNullable<ButtonAnchorProps["onclick"]>>[0],
   ): void {
     if (unavailable) {
-      event.preventDefault();
-      event.stopPropagation();
+      blockActivation(event);
       return;
     }
     if (attributes.href !== undefined) attributes.onclick?.(event);
@@ -79,12 +91,13 @@
 </script>
 
 {#snippet content()}
-  {#if loading}<Spinner />{/if}
+  <!-- Unstyled controls own their layout, including the indicator position. -->
+  {#if loading && variant !== "unstyled"}<Spinner />{/if}
   {#if loading && size === "icon"}
     <span class="sr-only">{@render children()}</span>
   {:else}
     {@render children()}
-    {#if trailingIcon}
+    {#if trailingIcon && !loading}
       <span class={trailingIcon} aria-hidden="true"></span>
     {/if}
   {/if}
@@ -110,10 +123,12 @@
   <Button.Root
     {...attributes}
     bind:ref
-    disabled={unavailable}
+    disabled={unavailable && !pendingAction}
+    aria-disabled={pendingAction || attributes["aria-disabled"]}
     aria-busy={loading || attributes["aria-busy"]}
+    onclick={pendingAction ? blockActivation : attributes.onclick}
     type={attributes.type ?? "button"}
-    class={computedClass}
+    class={[computedClass, pendingAction && "cursor-wait opacity-60"]}
   >
     {@render content()}
   </Button.Root>

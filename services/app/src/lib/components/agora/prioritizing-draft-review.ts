@@ -1,4 +1,5 @@
 import type { ComparisonDraftChange } from "#lib/api/comparison-draft.js";
+import type { PrioritizingDraft } from "#lib/api/prioritizing-draft.js";
 import {
   changedDraftItems,
   prioritizingDraftItems,
@@ -6,16 +7,67 @@ import {
 import type { QvDraftChange } from "#lib/api/qv-draft.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
 import {
-  reviewComparisonDraft,
-  reviewQvDraft,
+  draftMethod,
+  reviewPrioritizingDraft,
 } from "$logic/agora/draft-edit-review.js";
-import type { ComparisonDraftEdit } from "$state/agora/comparison-draft-edits.svelte.js";
-import type { QvDraftEdit } from "$state/agora/qv-draft-edits.js";
+import type { DraftSettingsEdit } from "$state/agora/draft-settings.js";
+import type {
+  PrioritizingDraftEdit,
+  PrioritizingDraftPatch,
+} from "$state/agora/prioritizing-draft-edits.svelte.js";
 
 import { normalizeRichTextInput } from "../../../../../shared/src/richText.js";
+import { DEFAULT_QV_CONFIG } from "../../../../../shared/src/utils/qv.js";
 
-type Draft = ComparisonDraftEdit["original"] | QvDraftEdit["original"];
+type Draft = PrioritizingDraftEdit["original"];
 type Items = ReturnType<typeof prioritizingDraftItems>;
+export type PrioritizingDraftChange = ComparisonDraftChange | QvDraftChange;
+
+// QV has no approval field. Use the inherited baseline for a future comparison
+// even if the first Settings edit happened before the method was selected.
+export function prioritizingSettingsBaseline(current: PrioritizingDraft) {
+  if (!("allowOpposition" in current.draft.change)) return current;
+  return {
+    ...current,
+    settings: { ...current.settings, preModerationEnabledOverride: null },
+  };
+}
+
+export function qvSettings(kept: DraftSettingsEdit | undefined) {
+  if (kept?.approval === undefined) return kept;
+  const { approval: _approval, ...shared } = kept;
+  return shared.participation ||
+    shared.survey ||
+    Object.keys(shared.preferences).length
+    ? shared
+    : undefined;
+}
+
+export function draftParticipation({
+  change,
+  patch,
+}: {
+  change: Draft["change"] | undefined;
+  patch: PrioritizingDraftPatch | undefined;
+}) {
+  const method = patch?.method ?? (change && draftMethod(change));
+  return {
+    kind: "prioritizing" as const,
+    method,
+    allowParticipantStatements:
+      method !== "qv" &&
+      (patch?.allowParticipantStatements ??
+        (change && "allowParticipantStatements" in change
+          ? change.allowParticipantStatements
+          : false)),
+    allowOpposition:
+      method === "qv" &&
+      (patch?.allowOpposition ??
+        (change && "allowOpposition" in change
+          ? change.allowOpposition
+          : DEFAULT_QV_CONFIG.allowOpposition)),
+  };
+}
 
 /** Rebuild the editor from the reviewed snapshot, never the stale full list.
  * The server reorders only named rows, leaving concurrent additions in place. */
@@ -24,7 +76,7 @@ function stagedItems({
   change,
 }: {
   draft: Draft;
-  change: ComparisonDraftChange | QvDraftChange;
+  change: PrioritizingDraftChange;
 }): Items {
   const rows = new Map(
     prioritizingDraftItems(draft).map((item) => [item.id, item]),
@@ -80,49 +132,44 @@ function prioritizingChanges({
   return changes;
 }
 
-export function reviewComparisonEdit({
+export function reviewPrioritizingEdit({
   edit: { original, patch },
   current,
 }: {
-  edit: ComparisonDraftEdit;
-  current: { draft: ComparisonDraftEdit["original"] };
-}): DraftReview<ComparisonDraftChange> {
+  edit: PrioritizingDraftEdit;
+  current: { draft: Draft };
+}): DraftReview<PrioritizingDraftChange> {
   const changes = prioritizingChanges({ original, fields: patch });
   if (!changes) return { kind: "blocked", reason: "unsupported" };
-  return reviewComparisonDraft({
+  const saved = draftMethod(original.change);
+  const method = patch.method ?? saved;
+  return reviewPrioritizingDraft({
     original: { draft: original },
     current,
-    mine: {
-      ...changes,
-      comparisonMethod: patch.method,
-      allowParticipantStatements: patch.allowParticipantStatements,
-    },
+    mine:
+      method === "qv"
+        ? {
+            ...changes,
+            switchTo: saved !== "qv" ? "qv" : undefined,
+            allowOpposition: patch.allowOpposition,
+          }
+        : {
+            ...changes,
+            ...(saved === "qv"
+              ? { switchTo: method }
+              : { comparisonMethod: patch.method }),
+            allowParticipantStatements: patch.allowParticipantStatements,
+          },
   });
 }
 
-export function reviewQvEdit({
-  edit: { original, fields },
-  current,
-}: {
-  edit: QvDraftEdit;
-  current: { draft: QvDraftEdit["original"] };
-}): DraftReview<QvDraftChange> {
-  const changes = prioritizingChanges({ original, fields });
-  if (!changes) return { kind: "blocked", reason: "unsupported" };
-  return reviewQvDraft({
-    original: { draft: original },
-    current,
-    mine: { ...changes, allowOpposition: fields.allowOpposition },
-  });
-}
-
-export function rebaseComparison({
+export function rebasePrioritizing({
   current: { draft },
   change,
 }: {
-  current: { draft: ComparisonDraftEdit["original"] };
-  change: ComparisonDraftChange;
-}): ComparisonDraftEdit {
+  current: { draft: Draft };
+  change: PrioritizingDraftChange;
+}): PrioritizingDraftEdit {
   return {
     original: draft,
     patch: {
@@ -133,29 +180,15 @@ export function rebaseComparison({
         change.items || change.itemOrder
           ? stagedItems({ draft, change })
           : undefined,
-      method: change.comparisonMethod,
-      allowParticipantStatements: change.allowParticipantStatements,
-    },
-  };
-}
-
-export function rebaseQv({
-  current: { draft },
-  change,
-}: {
-  current: { draft: QvDraftEdit["original"] };
-  change: QvDraftChange;
-}): QvDraftEdit {
-  return {
-    original: draft,
-    fields: {
-      title: change.conversationTitle ?? draft.change.conversationTitle,
-      descriptionHtml:
-        change.conversationBody === null
-          ? ""
-          : (change.conversationBody ?? draft.change.conversationBody ?? ""),
-      allowOpposition: change.allowOpposition ?? draft.change.allowOpposition,
-      statements: stagedItems({ draft, change }),
+      method:
+        change.switchTo ??
+        ("comparisonMethod" in change ? change.comparisonMethod : undefined),
+      allowParticipantStatements:
+        "allowParticipantStatements" in change
+          ? change.allowParticipantStatements
+          : undefined,
+      allowOpposition:
+        "allowOpposition" in change ? change.allowOpposition : undefined,
     },
   };
 }

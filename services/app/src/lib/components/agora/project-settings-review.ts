@@ -39,9 +39,30 @@ export function contactFields(contact: Settings["contact"]) {
   };
 }
 
+export type ProjectDefaults = Pick<
+  Settings,
+  "participationMode" | "preModerationEnabled" | "languageSettings"
+>;
+
+function projectDefaults({
+  participationMode,
+  preModerationEnabled,
+  languageSettings,
+}: ProjectDefaults): ProjectDefaults {
+  return {
+    participationMode,
+    preModerationEnabled,
+    languageSettings: {
+      ...languageSettings,
+      targetLanguageCodes: [...languageSettings.targetLanguageCodes],
+    },
+  };
+}
+
 export function createProjectSettingsDraft(baseline: Settings) {
   return {
     baseline,
+    defaults: projectDefaults(baseline),
     projectTitle: baseline.projectTitle,
     body: baseline.body,
     contact: contactFields(baseline.contact),
@@ -51,10 +72,7 @@ export function createProjectSettingsDraft(baseline: Settings) {
 export type ProjectSettingsDraft = ReturnType<
   typeof createProjectSettingsDraft
 >;
-export type ProjectDefaultsDraft = Pick<
-  Settings,
-  "participationMode" | "preModerationEnabled" | "languageSettings"
-> & { opening: Settings };
+type ProjectDefaultsDraft = ProjectDefaults & { opening: Settings };
 
 type Key =
   | ContactField
@@ -126,7 +144,7 @@ export function reviewProjectDefaults({
   draft: ProjectDefaultsDraft;
   current: Settings;
   choices?: ProjectChoices;
-}): ProjectConflictReview | { kind: "ready"; draft: ProjectDefaultsDraft } {
+}): ProjectConflictReview | { kind: "ready"; draft: ProjectDefaults } {
   const { select, conflicts } = projectReview(choices);
   const { opening } = draft;
   const participationMode = select({
@@ -165,15 +183,11 @@ export function reviewProjectDefaults({
   if (conflicts.length) return { kind: "conflict", current, conflicts };
   return {
     kind: "ready",
-    draft: {
-      opening: current,
+    draft: projectDefaults({
       participationMode,
       preModerationEnabled,
-      languageSettings: {
-        ...languageSettings,
-        targetLanguageCodes: [...languageSettings.targetLanguageCodes],
-      },
-    },
+      languageSettings,
+    }),
   };
 }
 
@@ -432,9 +446,27 @@ export function reviewProjectSettings({
     mine: draft.survey,
     select,
   });
+  const defaults = reviewProjectDefaults({
+    draft: { opening: baseline, ...draft.defaults },
+    current,
+    choices,
+  });
+  if (defaults.kind === "conflict")
+    return {
+      kind: "conflict",
+      current,
+      conflicts: [...conflicts, ...defaults.conflicts],
+    };
   if (conflicts.length) return { kind: "conflict", current, conflicts };
   return {
     kind: "ready",
-    draft: { baseline: current, projectTitle, body, contact, survey },
+    draft: {
+      baseline: current,
+      projectTitle,
+      body,
+      contact,
+      survey,
+      defaults: defaults.draft,
+    },
   };
 }

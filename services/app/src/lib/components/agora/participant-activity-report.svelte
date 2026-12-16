@@ -2,8 +2,8 @@
   import type { ComponentProps } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
 
   import type ParticipantActivityAnalysis from "./participant-activity-analysis.svelte";
 
@@ -13,7 +13,7 @@
 
 {#key attempt}
   {#await import("./participant-activity-analysis.svelte")}
-    <div role="status" aria-label={m.draft_preview_analysis()}><Spinner /></div>
+    <ActivitySkeleton view="analysis" />
   {:then { default: ActivityAnalysis }}
     <ActivityAnalysis {...props} />
   {:catch}

@@ -75,7 +75,7 @@ export function createLinkedConversationCatalog(
           !navigation.isFetching)
       );
     },
-    async refetch() {
+    refetch: async () => {
       if (retrying) return;
       retrying = true;
       try {

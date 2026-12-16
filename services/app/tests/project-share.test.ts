@@ -4,17 +4,19 @@ import messages from "../messages/en.json" with { type: "json" };
 import type {
   PostApiV1ProjectManagementShareListingData,
   PostApiV1ProjectManagementShareReadResponse,
+  PostApiV1ProjectManagementSettingsGetResponse,
 } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-test("project Share copies only participant addresses and checks a lost listing reply without replay", async ({
+test("project Share and Link & slug use one live address and check lost replies without replay", async ({
   page,
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/v1/**", (route) => route.abort());
   await provisionSignedInDevice(page);
   const projectSlugId = "qB-lWum";
   const title = "Neighbourhood garden";
@@ -40,6 +42,31 @@ test("project Share copies only participant addresses and checks a lost listing 
     route.fulfill({
       json: { title, draftCount: 0, publishedCount: 0, conversations: [] },
     }),
+  );
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({ json: { title, access: "managing", conversations: [] } }),
+  );
+  await page.route("**/api/v1/project/management/settings/get", (route) =>
+    route.fulfill({
+      json: {
+        projectSlugId,
+        projectTitle: title,
+        body: "",
+        editToken: "0".repeat(64),
+        participationMode: "guest",
+        preModerationEnabled: false,
+        emailUpdatesEnabled: false,
+        languageSettings: {
+          dynamicTranslationEnabled: false,
+          targetLanguageCodes: [],
+        },
+        surveyRevision: 0,
+        surveyQuestionSlugIds: {},
+      } satisfies PostApiV1ProjectManagementSettingsGetResponse,
+    }),
+  );
+  await page.route("**/api/v1/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [] } }),
   );
   let project: PostApiV1ProjectManagementShareReadResponse = {
     shareable: true,
@@ -70,11 +97,20 @@ test("project Share copies only participant addresses and checks a lost listing 
   const managementPath = `/manage/project/${projectSlugId}`;
   await page.goto(managementPath);
   const share = page
-    .getByRole("main")
+    .getByRole("banner")
     .getByRole("button", { name: messages.project_detail_share, exact: true });
-  const popover = page.getByRole("dialog");
+  const popover = page.getByRole("dialog", {
+    name: messages.project_workspace_share_title,
+  });
+  const shareTab = popover.getByRole("tab", {
+    name: messages.project_detail_share,
+    exact: true,
+  });
   const publishTab = popover.getByRole("tab", {
     name: messages.project_workspace_publish_tab,
+  });
+  const livePage = popover.getByRole("link", {
+    name: messages.project_workspace_view_live_page,
   });
   const copy = popover.getByRole("button", {
     name: messages.project_workspace_copy_link,
@@ -86,9 +122,8 @@ test("project Share copies only participant addresses and checks a lost listing 
   const invitation = `${projectBase}/p_${projectSlugId}`;
 
   await share.press("Enter");
-  await popover
-    .getByRole("button", { name: messages.project_workspace_invitation_link })
-    .click();
+  await expect(shareTab).toBeFocused();
+  await expect(livePage).toHaveAttribute("href", `/project/p_${projectSlugId}`);
   await copy.click();
   await expect(share).toBeFocused();
   expect(await readClipboard()).toBe(invitation);
@@ -111,36 +146,95 @@ test("project Share copies only participant addresses and checks a lost listing 
   });
   await expect(unpublish).toBeVisible();
   expect(readsAfterLastWrite).toBeGreaterThan(0);
-
-  await popover
-    .getByRole("tab", { name: messages.project_detail_share })
-    .click();
+  await expect(
+    popover.getByRole("button", { name: messages.project_workspace_rename }),
+  ).toHaveCount(0);
+  await shareTab.click();
+  await expect(livePage).toHaveAttribute("href", `/project/${publicSlug}`);
+  await expect(
+    popover.getByText(messages.project_workspace_invitation_link),
+  ).toHaveCount(0);
   await copy.click();
   await expect(share).toBeFocused();
   expect(await readClipboard()).toBe(`${projectBase}/${publicSlug}`);
 
-  await share.press("Enter");
-  await publishTab.click();
-  const rename = popover.getByRole("button", {
+  const settingsOpener = page.getByRole("link", {
+    name: messages.project_detail_settings,
+    exact: true,
+  });
+  await settingsOpener.click();
+  const settings = page.getByRole("dialog", {
+    name: messages.project_detail_settings,
+  });
+  const links = settings.getByRole("button", {
+    name: messages.management_link_and_slug,
+  });
+  await links.click();
+  await expect(
+    settings.getByRole("link", { name: `${projectBase}/${publicSlug}` }),
+  ).toHaveAttribute("href", `/project/${publicSlug}`);
+  await expect(settings.getByRole("link", { name: invitation })).toHaveCount(0);
+
+  const rename = settings.getByRole("button", {
     name: messages.project_workspace_rename,
   });
-  await rename.click();
+  await rename.press("Enter");
   await expect(
-    popover.getByText(messages.project_workspace_rename_warning),
+    settings.getByText(messages.project_workspace_rename_warning),
   ).toBeVisible();
-  await popover.getByRole("textbox").fill("new-address");
-  await expect(popover.getByText(`${projectBase}/new-address`)).toBeVisible();
+  const input = settings.getByRole("textbox", {
+    name: messages.project_workspace_public_address,
+  });
+  await expect(input).toBeFocused();
+  await input.fill("new-address");
+  await expect(settings.getByText(`${projectBase}/new-address`)).toBeVisible();
   await expect(
-    popover.getByRole("link", {
+    settings.getByRole("link", {
       name: messages.project_workspace_view_live_page,
     }),
   ).toHaveAttribute("href", `/project/${publicSlug}`);
-  await rename.click();
-  await expect(unpublish).toBeVisible();
+  await input.press("Enter");
+  await expect(input).toBeFocused();
+  await input.press("Tab");
+  await expect(rename).toBeFocused();
+  await rename.press("Enter");
+  await expect(
+    settings.getByRole("link", { name: `${projectBase}/new-address` }),
+  ).toHaveAttribute("href", "/project/new-address");
+  await expect(rename).toBeFocused();
   expect(readsAfterLastWrite).toBeGreaterThan(0);
+  await settings
+    .getByRole("button", { name: messages.project_workspace_copy_link })
+    .click();
+  await expect.poll(readClipboard).toBe(`${projectBase}/new-address`);
+  await page.keyboard.press("Escape");
+  await expect(settingsOpener).toBeFocused();
+  await share.press("Enter");
+  await expect(livePage).toHaveAttribute("href", "/project/new-address");
+  await publishTab.click();
   await unpublish.click();
   await expect(unpublish).toHaveCount(0);
   expect(readsAfterLastWrite).toBeGreaterThan(0);
+  await shareTab.click();
+  await expect(livePage).toHaveAttribute("href", `/project/p_${projectSlugId}`);
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
+
+  await settingsOpener.click();
+  await links.click();
+  await expect(
+    settings.getByText(messages.project_workspace_invitation_notice),
+  ).toBeVisible();
+  await expect(
+    settings.getByRole("link", { name: invitation }),
+  ).toHaveAttribute("href", `/project/p_${projectSlugId}`);
+  await expect(
+    settings.getByRole("link", { name: `${projectBase}/new-address` }),
+  ).toHaveCount(0);
+  await settings
+    .getByRole("button", { name: messages.project_workspace_copy_link })
+    .click();
+  await expect.poll(readClipboard).toBe(invitation);
   expect(changes).toEqual([
     { projectSlugId, change: { kind: "publish", publicSlug } },
     {
@@ -154,6 +248,6 @@ test("project Share copies only participant addresses and checks a lost listing 
     { projectSlugId, change: { kind: "unpublish" } },
   ] satisfies PostApiV1ProjectManagementShareListingData["body"][]);
   await page.keyboard.press("Escape");
-  await expect(share).toBeFocused();
+  await expect(settingsOpener).toBeFocused();
   await expect(page).toHaveURL(managementPath);
 });

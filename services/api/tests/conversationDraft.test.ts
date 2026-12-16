@@ -335,6 +335,163 @@ describe("project conversation drafts", () => {
         });
     });
 
+    it.each(["gathering", "mapping"] as const)(
+        "respects a planned %s source when switching from QV to Pairwise",
+        async (source) => {
+            const { userId, projectSlugId } = await project();
+            const sourceDraftSlugId = randomBytes(5).toString("base64url");
+            const draftSlugId = randomBytes(5).toString("base64url");
+            const created = await post({
+                action: `${source}/create`,
+                userId,
+                payload: {
+                    projectSlugId,
+                    draftSlugId: sourceDraftSlugId,
+                    conversationTitle: "Source",
+                    ...(source === "gathering" && {
+                        responseFormat: [
+                            { fieldId: randomUUID(), label: "Idea", required: true, characterLimit: 80 },
+                        ],
+                    }),
+                },
+            });
+            expect(created.statusCode).toBe(200);
+            const linked = await post({
+                action: "linked/create",
+                userId,
+                payload: {
+                    projectSlugId,
+                    draftSlugId,
+                    method: "qv",
+                    conversationTitle: "Follow-up",
+                    source: { kind: "draft", draftSlugId: sourceDraftSlugId },
+                },
+            });
+            expect(linked.statusCode).toBe(200);
+            const switchToPairwise = (allowParticipantStatements: boolean) =>
+                post({
+                    action: "comparisons/save",
+                    userId,
+                    payload: {
+                        draftSlugId,
+                        expectedRevision: 0,
+                        saveId: randomUUID(),
+                        change: { switchTo: "pairwise", allowParticipantStatements },
+                    },
+                });
+            if (source === "gathering")
+                expect((await switchToPairwise(true)).statusCode).toBe(400);
+            const saved = await switchToPairwise(source === "mapping");
+            expect(saved.json()).toMatchObject({
+                revision: 1,
+                change: {
+                    comparisonMethod: "pairwise",
+                    allowParticipantStatements: source === "mapping",
+                },
+            });
+            const review = await post({ action: "linked/review", userId, payload: { draftSlugId } });
+            expect(review.json()).toMatchObject({
+                review: { kind: "planned", sourceDraftSlugId },
+            });
+        },
+    );
+
+    it("switches a single Prioritizing draft across methods without replacing its items or settings", async () => {
+        const { userId, projectSlugId } = await project();
+        const draftSlugId = randomBytes(5).toString("base64url");
+        const conversationTitle = "Street improvements";
+        const draftSeedItemSlugId = randomBytes(16).toString("base64url");
+        const content = "<p>More crossings</p>";
+        await post({
+            action: "comparisons/create",
+            userId,
+            payload: { draftSlugId, projectSlugId, conversationTitle },
+        });
+        const first = await post({
+            action: "comparisons/save",
+            userId,
+            payload: {
+                draftSlugId,
+                saveId: randomUUID(),
+                expectedRevision: 0,
+                change: {
+                    comparisonMethod: "bws",
+                    allowParticipantStatements: true,
+                    items: [{ kind: "save", draftSeedItemSlugId, content }],
+                },
+                settings: { isIndexed: false },
+            },
+        });
+        expect(first.statusCode).toBe(200);
+        const switchRequest = {
+            draftSlugId,
+            expectedRevision: 1,
+            saveId: randomUUID(),
+            change: { switchTo: "qv", allowOpposition: false },
+        };
+        const qv = await post({
+            action: "qv/save",
+            userId,
+            payload: switchRequest,
+        });
+        expect(qv.json()).toMatchObject({
+            draftSlugId,
+            revision: 2,
+            draftSeedItemSlugIds: [draftSeedItemSlugId],
+            change: {
+                conversationTitle,
+                seedItems: [content],
+                allowOpposition: false,
+            },
+        });
+        expect(
+            (
+                await post({
+                    action: "comparisons/save",
+                    userId,
+                    payload: {
+                        draftSlugId,
+                        expectedRevision: 1,
+                        saveId: randomUUID(),
+                        change: { switchTo: "pairwise" },
+                    },
+                })
+            ).statusCode,
+        ).toBe(409);
+        expect(
+            (
+                await post({
+                    action: "comparisons/save",
+                    userId,
+                    payload: {
+                        draftSlugId,
+                        expectedRevision: 2,
+                        saveId: randomUUID(),
+                        change: { switchTo: "pairwise" },
+                    },
+                })
+            ).statusCode,
+        ).toBe(200);
+        const resolved = await post({
+            action: "comparisons/resolve",
+            userId,
+            payload: { draftSlugId },
+        });
+        expect(resolved.json()).toMatchObject({
+            settings: { isIndexed: false },
+            draft: {
+                draftSlugId,
+                revision: 3,
+                draftSeedItemSlugIds: [draftSeedItemSlugId],
+                change: {
+                    conversationTitle,
+                    comparisonMethod: "pairwise",
+                    seedItems: [content],
+                },
+            },
+        });
+    });
+
     it.each(["pairwise", "qv"] as const)(
         "rejects a stale %s edit after removal and preserves unrelated changes",
         async (method) => {

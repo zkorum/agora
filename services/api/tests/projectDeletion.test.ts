@@ -19,6 +19,7 @@ import * as schema from "../src/shared-backend/schema.js";
 import {
     conversationContentTable,
     conversationTable,
+    organizationInvitationTable,
     organizationMembershipTable,
     organizationTable,
     polisConversationConfigTable,
@@ -28,6 +29,7 @@ import {
     projectDocumentTable,
     projectOrganizationAttributionTable,
     projectOrganizationOwnershipTable,
+    projectOwnershipInvitationTable,
     projectTable,
     userTable,
 } from "../src/shared-backend/schema.js";
@@ -403,6 +405,57 @@ describe("project and organization deletion", () => {
         ).rejects.toThrow("Project document not found");
     });
 
+    it("closes direct and leased email offers only for the deleted project", async () => {
+        await getOrCreateDefaultProjectForOrganization({ db, organizationId });
+        const grants = await db.select().from(projectOrganizationOwnershipTable);
+        const expiresAt = new Date(Date.now() + 86_400_000);
+        const recipientEmail = "recipient@example.org";
+        const deliveryLeaseToken = "7b8bd647-7ec5-47a0-8083-8117faba879e";
+        for (const grant of grants) {
+            await db.insert(projectOwnershipInvitationTable).values({
+                projectId: grant.projectId,
+                invitingOrganizationId: organizationId,
+                targetOrganizationId: otherOrganizationId,
+                expiresAt,
+            });
+            await db.insert(organizationInvitationTable).values({
+                organizationId,
+                invitingOwnershipId: grant.id,
+                recipientEmail,
+                deliveryLeaseToken,
+                expiresAt,
+            });
+        }
+
+        await removeEmptyProject();
+        const direct = await db.select().from(projectOwnershipInvitationTable);
+        const email = await db.select().from(organizationInvitationTable);
+        const deletedGrant = first(
+            grants.filter((row) => row.projectId === projectId),
+        );
+        expect(
+            direct.find((row) => row.projectId === projectId)?.status,
+        ).toBe("revoked");
+        expect(
+            direct.find((row) => row.projectId !== projectId)?.status,
+        ).toBe("pending");
+        expect(
+            email.find((row) => row.invitingOwnershipId === deletedGrant.id),
+        ).toMatchObject({
+            status: "revoked",
+            recipientEmail: null,
+            nextDeliveryAt: null,
+            deliveryLeaseToken: null,
+        });
+        expect(
+            email.find((row) => row.invitingOwnershipId !== deletedGrant.id),
+        ).toMatchObject({
+            status: "pending",
+            recipientEmail,
+            deliveryLeaseToken,
+        });
+    });
+
     it("does not reset the deletion time on repeated deletion", async () => {
         await removeActivity();
         const confirm = await reviewProject();
@@ -746,6 +799,19 @@ describe("project and organization deletion", () => {
     });
 
     it("allows transfer through the project update service before organization deletion", async () => {
+        const grant = first(
+            await db.select().from(projectOrganizationOwnershipTable),
+        );
+        const address = "recipient@example.org";
+        const invitation = {
+            organizationId,
+            recipientEmail: address,
+            expiresAt: new Date(Date.now() + 86_400_000),
+        };
+        await db.insert(organizationInvitationTable).values([
+            { ...invitation, invitingOwnershipId: grant.id },
+            { ...invitation, role: "manager" },
+        ]);
         const result = await updateProject({
             db,
             userId: OWNER,
@@ -753,6 +819,18 @@ describe("project and organization deletion", () => {
             googleCloudCredentials: undefined,
         });
         expect(result.success).toBe(true);
+        const offers = await db.select().from(organizationInvitationTable);
+        expect(
+            offers.find((row) => row.invitingOwnershipId === grant.id),
+        ).toMatchObject({
+            status: "revoked",
+            recipientEmail: null,
+            nextDeliveryAt: null,
+        });
+        expect(offers.find((row) => row.role === "manager")).toMatchObject({
+            status: "pending",
+            recipientEmail: address,
+        });
         const confirm = await reviewOrganization();
         await expect(confirm()).resolves.toEqual({ kind: "deleted" });
         expect(await activeOwners()).toEqual([otherOrganizationId]);

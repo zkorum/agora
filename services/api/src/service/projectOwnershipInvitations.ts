@@ -7,7 +7,6 @@ import {
     exists,
     gt,
     ilike,
-    inArray,
     isNotNull,
     isNull,
     or,
@@ -17,31 +16,43 @@ import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
-    type PostgresTransaction,
     type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import {
-    organizationHandleTable,
     organizationTable,
     projectOrganizationOwnershipTable as ownership,
     projectOwnershipInvitationTable as invitation,
-    projectContentTable,
     projectTable,
-    userTable,
 } from "@/shared-backend/schema.js";
-import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
+import type { OrganizationInvitationEmailCheck } from "@/shared/types/organization-roster.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { literalSearch } from "./explore/directory.js";
-import { localizedOrganizations } from "./explore/organizations.js";
 import { invitationReference } from "./invitationReference.js";
 import { resolveManagementProject } from "./managementLinks.js";
-import { organizationsWithCapability } from "./organizationAuthorization.js";
 import {
-    lockListedProjectOrganizations,
+    managedOrganizationQuery,
+    organizationIdentities,
+    type OrganizationDisplay,
+    presentManagedOrganization,
+} from "./managedOrganizationIdentities.js";
+import {
+    emailOwnershipOffers,
+    eligibleOwnershipRecipients,
+    issueOwnershipEmail,
+    resolveOwnershipEmail,
+} from "./projectOwnershipEmail.js";
+import {
+    lockActor,
+    administeredOrganizations,
+    type OwnershipOfferLookup,
+    lockProject,
+    activeOwners,
+    addOwner,
+    revokeProjectOwnershipInvitations,
     withProjectOwnershipTransaction,
     type ProjectOwnershipDatabase,
 } from "./projectOwnership.js";
-import { readManagedProjectPresentation } from "./projectPage.js";
+import { readProjectReadingSummaries } from "./projectReadingSummaries.js";
 
 interface AccountScope<Database> {
     db: Database;
@@ -85,83 +96,73 @@ function offerSourceOwnsProject(db: ReplicaDatabase) {
     );
 }
 
-function administeredOrganizations({
-    db,
-    userId,
-}: AccountScope<PostgresJsDatabase>) {
-    return organizationsWithCapability({
-        db,
-        userId,
-        capability: "project_manage_owner_organizations",
-    }).as("administered_organization");
-}
+type SenderLookup =
+    | InvitingScope<PostgresJsDatabase>
+    | (AccountScope<PostgresJsDatabase> & {
+          projectSlugId: string;
+          senderSlugId: string;
+      });
 
-function invitingOwner(scope: InvitingScope<PostgresJsDatabase>) {
+// Resolve both public identifiers and authorize the sender in one primary
+// query. Writes recheck the resolved IDs inside the ownership transaction.
+function invitingOwner(scope: SenderLookup) {
     const admin = administeredOrganizations(scope);
     return getPrimaryDatabase(scope.db)
-        .select({ id: projectTable.id })
+        .select({
+            projectId: projectTable.id,
+            invitingOrganizationId: admin.id,
+            ownershipId: ownership.id,
+        })
         .from(projectTable)
         .innerJoin(ownership, eq(ownership.projectId, projectTable.id))
         .innerJoin(admin, eq(admin.id, ownership.organizationId))
         .where(
             and(
-                eq(projectTable.id, scope.projectId),
+                "projectId" in scope
+                    ? and(
+                          eq(projectTable.id, scope.projectId),
+                          eq(admin.id, scope.invitingOrganizationId),
+                      )
+                    : and(
+                          eq(projectTable.slugId, scope.projectSlugId),
+                          eq(admin.organizationSlugId, scope.senderSlugId),
+                      ),
                 eligibleProject,
-                eq(admin.id, scope.invitingOrganizationId),
                 isNull(ownership.deletedAt),
             ),
         );
 }
 
-async function requireInvitingOwner(
-    scope: InvitingScope<PostgresJsDatabase>,
-): Promise<void> {
-    if (!(await invitingOwner(scope).limit(1)).length)
+async function requireInvitingOwner(scope: SenderLookup) {
+    const owner = (await invitingOwner(scope).limit(1)).at(0);
+    if (!owner)
         throw httpErrors.forbidden("Project ownership administration required");
+    return owner;
 }
 
-export async function searchProjectOwnershipTargets({
+async function searchProjectOwnershipTargets({
     db,
     userId,
     projectId,
-    invitingOrganizationId,
-    displayLanguage,
     query,
-    searchHandles = false,
-}: InvitingScope<PostgresJsDatabase> & {
-    displayLanguage: SupportedDisplayLanguageCodes;
-    query: string;
-    searchHandles?: boolean;
-}) {
-    const primary = getPrimaryDatabase(db);
-    const scope = { db: primary, userId, projectId, invitingOrganizationId };
+    ...display
+}: ManagedScope & { projectId: number; query: string }) {
     const search = query.trim();
-    const slug = search.replace(/^@/, "").toLowerCase();
-    const org = localizedOrganizations({
-        db: primary,
-        displayLanguage,
-        listedOnly: false,
+    const handle = search.replace(/^@/, "").toLowerCase();
+    const { identity: org, fields } = managedOrganizationQuery({
+        db,
+        ...display,
     });
-    const handle = organizationHandleTable;
-    const searchableAddress = searchHandles ? handle.handle : org.slug;
-    const admin = administeredOrganizations(scope);
-    const rows = await primary
+    const admin = administeredOrganizations({ db, userId });
+    const rows = await db
         .select({
-            organizationId: org.id,
-            organizationSlug: org.slug,
-            organizationSlugId: org.slugId,
-            organizationHandle: handle.handle,
-            displayName: org.displayName,
+            ...fields,
             websiteUrl: org.websiteUrl,
             canAddDirectly: isNotNull(admin.id).mapWith(Boolean),
             alreadyOwner: isNotNull(ownership.id).mapWith(Boolean),
             invitationPending: isNotNull(invitation.id).mapWith(Boolean),
         })
         .from(org)
-        .leftJoin(
-            handle,
-            and(eq(handle.organizationId, org.id), eq(handle.isCurrent, true)),
-        )
         .leftJoin(admin, eq(admin.id, org.id))
         .leftJoin(
             ownership,
@@ -178,113 +179,35 @@ export async function searchProjectOwnershipTargets({
                 eq(invitation.targetOrganizationId, org.id),
                 isNull(ownership.id),
                 currentOffer,
-                offerSourceOwnsProject(primary),
+                offerSourceOwnsProject(db),
             ),
         )
         .where(
-            and(
-                exists(invitingOwner(scope)),
-                search === ""
+            or(
+                search.startsWith("@")
                     ? undefined
-                    : or(
-                          search.startsWith("@")
-                              ? undefined
-                              : ilike(org.displayName, literalSearch(search)),
-                          ilike(searchableAddress, literalSearch(slug)),
-                      ),
+                    : ilike(org.displayName, literalSearch(search)),
+                ilike(org.organizationHandle, literalSearch(handle)),
             ),
         )
         .orderBy(
-            desc(sql`coalesce(${eq(searchableAddress, slug)}, false)`),
+            desc(sql`coalesce(${eq(org.organizationHandle, handle)}, false)`),
             asc(org.displayName),
-            asc(searchableAddress),
-            asc(org.slugId),
+            asc(org.organizationHandle),
+            asc(org.organizationSlugId),
         )
         .limit(30);
-    return rows.map(({ websiteUrl, ...row }) => ({
-        ...row,
-        websiteUrl: optionalHttpsUrl(websiteUrl),
+    return rows.map((row) => ({
+        ...presentManagedOrganization({ ...display, ...row }),
+        websiteUrl: optionalHttpsUrl(row.websiteUrl),
+        action: row.alreadyOwner
+            ? ("owner" as const)
+            : row.invitationPending
+              ? ("pending" as const)
+              : row.canAddDirectly
+                ? ("add" as const)
+                : ("invite" as const),
     }));
-}
-
-async function lockActor({ db, userId }: AccountScope<PostgresTransaction>) {
-    // Membership changes take the account lock before organization locks.
-    const rows = await db
-        .select({ id: userTable.id })
-        .from(userTable)
-        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)))
-        .for("update");
-    if (rows.length === 0)
-        throw httpErrors.forbidden("Active account required");
-}
-
-async function lockProject({
-    db,
-    projectId,
-    organizationIds,
-}: {
-    db: PostgresTransaction;
-    projectId: number;
-    organizationIds: readonly number[];
-}) {
-    // The governance triggers write these parents when ownership changes. Under
-    // SERIALIZABLE, a change since the authorization read forces a fresh transaction.
-    const organizationsActive = await lockListedProjectOrganizations({
-        db,
-        projectId,
-        organizationIds,
-        requireListed: false,
-    });
-    const projects = await db
-        .select({ slug: projectTable.slug })
-        .from(projectTable)
-        .where(and(eq(projectTable.id, projectId), eligibleProject))
-        .for("update");
-    return { project: projects.at(0), organizationsActive };
-}
-
-function activeOwners({
-    db,
-    projectId,
-}: {
-    db: PostgresTransaction;
-    projectId: number;
-}) {
-    return db
-        .select({
-            ownershipId: ownership.id,
-            organizationId: ownership.organizationId,
-        })
-        .from(ownership)
-        .innerJoin(
-            organizationTable,
-            eq(organizationTable.id, ownership.organizationId),
-        )
-        .where(
-            and(
-                eq(ownership.projectId, projectId),
-                isNull(ownership.deletedAt),
-                isNull(organizationTable.deletedAt),
-            ),
-        );
-}
-
-async function addOwner({
-    db,
-    projectId,
-    organizationId,
-}: {
-    db: PostgresTransaction;
-    projectId: number;
-    organizationId: number;
-}) {
-    const grants = await db
-        .insert(ownership)
-        .values({ projectId, organizationId })
-        .returning({ id: ownership.id });
-    const grant = grants.at(0);
-    if (!grant) throw new Error("Missing inserted project ownership");
-    return grant.id;
 }
 
 export async function offerProjectOwnership({
@@ -450,16 +373,9 @@ const resolutionStatus = {
     cancel: "revoked",
 } as const;
 type OwnershipDecision = keyof typeof resolutionStatus;
-type OfferLookup =
-    | { list: "incoming" }
-    | { list: "outgoing"; projectId: number }
-    | {
-          invitationId: string;
-          receipt: (typeof resolutionStatus)[OwnershipDecision];
-      };
 
 function authorizedOffers(
-    scope: AccountScope<PostgresJsDatabase> & OfferLookup,
+    scope: AccountScope<PostgresJsDatabase> & OwnershipOfferLookup,
 ) {
     const { db, userId } = scope;
     const primary = getPrimaryDatabase(db);
@@ -479,19 +395,21 @@ function authorizedOffers(
             : and(targetActive, isNull(targetOwner.id)),
     );
     // Removing and later re-adding the same organization creates a different grant.
-    const priorResolution =
-        receipt === undefined
-            ? undefined
-            : and(
-                  eq(invitation.status, receipt),
-                  receipt === "accepted"
-                      ? and(
-                            targetActive,
-                            eq(targetOwner.id, invitation.acceptedOwnershipId),
-                        )
-                      : undefined,
-                  receipt === "revoked" ? sourceOwnsProject : undefined,
-              );
+    const priorResolution = or(
+        receipt === "accepted" || receipt === "review"
+            ? and(
+                  eq(invitation.status, "accepted"),
+                  targetActive,
+                  eq(targetOwner.id, invitation.acceptedOwnershipId),
+              )
+            : undefined,
+        receipt === "declined" || receipt === "review"
+            ? eq(invitation.status, "declined")
+            : undefined,
+        receipt === "revoked"
+            ? and(eq(invitation.status, "revoked"), sourceOwnsProject)
+            : undefined,
+    );
     return primary
         .select({
             invitationId: invitation.id,
@@ -503,10 +421,6 @@ function authorizedOffers(
             projectSlug: projectTable.slug,
             projectSlugId: projectTable.slugId,
             projectTitle: projectTable.title,
-            projectContentId: projectContentTable.id,
-            sourceLanguageCode: projectContentTable.sourceLanguageCode,
-            sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
-            dynamicTranslationEnabled: projectTable.dynamicTranslationEnabled,
             invitingOrganization: {
                 id: invitingOrganization.id,
                 slug: invitingOrganization.slug,
@@ -522,13 +436,6 @@ function authorizedOffers(
         })
         .from(invitation)
         .innerJoin(projectTable, eq(projectTable.id, invitation.projectId))
-        .leftJoin(
-            projectContentTable,
-            and(
-                eq(projectContentTable.id, projectTable.currentContentId),
-                isNull(projectContentTable.deletedAt),
-            ),
-        )
         .innerJoin(
             invitingOrganization,
             eq(invitingOrganization.id, invitation.invitingOrganizationId),
@@ -623,9 +530,11 @@ export async function respondToProjectOwnershipInvitation({
     userId,
     invitationId,
     decision,
+    targetSlugId,
 }: AccountScope<ProjectOwnershipDatabase> & {
     invitationId: string;
     decision: OwnershipDecision;
+    targetSlugId?: string;
 }) {
     const status = resolutionStatus[decision];
     return await withProjectOwnershipTransaction({
@@ -639,7 +548,18 @@ export async function respondToProjectOwnershipInvitation({
                 receipt: status,
             }).limit(1);
             const offer = offers.at(0);
-            if (!offer) throw httpErrors.notFound("Invitation unavailable");
+            if (!offer)
+                return await resolveOwnershipEmail({
+                    db: tx,
+                    userId,
+                    invitationId,
+                    status,
+                    targetSlugId,
+                });
+            if (targetSlugId !== undefined)
+                throw httpErrors.badRequest(
+                    "Invitation already specifies an organization",
+                );
             await lockActor({ db: tx, userId });
             const { project, organizationsActive } = await lockProject({
                 db: tx,
@@ -724,37 +644,18 @@ export async function removeProjectOwningOrganization({
                 .update(ownership)
                 .set({ deletedAt: wallTime })
                 .where(eq(ownership.id, target.ownershipId));
-            await tx
-                .update(invitation)
-                .set({
-                    status: "revoked",
-                    resolvedAt: wallTime,
-                    resolvedByUserId: userId,
-                })
-                .where(
-                    and(
-                        eq(invitation.projectId, projectId),
-                        or(
-                            eq(
-                                invitation.invitingOrganizationId,
-                                targetOrganizationId,
-                            ),
-                            eq(
-                                invitation.targetOrganizationId,
-                                targetOrganizationId,
-                            ),
-                        ),
-                        eq(invitation.status, "pending"),
-                    ),
-                );
+            await revokeProjectOwnershipInvitations({
+                db: tx,
+                projectId,
+                userId,
+                removed: [target],
+            });
             return { status: "removed", projectSlug: project.slug } as const;
         },
     });
 }
 
-type ManagedScope = AccountScope<PostgresJsDatabase> & {
-    displayLanguage: SupportedDisplayLanguageCodes;
-};
+type ManagedScope = AccountScope<PostgresJsDatabase> & OrganizationDisplay;
 type ManagedProjectScope = ManagedScope & { projectSlugId: string };
 
 async function requireManagedProject(scope: ManagedProjectScope) {
@@ -780,84 +681,112 @@ async function ownershipOrganizationId({
     return row.id;
 }
 
-async function organizationIdentities({
-    db,
-    displayLanguage,
-    organizationIds,
-}: ManagedScope & { organizationIds: number[] }) {
-    const org = localizedOrganizations({
-        db,
-        displayLanguage,
-        listedOnly: false,
-    });
-    const handle = organizationHandleTable;
-    const rows = await db
-        .select({
-            id: org.id,
-            organizationSlugId: org.slugId,
-            organizationHandle: handle.handle,
-            name: org.displayName,
-        })
-        .from(org)
-        .leftJoin(
-            handle,
-            and(eq(handle.organizationId, org.id), eq(handle.isCurrent, true)),
-        )
-        .where(inArray(org.id, organizationIds));
-    return new Map(
-        rows.map(({ id, organizationHandle, ...row }) => [
-            id,
-            { ...row, organizationHandle: organizationHandle ?? undefined },
-        ]),
-    );
-}
-
-type OwnershipInvitationRow = Awaited<
+type DirectOffer = Awaited<
     ReturnType<typeof listIncomingProjectOwnershipInvitations>
 >[number];
+type EmailOffer = Awaited<ReturnType<typeof emailOwnershipOffers>>[number];
 
 async function presentInvitations({
     rows,
     ...scope
-}: ManagedScope & { rows: OwnershipInvitationRow[] }) {
-    const projects = new Map(rows.map((row) => [row.projectId, row]));
-    const [organizations, titles] = await Promise.all([
-        organizationIdentities({
-            ...scope,
-            organizationIds: rows.flatMap(
-                ({ invitingOrganization, targetOrganization }) => [
-                    invitingOrganization.id,
-                    targetOrganization.id,
-                ],
-            ),
-        }),
-        Promise.all(
-            [...projects.values()].map(async (project) => {
-                const { title } = await readManagedProjectPresentation({
-                    db: scope.db,
-                    project,
-                    displayLanguage: scope.displayLanguage,
-                    conversationSlugIds: [],
-                });
-                return [project.projectId, title] as const;
-            }),
+}: ManagedScope & {
+    rows: (DirectOffer | EmailOffer)[];
+}) {
+    if (rows.length === 0) return [];
+    const organizations = await organizationIdentities({
+        ...scope,
+        organizationIds: rows.flatMap((row) =>
+            "targetOrganization" in row
+                ? [row.invitingOrganization.id, row.targetOrganization.id]
+                : [row.invitingOrganization.id],
         ),
-    ]);
-    const displayTitles = new Map(titles);
-    return rows.map((row) => ({
-        invitationSlugId: row.offerSlugId,
-        projectTitle: displayTitles.get(row.projectId) ?? row.projectTitle,
-        sender: organizations.get(row.invitingOrganization.id) ?? {
-            organizationSlugId: row.invitingOrganization.slugId,
-            name: row.invitingOrganization.name,
+    });
+    const titles = await readProjectReadingSummaries({
+        ...scope,
+        projectIds: [...new Set(rows.map((row) => row.projectId))],
+    });
+    function identity(
+        org:
+            | DirectOffer["invitingOrganization"]
+            | EmailOffer["invitingOrganization"],
+    ) {
+        return (
+            organizations.get(org.id) ?? {
+                organizationSlugId: org.slugId,
+                name: org.name,
+            }
+        );
+    }
+    return rows
+        .sort(
+            (a, b) =>
+                b.createdAt.getTime() - a.createdAt.getTime() ||
+                a.offerSlugId.localeCompare(b.offerSlugId),
+        )
+        .map((row) => ({
+            invitationSlugId: row.offerSlugId,
+            projectTitle: titles.get(row.projectId)?.title ?? row.projectTitle,
+            sender: identity(row.invitingOrganization),
+            ...("targetOrganization" in row
+                ? { recipient: identity(row.targetOrganization) }
+                : row.recipientEmail
+                  ? { recipientEmail: row.recipientEmail }
+                  : {}),
+            createdAt: row.createdAt.toISOString(),
+            expiresAt: row.expiresAt.toISOString(),
+        }));
+}
+
+export async function sendManagedOwnershipEmail({
+    senderSlugId,
+    email,
+    checkDeliverability,
+    ...scope
+}: ManagedProjectScope & {
+    senderSlugId: string;
+    email: string;
+    checkDeliverability?: (
+        address: string,
+    ) => Promise<OrganizationInvitationEmailCheck>;
+}) {
+    // Don't hold locks across the provider call. Reauthorize in the transaction.
+    const sender = await requireInvitingOwner({
+        ...scope,
+        senderSlugId,
+    });
+    const check = await checkDeliverability?.(email);
+    if (check && check.status !== "allowed") return { status: check.status };
+    const { projectId, invitingOrganizationId } = sender;
+    // Match membership issuance: the budget read must see invitations that
+    // committed while waiting for the account or sending organization lock.
+    return await getPrimaryDatabase(scope.db).transaction(
+        async (tx) => {
+            await lockActor({ db: tx, userId: scope.userId });
+            const { project } = await lockProject({
+                db: tx,
+                projectId,
+                organizationIds: [invitingOrganizationId],
+            });
+            if (!project) throw httpErrors.notFound("Project unavailable");
+            const { ownershipId } = await requireInvitingOwner({
+                db: tx,
+                userId: scope.userId,
+                projectId,
+                invitingOrganizationId,
+            });
+            if (ownershipId !== sender.ownershipId)
+                throw httpErrors.conflict("Project ownership changed");
+            return await issueOwnershipEmail({
+                tx,
+                email,
+                userId: scope.userId,
+                organizationId: invitingOrganizationId,
+                ownershipId,
+                projectId,
+            });
         },
-        recipient: organizations.get(row.targetOrganization.id) ?? {
-            organizationSlugId: row.targetOrganization.slugId,
-            name: row.targetOrganization.name,
-        },
-        createdAt: row.createdAt.toISOString(),
-        expiresAt: row.expiresAt.toISOString(),
-    }));
+        { isolationLevel: "read committed" },
+    );
 }
 
 export async function readManagedProjectOwnership(scope: ManagedProjectScope) {
@@ -866,41 +795,43 @@ export async function readManagedProjectOwnership(scope: ManagedProjectScope) {
             const txScope = { ...scope, db };
             const { projectId } = await requireManagedProject(txScope);
             const projectScope = { ...txScope, projectId };
-            const active = await activeOwners(projectScope);
             const admin = administeredOrganizations(projectScope);
-            const senders = await db
-                .select({ slugId: admin.organizationSlugId })
-                .from(admin)
+            const active = await db
+                .select({
+                    organizationId: ownership.organizationId,
+                    senderSlugId: admin.organizationSlugId,
+                })
+                .from(ownership)
+                .leftJoin(admin, eq(admin.id, ownership.organizationId))
                 .where(
                     and(
-                        inArray(
-                            admin.id,
-                            active.map(({ organizationId }) => organizationId),
-                        ),
-                        exists(
-                            db
-                                .select({ id: projectTable.id })
-                                .from(projectTable)
-                                .where(
-                                    and(
-                                        eq(projectTable.id, projectId),
-                                        eligibleProject,
-                                    ),
-                                ),
-                        ),
+                        eq(ownership.projectId, projectId),
+                        isNull(ownership.deletedAt),
                     ),
                 );
+            const senderSlugIds = active.flatMap(({ senderSlugId }) =>
+                senderSlugId === null ? [] : [senderSlugId],
+            );
             const organizations = await organizationIdentities({
                 ...txScope,
                 organizationIds: active.map(
                     ({ organizationId }) => organizationId,
                 ),
             });
-            const rows =
-                await listOutgoingProjectOwnershipInvitations(projectScope);
+            const rows = senderSlugIds.length
+                ? [
+                      ...(await listOutgoingProjectOwnershipInvitations(
+                          projectScope,
+                      )),
+                      ...(await emailOwnershipOffers({
+                          ...projectScope,
+                          list: "outgoing",
+                      })),
+                  ]
+                : [];
             return {
                 owners: [...organizations.values()],
-                senderSlugIds: senders.map(({ slugId }) => slugId),
+                senderSlugIds,
                 invitations: await presentInvitations({ ...txScope, rows }),
             };
         },
@@ -916,35 +847,15 @@ export async function searchManagedProjectOwnership({
     return await getPrimaryDatabase(scope.db).transaction(
         async (db) => {
             const txScope = { ...scope, db };
-            const { projectId } = await requireManagedProject(txScope);
-            const invitingOrganizationId = await ownershipOrganizationId({
-                db,
-                organizationSlugId: senderSlugId,
+            const { projectId } = await requireInvitingOwner({
+                ...txScope,
+                senderSlugId,
             });
-            const searchScope = {
+            return await searchProjectOwnershipTargets({
                 ...txScope,
                 projectId,
-                invitingOrganizationId,
-            };
-            await requireInvitingOwner(searchScope);
-            const rows = await searchProjectOwnershipTargets({
-                ...searchScope,
                 query,
-                searchHandles: true,
             });
-            return rows.map((row) => ({
-                organizationSlugId: row.organizationSlugId,
-                organizationHandle: row.organizationHandle ?? undefined,
-                name: row.displayName,
-                websiteUrl: row.websiteUrl,
-                action: row.alreadyOwner
-                    ? ("owner" as const)
-                    : row.invitationPending
-                      ? ("pending" as const)
-                      : row.canAddDirectly
-                        ? ("add" as const)
-                        : ("invite" as const),
-            }));
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
@@ -961,16 +872,9 @@ export async function changeManagedProjectOwnership({
     targetSlugId: string;
 }) {
     const { db } = scope;
-    const { projectId } = await requireManagedProject(scope);
-    const invitingOrganizationId = await ownershipOrganizationId({
-        db,
-        organizationSlugId: senderSlugId,
-    });
-    await requireInvitingOwner({
-        db,
-        userId: scope.userId,
-        projectId,
-        invitingOrganizationId,
+    const { projectId, invitingOrganizationId } = await requireInvitingOwner({
+        ...scope,
+        senderSlugId,
     });
     const targetOrganizationId = await ownershipOrganizationId({
         db,
@@ -1009,7 +913,13 @@ export async function listManagedIncomingOwnershipInvitations(
     return await getPrimaryDatabase(scope.db).transaction(
         async (db) => {
             const txScope = { ...scope, db };
-            const rows = await listIncomingProjectOwnershipInvitations(txScope);
+            const rows = [
+                ...(await listIncomingProjectOwnershipInvitations(txScope)),
+                ...(await emailOwnershipOffers({
+                    ...txScope,
+                    list: "incoming",
+                })),
+            ];
             return await presentInvitations({ ...txScope, rows });
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -1023,13 +933,14 @@ export async function reviewManagedProjectOwnership({
     return await getPrimaryDatabase(scope.db).transaction(
         async (db) => {
             const txScope = { ...scope, db };
-            const lookup = { ...txScope, invitationId: invitationSlugId };
-            const row = (
-                await authorizedOffers({
-                    ...lookup,
-                    receipt: "accepted",
-                }).limit(1)
-            ).at(0);
+            const lookup = {
+                ...txScope,
+                invitationId: invitationSlugId,
+                receipt: "review",
+            } as const;
+            const direct = (await authorizedOffers(lookup).limit(1)).at(0);
+            const row =
+                direct ?? (await emailOwnershipOffers(lookup).limit(1)).at(0);
             if (row?.status === "accepted")
                 return {
                     status: "accepted" as const,
@@ -1041,18 +952,36 @@ export async function reviewManagedProjectOwnership({
                     ...txScope,
                     rows: [row],
                 });
-                return { status: "pending" as const, ...presented };
+                if (direct) return { status: "pending" as const, ...presented };
+                const eligible = await eligibleOwnershipRecipients({
+                    ...txScope,
+                    projectId: row.projectId,
+                });
+                const identities = await organizationIdentities({
+                    ...txScope,
+                    organizationIds: eligible.map((org) => org.id),
+                });
+                const organizations = eligible.flatMap((org) => {
+                    const identity = identities.get(org.id);
+                    return identity
+                        ? [
+                              {
+                                  ...identity,
+                                  alreadyOwner: org.ownershipId !== null,
+                              },
+                          ]
+                        : [];
+                });
+                return {
+                    status: "pending" as const,
+                    ...presented,
+                    organizations,
+                };
             }
-            const declined = (
-                await authorizedOffers({
-                    ...lookup,
-                    receipt: "declined",
-                }).limit(1)
-            ).at(0);
-            if (declined?.status === "declined")
+            if (row?.status === "declined")
                 return {
                     status: "declined" as const,
-                    invitationSlugId: declined.offerSlugId,
+                    invitationSlugId: row.offerSlugId,
                 };
             return { status: "unavailable" as const };
         },
@@ -1064,12 +993,20 @@ export async function readProjectOwnershipCancellation({
     invitationSlugId,
     ...scope
 }: AccountScope<PostgresJsDatabase> & { invitationSlugId: string }) {
-    const receipt = (
-        await authorizedOffers({
-            ...scope,
-            invitationId: invitationSlugId,
-            receipt: "revoked",
-        }).limit(1)
-    ).at(0);
+    const receipt =
+        (
+            await authorizedOffers({
+                ...scope,
+                invitationId: invitationSlugId,
+                receipt: "revoked",
+            }).limit(1)
+        ).at(0) ??
+        (
+            await emailOwnershipOffers({
+                ...scope,
+                invitationId: invitationSlugId,
+                receipt: "revoked",
+            }).limit(1)
+        ).at(0);
     return { revoked: receipt?.status === "revoked" };
 }

@@ -154,6 +154,27 @@ it("publishes only attached images and preserves a concurrent cover change", asy
             server.inject({ url: `/api/v1/media/images/${slug}` });
         const first = await read();
         expect(first.logo?.url).toBe(`${baseImageServiceUrl}old.png`);
+        const websiteUrl = "https://council.example.org";
+        const website = await post("save", {
+            expectedRevision: first.revision,
+            websiteUrl,
+        });
+        expect(website.statusCode, website.body).toBe(200);
+        expect((await read()).websiteUrl).toBe(websiteUrl);
+        expect(
+            (
+                await post("save", {
+                    expectedRevision: first.revision,
+                    websiteUrl: "",
+                })
+            ).statusCode,
+        ).toBe(409);
+        const cleared = await post("save", {
+            expectedRevision: (await read()).revision,
+            websiteUrl: "",
+        });
+        expect(cleared.statusCode, cleared.body).toBe(200);
+        expect((await read()).websiteUrl).toBeUndefined();
         const logo = await upload();
         const cover = await upload();
         expect((await asset(logo)).statusCode).toBe(404);

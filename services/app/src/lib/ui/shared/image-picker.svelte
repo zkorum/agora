@@ -34,6 +34,7 @@
       label: string;
       types: readonly string[];
       requirements: string;
+      compactPreview?: "beside" | "above";
     };
     hint?: string;
     hasImage?: boolean;
@@ -81,6 +82,7 @@
   const showRequirements = $derived(
     (renderPreview !== undefined || !hint) && issue !== "invalid",
   );
+  const compact = $derived(dropArea?.compactPreview);
   const error = $derived(
     issue === "invalid"
       ? requirements
@@ -91,6 +93,7 @@
   const describedby = $derived(
     [
       hint && `${id}-hint`,
+      compact && `${id}-drop`,
       showRequirements && `${id}-requirements`,
       error && `${id}-error`,
     ]
@@ -191,111 +194,143 @@
   }
 </script>
 
-<div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
-  <Label.Root for={id}><FieldLabel text={label} /></Label.Root>
-  {#snippet hintText(text: string)}
-    <small class="text-xs wrap-anywhere text-ink-light" id={`${id}-hint`}
-      >{text}</small
-    >
-  {/snippet}
-  {#if renderPreview}
-    {#if hint}{@render hintText(hint)}{/if}
-    {@render renderPreview(
-      value && !previewIssue ? preview(previewScope) : undefined,
-    )}
-  {/if}
-  <div class="flex flex-wrap items-center gap-3">
-    <div
-      class={[
-        `
-          relative overflow-hidden rounded-lg border border-sky-light
-          bg-sky-white px-4 py-3
-          focus-within:outline-2 focus-within:outline-offset-2
-          focus-within:outline-primary-base
-          data-disabled:opacity-50
-        `,
-        dropArea && "grid min-h-20 flex-1 place-content-center border-dashed",
-      ]}
-      data-disabled={disabled ? "" : undefined}
-    >
-      <span aria-hidden="true"
-        >{dropArea
-          ? dropArea.label
-          : value || hasImage
-            ? m.image_picker_replace()
-            : m.image_picker_choose()}</span
+{#snippet previewImage()}
+  {@render renderPreview?.(
+    value && !previewIssue ? preview(previewScope) : undefined,
+  )}
+{/snippet}
+
+{#snippet controls()}
+  <div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
+    <Label.Root for={id}><FieldLabel text={label} /></Label.Root>
+    {#snippet hintText(text: string)}
+      <small class="text-xs wrap-anywhere text-ink-light" id={`${id}-hint`}
+        >{text}</small
       >
-      <input
-        class="
-          absolute inset-0 size-full cursor-pointer opacity-0
-          disabled:cursor-not-allowed
-        "
-        {id}
-        type="file"
-        accept={acceptedTypes.join(",")}
-        {disabled}
-        aria-describedby={describedby}
-        aria-invalid={error ? "true" : undefined}
-        onchange={select}
-        ondragover={dropArea
-          ? (event) => {
-              event.preventDefault();
-            }
-          : undefined}
-        ondrop={dropArea
-          ? (event) => {
-              event.preventDefault();
-              void chooseFile(event.dataTransfer?.files.item(0));
-            }
-          : undefined}
-        {@attach attachInput}
-        {@attach trackCandidate(selection)}
-      />
-    </div>
-    {#if actions}
-      {@render actions()}
-    {:else if value}
-      <Button
-        variant="quiet"
-        {disabled}
-        aria-label={m.image_picker_remove_label({ label })}
-        onclick={() => {
-          pending?.dispose();
-          failure = undefined;
-          input?.focus();
-          onValueChange(undefined);
-        }}>{m.image_picker_remove()}</Button
-      >
+    {/snippet}
+    {#if renderPreview}
+      {#if hint}{@render hintText(hint)}{/if}
+      {#if compact !== "beside"}{@render previewImage()}{/if}
     {/if}
-  </div>
-  {#if !renderPreview && hint}{@render hintText(hint)}{/if}
-  {#if showRequirements}<small
-      class="text-xs wrap-anywhere text-ink-light"
-      id={`${id}-requirements`}>{requirements}</small
-    >{/if}
-  {#if renderPreview}
-    <div class="empty:absolute" role="status">
-      {#if value && !previewIssue}<small
-          class="text-xs wrap-anywhere text-ink-light">{value.name}</small
-        >{/if}
-    </div>
-  {:else}
-    {#if value && !previewIssue}
-      <figure class="m-0 flex items-center gap-3">
-        <img
-          class="size-20 rounded-lg object-contain"
-          {@attach preview(previewScope)}
-          alt={m.image_picker_preview({ label })}
+    {#if compact && dropArea}
+      <span class="sr-only" id={`${id}-drop`}>{dropArea.label}</span>
+    {/if}
+    <div class="flex flex-wrap items-center gap-3">
+      <div
+        class={[
+          `
+            relative overflow-hidden rounded-lg border border-sky-light
+            focus-within:outline-2 focus-within:outline-offset-2
+            focus-within:outline-primary-base
+            data-disabled:opacity-50
+          `,
+          compact
+            ? `
+              flex min-h-10 max-w-full items-center gap-2 border-dashed
+              bg-primary-lightest px-3 py-2 font-medium wrap-anywhere
+              text-primary-dark
+              hover:border-primary-base
+            `
+            : "bg-sky-white px-4 py-3",
+          dropArea &&
+            !compact &&
+            "grid min-h-20 flex-1 place-content-center border-dashed",
+        ]}
+        data-disabled={disabled ? "" : undefined}
+      >
+        {#if compact}
+          <span class="icon-[lucide--upload] size-4 shrink-0" aria-hidden="true"
+          ></span>
+        {/if}
+        <span aria-hidden="true"
+          >{dropArea && !compact
+            ? dropArea.label
+            : value || hasImage
+              ? m.image_picker_replace()
+              : m.image_picker_choose()}</span
+        >
+        <input
+          class="
+            absolute inset-0 size-full cursor-pointer opacity-0
+            disabled:cursor-not-allowed
+          "
+          {id}
+          type="file"
+          title={compact ? dropArea?.label : undefined}
+          accept={acceptedTypes.join(",")}
+          {disabled}
+          aria-describedby={describedby}
+          aria-invalid={error ? "true" : undefined}
+          onchange={select}
+          ondragover={dropArea
+            ? (event) => {
+                event.preventDefault();
+              }
+            : undefined}
+          ondrop={dropArea
+            ? (event) => {
+                event.preventDefault();
+                void chooseFile(event.dataTransfer?.files.item(0));
+              }
+            : undefined}
+          {@attach attachInput}
+          {@attach trackCandidate(selection)}
         />
-        <figcaption class="text-xs wrap-anywhere text-ink-light">
-          {value.name}
-        </figcaption>
-      </figure>
+      </div>
+      {#if actions}
+        {@render actions()}
+      {:else if value}
+        <Button
+          variant="quiet"
+          {disabled}
+          aria-label={m.image_picker_remove_label({ label })}
+          onclick={() => {
+            pending?.dispose();
+            failure = undefined;
+            input?.focus();
+            onValueChange(undefined);
+          }}>{m.image_picker_remove()}</Button
+        >
+      {/if}
+    </div>
+    {#if !renderPreview && hint}{@render hintText(hint)}{/if}
+    {#if showRequirements}<small
+        class="text-xs wrap-anywhere text-ink-light"
+        id={`${id}-requirements`}>{requirements}</small
+      >{/if}
+    {#if renderPreview}
+      <div class="empty:absolute" role="status">
+        {#if value && !previewIssue}<small
+            class="text-xs wrap-anywhere text-ink-light">{value.name}</small
+          >{/if}
+      </div>
+    {:else}
+      {#if value && !previewIssue}
+        <figure class="m-0 flex items-center gap-3">
+          <img
+            class="size-20 rounded-lg object-contain"
+            {@attach preview(previewScope)}
+            alt={m.image_picker_preview({ label })}
+          />
+          <figcaption class="text-xs wrap-anywhere text-ink-light">
+            {value.name}
+          </figcaption>
+        </figure>
+      {/if}
     {/if}
-  {/if}
-  {#if error}<small
-      id={`${id}-error`}
-      class="text-xs wrap-anywhere text-red-darkest"
-      role="alert">{error}</small
-    >{/if}
-</div>
+    {#if error}<small
+        id={`${id}-error`}
+        class="text-xs wrap-anywhere text-red-darkest"
+        role="alert">{error}</small
+      >{/if}
+  </div>
+{/snippet}
+
+{#if compact === "beside"}
+  <div class="flex min-w-0 items-center gap-4">
+    {@render previewImage()}
+    {@render controls()}
+  </div>
+{:else}
+  {@render controls()}
+{/if}

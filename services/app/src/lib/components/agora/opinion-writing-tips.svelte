@@ -5,7 +5,7 @@
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import Button from "$ui/shared/button.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
-  import { getDialogHelp } from "$ui/shared/dialog-help.js";
+  import { getDialogViews } from "$ui/shared/dialog-views.js";
 
   import { rememberWritingPosition } from "./opinion-writing-screen.js";
 
@@ -20,7 +20,7 @@
   } = $props();
 
   const register = getEditorRegistration();
-  const showHelp = getDialogHelp();
+  const showHelp = getDialogViews();
   const id = $props.id();
   let backButton = $state.raw<HTMLButtonElement | null>(null);
   let hide: (() => void) | undefined;
@@ -36,16 +36,14 @@
     const trigger = event.currentTarget;
     if (!showHelp || !(trigger instanceof HTMLElement)) return;
     const restore = rememberWritingPosition(trigger);
-    dismiss = () => {
-      clear();
-      void restore(onreturn);
-    };
+    dismiss = clear;
     hide = showHelp({
       id,
       title: m.opinion_writing_tips(),
       back,
       body,
       dismiss,
+      restore: () => void restore(onreturn),
     });
   }
 
@@ -72,7 +70,6 @@
 
 {#snippet back()}
   <DialogBackButton
-    iconOnly
     bind:ref={backButton}
     label={m.opinion_back_to_statement()}
     onclick={() => dismiss?.()}

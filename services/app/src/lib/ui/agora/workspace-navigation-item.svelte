@@ -118,22 +118,18 @@
 {#if hasProjects}
   <Collapsible.Root
     bind:open={() => expanded, onExpandedChange}
-    class="flex min-h-0 shrink flex-col"
+    class="flex flex-col"
   >
     {@render navigationRow()}
     <Collapsible.Content
       class="
-        ms-3 mt-2 min-h-0 flex-col
+        ms-3 mt-2 flex-col
         data-[state=open]:flex
         md:[@media(max-height:640px)]:mt-1
       "
     >
       {#if projects.length > 0}
-        <div
-          class="min-h-0 scroll-py-1 overflow-y-auto overscroll-y-contain p-1"
-          role="region"
-          aria-label={m.app_nav_projects()}
-        >
+        <div class="p-1" role="region" aria-label={m.app_nav_projects()}>
           <ul class="m-0 list-none p-0">
             {#each projects as project (project.value)}
               <li>

@@ -10,7 +10,10 @@
     unloadedResponsePins,
     withLinkedContributions,
   } from "#lib/api/linked-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -20,7 +23,7 @@
     LinkedSourceSelection,
   } from "$logic/agora/linked-conversation.js";
   import Button from "$ui/shared/button.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
+  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
   import LinkedConversationPicker from "./linked-conversation-picker.svelte";
@@ -99,6 +102,7 @@
       requireChange,
       more: query.hasNextPage,
       loading: query.isFetching,
+      loadingMore: query.isFetchingNextPage,
       failed: query.isFetchNextPageError,
       retryRefresh: query.isRefetchError
         ? () => void query.refetch()
@@ -138,13 +142,26 @@
   >
     {#if unavailable}
       <p role="alert">{m.linked_conversation_project_unavailable()}</p>
-    {:else if query.isError}
+    {:else if showReadRetry(query)}
       <p role="alert">{m.authoring_action_failed()}</p>
-      <Button variant="neutral" onclick={() => void query.refetch()}
-        >{m.auth_retry()}</Button
+      <Button
+        variant="neutral"
+        loading={query.isFetching}
+        onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     {:else}
-      <Spinner />
+      <div
+        role="progressbar"
+        aria-label={m.linked_picker_title()}
+        class="grid gap-3"
+      >
+        {#each ["w-2/3", "w-1/2", "w-3/4"] as width (width)}
+          <div class="grid gap-2 rounded-xl border border-sky-lighter p-4">
+            <Skeleton class={width} />
+            <Skeleton class="w-5/6" />
+          </div>
+        {/each}
+      </div>
     {/if}
   </EditorDialog>
 {/if}

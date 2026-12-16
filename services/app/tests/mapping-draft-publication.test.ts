@@ -23,6 +23,25 @@ for (const outcome of ["published", "unavailable"] as const) {
     const finishCheck = Promise.withResolvers<undefined>();
     let submissions = 0;
     let checks = 0;
+    const activity = {
+      title: conversationTitle,
+      conversationType: "polis",
+      status: "draft",
+    };
+    await page.route("**/project/management/navigation", (route) =>
+      route.fulfill({
+        json: {
+          title: "Town planning",
+          access: "managing",
+          conversations: [{ ...activity, draftSlugId }],
+        },
+      }),
+    );
+    await page.route("**/conversation/draft/linked/sources", (route) =>
+      route.fulfill({
+        json: { sources: [{ ...activity, slugId: draftSlugId }] },
+      }),
+    );
     await page.route("**/conversation/draft/linked/review", (route) =>
       route.fulfill({
         json: { draftSlugId, revision: 4, review: { kind: "none" } },

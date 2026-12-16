@@ -311,15 +311,21 @@ test("the mobile New shelf preserves its cursor, Back focus and Forward history"
   expect(scroll).toBeGreaterThan(0);
   await project.press("Enter");
   await expect(page).toHaveURL("/project/river-project-9");
-  const back = page.getByRole("banner").getByRole("link", {
-    name: messages.app_nav_explore,
+  const banner = page.getByRole("banner");
+  const back = banner.getByRole("link", {
+    name: messages.explore_new,
     exact: true,
   });
   await back.click();
   await expect(page).toHaveURL(shelfUrl);
   await expect(project).toBeFocused();
   await expect.poll(() => main.evaluate((pane) => pane.scrollTop)).toBe(scroll);
-  await back.click();
+  await banner
+    .getByRole("link", {
+      name: messages.participant_activity_back,
+      exact: true,
+    })
+    .click();
   await expect(page).toHaveURL("/explore");
   await expect(shelf).toHaveAttribute("href", "/explore/new");
   await page.goForward();
@@ -420,7 +426,10 @@ test("public credits retain their own navigation in a grid and a mobile list", a
   await expect(page).toHaveURL("/explore/organizations/river-council");
   await page
     .getByRole("banner")
-    .getByRole("link", { name: messages.app_nav_explore, exact: true })
+    .getByRole("link", {
+      name: messages.explore_results.replace("{query}", "river project 1"),
+      exact: true,
+    })
     .click();
   await expect(row).toBeVisible();
   await row.click({ position: { x: 4, y: 4 } });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
 
   let {
     view,
@@ -13,9 +13,11 @@
   } = $props();
 </script>
 
-<div role="status" aria-busy="true" class="grid min-w-0 content-start gap-3">
+<div class="grid min-w-0 content-start gap-3">
   {#if header || view !== "analysis"}
-    <span class="sr-only">{m.participant_conversation_loading()}</span>
+    <span role="status" class="sr-only"
+      >{m.participant_conversation_loading()}</span
+    >
   {/if}
   {#if header}
     <div class="grid gap-4 pb-3">
@@ -30,14 +32,8 @@
     </div>
   {/if}
   {#if view === "analysis" && !header}
-    <div
-      class="
-        flex items-center justify-center gap-2 py-8 text-sm font-medium
-        text-ink-base
-      "
-    >
-      <Spinner />
-      {m.draft_preview_analysis()}
+    <div class="flex justify-center py-8">
+      <LoadingStatus label={m.draft_preview_analysis()} />
     </div>
   {:else if view === "analysis"}
     <Skeleton class="h-5 w-2/5" />

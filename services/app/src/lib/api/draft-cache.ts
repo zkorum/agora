@@ -25,10 +25,11 @@ import { safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
 interface ResolutionByKey {
-  "comparison-draft": PostApiV1ConversationDraftComparisonsResolveResponse;
+  "prioritizing-draft":
+    | PostApiV1ConversationDraftComparisonsResolveResponse
+    | PostApiV1ConversationDraftQvResolveResponse;
   "gathering-draft": PostApiV1ConversationDraftGatheringResolveResponse;
   "mapping-draft": PostApiV1ConversationDraftMappingResolveResponse;
-  "qv-draft": PostApiV1ConversationDraftQvResolveResponse;
 }
 export type DraftResolution = ResolutionByKey[keyof ResolutionByKey];
 
@@ -129,13 +130,16 @@ export function draftQuery<K extends keyof ResolutionByKey>({
   sharePublishedOutcome = true,
 }: {
   key: K;
-  resolve: (options: {
-    client: Client;
-    body: { draftSlugId: string };
-    headers: ReturnType<typeof apiLanguageHeaders>;
-    signal: AbortSignal;
-    throwOnError: true;
-  }) => Promise<{ data: ResolutionByKey[K] }>;
+  resolve: (
+    options: {
+      client: Client;
+      body: { draftSlugId: string };
+      headers: ReturnType<typeof apiLanguageHeaders>;
+      signal: AbortSignal;
+      throwOnError: true;
+    },
+    previous: ResolutionByKey[K] | undefined,
+  ) => Promise<{ data: ResolutionByKey[K] }>;
   scope: DraftRead;
   sharePublishedOutcome?: boolean;
 }) {
@@ -153,13 +157,16 @@ export function draftQuery<K extends keyof ResolutionByKey>({
             const access = watchProjectAccess({ cache, userId });
             let result: Resolution;
             try {
-              const { data } = await resolve({
-                client,
-                body: { draftSlugId },
-                headers,
-                signal,
-                throwOnError: true,
-              });
+              const { data } = await resolve(
+                {
+                  client,
+                  body: { draftSlugId },
+                  headers,
+                  signal,
+                  throwOnError: true,
+                },
+                cache.getQueryData<Resolution>(queryKey),
+              );
               if (
                 data.kind === "draft" &&
                 data.draft.draftSlugId !== draftSlugId
@@ -219,7 +226,7 @@ export function draftQuery<K extends keyof ResolutionByKey>({
               cache.setQueriesData<Resolution>(filters, result);
             } else if (
               result.kind === "unavailable" ||
-              (result.kind === "discarded" && key !== "comparison-draft")
+              (result.kind === "discarded" && key !== "prioritizing-draft")
             ) {
               onUnavailable?.();
               clearUnavailableDraftReads({ cache, filters });

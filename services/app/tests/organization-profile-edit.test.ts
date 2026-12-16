@@ -49,6 +49,7 @@ test("the live profile stages images only on Save and checks a lost response wit
   const organizationSlugId = "test-organization-slug";
   const organizationHandle = "town-council";
   const updatedName = "Town Council Assembly";
+  const websiteUrl = "https://council.example.org";
   let published: PostApiV1OrganizationProfileEditGetResponse = {
     organizationHandle,
     defaultLanguageCode: "en",
@@ -126,6 +127,7 @@ test("the live profile stages images only on Save and checks a lost response wit
       expect(route.request().postDataJSON()).toEqual({
         organizationSlugId,
         expectedRevision: "initial",
+        websiteUrl,
         original,
         localizations,
         cover: { kind: "replace", assetSlugId: uploadedId },
@@ -133,6 +135,7 @@ test("the live profile stages images only on Save and checks a lost response wit
       published = {
         ...published,
         revision: "saved",
+        websiteUrl,
         original,
         localizations,
         cover: {
@@ -147,7 +150,7 @@ test("the live profile stages images only on Save and checks a lost response wit
   await page.goto(`/organizations/${organizationSlugId}`);
   await page.getByRole("link", { name: messages.org_profile }).click();
   await expect(
-    page.getByRole("heading", { name: messages.org_edit_handle }),
+    page.getByRole("region", { name: messages.org_edit_handle }),
   ).toBeVisible();
   const original = page.getByRole("group", {
     name: m.org_profile_original({ language: "English" }),
@@ -157,7 +160,8 @@ test("the live profile stages images only on Save and checks a lost response wit
   });
   await displayName.fill("An unsaved name");
   await page
-    .getByRole("link", { name: messages.org_view, exact: true })
+    .getByRole("banner")
+    .getByRole("link", { name: published.original.displayName, exact: true })
     .click();
   const leave = page.getByRole("dialog");
   await leave
@@ -171,6 +175,8 @@ test("the live profile stages images only on Save and checks a lost response wit
   await original
     .getByRole("textbox", { name: messages.org_name })
     .fill(updatedName);
+  const website = page.getByRole("textbox", { name: messages.org_website });
+  await website.fill(websiteUrl);
   await page
     .getByRole("combobox", { name: messages.org_profile_add_translation })
     .click();
@@ -192,6 +198,7 @@ test("the live profile stages images only on Save and checks a lost response wit
   canRecover = true;
   await context.setOffline(false);
   await expect(page.getByText(messages.org_profile_saved)).toBeVisible();
+  await expect(website).toHaveValue(websiteUrl);
   expect(recoveryReads).toBeGreaterThan(0);
   expect(saveRequests).toBe(1);
   expect(uploads).toBe(1);
@@ -344,7 +351,6 @@ test("revoked profile access clears both editors and never revives a draft on re
   await expect(
     page.getByRole("link", {
       name: `@${published.organizationHandle}`,
-      exact: true,
     }),
   ).toHaveAttribute(
     "href",
@@ -385,7 +391,7 @@ test("revoked profile access clears both editors and never revives a draft on re
   handleStatus = profileStatus = 503;
   await page.goForward();
   await expect(
-    page.getByRole("heading", { name: messages.org_edit_handle }),
+    page.getByRole("region", { name: messages.org_edit_handle }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: messages.auth_retry }).first(),

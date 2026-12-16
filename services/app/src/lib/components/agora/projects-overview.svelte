@@ -4,23 +4,13 @@
 
   import {
     ApiRequestError,
-    hasHttpStatus,
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
-  import {
-    type OrganizationCreationCheck,
-    type OrganizationCreationForm,
-    readPendingOrganizationCreation,
-    storePendingOrganizationCreation,
-    submitOrganizationCreation,
-  } from "#lib/api/organization-creation.js";
-  import { organizationMembershipsKey } from "#lib/api/organization-management-cache.js";
-  import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
+  import { readPendingOrganizationCreation } from "#lib/api/organization-creation.js";
   import {
     type PendingProjectCreation,
     type ProjectCreationApi,
     projectCreationOptions,
-    projectCreationOptionsKey,
     readPendingProjectCreation,
     storePendingProjectCreation,
     submitProjectCreation,
@@ -35,10 +25,10 @@
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
   import type { ProjectView } from "$ui/agora/view-types.js";
+  import WorkspaceCreateButton from "$ui/agora/workspace-create-button.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
-  import Icon from "$ui/shared/icon.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
@@ -65,22 +55,17 @@
     if (!userId) return undefined;
     const preferredOwner: { organizationSlugId?: string } = {};
     const projectDraft: { refreshOwners?: () => void } = {};
-    const organization = $state<{
-      check: OrganizationCreationCheck;
-      occupiedId?: string;
-    }>({ check: "idle" });
     const state = $state({
       createOpen: false,
       projectDraft,
       organizationOpen: false,
-      organizationBusy: false,
       pendingOrganization: readPendingOrganizationCreation(userId),
       preferredOwner,
       checking: false,
       unavailable: false,
       pending: readPendingProjectCreation(userId),
     });
-    return { userId, state, organization };
+    return { userId, state };
   });
   type CreationVisit = NonNullable<typeof creationVisit>;
   let mounted = true;
@@ -91,146 +76,15 @@
     return mounted && creationVisit === visit;
   }
 
-  function setPendingOrganization({
-    visit,
-    pending,
-  }: {
-    visit: CreationVisit;
-    pending: string | undefined;
-  }) {
-    storePendingOrganizationCreation({ userId: visit.userId, pending });
-    if (isActive(visit)) visit.state.pendingOrganization = pending;
-  }
-
-  async function returnFromOrganization({
-    visit,
-    organizationSlugId,
-    membershipsFresh,
-  }: {
-    visit: CreationVisit;
-    organizationSlugId: string;
-    membershipsFresh: boolean;
-  }) {
-    if (!isActive(visit)) return;
-    setPendingOrganization({ visit, pending: undefined });
-    if (!membershipsFresh)
-      void queryClient.invalidateQueries({
-        queryKey: organizationMembershipsKey(visit.userId),
-      });
-    const options = {
-      queryKey: [projectCreationOptionsKey, visit.userId],
-      exact: true,
-    };
-    await queryClient.cancelQueries(options);
-    await queryClient.invalidateQueries({ ...options, refetchType: "none" });
-    if (!isActive(visit)) return;
+  function returnFromOrganization(organizationSlugId: string) {
+    const visit = creationVisit;
+    if (!visit || !isActive(visit) || !visit.state.organizationOpen) return;
     visit.state.preferredOwner.organizationSlugId = organizationSlugId;
-    if (!visit.state.organizationOpen) return;
     visit.state.organizationOpen = false;
     visit.state.createOpen = true;
     const refreshOwners = visit.state.projectDraft.refreshOwners;
     visit.state.projectDraft.refreshOwners = undefined;
     refreshOwners?.();
-  }
-
-  async function checkOrganization({
-    visit,
-    organizationSlugId,
-  }: {
-    visit: CreationVisit;
-    organizationSlugId: string;
-  }) {
-    const { client } = session;
-    if (!client || !isActive(visit)) return;
-    visit.organization.check = "idle";
-    try {
-      const options = organizationMembershipsQueryOptions({
-        client,
-        getUserId: () => (isActive(visit) ? visit.userId : undefined),
-        onSessionError: session.reportSessionError,
-      });
-      await queryClient.cancelQueries({
-        queryKey: options.queryKey,
-        exact: true,
-      });
-      if (!isActive(visit)) return;
-      const memberships = await queryClient.query({ ...options, staleTime: 0 });
-      if (!isActive(visit)) return;
-      if (!memberships) {
-        visit.organization.check = "failed";
-      } else if (
-        memberships.organizations.some(
-          (org) => org.organizationSlugId === organizationSlugId,
-        )
-      ) {
-        await returnFromOrganization({
-          visit,
-          organizationSlugId,
-          membershipsFresh: true,
-        });
-      } else if (visit.organization.occupiedId === organizationSlugId) {
-        // The ID is occupied, but the primary confirms no current membership.
-        // Retrying it can never create an organization. End this attempt here.
-        setPendingOrganization({ visit, pending: undefined });
-        visit.organization.check = "unavailable";
-      } else {
-        // A missing membership does not prove that the write failed. Any
-        // explicitly requested retry must use the same unique organization ID.
-        visit.organization.check = "retry";
-      }
-    } catch {
-      if (isActive(visit)) visit.organization.check = "failed";
-    }
-  }
-
-  async function checkPendingOrganization() {
-    const visit = creationVisit;
-    const organizationSlugId = visit?.state.pendingOrganization;
-    if (!visit || !organizationSlugId || visit.state.organizationBusy) return;
-    visit.state.organizationBusy = true;
-    try {
-      await checkOrganization({ visit, organizationSlugId });
-    } finally {
-      if (isActive(visit)) visit.state.organizationBusy = false;
-    }
-  }
-
-  async function createOrganization(input: OrganizationCreationForm) {
-    const visit = creationVisit;
-    const { client } = session;
-    if (!visit || !client || visit.state.organizationBusy) return;
-    const existing =
-      visit.state.pendingOrganization ??
-      readPendingOrganizationCreation(visit.userId);
-    if (existing && visit.organization.check !== "retry") return;
-    const organizationSlugId = existing ?? generateRandomSlugId(16);
-    visit.state.organizationBusy = true;
-    visit.organization.check = "idle";
-    setPendingOrganization({ visit, pending: organizationSlugId });
-    try {
-      await submitOrganizationCreation({
-        client,
-        body: { ...input, organizationSlugId },
-      });
-      await returnFromOrganization({
-        visit,
-        organizationSlugId,
-        membershipsFresh: false,
-      });
-    } catch (error) {
-      if (!isActive(visit)) return;
-      if (hasHttpStatus(error, 409) || isUncertainWrite(error)) {
-        if (hasHttpStatus(error, 409))
-          visit.organization.occupiedId = organizationSlugId;
-        await checkOrganization({ visit, organizationSlugId });
-      } else {
-        if (!existing) setPendingOrganization({ visit, pending: undefined });
-        session.reportSessionError(error);
-        visit.organization.check = "failed";
-      }
-    } finally {
-      if (isActive(visit)) visit.state.organizationBusy = false;
-    }
   }
 
   async function enterCreatedProject({
@@ -314,12 +168,7 @@
             throw new Error("Project creation options unavailable");
           const preferredOwner = visit.state.preferredOwner.organizationSlugId;
           return {
-            organizations: options.organizations.map(
-              ({ organizationSlugId, name }) => ({
-                value: organizationSlugId,
-                label: name,
-              }),
-            ),
+            organizations: options.organizations,
             defaultOwner:
               preferredOwner ?? options.defaultOwnerOrganizationSlugId,
           };
@@ -393,7 +242,6 @@
   async function closeOrganization(visit: CreationVisit) {
     visit.state.organizationOpen = false;
     visit.state.projectDraft.refreshOwners = undefined;
-    visit.organization.check = "idle";
     await tick();
     if (!isActive(visit)) return;
     const opener = organizationReturnFocus;
@@ -463,15 +311,14 @@
 {/snippet}
 
 {#snippet createButton()}
-  <Button
-    variant="solid"
-    size="control"
+  <WorkspaceCreateButton
+    label={m.project_list_create()}
     bind:ref={createOpener}
     disabled={!creationApi || !!creationVisit?.state.pending}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       openCreation(event.currentTarget);
-    }}><Icon name="plus" size={20} />{m.project_list_create()}</Button
-  >
+    }}
+  />
 {/snippet}
 
 <svelte:head><title>{title} · Agora</title></svelte:head>
@@ -479,11 +326,6 @@
   ononline={() => {
     if (creationVisit?.state.createOpen && creationVisit.state.pending)
       void checkCreation();
-    if (
-      creationVisit?.state.organizationOpen &&
-      creationVisit.state.pendingOrganization
-    )
-      void checkPendingOrganization();
   }}
 />
 
@@ -700,11 +542,10 @@
             if (!open) void closeOrganization(creationVisit);
           }
         }
-        pending={state.pendingOrganization !== undefined}
-        busy={state.organizationBusy}
-        check={creationVisit.organization.check}
-        oncreate={createOrganization}
-        oncheck={checkPendingOrganization}
+        userId={creationVisit.userId}
+        bind:pending={state.pendingOrganization}
+        projectPrerequisite
+        oncreated={returnFromOrganization}
       />
     {/if}
   {/key}

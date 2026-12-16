@@ -23,6 +23,7 @@
     stageProjectAttributionImage,
   } from "#lib/api/project-attributions.js";
   import { clearUnavailableProjectSettings } from "#lib/api/project-management-settings.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -46,6 +47,8 @@
   import Disclosure from "$ui/shared/disclosure.svelte";
   import Field from "$ui/shared/field.svelte";
   import ImagePicker from "$ui/shared/image-picker.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
@@ -120,11 +123,15 @@
   let draft = $state<Draft>();
   let issue = $state.raw<Issue>();
   let invalidField = $state<string>();
-  let operation = $state.raw<AbortController>();
+  let saveController = $state.raw<AbortController>();
+  let checking = $state(false);
   let searching = $state(false);
   let searchInput = $state("");
-  let searchTerm = $state("");
-  const busy = $derived(operation !== undefined);
+  // Opening the picker reads the first page without a Search submission.
+  let searchTerm = $state<string>();
+  let refreshingSearch = $state(false);
+  const saving = $derived(saveController !== undefined);
+  const busy = $derived(saving || checking);
   const frozen = $derived(
     disabled ||
       busy ||
@@ -144,14 +151,14 @@
     return hasHttpStatus(error, [401, 403, 404]);
   }
   function reset() {
-    operation?.abort();
-    operation = undefined;
+    saveController?.abort();
+    saveController = undefined;
     draft = undefined;
     issue = undefined;
     invalidField = undefined;
     searching = false;
     searchInput = "";
-    searchTerm = "";
+    searchTerm = undefined;
     pendingImages.clear();
   }
   function revoke(fromRead = false) {
@@ -171,7 +178,7 @@
   }
   onDestroy(() => {
     mounted = false;
-    operation?.abort();
+    saveController?.abort();
   });
 
   function readError(error: unknown, fromRead = false) {
@@ -201,8 +208,15 @@
       enabled: open && searching && !!read.data && session.userId === userId,
       onError: readError,
       language: locale,
-      query: searchTerm,
+      query: searchTerm ?? "",
     }),
+  );
+  const retryOrganizations = $derived(showReadRetry(organizations));
+  const submittingSearch = $derived(
+    refreshingSearch ||
+      (searchTerm !== undefined &&
+        organizations.isPending &&
+        !retryOrganizations),
   );
 
   function creditField({ credit, field }: { credit: Credit; field: string }) {
@@ -419,13 +433,14 @@
   }
   async function check() {
     if (!active() || busy || issue?.kind !== "checking") return;
-    operation = new AbortController();
+    const attempt = issue;
+    checking = true;
     try {
-      await reconcile(issue);
+      await reconcile(attempt);
     } finally {
-      operation = undefined;
+      checking = false;
     }
-    void focus(`${id}-issue`);
+    if (issue !== attempt) void focus(`${id}-issue`);
   }
   async function save(): Promise<boolean | undefined> {
     const client = session.client;
@@ -443,9 +458,9 @@
     if (!body) return undefined;
     issue = undefined;
     const controller = new AbortController();
-    operation = controller;
+    saveController = controller;
     const { signal } = controller;
-    let saving = false;
+    let writeStarted = false;
     try {
       for (const [index, credit] of editing.attributions.entries()) {
         const submitted = body.attributions.at(index);
@@ -472,7 +487,7 @@
         submitted.imageChange = { kind: "replace", assetSlugId };
       }
       verifyScope(signal);
-      saving = true;
+      writeStarted = true;
       const data = await saveProjectAttributions({
         client,
         body,
@@ -503,7 +518,7 @@
       session.reportSessionError(error);
       if (denied(error)) revoke();
       else if (
-        saving &&
+        writeStarted &&
         (hasHttpStatus(error, 409) || isUncertainWrite(error))
       ) {
         const attempt: Check = {
@@ -527,7 +542,7 @@
       }
       return false;
     } finally {
-      if (operation === controller) operation = undefined;
+      if (saveController === controller) saveController = undefined;
     }
   }
   function issueMessage() {
@@ -539,11 +554,21 @@
     event.preventDefault();
     if (!(await save()) && issue) await focus(`${id}-issue`);
   }
-  function search(event: SubmitEvent) {
+  async function search(event: SubmitEvent) {
     event.preventDefault();
+    if (frozen || submittingSearch) return;
     const query = searchInput.trim();
-    if (query === searchTerm) void organizations.refetch();
-    else searchTerm = query;
+    if (query !== (searchTerm ?? "")) {
+      searchTerm = query;
+      return;
+    }
+    if (organizations.isFetching) return;
+    refreshingSearch = true;
+    try {
+      await organizations.refetch();
+    } finally {
+      refreshingSearch = false;
+    }
   }
 </script>
 
@@ -568,6 +593,10 @@
 </section>
 
 <EditorDialog
+  internal
+  reopen={() => {
+    if (!disabled) open = true;
+  }}
   bind:open
   {dirty}
   {busy}
@@ -598,31 +627,20 @@
         variant="neutral"
         size="control"
         class="justify-self-start"
-        disabled={read.isFetching}
+        loading={read.isFetching}
         onclick={() => read.refetch()}>{m.project_create_retry()}</Button
       >
+    {:else if showReadRetry(read) && !issue && !busy}
+      <ReadRetry
+        message={m.project_credits_read_failed()}
+        label={m.project_create_retry()}
+        loading={read.isFetching}
+        retry={() => void read.refetch()}
+      />
     {:else if !read.data}
-      {#if read.isError}
-        <p role="alert">{m.project_credits_read_failed()}</p>
-        <Button
-          variant="neutral"
-          size="control"
-          class="justify-self-start"
-          onclick={() => read.refetch()}>{m.project_create_retry()}</Button
-        >
-      {:else}
-        <p role="status">{m.selector_loading()}</p>
-      {/if}
-    {:else}
-      {#if read.isError && !issue}
-        <p role="status">{m.project_credits_read_failed()}</p>
-        <Button
-          variant="neutral"
-          size="control"
-          class="justify-self-start"
-          onclick={() => read.refetch()}>{m.project_create_retry()}</Button
-        >
-      {/if}
+      <LoadingStatus label={m.project_create_options_loading()} />
+    {/if}
+    {#if read.data}
       <form
         id={`${id}-form`}
         novalidate
@@ -749,25 +767,33 @@
                 variant="neutral"
                 size="control"
                 type="submit"
-                disabled={frozen}>{m.explore_search()}</Button
+                loading={submittingSearch}
+                disabled={frozen ||
+                  (organizations.isFetching &&
+                    searchInput.trim() === (searchTerm ?? ""))}
+                >{m.explore_search()}</Button
               >
             </form>
-            {#if organizations.isPending}
-              <p role="status">{m.selector_loading()}</p>
-            {/if}
-            {#if organizations.isError}
-              <p role="status">{m.authoring_action_failed()}</p>
-              <Button
-                variant="neutral"
-                size="control"
-                class="justify-self-start"
-                disabled={frozen}
-                onclick={() =>
-                  organizations.isFetchNextPageError
-                    ? organizations.fetchNextPage()
-                    : organizations.refetch()}
-                >{m.project_create_retry()}</Button
-              >
+            {#if retryOrganizations && !refreshingSearch}
+              <fieldset disabled={frozen}>
+                <ReadRetry
+                  message={m.authoring_action_failed()}
+                  label={m.project_create_retry()}
+                  loading={organizations.isFetching}
+                  retry={() =>
+                    void (organizations.isFetchNextPageError
+                      ? organizations.fetchNextPage()
+                      : organizations.refetch())}
+                />
+              </fieldset>
+            {:else if organizations.isPending}
+              {#if submittingSearch}
+                <p class="sr-only" role="status"
+                  >{m.project_create_options_loading()}</p
+                >
+              {:else}
+                <LoadingStatus label={m.project_create_options_loading()} />
+              {/if}
             {/if}
             {#if organizations.data}
               {@const choices = organizations.data.pages.flatMap(
@@ -794,12 +820,14 @@
                   {/each}
                 </ul>
               {/if}
-              {#if organizations.hasNextPage && !organizations.isFetchNextPageError}
+              {#if organizations.hasNextPage && !retryOrganizations}
                 <Button
                   variant="neutral"
                   size="control"
                   class="justify-self-start"
-                  disabled={frozen || organizations.isFetching}
+                  disabled={frozen ||
+                    (organizations.isFetching &&
+                      !organizations.isFetchingNextPage)}
                   loading={organizations.isFetchingNextPage}
                   onclick={() => organizations.fetchNextPage()}
                   >{m.selector_load_more()}</Button
@@ -813,14 +841,14 @@
   </div>
   {#snippet footer(requestCancel)}
     <div class="grid w-full gap-3">
-      {#if issue}
+      {#if issue && !saving}
         <p id={`${id}-issue`} role="alert" tabindex="-1">{issueMessage()}</p>
         {#if issue.kind === "checking"}
           <Button
             variant="neutral"
             size="control"
             class="justify-self-start"
-            disabled={busy}
+            loading={checking}
             onclick={check}>{m.project_create_check_again()}</Button
           >
         {:else if issue.kind === "conflict"}
@@ -850,7 +878,7 @@
             type="submit"
             form={`${id}-form`}
             disabled={frozen || !dirty || pendingImages.size > 0}
-            loading={busy}>{m.project_credits_save()}</Button
+            loading={saving}>{m.project_credits_save()}</Button
           >
         {/if}
       </div>

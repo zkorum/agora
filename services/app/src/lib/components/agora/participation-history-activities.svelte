@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import { historyActivityGrid } from "$ui/agora/directory-grid.js";
   import ProjectUnlistedLabel from "$ui/agora/project-unlisted-label.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
@@ -122,12 +123,7 @@
     {/snippet}
   </CollectionTable>
 {:else}
-  <div
-    class="
-      grid gap-4
-      @min-[54rem]:grid-cols-2
-    "
-  >
+  <div class={historyActivityGrid}>
     {#each rows as row (row.key)}
       <article
         class="

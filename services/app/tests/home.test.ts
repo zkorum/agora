@@ -77,11 +77,11 @@ test.describe("home server rendering", () => {
     await page.goto(managementProject);
     const back = page
       .getByRole("banner")
-      .getByRole("link", { name: messages.project_create_back, exact: true });
-    await expect(back).toBeVisible();
+      .getByRole("link", { name: messages.app_nav_projects, exact: true });
+    await expect(back).toHaveText(messages.app_nav_projects);
     await expect(
       page.getByRole("link", {
-        name: messages.project_create_back,
+        name: messages.app_nav_projects,
         exact: true,
       }),
     ).toHaveCount(1);

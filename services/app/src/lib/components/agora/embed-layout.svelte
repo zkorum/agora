@@ -63,7 +63,8 @@
   inert={preview}
   class={[
     `
-      relative h-dvh overflow-auto bg-sky-off-white text-ink-dark
+      relative h-(--viewport-height) overflow-auto bg-sky-off-white
+      text-ink-dark
       max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
     `,
     participantActionPlacement,

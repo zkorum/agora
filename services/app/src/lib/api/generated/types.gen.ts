@@ -15056,6 +15056,7 @@ export type PostApiV1ConversationDraftQvSaveData = {
                 draftSeedItemSlugId: string;
             }>;
             itemOrder?: Array<string>;
+            switchTo?: 'qv';
         };
     };
     path?: never;
@@ -15385,6 +15386,7 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                 draftSeedItemSlugId: string;
             }>;
             itemOrder?: Array<string>;
+            switchTo?: 'bws' | 'pairwise';
         };
     };
     path?: never;
@@ -19860,6 +19862,7 @@ export type PostApiV1OrganizationManagementCreateData = {
     body: {
         organizationSlugId: string;
         displayName: string;
+        organizationHandle?: string & string;
         defaultLanguageCode: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
     };
     path?: never;
@@ -20475,6 +20478,8 @@ export type PostApiV1ProjectManagementCreateOptionsResponses = {
         organizations: Array<{
             organizationSlugId: string;
             name: string;
+            organizationHandle?: string;
+            imageUrl?: string;
         }>;
         defaultOwnerOrganizationSlugId?: string;
     };
@@ -20637,6 +20642,14 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
         content?: {
             projectTitle: string;
             body: string;
+        };
+        defaults?: {
+            preModerationEnabled?: boolean;
+            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
+            languageSettings: {
+                dynamicTranslationEnabled: boolean;
+                targetLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
+            };
         };
         contact?: {
             email: string;
@@ -22660,6 +22673,7 @@ export type PostApiV1ProjectManagementOwnershipReadResponses = {
         owners: Array<{
             organizationSlugId: string;
             organizationHandle?: string;
+            imageUrl?: string;
             name: string;
         }>;
         senderSlugIds: Array<string>;
@@ -22669,15 +22683,18 @@ export type PostApiV1ProjectManagementOwnershipReadResponses = {
             sender: {
                 organizationSlugId: string;
                 organizationHandle?: string;
+                imageUrl?: string;
                 name: string;
             };
-            recipient: {
+            recipient?: {
                 organizationSlugId: string;
                 organizationHandle?: string;
+                imageUrl?: string;
                 name: string;
             };
             createdAt: string;
             expiresAt: string;
+            recipientEmail?: string;
         }>;
     };
 };
@@ -22702,6 +22719,7 @@ export type PostApiV1ProjectManagementOwnershipSearchResponses = {
     200: Array<{
         organizationSlugId: string;
         organizationHandle?: string;
+        imageUrl?: string;
         name: string;
         websiteUrl?: string;
         action: 'owner' | 'pending' | 'add' | 'invite';
@@ -22734,6 +22752,40 @@ export type PostApiV1ProjectManagementOwnershipChangeResponses = {
 
 export type PostApiV1ProjectManagementOwnershipChangeResponse = PostApiV1ProjectManagementOwnershipChangeResponses[keyof PostApiV1ProjectManagementOwnershipChangeResponses];
 
+export type PostApiV1ProjectManagementOwnershipEmailData = {
+    body: {
+        projectSlugId: string;
+        senderSlugId: string;
+        email: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/management/ownership/email';
+};
+
+export type PostApiV1ProjectManagementOwnershipEmailErrors = {
+    /**
+     * Default Response
+     */
+    422: {
+        status: 'invalid' | 'disposable';
+    };
+};
+
+export type PostApiV1ProjectManagementOwnershipEmailError = PostApiV1ProjectManagementOwnershipEmailErrors[keyof PostApiV1ProjectManagementOwnershipEmailErrors];
+
+export type PostApiV1ProjectManagementOwnershipEmailResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'pending';
+        invitationSlugId: string;
+    };
+};
+
+export type PostApiV1ProjectManagementOwnershipEmailResponse = PostApiV1ProjectManagementOwnershipEmailResponses[keyof PostApiV1ProjectManagementOwnershipEmailResponses];
+
 export type PostApiV1ProjectManagementOwnershipIncomingData = {
     body: {
         [key: string]: never;
@@ -22753,11 +22805,13 @@ export type PostApiV1ProjectManagementOwnershipIncomingResponses = {
         sender: {
             organizationSlugId: string;
             organizationHandle?: string;
+            imageUrl?: string;
             name: string;
         };
-        recipient: {
+        recipient?: {
             organizationSlugId: string;
             organizationHandle?: string;
+            imageUrl?: string;
             name: string;
         };
         createdAt: string;
@@ -22786,16 +22840,25 @@ export type PostApiV1ProjectManagementOwnershipReviewResponses = {
         sender: {
             organizationSlugId: string;
             organizationHandle?: string;
+            imageUrl?: string;
             name: string;
         };
-        recipient: {
+        recipient?: {
             organizationSlugId: string;
             organizationHandle?: string;
+            imageUrl?: string;
             name: string;
         };
         createdAt: string;
         expiresAt: string;
         status: 'pending';
+        organizations?: Array<{
+            organizationSlugId: string;
+            organizationHandle?: string;
+            imageUrl?: string;
+            name: string;
+            alreadyOwner: boolean;
+        }>;
     } | {
         projectSlugId: string;
         status: 'accepted';
@@ -22834,6 +22897,7 @@ export type PostApiV1ProjectManagementOwnershipDecideData = {
     body: {
         invitationSlugId: string | string;
         decision: 'accept' | 'decline' | 'cancel';
+        targetSlugId?: string;
     };
     path?: never;
     query?: never;
@@ -22883,9 +22947,9 @@ export type PostApiV1OrganizationDirectoryResponse = PostApiV1OrganizationDirect
 
 export type PostApiV1OrganizationProfileData = {
     body: {
-        organizationHandle: string & string;
         query?: string;
         after?: string;
+        organizationHandle: string & string;
     };
     path?: never;
     query?: never;
@@ -22899,6 +22963,35 @@ export type PostApiV1OrganizationProfileResponses = {
     200: {
         found: false;
     } | {
+        projects: Array<{
+            translation?: {
+                sourceVersion: string | string;
+                mode: 'original' | 'translated';
+                status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                alternate?: {
+                    title: string;
+                    subtitle?: string;
+                    bodyHtml?: string;
+                    bodyPlainText?: string;
+                };
+            };
+            publicSlug: string;
+            title: string;
+            description?: string;
+            sourceVersion: string;
+            createdAt: string;
+            imageUrl?: string;
+            conversationCount: number;
+            weeklyParticipantCount?: number;
+            credits: Array<{
+                role: 'project_owner' | 'partner' | 'sponsor';
+                displayName: string;
+                organizationHandle?: string & string;
+                organizationSlugId?: string;
+                imageUrl?: string;
+            }>;
+        }>;
+        next?: string;
         found: true;
         profile: {
             organizationSlugId: string;
@@ -22910,17 +23003,30 @@ export type PostApiV1OrganizationProfileResponses = {
             projectCount: number;
             coverImageUrl?: string;
         };
-        projects: Array<{
-            publicSlug: string;
-            sourceVersion: string;
-            title: string;
-            description?: string;
-        }>;
-        next?: string;
     };
 };
 
 export type PostApiV1OrganizationProfileResponse = PostApiV1OrganizationProfileResponses[keyof PostApiV1OrganizationProfileResponses];
+
+export type PostApiV1OrganizationHandleSuggestData = {
+    body: {
+        organizationHandle: string & string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/organization/handle/suggest';
+};
+
+export type PostApiV1OrganizationHandleSuggestResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        organizationHandle: string & string;
+    };
+};
+
+export type PostApiV1OrganizationHandleSuggestResponse = PostApiV1OrganizationHandleSuggestResponses[keyof PostApiV1OrganizationHandleSuggestResponses];
 
 export type PostApiV1OrganizationHandleGetData = {
     body: {
@@ -22979,6 +23085,7 @@ export type PostApiV1OrganizationProfileEditGetResponses = {
      */
     200: {
         organizationHandle: string & string;
+        websiteUrl?: string;
         defaultLanguageCode: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
         original: {
             displayName: string;
@@ -23008,6 +23115,7 @@ export type PostApiV1OrganizationProfileEditSaveData = {
     body: {
         organizationSlugId: string;
         expectedRevision: string;
+        websiteUrl?: string | '';
         original?: {
             displayName: string;
             description: string;
@@ -23041,6 +23149,7 @@ export type PostApiV1OrganizationProfileEditSaveResponses = {
      */
     200: {
         organizationHandle: string & string;
+        websiteUrl?: string;
         defaultLanguageCode: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
         original: {
             displayName: string;

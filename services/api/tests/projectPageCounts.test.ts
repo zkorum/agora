@@ -300,12 +300,8 @@ describe("project published participation counts", () => {
             reader,
             organizationHandle: "council",
         });
-        expect(page).toMatchObject({
-            found: true,
-            profile: { projectCount: 1 },
-            projects: [{ publicSlug: "public-project" }],
-        });
-        expect(await searchProjects("council")).toMatchObject([
+        const cards = await searchProjects("council");
+        expect(cards).toMatchObject([
             {
                 publicSlug: "public-project",
                 conversationCount: 1,
@@ -315,6 +311,18 @@ describe("project published participation counts", () => {
                 ],
             },
         ]);
+        expect(page).toMatchObject({
+            found: true,
+            profile: { projectCount: 1 },
+            projects: cards,
+        });
+        expect(
+            await organizationProfile({
+                reader,
+                organizationHandle: "council",
+                query: "council",
+            }),
+        ).toMatchObject({ projects: [] });
         await db
             .update(organizationTable)
             .set({ deletedAt: new Date() })
@@ -323,6 +331,90 @@ describe("project published participation counts", () => {
         expect((await organizationDirectory({ reader })).organizations).toEqual(
             [],
         );
+    });
+
+    it("continues a profile search from title to description matches without losing its credit scope", async () => {
+        await db.insert(organizationTable).values({
+            slug: "river-council",
+            displayName: "River Council",
+            defaultLanguageCode: "en",
+            isFullImagePath: false,
+            directoryVisibility: "listed",
+        });
+        await db.insert(organizationHandleTable).values({
+            organizationId: 1,
+            handle: "river-council",
+            isCurrent: true,
+        });
+        const projects = await db
+            .insert(projectTable)
+            .values(
+                Array.from({ length: 25 }, (_, i) => ({
+                    slug: `bridge-${i}`,
+                    title: i === 24 ? "River crossing" : `Bridge ${i}`,
+                    directoryVisibility: "listed" as const,
+                    createdAt: new Date("2026-10-01T00:00:00Z"),
+                })),
+            )
+            .returning();
+        const contents = await db
+            .insert(projectContentTable)
+            .values(
+                projects.map(({ id, title }) => ({
+                    projectId: id,
+                    title,
+                    body: "<p>Help design the bridge.</p>",
+                    bodyPlainText: "Help design the bridge.",
+                })),
+            )
+            .returning();
+        for (const { id, projectId } of contents)
+            await db
+                .update(projectTable)
+                .set({ currentContentId: id })
+                .where(eq(projectTable.id, projectId));
+        await db.insert(projectPublicSlugTable).values([
+            ...projects.map(({ id, slug }) => ({
+                projectId: id,
+                slug,
+                isCurrent: true,
+            })),
+            { projectId: 1, slug: "other-bridge", isCurrent: true },
+        ]);
+        await db
+            .update(projectContentTable)
+            .set({ title: "Uncredited bridge" })
+            .where(eq(projectContentTable.projectId, 1));
+        await db.insert(projectOrganizationOwnershipTable).values(
+            projects.map(({ id }) => ({
+                projectId: id,
+                organizationId: 1,
+            })),
+        );
+        const input = {
+            reader: { db, ...settings },
+            organizationHandle: "river-council",
+            query: "bridge",
+        };
+        const first = await organizationProfile(input);
+        if (!first.found || !first.next)
+            throw new Error("Expected another page");
+        expect(first.projects).toHaveLength(24);
+        expect(first.projects.at(-1)?.publicSlug).toBe("bridge-0");
+        expect(
+            await organizationProfile({ ...input, after: first.next }),
+        ).toMatchObject({
+            profile: { projectCount: 25 },
+            projects: [{ publicSlug: "bridge-24" }],
+            next: undefined,
+        });
+        await expect(
+            organizationProfile({
+                ...input,
+                query: "crossing",
+                after: first.next,
+            }),
+        ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     it("searches only the displayed project description, including an intentionally empty translation", async () => {

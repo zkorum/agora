@@ -23,6 +23,7 @@ export const apiTests = [
   "**/organization-memberships.test.ts",
   "**/organization-settings.test.ts",
   "**/project-ownership-invitation.test.ts",
+  "**/project-ownership-settings.test.ts",
   "**/organization-roster.test.ts",
   "**/notifications.test.ts",
 ];

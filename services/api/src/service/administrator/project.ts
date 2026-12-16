@@ -12,7 +12,7 @@ import { isSiteOrgAdminAccount } from "../authUtil.js";
 import { retireUnusedExternalOrganizations } from "../projectAttributions.js";
 import { isDeepStrictEqual } from "node:util";
 import { Dto } from "@/shared/types/dto.js";
-import { and, asc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationTable,
@@ -28,7 +28,6 @@ import {
     projectExternalOrganizationLocalizationTable,
     projectOrganizationAttributionTable,
     projectOrganizationOwnershipTable,
-    projectOwnershipInvitationTable,
     projectPublicSlugTable,
     projectTable,
     projectTranslationTargetLanguageTable,
@@ -90,6 +89,7 @@ import {
 } from "@/shared-backend/db.js";
 import {
     lockListedProjectOrganizations,
+    revokeProjectOwnershipInvitations,
     withProjectOwnershipTransaction,
     type ProjectOwnershipDatabase,
 } from "../projectOwnership.js";
@@ -2103,10 +2103,12 @@ type ProjectSettingsSave = z.infer<
 type ProjectDefaultsSaveResult = z.infer<
     typeof Dto.saveManagedProjectDefaultsResponse
 >;
-type ProjectDefaultsBlockReason = Extract<
-    ProjectDefaultsSaveResult,
-    { kind: "blocked" }
->["reason"];
+interface ProjectSettingsWrite {
+    db: ProjectOwnershipDatabase;
+    userId: string;
+    googleCloudCredentials: GoogleCloudCredentials | undefined;
+    enqueueTranslationWork: (workIds: number[]) => Promise<void>;
+}
 interface ProjectSettingsScope {
     db: PostgresTransaction;
     userId: string;
@@ -2224,160 +2226,138 @@ export async function getProjectManagementSettings({
 }
 
 export async function saveManagedProjectDefaults({
-    db,
-    userId,
+    request: { projectSlugId, editToken, ...defaults },
+    ...scope
+}: ProjectSettingsWrite & {
+    request: z.infer<typeof Dto.saveManagedProjectDefaultsRequest>;
+}): Promise<ProjectDefaultsSaveResult> {
+    return await saveProjectSettingsBatch({
+        ...scope,
+        request: { projectSlugId, editToken, defaults },
+    });
+}
+
+async function applyManagedProjectDefaults({
+    tx,
+    current: { project, settings },
     request,
     googleCloudCredentials,
-    enqueueTranslationWork,
+    replacingContent,
+    now,
 }: {
-    db: ProjectOwnershipDatabase;
-    userId: string;
-    request: z.infer<typeof Dto.saveManagedProjectDefaultsRequest>;
+    tx: PostgresTransaction;
+    current: Awaited<ReturnType<typeof readProjectSettings>>;
+    request: NonNullable<ProjectSettingsSave["defaults"]>;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
-    enqueueTranslationWork: (workIds: number[]) => Promise<void>;
-}): Promise<ProjectDefaultsSaveResult> {
-    const { result, workIds } = await withProjectOwnershipTransaction({
-        db,
-        operation: async (tx): Promise<{
-            result: ProjectDefaultsSaveResult;
-            workIds: number[];
-        }> => {
-            const scope = {
-                db: tx,
-                userId,
-                projectSlugId: request.projectSlugId,
-            };
-            const { project, settings } = await readProjectSettings(scope);
-            if (request.editToken !== settings.editToken)
-                throw httpErrors.conflict("Project settings changed");
+    replacingContent: boolean;
+    now: Date;
+}): Promise<{ workIds: number[]; languageChanged: boolean }> {
+    const { dynamicTranslationEnabled, targetLanguageCodes } =
+        request.languageSettings;
+    const previousTargets = settings.languageSettings.targetLanguageCodes;
+    const languageChanged =
+        dynamicTranslationEnabled !== project.dynamicTranslationEnabled ||
+        previousTargets.length !== targetLanguageCodes.length ||
+        targetLanguageCodes.some((code) => !previousTargets.includes(code));
+    if (
+        !languageChanged &&
+        (request.preModerationEnabled ?? project.preModerationEnabled) ===
+            project.preModerationEnabled &&
+        request.participationMode === project.participationMode
+    )
+        return { languageChanged, workIds: [] };
 
-            const blocked = (
-                reason: ProjectDefaultsBlockReason,
-            ): {
-                result: ProjectDefaultsSaveResult;
-                workIds: number[];
-            } => ({
-                result: { kind: "blocked", reason },
-                workIds: [],
-            });
-            if (
-                project.emailUpdatesEnabled &&
-                request.participationMode !== project.participationMode &&
-                request.participationMode !== "email_verification"
-            )
-                return blocked("email_updates");
+    await tx
+        .update(projectTable)
+        .set({
+            participationMode: request.participationMode,
+            preModerationEnabled: request.preModerationEnabled,
+            dynamicTranslationEnabled,
+            updatedAt: now,
+        })
+        .where(eq(projectTable.id, project.id));
 
-            const { dynamicTranslationEnabled, targetLanguageCodes } =
-                request.languageSettings;
-            const previousTargets =
-                settings.languageSettings.targetLanguageCodes;
-            const languageChanged =
-                dynamicTranslationEnabled !== project.dynamicTranslationEnabled ||
-                previousTargets.length !== targetLanguageCodes.length ||
-                targetLanguageCodes.some(
-                    (code) => !previousTargets.includes(code),
-                );
-            const source = project.content;
-            const bodyPlainText =
-                source?.bodyPlainText ??
-                htmlToCountedTextWithWarning({
-                    html: settings.body,
-                    context: "project localization requirement",
-                });
-            if (
-                !languageChanged &&
-                (request.preModerationEnabled ?? project.preModerationEnabled) === project.preModerationEnabled &&
-                request.participationMode === project.participationMode
-            )
-                return { result: { kind: "saved", settings }, workIds: [] };
-
-            const now = new Date();
-            await tx
-                .update(projectTable)
-                .set({
-                    participationMode: request.participationMode,
-                    preModerationEnabled: request.preModerationEnabled,
-                    dynamicTranslationEnabled,
-                    updatedAt: now,
-                })
-                .where(eq(projectTable.id, project.id));
-
-            const sourceLanguageMetadata =
-                source && dynamicTranslationEnabled && !project.dynamicTranslationEnabled
-                    ? await resolveProjectContentLanguageMetadata({
-                          projectTitle: source.title,
-                          subtitle: source.subtitle,
-                          bodyPlainText,
-                          googleCloudCredentials,
-                          useGoogleLanguageDetection: true,
-                      })
-                    : undefined;
-            if (source && sourceLanguageMetadata) {
-                await tx
-                    .update(projectContentTable)
-                    .set(contentLanguageMetadataUpdateValues(sourceLanguageMetadata))
-                    .where(eq(projectContentTable.id, source.id));
-            }
-            const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
-                languageSettings: {
-                    dynamicTranslationEnabled,
-                    defaultLanguageCode:
-                        sourceLanguageToDisplayLanguage({
-                            sourceLanguageCode:
-                                (sourceLanguageMetadata ?? source)?.sourceLanguageCode ?? null,
-                        }) ?? getImplicitDefaultDisplayLanguage(),
-                    targetLanguageCodes,
-                },
-            });
-            let inheritedWorkIds: number[] = [];
-            if (languageChanged) {
-                await writeProjectLanguageTargets({
-                    db: tx,
-                    projectId: project.id,
-                    targetLanguageCodes,
-                    now,
-                });
-                inheritedWorkIds = await refreshInheritedConversationLanguageSettings({
-                    db: tx,
-                    projectId: project.id,
-                    dynamicTranslationEnabled,
-                    targetLanguageCodes: targetLanguagePolicy.effectiveTargetLanguageCodes,
-                    now,
-                });
-            }
-            const workIds = source && languageChanged && dynamicTranslationEnabled
-                ? await createEagerContentTranslationWorkForKnownProject({
-                      db: tx,
-                      source: {
-                          ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata ?? source),
-                          projectId: project.id,
-                          projectSlug: project.slug,
-                          contentId: source.id,
-                          publicId: source.publicId,
-                          title: source.title,
-                          subtitle: source.subtitle,
-                          body: source.body,
-                          dynamicTranslationEnabled,
-                      },
-                      targetLanguagePolicy,
-                      now,
-                      log,
-                  })
-                : [];
-            return {
-                result: {
-                    kind: "saved",
-                    settings: (await readProjectSettings(scope)).settings,
-                },
-                workIds: inheritedWorkIds.concat(workIds),
-            };
+    if (!languageChanged) return { languageChanged, workIds: [] };
+    await writeProjectLanguageTargets({
+        db: tx,
+        projectId: project.id,
+        targetLanguageCodes,
+        now,
+    });
+    // Resolve the new text's language and schedule inherited translations only once.
+    if (replacingContent) return { languageChanged, workIds: [] };
+    const source = project.content;
+    const sourceLanguageMetadata =
+        source &&
+        dynamicTranslationEnabled &&
+        !project.dynamicTranslationEnabled
+            ? await resolveProjectContentLanguageMetadata({
+                  projectTitle: source.title,
+                  subtitle: source.subtitle,
+                  bodyPlainText:
+                      source.bodyPlainText ??
+                      htmlToCountedTextWithWarning({
+                          html: settings.body,
+                          context: "project localization requirement",
+                      }),
+                  googleCloudCredentials,
+                  useGoogleLanguageDetection: true,
+              })
+            : undefined;
+    if (source && sourceLanguageMetadata) {
+        await tx
+            .update(projectContentTable)
+            .set(contentLanguageMetadataUpdateValues(sourceLanguageMetadata))
+            .where(eq(projectContentTable.id, source.id));
+    }
+    const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
+        languageSettings: {
+            dynamicTranslationEnabled,
+            defaultLanguageCode:
+                sourceLanguageToDisplayLanguage({
+                    sourceLanguageCode:
+                        (sourceLanguageMetadata ?? source)
+                            ?.sourceLanguageCode ?? null,
+                }) ?? getImplicitDefaultDisplayLanguage(),
+            targetLanguageCodes,
         },
     });
-    await wakeTranslationWorker({
-        workIds,
-        enqueueTranslationWork,
-    });
-    return result;
+    const inheritedWorkIds = await refreshInheritedConversationLanguageSettings(
+        {
+            db: tx,
+            projectId: project.id,
+            dynamicTranslationEnabled,
+            targetLanguageCodes:
+                targetLanguagePolicy.effectiveTargetLanguageCodes,
+            now,
+        },
+    );
+    const workIds =
+        source && dynamicTranslationEnabled
+            ? await createEagerContentTranslationWorkForKnownProject({
+                  db: tx,
+                  source: {
+                      ...contentLanguageMetadataUpdateValues(
+                          sourceLanguageMetadata ?? source,
+                      ),
+                      projectId: project.id,
+                      projectSlug: project.slug,
+                      contentId: source.id,
+                      publicId: source.publicId,
+                      title: source.title,
+                      subtitle: source.subtitle,
+                      body: source.body,
+                      dynamicTranslationEnabled,
+                  },
+                  targetLanguagePolicy,
+                  now,
+                  log,
+              })
+            : [];
+    return {
+        workIds: inheritedWorkIds.concat(workIds),
+        languageChanged,
+    };
 }
 
 async function saveManagedProjectContent({
@@ -2386,15 +2366,18 @@ async function saveManagedProjectContent({
     content,
     googleCloudCredentials,
     now,
+    languageChanged,
+    languageSettings,
 }: {
     db: PostgresTransaction;
     current: Awaited<ReturnType<typeof readProjectSettings>>;
     content: NonNullable<ProjectSettingsSave["content"]>;
+    languageChanged: boolean;
+    languageSettings: ProjectSettings["languageSettings"];
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     now: Date;
 }): Promise<number[]> {
-    const { targetLanguageCodes, dynamicTranslationEnabled } =
-        settings.languageSettings;
+    const { targetLanguageCodes, dynamicTranslationEnabled } = languageSettings;
     const { body, bodyPlainText } = sanitizeProjectBody(content.body);
     const subtitle = project.content?.subtitle ?? null;
 
@@ -2403,7 +2386,7 @@ async function saveManagedProjectContent({
         settings.projectTitle !== content.projectTitle ||
         project.content.body !== (body ?? null);
     const sourceLanguageMetadata =
-        sourceChanged || project.content === null
+        sourceChanged || languageChanged || project.content === null
             ? await resolveProjectContentLanguageMetadata({
                   projectTitle: content.projectTitle,
                   subtitle,
@@ -2472,6 +2455,7 @@ async function saveManagedProjectContent({
     // Editing the original text can change the detected language even when
     // the facilitator made no explicit change to the project defaults.
     const inheritedWorkIds =
+        languageChanged ||
         targetLanguagePolicy.detectedTargetLanguageCode !== previousDefault
             ? await refreshInheritedConversationLanguageSettings({
                   db,
@@ -2483,43 +2467,54 @@ async function saveManagedProjectContent({
               })
             : [];
     if (!dynamicTranslationEnabled) return inheritedWorkIds;
-    const projectWorkIds = await createEagerContentTranslationWorkForKnownProject({
-        db,
-        source: {
-            ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
-            projectId: project.id,
-            projectSlug: project.slug,
-            contentId: savedContent.id,
-            publicId: savedContent.publicId,
-            title: content.projectTitle,
-            subtitle,
-            body: body ?? null,
-            dynamicTranslationEnabled:
-                targetLanguagePolicy.dynamicTranslationEnabled,
-        },
-        targetLanguagePolicy,
-        now,
-        log,
-    });
+    const projectWorkIds =
+        await createEagerContentTranslationWorkForKnownProject({
+            db,
+            source: {
+                ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
+                projectId: project.id,
+                projectSlug: project.slug,
+                contentId: savedContent.id,
+                publicId: savedContent.publicId,
+                title: content.projectTitle,
+                subtitle,
+                body: body ?? null,
+                dynamicTranslationEnabled:
+                    targetLanguagePolicy.dynamicTranslationEnabled,
+            },
+            targetLanguagePolicy,
+            now,
+            log,
+        });
     return inheritedWorkIds.concat(projectWorkIds);
 }
 
-export async function saveProjectManagementSettings({
+export async function saveProjectManagementSettings(
+    input: ProjectSettingsWrite & { request: ProjectSettingsSave },
+): Promise<ProjectSettings> {
+    const result = await saveProjectSettingsBatch(input);
+    if (result.kind === "blocked")
+        throw httpErrors.conflict("Email updates require email verification");
+    return result.settings;
+}
+
+async function saveProjectSettingsBatch({
     db,
     userId,
     request,
     googleCloudCredentials,
     enqueueTranslationWork,
-}: {
-    db: ProjectOwnershipDatabase;
-    userId: string;
+}: ProjectSettingsWrite & {
     request: ProjectSettingsSave;
-    googleCloudCredentials: GoogleCloudCredentials | undefined;
-    enqueueTranslationWork: (workIds: number[]) => Promise<void>;
-}): Promise<ProjectSettings> {
-    const { settings, workIds } = await withProjectOwnershipTransaction({
+}): Promise<ProjectDefaultsSaveResult> {
+    const { result, workIds } = await withProjectOwnershipTransaction({
         db,
-        operation: async (tx) => {
+        operation: async (
+            tx,
+        ): Promise<{
+            result: ProjectDefaultsSaveResult;
+            workIds: number[];
+        }> => {
             const scope = {
                 db: tx,
                 userId,
@@ -2527,29 +2522,63 @@ export async function saveProjectManagementSettings({
             };
             const current = await readProjectSettings(scope);
             const changesSettings =
-                request.content !== undefined || request.contact !== undefined;
-            if (changesSettings && request.editToken !== current.settings.editToken)
+                request.content !== undefined ||
+                request.contact !== undefined ||
+                request.defaults !== undefined;
+            if (
+                changesSettings &&
+                request.editToken !== current.settings.editToken
+            )
                 throw httpErrors.conflict("Project settings changed");
 
+            if (
+                request.defaults &&
+                current.project.emailUpdatesEnabled &&
+                request.defaults.participationMode !==
+                    current.project.participationMode &&
+                request.defaults.participationMode !== "email_verification"
+            )
+                return {
+                    result: { kind: "blocked", reason: "email_updates" },
+                    workIds: [],
+                };
+
             const now = new Date();
-            // Serialize project edits, including two first-time contact inserts,
-            // before touching content or contact rows.
-            if (changesSettings) {
+            // Serialize two first-time contact inserts against the same project.
+            if (
+                request.content !== undefined ||
+                request.contact !== undefined
+            ) {
                 await tx
                     .update(projectTable)
                     .set({ updatedAt: now })
                     .where(eq(projectTable.id, current.project.id));
             }
-            const workIds =
-                request.content === undefined
-                    ? []
-                    : await saveManagedProjectContent({
-                          db: tx,
-                          current,
-                          content: request.content,
-                          googleCloudCredentials,
-                          now,
-                      });
+            const { workIds, languageChanged } = request.defaults
+                ? await applyManagedProjectDefaults({
+                      tx,
+                      current,
+                      request: request.defaults,
+                      googleCloudCredentials,
+                      replacingContent: request.content !== undefined,
+                      now,
+                  })
+                : { workIds: [], languageChanged: false };
+            if (request.content !== undefined) {
+                workIds.push(
+                    ...(await saveManagedProjectContent({
+                        db: tx,
+                        current,
+                        content: request.content,
+                        googleCloudCredentials,
+                        languageChanged,
+                        languageSettings:
+                            request.defaults?.languageSettings ??
+                            current.settings.languageSettings,
+                        now,
+                    })),
+                );
+            }
             if (request.contact !== undefined) {
                 const { contact, project } = current;
                 if (request.contact === null) {
@@ -2617,13 +2646,16 @@ export async function saveProjectManagementSettings({
                 workIds.push(...savedSurvey.workIds);
             }
             return {
-                settings: (await readProjectSettings(scope)).settings,
+                result: {
+                    kind: "saved",
+                    settings: (await readProjectSettings(scope)).settings,
+                },
                 workIds,
             };
         },
     });
     await wakeTranslationWorker({ workIds, enqueueTranslationWork });
-    return settings;
+    return result;
 }
 
 export async function updateProjectSlug({
@@ -3142,6 +3174,7 @@ async function editProject({
             ),
         )
         .returning({
+            ownershipId: projectOrganizationOwnershipTable.id,
             organizationId: projectOrganizationOwnershipTable.organizationId,
         });
     const newOwners = requestedOwnerIds.filter((id) => !activeOwnerIds.has(id));
@@ -3153,32 +3186,12 @@ async function editProject({
             })),
         );
     if (removedOwners.length > 0) {
-        const removedIds = removedOwners.map(
-            ({ organizationId }) => organizationId,
-        );
-        await tx
-            .update(projectOwnershipInvitationTable)
-            // Issuance uses the database clock; its resolution must not predate it.
-            .set({ status: "revoked", resolvedAt: sql`clock_timestamp()` })
-            .where(
-                and(
-                    eq(
-                        projectOwnershipInvitationTable.projectId,
-                        project.projectId,
-                    ),
-                    eq(projectOwnershipInvitationTable.status, "pending"),
-                    or(
-                        inArray(
-                            projectOwnershipInvitationTable.invitingOrganizationId,
-                            removedIds,
-                        ),
-                        inArray(
-                            projectOwnershipInvitationTable.targetOrganizationId,
-                            removedIds,
-                        ),
-                    ),
-                ),
-            );
+        await revokeProjectOwnershipInvitations({
+            db: tx,
+            projectId: project.projectId,
+            userId,
+            removed: removedOwners,
+        });
     }
 
     if (languageChanged) {

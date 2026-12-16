@@ -65,6 +65,7 @@
 {/snippet}
 
 <Dialog
+  internal
   headingRole="compact"
   variant="reader"
   bind:contentRef={reader}

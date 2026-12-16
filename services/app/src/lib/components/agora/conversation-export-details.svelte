@@ -10,6 +10,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -125,12 +126,19 @@
   let downloading = $state(false);
   let downloadUnavailable = $state(false);
   let refreshRevision = $state(0);
+  let refreshing = $state(false);
   async function refresh() {
+    if (refreshing || downloading || detail.isFetching) return;
+    refreshing = true;
     downloadUnavailable = false;
-    await detail.refetch();
-    // Recheck the separate report admission on manual refresh, not on
-    // every processing poll.
-    refreshRevision++;
+    try {
+      await detail.refetch();
+      // Recheck the separate report admission on manual refresh, not on
+      // every processing poll.
+      refreshRevision++;
+    } finally {
+      refreshing = false;
+    }
   }
   async function download() {
     if (downloading || detail.isFetching) return;
@@ -184,7 +192,7 @@
         variant="outline"
         size="control"
         loading={downloading}
-        disabled={detail.isFetching}
+        disabled={!downloading && detail.isFetching}
         class="max-w-full text-start wrap-anywhere whitespace-normal"
         onclick={download}
       >
@@ -239,14 +247,18 @@
     <Button
       variant="neutral"
       size="control"
-      disabled={detail.isFetching}
+      loading={refreshing}
+      disabled={!refreshing && (detail.isFetching || downloading)}
       onclick={refresh}
     >
-      <span class="icon-[lucide--refresh-cw] size-4" aria-hidden="true"></span>
+      {#if !refreshing}<span
+          class="icon-[lucide--refresh-cw] size-4"
+          aria-hidden="true"
+        ></span>{/if}
       {m.conversation_export_refresh()}
     </Button>
   </div>
-  {#if detail.isError}
+  {#if showReadRetry(detail)}
     <p role="alert">{m.conversation_export_read_error()}</p>
   {:else if detail.data?.status === "unavailable"}
     <p role="alert">{m.conversation_export_unavailable()}</p>
@@ -284,7 +296,7 @@
     {#if analysis}
       {#key refreshRevision}{@render analysis()}{/key}
     {/if}
-  {:else if detail.isPending}
+  {:else if detail.isPending && !showReadRetry(detail)}
     <p role="status">{m.conversation_export_loading()}</p>
   {/if}
 </div>

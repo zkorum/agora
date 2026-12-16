@@ -18,15 +18,13 @@
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import Panel from "$ui/shared/panel.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { organizationHandle } from "../../../../../shared/src/types/organization-handles.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import OrganizationHandleField from "./organization-handle-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let { organizationSlugId }: { organizationSlugId: string } = $props();
@@ -53,6 +51,12 @@
   >("idle");
   const value = $derived(draft?.value ?? access.data?.organizationHandle ?? "");
   const parsedHandle = $derived(organizationHandle.safeParse(value));
+  const dirty = $derived(!!draft && value !== access.data?.organizationHandle);
+  const readable = $derived(
+    session.userId && (!access.isError || isTransientReadFailure(access.error))
+      ? access.data
+      : undefined,
+  );
   const busy = $derived(status === "saving" || status === "checking");
   const register = getEditorRegistration();
   let continueNavigation = $state.raw<() => void>();
@@ -67,11 +71,7 @@
     return register?.({
       skipWhenClean: true,
       // Leaving can discard a staged input, not a write already submitted.
-      needsDecision: () =>
-        !busy &&
-        status !== "uncertain" &&
-        !!draft &&
-        value !== access.data?.organizationHandle,
+      needsDecision: () => !busy && status !== "uncertain" && dirty,
       requestClose(afterClose) {
         continueNavigation = afterClose;
       },
@@ -142,6 +142,7 @@
       !!cache.getQueryData(filter.queryKey);
     if (
       !draft ||
+      !dirty ||
       !parsedHandle.success ||
       !client ||
       !user ||
@@ -205,88 +206,104 @@
   }
 </script>
 
-<Panel title={m.org_edit_handle()}>
+<section class="min-w-0" aria-label={m.org_edit_handle()}>
   {#if access.isError && status !== "uncertain" && status !== "checking"}
-    <p role="status">{m.authoring_action_failed()}</p>
-    <Button onclick={() => void access.refetch()}>{m.auth_retry()}</Button>
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <p role="status">{m.authoring_action_failed()}</p>
+      <Button
+        variant="neutral"
+        size="control"
+        loading={access.isFetching}
+        onclick={() => void access.refetch()}>{m.auth_retry()}</Button
+      >
+    </div>
   {/if}
-  {#if !session.userId || access.data === null}
-    <p role="status">{m.org_unavailable()}</p>
-  {:else if access.data && (!access.isError || isTransientReadFailure(access.error))}
+  {#if readable}
     <form
       {@attach guard}
-      class="grid gap-3"
+      class="grid grid-cols-1 gap-4"
       onsubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <Field
-        label={m.org_handle()}
-        bind:value={() => value, edit}
-        inputProps={{
-          required: true,
-          maxlength: organizationHandle.maxLength ?? undefined,
-          pattern: "(?=.*[a-z0-9])[a-z0-9_]+(?:\\x2d[a-z0-9_]+)*",
-          dir: "ltr",
-          disabled: busy || status === "uncertain",
-          autocapitalize: "none",
-          spellcheck: false,
-        }}
-      >
-        {#snippet footerAction()}
-          {#if access.data}
-            <Button
-              variant="unstyled"
-              href={exploreOrganizationHref(access.data.organizationHandle)}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={m.org_view_public()}
-              class="
-                inline-flex min-w-0 items-center gap-1 text-sm font-medium
-                text-primary-dark
-                hover:underline
-              "
-            >
-              <bdi dir="ltr" class="wrap-anywhere"
-                >@{access.data.organizationHandle}</bdi
-              >
-              <span
-                class="icon-[lucide--external-link] size-4 shrink-0"
-                aria-hidden="true"
-              ></span>
-            </Button>
-          {/if}
-        {/snippet}
-      </Field>
+      <OrganizationHandleField
+        {value}
+        onedit={edit}
+        invalid={!!draft && !parsedHandle.success}
+        disabled={busy || status === "uncertain"}
+      />
       {#if status !== "uncertain"}
-        {#if draft && value !== access.data.organizationHandle}
-          <p role="status" class="text-sm">{m.org_handle_rename_warning()}</p>
+        {#if dirty}
+          <p
+            role="status"
+            class="
+              flex items-start gap-2 rounded-lg bg-yellow-lightest p-3 text-sm
+              text-yellow-darkest
+            "
+          >
+            <span
+              class="mt-0.5 icon-[lucide--triangle-alert] size-4 shrink-0"
+              aria-hidden="true"
+            ></span>
+            {m.org_handle_rename_warning()}
+          </p>
         {/if}
-        {#if status === "conflict"}<p role="status"
+        {#if status === "conflict"}<p
+            role="status"
+            class="text-sm text-red-darkest"
             >{m.org_handle_conflict({
-              handle: access.data.organizationHandle,
+              handle: readable.organizationHandle,
             })}</p
           >
-        {:else if status === "failed"}<p role="status"
-            >{m.authoring_action_failed()}</p
+        {:else if status === "failed"}<p
+            role="status"
+            class="text-sm text-red-darkest">{m.authoring_action_failed()}</p
           >
-        {:else if status === "saved"}<p role="status">{m.org_handle_saved()}</p
-          >{/if}
-        <Button
-          type="submit"
-          loading={busy}
-          disabled={!draft || value === access.data.organizationHandle}
-          >{m.conversation_settings_save()}</Button
-        >
+        {/if}
+        {#if status === "saved"}
+          <p
+            role="status"
+            class="flex items-center gap-2 text-sm text-primary-dark"
+          >
+            <span
+              class="icon-[lucide--check] size-4 shrink-0"
+              aria-hidden="true"
+            ></span>
+            {m.org_handle_saved()}
+          </p>
+        {:else if dirty || busy}
+          <Button
+            type="submit"
+            size="control"
+            variant="solid"
+            class="
+              max-w-full justify-self-end
+              max-sm:w-full
+            "
+            loading={busy}
+            disabled={!dirty || !parsedHandle.success}
+          >
+            <span class="whitespace-normal">{m.org_save_handle()}</span>
+          </Button>
+        {/if}
       {/if}
     </form>
-  {:else if !access.isError}<Skeleton class="h-20 w-full" />{/if}
-  {#if status === "uncertain" && access.data !== null}
-    <p role="status">{m.org_handle_uncertain()}</p>
-    <Button type="button" onclick={() => void check()}>{m.auth_retry()}</Button>
+  {:else if access.data === undefined && !access.isError}
+    <Skeleton class="h-20 w-full" />
   {/if}
-</Panel>
+  {#if status === "uncertain" && access.data !== null}
+    <div class="mt-4 grid justify-items-start gap-3">
+      <p role="status" class="text-sm">{m.org_handle_uncertain()}</p>
+      <Button
+        type="button"
+        size="control"
+        variant="neutral"
+        onclick={() => void check()}>{m.auth_retry()}</Button
+      >
+    </div>
+  {/if}
+</section>
 <EditorDecisionDialog
   mode={continueNavigation ? "discard" : undefined}
   dir={getTextDirection()}

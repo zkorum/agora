@@ -12,21 +12,14 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
   import type { PublishedReview } from "$logic/agora/published-activity-review.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
-  import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
+  import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
 
-  import {
-    MAX_LENGTH_CONVERSATION_BODY,
-    MAX_LENGTH_CONVERSATION_TITLE,
-  } from "../../../../../shared/src/shared.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
-  import EditorDialog from "./editor-dialog.svelte";
+  import { getManagementToolbar } from "./management-toolbar.js";
+  import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import PublishedActivityDetails from "./published-activity-details.svelte";
   import PublishedActivityPreview from "./published-activity-preview.svelte";
   import PublishedComparisonEditor from "./published-comparison-editor.svelte";
   import {
@@ -54,6 +47,7 @@
     readFresh: () => Promise<PrioritizationSetup | undefined>;
   } = $props();
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const visit = getActivityPreviewVisit();
   const cache = useQueryClient();
   let mounted = true;
@@ -68,14 +62,8 @@
   let body = $state.raw<DetailEdit>();
   const name = $derived(title?.mine ?? setup.conversationTitle);
   const description = $derived(body?.mine ?? setup.conversationBody ?? "");
-  let opening = $state.raw<{ title: string; body: string }>();
-  let nextTitle = $state("");
-  let nextBody = $state("");
-  const bodyStatus = $derived(getProjectBodyStatus(nextBody));
-  const invalid = $derived(
-    !nextTitle.trim() ||
-      nextTitle.trim().length > MAX_LENGTH_CONVERSATION_TITLE ||
-      !!bodyStatus.failure,
+  const selectedMethod = $derived(
+    "kind" in setup ? setup.comparisonMethod : "qv",
   );
   let editor = $state<PrioritizationItemEditor>();
   const items = $derived(editor?.proposal());
@@ -86,7 +74,7 @@
       !!items?.plan.items.length ||
       !!items?.plan.order,
   );
-  const editing = $derived(!!opening || !editor || editor.editing());
+  const editing = $derived(!editor || editor.editing());
   const local = $derived(
     items && dirty
       ? reviewPrioritizationSetup({ setup, ...items, title, body, undo })
@@ -95,26 +83,6 @@
 
   export function previewContent() {
     if (active()) return { title: name, description };
-  }
-  function show() {
-    if (disabled || locked || stale) return;
-    opening = { title: name, body: description };
-    nextTitle = name;
-    nextBody = description;
-  }
-  function done() {
-    if (!opening || disabled || locked || invalid) return;
-    if (nextTitle !== opening.title)
-      title = stageDetail({
-        original: title?.original ?? opening.title,
-        mine: nextTitle.trim(),
-      });
-    if (nextBody !== opening.body)
-      body = stageDetail({
-        original: body?.original ?? getProjectBodyStatus(opening.body).html,
-        mine: bodyStatus.html,
-      });
-    opening = undefined;
   }
   function undo(target: UndoTarget) {
     if (!active()) return;
@@ -125,7 +93,6 @@
   function discard() {
     title = undefined;
     body = undefined;
-    opening = undefined;
     editor?.discardPreview();
   }
 
@@ -193,99 +160,43 @@
   );
 </script>
 
-<div class="flex flex-wrap gap-2">
-  <Button
-    variant="neutral"
-    aria-haspopup="dialog"
-    disabled={disabled || locked || stale}
-    onclick={show}
+{#snippet details()}
+  <PublishedActivityDetails
+    title={name}
+    {description}
+    disabled={disabled || stale || locked}
+    ontitle={({ original, mine }: DetailEdit) => {
+      title = stageDetail({ original: title?.original ?? original, mine });
+    }}
+    ondescription={({ original, mine }: DetailEdit) => {
+      body = stageDetail({
+        original: body?.original ?? getProjectBodyStatus(original).html,
+        mine,
+      });
+    }}
+  />
+  {#if locked}<p role="status">{m.published_mapping_title_locked()}</p>{/if}
+{/snippet}
+
+<div class="contents" {@attach toolbar.register({ details })}>
+  <ConversationMethodPanel
+    title={m.draft_preview_method()}
+    description={m.project_detail_prioritization_description()}
+    items={prioritizationMethodChoices().map((item) => ({
+      ...item,
+      disabled: true,
+    }))}
+    selected={selectedMethod}
+    onselect={() => undefined}
   >
-    {m.conversation_settings_details()}
-  </Button>
-  {#if title}
-    <Button
-      variant="quiet"
-      {disabled}
-      onclick={() => {
-        undo("title");
-      }}
-    >
-      {m.published_activity_review_undo()} · {m.conversation_settings_name()}
-    </Button>
-  {/if}
-  {#if body}
-    <Button
-      variant="quiet"
-      {disabled}
-      onclick={() => {
-        undo("body");
-      }}
-    >
-      {m.published_activity_review_undo()} · {m.conversation_settings_description()}
-    </Button>
-  {/if}
+    {#snippet actions()}
+      <PrioritizationMethodGuide {selectedMethod} dir={getTextDirection()} />
+    {/snippet}
+  </ConversationMethodPanel>
 </div>
 {#if locked}
   <p role="status">{m.published_mapping_title_locked()}</p>
 {/if}
-<EditorDialog
-  bind:open={
-    () => !!opening,
-    (open) => {
-      if (!open) opening = undefined;
-    }
-  }
-  dirty={!!opening &&
-    (nextTitle !== opening.title || nextBody !== opening.body)}
-  dir={getTextDirection()}
-  title={m.conversation_settings_details()}
-  closeLabel={m.workspace_dialog_close()}
->
-  <div class="grid gap-3">
-    <Field
-      label={m.conversation_settings_name()}
-      bind:value={nextTitle}
-      readonly={disabled || locked}
-      inputProps={{ maxlength: MAX_LENGTH_CONVERSATION_TITLE, required: true }}
-      error={!nextTitle.trim()
-        ? m.conversation_settings_name_required()
-        : undefined}
-    />
-    <RichTextEditor
-      label={m.conversation_settings_description()}
-      value={nextBody}
-      onValueChange={(value: string) => {
-        nextBody = value;
-      }}
-      disabled={disabled || locked}
-      placeholder={m.conversation_settings_add_description()}
-      invalidMessage={bodyStatus.failure === "html_too_long"
-        ? m.authoring_item_too_large()
-        : bodyStatus.failure
-          ? m.conversation_settings_description_too_long({
-              limit: formatExactAmount(MAX_LENGTH_CONVERSATION_BODY),
-            })
-          : undefined}
-      countLabel={formatCharacterCount({
-        count: bodyStatus.characterCount,
-        limit: MAX_LENGTH_CONVERSATION_BODY,
-      })}
-    />
-    {#if locked}<p role="status">{m.published_mapping_title_locked()}</p>{/if}
-  </div>
-  {#snippet footer(close: () => void)}
-    <Button variant="neutral" onclick={close}
-      >{m.project_create_cancel()}</Button
-    >
-    <Button
-      variant="solid"
-      disabled={disabled || locked || invalid}
-      onclick={done}
-    >
-      {m.authoring_done()}
-    </Button>
-  {/snippet}
-</EditorDialog>
 {#if local?.kind === "blocked"}
   <p role="alert">{local.message}</p>
 {:else if local?.kind === "conflict"}
@@ -337,7 +248,7 @@
       description,
       participation: {
         kind: "prioritizing",
-        method: "kind" in setup ? setup.comparisonMethod : "qv",
+        method: selectedMethod,
         allowParticipantStatements: participation.allowParticipantStatements,
         allowOpposition: "itemSet" in setup && setup.allowOpposition,
       },

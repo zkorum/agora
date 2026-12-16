@@ -155,6 +155,32 @@ type ComparisonDraftContent = Exclude<
     { prioritizationType: "qv" }
 >;
 
+function sharedPrioritizingFields(
+    content: ComparisonDraftContent | QvDraftContent,
+) {
+    const { preModerationEnabledOverride: _approval, ...method } = content;
+    if (method.prioritizationType === "qv") {
+        const {
+            creditPricing: _pricing,
+            allowOpposition: _opposition,
+            seedStatements: _items,
+            ...shared
+        } = method;
+        return shared;
+    }
+    if (method.prioritizationType === "comparisons") {
+        const {
+            comparisonMethod: _comparison,
+            allowParticipantStatements: _contributions,
+            externalSourceConfig: _external,
+            seedOpinionList: _items,
+            ...shared
+        } = method;
+        return shared;
+    }
+    return method;
+}
+
 function comparisonDraftContent({
     content,
 }: {
@@ -1802,7 +1828,7 @@ export function createConversationDraftService({
                 const { content, linkedConversation, linkedPrioritizingItems, mappingSuggestions } =
                     splitDraftDocument(state.content);
                 document = { ...content, linkedConversation, linkedPrioritizingItems, mappingSuggestions };
-            } else if (change.kind === "qv") {
+            } else if (change.kind === "qv" || change.kind === "comparisons") {
                 const stored = splitDraftDocument(state.content);
                 const content = readDraftContent({
                     conversationType: state.conversationType,
@@ -1810,56 +1836,97 @@ export function createConversationDraftService({
                 });
                 if (
                     content.conversationType !== "prioritizing" ||
-                    content.prioritizationType !== "qv"
+                    (content.prioritizationType !== "qv" &&
+                        !comparisonDraftContent({ content })) ||
+                    (change.edit.switchTo === undefined &&
+                        (content.prioritizationType === "qv") !==
+                            (change.kind === "qv"))
                 )
                     throw draftNotFound();
-                const { items, itemOrder, conversationBody, ...edit } = change.edit;
-                const { seedItems, draftSeedSlugIds } = applyDraftSeedItemChanges({
-                    draftSlugId: project.draftSlugId, document: state.content,
-                    seeds: prioritizingDraftSeedItems(content), items, itemOrder,
+                const {
+                    items,
+                    itemOrder,
+                    conversationBody,
+                    conversationTitle,
+                } = change.edit;
+                const { seedItems, draftSeedSlugIds } =
+                    applyDraftSeedItemChanges({
+                        draftSlugId: project.draftSlugId,
+                        document: state.content,
+                        seeds: prioritizingDraftSeedItems(content),
+                        items,
+                        itemOrder,
+                    });
+                // Keep the link and seed identities, but replace method-specific
+                // fields rather than merging incompatible configurations.
+                const common = {
+                    ...sharedPrioritizingFields(content),
+                    conversationTitle:
+                        conversationTitle ?? content.conversationTitle,
+                    conversationBody:
+                        conversationBody === undefined
+                            ? content.conversationBody
+                            : (conversationBody ?? undefined),
+                };
+                let prepared: DraftContent;
+                if (change.kind === "qv") {
+                    prepared = prepareDraftContent({
+                        ...common,
+                        prioritizationType: "qv",
+                        creditPricing: "quadratic",
+                        allowOpposition:
+                            change.edit.allowOpposition ??
+                            (content.prioritizationType === "qv"
+                                ? content.allowOpposition
+                                : undefined),
+                        seedStatements: seedItems.map((content) => ({
+                            content,
+                        })),
+                    });
+                } else {
+                    const previous =
+                        content.prioritizationType === "comparisons"
+                            ? content
+                            : undefined;
+                    const edit = change.edit;
+                    if (
+                        edit.switchTo &&
+                        edit.comparisonMethod &&
+                        edit.switchTo !== edit.comparisonMethod
+                    )
+                        throw httpErrors.badRequest(
+                            "Conflicting comparison methods",
+                        );
+                    prepared = prepareDraftContent({
+                        ...common,
+                        prioritizationType: "comparisons",
+                        comparisonMethod:
+                            edit.switchTo ??
+                            edit.comparisonMethod ??
+                            previous?.comparisonMethod,
+                        allowParticipantStatements:
+                            edit.allowParticipantStatements ??
+                            previous?.allowParticipantStatements,
+                        preModerationEnabledOverride:
+                            edit.preModerationEnabledOverride === undefined
+                                ? content.preModerationEnabledOverride
+                                : edit.preModerationEnabledOverride,
+                        seedOpinionList: seedItems,
+                    });
+                }
+                const { conversationType: _type, ...draftContent } = linkedDraftContent({
+                    content: prepared,
+                    linkedConversation: stored.linkedConversation,
+                    savingSettings: true,
                 });
-                const prepared = prepareDraftContent({
-                    ...content,
-                    ...edit,
-                    creditPricing: "quadratic",
-                    conversationBody: conversationBody === undefined ? content.conversationBody : conversationBody ?? undefined,
-                    seedStatements: seedItems.map((content) => ({ content })),
-                });
-                const { conversationType: _type, ...draftContent } = prepared;
                 document = {
-                    ...stored.content,
+                    communityResultsVisibility:
+                        stored.content.communityResultsVisibility,
                     linkedConversation: stored.linkedConversation,
                     linkedPrioritizingItems: stored.linkedPrioritizingItems,
                     ...draftContent,
-                    seedStatements: seedItems.map((content) => ({ content })),
                     draftSeedSlugIds,
                 };
-            } else if (change.kind === "comparisons") {
-                const stored = splitDraftDocument(state.content);
-                const content = comparisonDraftContent({
-                    content: readDraftContent({
-                        conversationType: state.conversationType,
-                        content: stored.content,
-                    }),
-                });
-                if (!content) throw draftNotFound();
-                const { items, itemOrder, conversationBody, ...edit } = change.edit;
-                const { seedItems, draftSeedSlugIds } = applyDraftSeedItemChanges({
-                    draftSlugId: project.draftSlugId, document: state.content,
-                    seeds: prioritizingDraftSeedItems(content), items, itemOrder,
-                });
-                const prepared = prepareDraftContent({
-                    ...content,
-                    ...edit,
-                    prioritizationType: "comparisons",
-                    conversationBody: conversationBody === undefined ? content.conversationBody : conversationBody ?? undefined,
-                    seedOpinionList: seedItems,
-                });
-                const { conversationType: _type, ...draftContent } = prepared;
-                if (stored.linkedConversation?.sourceType === "gathering" && edit.allowParticipantStatements === true)
-                    throw httpErrors.badRequest("Participants can only vote in Gathering-derived Prioritizing activities");
-                document = { ...stored.content, ...draftContent, linkedConversation: stored.linkedConversation,
-                    linkedPrioritizingItems: stored.linkedPrioritizingItems, seedOpinionList: seedItems, draftSeedSlugIds };
             } else if (change.kind !== "discard") {
                 const stored = splitDraftDocument(state.content);
                 const draftContent =
@@ -1971,9 +2038,22 @@ export function createConversationDraftService({
             }
             if (typeof planned === "string" && change.kind !== "discard") {
                 const selection = change.kind === "save" || change.kind === "link" ? change.selection : undefined;
-                if (selection === undefined) document.sourceDraftSlugId = planned;
-                else {
-                    const source = await plannedSource({ tx, projectId: project.projectId, userId, sourceDraftSlugId: planned });
+                // A planned link has no selected contributions yet. Only Mapping
+                // sources permit turning on submissions in a comparison.
+                const enablingSubmissions =
+                    document.prioritizationType === "comparisons" &&
+                    document.allowParticipantStatements === true &&
+                    before?.content.allowParticipantStatements !== true;
+                const source = selection !== undefined || enablingSubmissions
+                    ? await plannedSource({ tx, projectId: project.projectId, userId, sourceDraftSlugId: planned })
+                    : undefined;
+                if (selection === undefined) {
+                    if (enablingSubmissions && source?.type !== "polis")
+                        throw httpErrors.badRequest(
+                            "This linked Prioritizing draft does not allow participant statements",
+                        );
+                    document.sourceDraftSlugId = planned;
+                } else {
                     if (selection === null || source?.publishedSlugId !== selection.sourceConversationSlugId)
                         throw httpErrors.conflict("Review the started source activity before selecting its contributions");
                     delete document.sourceDraftSlugId;

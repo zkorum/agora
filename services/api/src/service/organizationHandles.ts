@@ -7,9 +7,6 @@ import {
     inArray,
     isNull,
     countDistinct,
-    desc,
-    lt,
-    or,
     sql,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -25,7 +22,6 @@ import {
     organizationMembershipTable as membership,
     projectTable as project,
     projectContentTable as content,
-    projectContentTranslationTable as translation,
     projectPublicSlugTable as address,
 } from "@/shared-backend/schema.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
@@ -36,21 +32,21 @@ import {
 } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import {
+    currentProjectAddress,
     directoryProject,
     literalSearch,
     type ExploreReader,
 } from "./explore/directory.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
-import { localizedProjectContent } from "./explore/projects.js";
+import {
+    readCurrentDirectory,
+    readOrganizationProjectPage,
+} from "./exploreProjectPages.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
 import { tryClaimPublicAddress } from "./publicAddress.js";
 
 const pageSize = 24;
 const current = eq(handles.isCurrent, true);
-const currentProjectAddress = and(
-    eq(address.projectId, project.id),
-    eq(address.isCurrent, true),
-);
 
 async function publicProfiles({
     reader,
@@ -163,65 +159,51 @@ export async function organizationDirectory(props: {
 }
 
 export async function organizationProfile({
-    reader,
+    reader: { db, ...settings },
     organizationHandle,
     query,
     after,
 }: {
-    reader: ExploreReader & { mediaOrigin: string };
+    reader: Omit<ExploreReader, "db"> & { db: PostgresJsDatabase };
     organizationHandle: string;
     query?: string;
     after?: string;
 }) {
-    const rows = await publicProfiles({
-        reader,
-        requestedHandle: organizationHandle,
+    return await readCurrentDirectory({
+        db,
+        settings,
+        read: async (reader) => {
+            const rows = await publicProfiles({
+                reader,
+                requestedHandle: organizationHandle,
+            });
+            const row = rows.at(0);
+            if (!row) return { found: false as const };
+            // One project may credit the same organization in multiple roles.
+            const credit = projectCreditRows({ db: reader.db });
+            const credited = reader.db
+                .select({ id: credit.projectId })
+                .from(credit)
+                .where(
+                    and(
+                        eq(credit.organizationId, row.id),
+                        eq(credit.projectId, project.id),
+                    ),
+                );
+            const page = await readOrganizationProjectPage({
+                reader,
+                organizationSlugId: row.profile.organizationSlugId,
+                scope: exists(credited),
+                query,
+                after,
+            });
+            return {
+                found: true as const,
+                profile: { ...row.profile, coverImageUrl: row.coverImageUrl },
+                ...page,
+            };
+        },
     });
-    const row = rows.at(0);
-    if (!row) return { found: false as const };
-    const { title, description, translationMatch } =
-        localizedProjectContent(reader);
-    const pattern = query?.trim() ? literalSearch(query) : undefined;
-    // One project may credit the same organization in multiple roles.
-    const credit = projectCreditRows({ db: reader.db });
-    const credited = reader.db
-        .select({ id: credit.projectId })
-        .from(credit)
-        .where(
-            and(
-                eq(credit.organizationId, row.id),
-                eq(credit.projectId, project.id),
-            ),
-        );
-    const matches = await reader.db
-        .select({ publicSlug: address.slug, sourceVersion: content.publicId, title, description })
-        .from(project)
-        .innerJoin(address, currentProjectAddress)
-        .innerJoin(content, eq(content.id, project.currentContentId))
-        .leftJoin(translation, translationMatch)
-        .where(
-            and(
-                exists(credited),
-                directoryProject(),
-                after ? lt(address.slug, after) : undefined,
-                pattern
-                    ? or(ilike(title, pattern), ilike(description, pattern))
-                    : undefined,
-            ),
-        )
-        .orderBy(desc(address.slug))
-        .limit(pageSize + 1);
-    const projects = matches.slice(0, pageSize).map((project) => ({
-        ...project,
-        description: toUnionUndefined(project.description),
-    }));
-    return {
-        found: true as const,
-        profile: { ...row.profile, coverImageUrl: row.coverImageUrl },
-        projects,
-        next:
-            matches.length > pageSize ? projects.at(-1)?.publicSlug : undefined,
-    };
 }
 
 interface HandleAccess {

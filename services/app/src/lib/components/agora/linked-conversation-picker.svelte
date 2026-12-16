@@ -388,7 +388,10 @@
     }
     return commit({ value, action: "apply" });
   }
+  let applying = $state(false);
   async function apply() {
+    if (applying || pending) return;
+    applying = true;
     failure = undefined;
     try {
       const saved = await saveSelection();
@@ -400,6 +403,8 @@
       }
     } catch {
       // Keep the choices available to retry a failed follow-up creation.
+    } finally {
+      applying = false;
     }
     failure = "apply";
   }
@@ -617,7 +622,7 @@
 {#if !published}
   <EditorDialog
     {dirty}
-    busy={pending}
+    busy={pending || applying}
     saveOnExit={mode.kind === "follow-up" || targetType === "polis"
       ? undefined
       : {
@@ -642,7 +647,10 @@
       },
     }}
   >
-    <fieldset disabled={pending || conflict} class="grid min-w-0 gap-4">
+    <fieldset
+      disabled={pending || applying || conflict}
+      class="grid min-w-0 gap-4"
+    >
       <Combobox
         type="single"
         items={choices}
@@ -782,6 +790,7 @@
             <Button
               variant="neutral"
               class="justify-self-start"
+              loading={live.loading}
               onclick={live.retryRefresh}>{m.auth_retry()}</Button
             >
           {/if}
@@ -796,8 +805,10 @@
     {#snippet footer(requestClose)}
       <div class="flex w-full flex-wrap justify-end gap-2.5">
         {@render live?.generationCheck?.()}
-        <Button variant="neutral" disabled={pending} onclick={requestClose}
-          >{m.project_create_cancel()}</Button
+        <Button
+          variant="neutral"
+          disabled={pending || applying}
+          onclick={requestClose}>{m.project_create_cancel()}</Button
         >
         {#if conflict}
           <Button variant="solid" disabled={pending} onclick={restart}
@@ -806,9 +817,9 @@
         {:else}
           <Button
             variant="solid"
-            disabled={pending ||
-              !draftSource ||
-              (live?.requireChange && !dirty)}
+            loading={applying}
+            disabled={!applying &&
+              (pending || !draftSource || (live?.requireChange && !dirty))}
             onclick={apply}
             >{failure === "apply"
               ? m.auth_retry()

@@ -1,34 +1,32 @@
 <script lang="ts">
-  import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
+  import { createInfiniteQuery } from "@tanstack/svelte-query";
+  import { onMount } from "svelte";
 
-  import { organizationHandleAccess } from "#lib/api/organization-handle.js";
   import {
     type OrganizationInitialPage,
     organizationPages,
     organizationsFromPages,
   } from "#lib/api/organization-pages.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
-  import { goto } from "$app/navigation";
+  import { goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
-  import {
-    exploreSearchQuery,
-    participantProjectHref,
-  } from "$logic/agora/participant-paths.js";
+  import { exploreSearchQuery } from "$logic/agora/participant-paths.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
+  import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
-  import AbuseMenu from "./abuse-menu.svelte";
   import ExploreOrganizations from "./explore-organizations.svelte";
+  import { exploreProjectRows } from "./explore-project-rows.js";
+  import ExploreProjectSection from "./explore-project-section.svelte";
   import { loadMoreLinks } from "./load-more-links.js";
-  import { profileHref } from "./organization-links.js";
-  import { getProjectManagementSession } from "./project-management-session.js";
+  import PublicOrganizationHeader from "./public-organization-header.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
@@ -41,13 +39,26 @@
     initial?: OrganizationInitialPage;
   } = $props();
   const layout = createCollectionLayout("explore-organization");
-  const session = getProjectManagementSession();
+  let interactive = $state(false);
+  onMount(() => {
+    interactive = true;
+  });
   const search = $derived(exploreSearchQuery(page.shallow?.url ?? page.url));
   let draft = $derived(search);
+  let searchInput = $state<HTMLInputElement | null>(null);
+  snapshot({
+    id: "organization-search-draft",
+    capture: () => draft,
+    restore: (saved) => {
+      draft = saved;
+    },
+  });
   function submit() {
     const value = draft.trim().slice(0, 200);
     draft = value;
     if (value === search) return;
+    if (organizationHandle && profile)
+      retained = { organizationHandle, locale, profile };
     const url = new URL((page.shallow?.url ?? page.url).href);
     if (value) url.searchParams.set("q", value);
     else url.searchParams.delete("q");
@@ -66,193 +77,190 @@
     enabled: browser,
   }));
   const pages = $derived(result.data?.pages ?? []);
-  const failed = $derived(result.isError || result.data?.pages.length === 0);
+  const failed = $derived(
+    showReadRetry(result) || result.data?.pages.length === 0,
+  );
+  const pending = $derived(result.isPending && !failed);
   function loadMore() {
     return result.fetchNextPage({ cancelRefetch: false });
   }
-  const first = $derived(pages.at(0));
   const latest = $derived(pages.at(-1));
   const unavailable = $derived(latest && "found" in latest && !latest.found);
-  const profile = $derived(
+  const confirmedProfile = $derived(
     latest && "found" in latest && latest.found ? latest.profile : undefined,
   );
-  const organizations = $derived(organizationsFromPages(pages));
-  const projects = $derived(
-    pages.flatMap((p) => ("found" in p && p.found ? p.projects : [])),
+  // A search replaces the project query, not the identity above it.
+  let retained = $state.raw<{
+    organizationHandle: string;
+    locale: Locale;
+    profile: NonNullable<typeof confirmedProfile>;
+  }>();
+  const profile = $derived(
+    !latest &&
+      retained?.organizationHandle === organizationHandle &&
+      retained?.locale === locale
+      ? retained.profile
+      : confirmedProfile,
   );
-  const permission = createQuery(() =>
-    organizationHandleAccess({
-      client: session.client,
-      getUserId: () => session.userId,
-      onSessionError: session.reportSessionError,
-      organizationSlugId: profile?.organizationSlugId,
-    }),
+  const organizations = $derived(organizationsFromPages(pages));
+  const rows = $derived(
+    exploreProjectRows(pages.filter((p) => "projects" in p)),
   );
   const title = $derived(profile?.displayName ?? m.explore_organizations());
+  const readScope = $derived(
+    JSON.stringify(["organization", organizationHandle, locale, search]),
+  );
+
+  async function loadMoreProjects() {
+    if (result.isFetching || !result.hasNextPage) return;
+    const scope = readScope;
+    const before = new Set(rows.map(({ href }) => href));
+    const loaded = await loadMore();
+    if (scope !== readScope || loaded.isError) return;
+    return exploreProjectRows(
+      loaded.data?.pages.filter((p) => "projects" in p),
+    ).find(({ href }) => !before.has(href))?.href;
+  }
+
+  async function retryProjects() {
+    if (result.isFetchNextPageError) return await loadMoreProjects();
+    await result.refetch();
+    return undefined;
+  }
 </script>
 
 <svelte:head><title>{title} · Agora</title></svelte:head>
+{#snippet toolbar(label: string)}
+  <CollectionToolbar
+    {label}
+    searchSubmit={{ label: m.explore_search(), onsubmit: submit }}
+    bind:searchRef={searchInput}
+    bind:query={draft}
+    layout={layout.value}
+    onlayoutchange={layout.set}
+  />
+{/snippet}
+
 <div
   data-paged-links
-  class="
-    mx-auto grid w-full max-w-5xl grid-cols-1 content-start gap-5 p-4
-    md:p-10
-  "
+  class={[
+    `
+      grid min-w-0 grid-cols-1 content-start p-4
+      md:p-10
+    `,
+    organizationHandle ? "gap-6" : "mx-auto w-full max-w-5xl gap-5",
+  ]}
 >
-  <WorkspacePageHeading {title} />
   {#if unavailable}
+    <WorkspacePageHeading {title} />
     <p role="status">{m.org_public_unavailable()}</p>
-  {:else}
+  {:else if organizationHandle}
     {#if profile}
-      <header
+      <PublicOrganizationHeader {profile} />
+    {:else if pending}
+      <div
+        aria-hidden="true"
         class="
-          grid grid-cols-1 justify-items-start gap-2 rounded-xl border
-          border-sky-lighter bg-sky-white p-5 wrap-anywhere
+          grid gap-3 rounded-xl border border-sky-lighter bg-sky-white p-5
+          md:p-8
         "
       >
-        {#if profile.coverImageUrl}
-          <img
-            src={profile.coverImageUrl}
-            alt=""
-            class="aspect-3/1 w-full rounded-lg object-cover"
-          />
-        {/if}
-        {#if profile.imageUrl}<img
-            src={profile.imageUrl}
-            alt=""
-            class="size-16 rounded-lg object-cover"
-          />{/if}
-        <div class="flex max-w-full items-center gap-2">
-          <bdi>{profile.organizationHandle}</bdi>
-          <AbuseMenu
-            target={{
-              kind: "organization",
-              organizationSlugId: profile.organizationSlugId,
-              organizationHandle: profile.organizationHandle,
-              field: "other",
-            }}
-            displayedText={[
-              profile.displayName,
-              profile.description,
-              profile.websiteUrl,
-            ].join("\n")}
-          />
+        <Skeleton class="size-14" />
+        <Skeleton class="h-8 w-1/3" />
+        <Skeleton class="w-1/4" />
+        <Skeleton class="w-3/4" />
+      </div>
+    {:else}
+      <WorkspacePageHeading {title} />
+    {/if}
+    <div class="grid min-w-0 gap-4">
+      {#if profile}
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold">
+            {m.explore_public_projects()} ({formatExactAmount(
+              profile.projectCount,
+            )})
+          </h2>
+          {#if search && !pending && !failed && !result.hasNextPage}
+            <p role="status" class="text-sm text-ink-light">
+              {formatExactAmount(rows.length)} / {formatExactAmount(
+                profile.projectCount,
+              )}
+            </p>
+          {/if}
         </div>
-        {#if profile.description}<p dir="auto">{profile.description}</p>{/if}
-        {#if profile.websiteUrl}<Button
-            variant="unstyled"
-            dir="ltr"
-            class="max-w-full text-primary-base underline"
-            href={profile.websiteUrl}
-            rel="noopener noreferrer"
-            target="_blank">{profile.websiteUrl}</Button
-          >{/if}
-        {#if session.userId && permission.data && (!permission.isError || isTransientReadFailure(permission.error))}
-          <Button
-            href={profileHref(profile.organizationSlugId)}
-            size="control"
-            class="max-w-full"
-            variant="outline"
-          >
-            <span class="whitespace-normal">{m.org_profile_edit()}</span>
-          </Button>
-        {/if}
-        {#if session.userId && permission.isError}
-          <p role="status">{m.authoring_action_failed()}</p>
+      {:else if pending}
+        <Skeleton class="h-7 w-48 max-w-full" />
+      {/if}
+      {@render toolbar(m.explore_org_search())}
+      {#if pending}
+        <p class="sr-only" role="status">{m.project_create_loading()}</p>
+      {/if}
+      <ExploreProjectSection
+        title={m.explore_public_projects()}
+        showHeading={false}
+        showEmpty={false}
+        {rows}
+        layout={layout.value}
+        {pending}
+        {failed}
+        busy={result.isFetching}
+        loadingMore={result.isFetchingNextPage}
+        {interactive}
+        retry={retryProjects}
+        refresh={() => result.refetch({ cancelRefetch: false })}
+        {readScope}
+        loadMore={result.hasNextPage ? loadMoreProjects : undefined}
+        autoLoad
+      />
+      {#if profile && !rows.length && !pending && !failed && !result.hasNextPage}
+        <p role="status" class="text-ink-light">
+          {search ? m.project_create_search_empty() : m.explore_org_empty()}
+        </p>
+        {#if search}
           <Button
             variant="neutral"
-            loading={permission.isFetching}
-            onclick={() => void permission.refetch()}>{m.auth_retry()}</Button
+            size="control"
+            class="w-fit"
+            onclick={() => {
+              draft = "";
+              submit();
+              searchInput?.focus();
+            }}>{m.org_public_clear_search()}</Button
           >
         {/if}
-      </header>
-      <h2 class="text-lg font-semibold"
-        >{m.explore_public_projects()} ({formatExactAmount(
-          profile.projectCount,
-        )})</h2
-      >
-    {/if}
-    <CollectionToolbar
-      label={organizationHandle
-        ? m.explore_org_search()
-        : m.explore_search_organizations()}
-      searchSubmit={{ label: m.explore_search(), onsubmit: submit }}
-      bind:query={draft}
-      layout={layout.value}
-      onlayoutchange={layout.set}
-    />
-    {#if result.isPending}
+      {/if}
+    </div>
+  {:else}
+    <WorkspacePageHeading {title} />
+    {@render toolbar(m.explore_search_organizations())}
+    {#if pending}
       <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
-      <Skeleton class="h-24 w-full" />
+      <DirectorySkeleton view="organizations" layout={layout.value} />
+    {:else if organizations.length}
+      <ExploreOrganizations {organizations} layout={layout.value} />
+    {:else if !result.hasNextPage && !failed}
+      <p role="status">{m.explore_no_organizations()}</p>
     {/if}
-    {#if first}
-      {#if organizations.length}
-        <ExploreOrganizations {organizations} layout={layout.value} />
-      {/if}
-      {#if projects.length}
-        <ul
-          class={layout.value === "grid"
-            ? `
-              grid gap-3
-              md:grid-cols-2
-            `
-            : "grid gap-2"}
-        >
-          {#each projects as project (project.publicSlug)}
-            <li
-              class="
-                min-w-0 rounded-xl border border-sky-lighter p-4 wrap-anywhere
-              "
-            >
-              <Button
-                variant="unstyled"
-                class="text-primary-base underline"
-                href={participantProjectHref(project.publicSlug)}
-                ><bdi>{project.title}</bdi></Button
-              >
-              <AbuseMenu
-                target={{
-                  kind: "project",
-                  projectAddress: project.publicSlug,
-                  sourceVersion: project.sourceVersion,
-                  field: "other",
-                }}
-                displayedText={[project.title, project.description].join("\n")}
-              />
-              {#if project.description}<p dir="auto">{project.description}</p
-                >{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if !projects.length && !organizations.length && !result.hasNextPage && !failed}
-        <p role="status"
-          >{profile
-            ? search
-              ? m.project_create_search_empty()
-              : m.explore_org_empty()
-            : m.explore_no_organizations()}</p
-        >
-      {/if}
+    {#if failed}
+      <p role="status">{m.authoring_action_failed()}</p>
     {/if}
-  {/if}
-  {#if failed}
-    <p role="status">{m.authoring_action_failed()}</p>
-  {/if}
-  {#if failed && !result.isFetchNextPageError}
-    <Button
-      variant="neutral"
-      loading={result.isFetching}
-      onclick={() => void result.refetch()}>{m.auth_retry()}</Button
-    >
-  {:else if !unavailable}
-    <InfiniteScroll
-      more={result.hasNextPage}
-      busy={result.isFetching}
-      failed={result.isFetchNextPageError}
-      {loadMore}
-      onmanual={(event: MouseEvent) =>
-        void loadMoreLinks({ event, load: loadMore })}
-    />
+    {#if failed && !result.isFetchNextPageError}
+      <Button
+        variant="neutral"
+        loading={result.isFetching}
+        onclick={() => void result.refetch()}>{m.auth_retry()}</Button
+      >
+    {:else}
+      <InfiniteScroll
+        more={result.hasNextPage}
+        busy={result.isFetching}
+        loadingMore={result.isFetchingNextPage}
+        failed={result.isFetchNextPageError}
+        {loadMore}
+        onmanual={(event: MouseEvent) =>
+          void loadMoreLinks({ event, load: loadMore })}
+      />
+    {/if}
   {/if}
 </div>
