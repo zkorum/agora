@@ -1,8 +1,14 @@
 import { type Locale, localizeHref } from "#lib/paraglide/runtime.js";
 import { resolve } from "$app/paths";
-import type { RouteId } from "$app/types";
+import type { PageRouteId, RouteId } from "$app/types";
 
-const embedRoute = "/(agora)/conversation/[conversationSlugId]/embed";
+const projectRoute = "/(agora)/project/[projectAddress]" satisfies PageRouteId;
+const conversationRoute =
+  "/(agora)/conversation/[conversationSlugId]" satisfies PageRouteId;
+const brandedConversationRoute =
+  "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]" satisfies PageRouteId;
+const embedRoute =
+  "/(agora)/conversation/[conversationSlugId]/embed" satisfies PageRouteId;
 
 export function isEmbedRoute(id: RouteId | null) {
   return id === embedRoute;
@@ -21,10 +27,9 @@ export function participantEmbedHref({
 export function isParticipantRoute(id: RouteId | null) {
   return (
     isEmbedRoute(id) ||
-    id === "/(agora)/project/[projectAddress]" ||
-    id ===
-      "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]" ||
-    id === "/(agora)/conversation/[conversationSlugId]"
+    id === projectRoute ||
+    id === brandedConversationRoute ||
+    id === conversationRoute
   );
 }
 
@@ -37,14 +42,14 @@ const shelfRoutes = {
   active: "/(agora)/explore/active",
   newest: "/(agora)/explore/new",
   organizations: "/(agora)/explore/organizations",
-} as const;
+} as const satisfies Record<string, PageRouteId>;
 export type ExploreShelf = keyof typeof shelfRoutes;
 export const exploreShelves = [
   "active",
   "newest",
   "organizations",
 ] as const satisfies readonly ExploreShelf[];
-export function shelfForRoute(id: string | null) {
+export function shelfForRoute(id: RouteId | null) {
   return exploreShelves.find((shelf) => shelfRoutes[shelf] === id);
 }
 export type ExplorePreviewSize = 2 | 4;
@@ -110,9 +115,7 @@ export function historyHref() {
 }
 
 export function participantProjectHref(projectAddress: string) {
-  return localizeHref(
-    resolve("/(agora)/project/[projectAddress]", { projectAddress }),
-  );
+  return localizeHref(resolve(projectRoute, { projectAddress }));
 }
 
 export function participantConversationHref({
@@ -126,13 +129,11 @@ export function participantConversationHref({
 }) {
   return localizeHref(
     publicSlug
-      ? resolve(
-          "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]",
-          { projectAddress: publicSlug, conversationSlugId },
-        )
-      : resolve("/(agora)/conversation/[conversationSlugId]", {
+      ? resolve(brandedConversationRoute, {
+          projectAddress: publicSlug,
           conversationSlugId,
-        }),
+        })
+      : resolve(conversationRoute, { conversationSlugId }),
     { locale },
   );
 }

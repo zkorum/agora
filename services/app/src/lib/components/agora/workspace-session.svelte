@@ -1051,6 +1051,7 @@
   afterNavigate(({ from, to }) => {
     if (
       to?.route.id === "/(agora)/conversation/[conversationSlugId]" &&
+      from?.url.href !== to.url.href &&
       to.url.searchParams.get("login") === "1" &&
       window.self === window.top &&
       !pendingSignup

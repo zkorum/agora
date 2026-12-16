@@ -13,6 +13,7 @@ import type {
   PostApiV1ConversationParticipantMappingReportLabelsResponse,
   PostApiV1ConversationParticipantMappingReportResponse,
   PostApiV1ConversationParticipantOnboardingStatusResponse,
+  PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
   PostApiV1ConversationParticipantQvReadResponse,
   PostApiV1ConversationParticipantQvResultsResponse,
   PostApiV1ConversationParticipantSurveyReportResponse,
@@ -37,7 +38,12 @@ import {
   openInteractivePage,
   openLink,
 } from "./scenarios/participant-navigation.js";
-import { mockSession } from "./scenarios/workspace-session.js";
+import {
+  completeEmailLogin,
+  mockReturningLogin,
+  mockSession,
+  provisionSignedInDevice,
+} from "./scenarios/workspace-session.js";
 
 const listedAddress = "neighbourhood";
 const invitation = "p_abcdefg";
@@ -855,14 +861,15 @@ test("the first guest vote keeps its breakdown through a slow history read and r
   await expect(tally).toBeVisible();
 });
 
-test("Mapping writing tips share the composer and return to the unsent selection", async ({
+async function openMappingOnboarding({
   page,
   projectApi,
-}) => {
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+}) {
   projectApi.conversationType = "polis";
-  await page.route("**/participant/onboarding/status", (route) =>
-    route.fulfill({ json: { status: "ready" } }),
-  );
+  projectApi.allowSignedRead = true;
   await page.route("**/opinion/fetch-page", (route) =>
     route.fulfill({ json: { items: [], nextCursor: null } }),
   );
@@ -876,6 +883,199 @@ test("Mapping writing tips share the composer and return to the unsent selection
     exact: true,
   });
   await add.click();
+  return add;
+}
+
+test("participant onboarding Back edits the recipient, then returns to the activity", async ({
+  page,
+  projectApi,
+}) => {
+  await mockReturningLogin(page);
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: {
+        status: "onboarding_required",
+        nextStep: { kind: "account", purpose: "login" },
+      } satisfies PostApiV1ConversationParticipantOnboardingStatusResponse,
+    }),
+  );
+  let sends = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/auth/email/authenticate")) sends++;
+  });
+  const add = await openMappingOnboarding({ page, projectApi });
+  const dialog = page.getByRole("dialog");
+  const email = dialog.getByRole("textbox", { name: en.auth_email });
+  const code = dialog.getByRole("textbox", { name: en.auth_code_label });
+  await email.fill("member@example.org");
+  await dialog.getByRole("button", { name: en.auth_continue }).click();
+  await code.fill("123");
+  await page.goBack();
+  await expect(email).toHaveValue("member@example.org");
+  await page.goForward();
+  await expect(code).toHaveValue("");
+  await dialog.getByRole("button", { name: en.auth_change_email }).click();
+  await expect(email).toBeFocused();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  await expect(page).toHaveURL(brandedActivity);
+  expect(sends).toBe(1);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: en.app_nav_back_project })
+    .click();
+  await expect(page).toHaveURL(`/project/${listedAddress}`);
+  await page.goForward();
+  await expect(page).toHaveURL(brandedActivity);
+});
+
+test("completed participant onboarding resumes the editor without leaving login in Back history", async ({
+  page,
+  projectApi,
+}) => {
+  await mockReturningLogin(page);
+  let checks = 0;
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json:
+        ++checks === 1
+          ? {
+              status: "onboarding_required",
+              nextStep: { kind: "account", purpose: "login" },
+            }
+          : { status: "ready" },
+    }),
+  );
+  await openMappingOnboarding({ page, projectApi });
+  await completeEmailLogin({ page, labels: en });
+  await expect(
+    page
+      .getByRole("dialog", { name: en.participant_statement_add })
+      .getByRole("textbox"),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(`/project/${listedAddress}`);
+  expect(checks).toBe(2);
+});
+
+test("participant onboarding revisits saved survey questions and Close skips the entire visit", async ({
+  page,
+  projectApi,
+}) => {
+  await provisionSignedInDevice(page);
+  const question = (questionSlugId: string) =>
+    ({
+      status: "onboarding_required",
+      nextStep: {
+        kind: "survey",
+        routeResolution: { kind: "question", questionSlugId },
+      },
+    }) satisfies PostApiV1ConversationParticipantOnboardingStatusResponse;
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: question("first") }),
+  );
+  let saves = 0;
+  await page.route("**/participant/onboarding/survey/read", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        canEdit: true,
+        isClosed: false,
+        currentRevision: 1,
+        reviewToken: "a".repeat(64),
+        surveyGate: {
+          hasSurvey: true,
+          canParticipate: false,
+          status: "in_progress",
+        },
+        // The participant already answered the middle question on a prior visit.
+        questions: ["first", "answered", "last"].map(
+          (questionSlugId, displayOrder) => {
+            const saved =
+              questionSlugId === "answered" ||
+              (questionSlugId === "first" && saves > 0);
+            return {
+              questionSlugId,
+              displayOrder,
+              questionText: `Question ${questionSlugId}`,
+              questionType: "choice",
+              choiceDisplay: "list",
+              constraints: {
+                type: "choice",
+                minSelections: 1,
+                maxSelections: 1,
+              },
+              isRequired: true,
+              isPublicAggregateSuppressionEnabled: false,
+              isPassed: false,
+              isMissingRequired: !saved,
+              isStale: false,
+              currentSemanticVersion: 1,
+              isCurrentAnswerValid: saved,
+              currentAnswer: saved
+                ? { questionType: "choice", optionSlugIds: ["yes"] }
+                : undefined,
+              options: ["yes", "no"].map((optionText, index) => ({
+                optionText,
+                optionSlugId: optionText,
+                displayOrder: index,
+              })),
+              displayContent: {
+                sourceVersion: firstVersion,
+                status: "not_requested",
+                translationControl: null,
+              },
+            };
+          },
+        ),
+      } satisfies PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
+    }),
+  );
+  await page.route("**/participant/onboarding/survey/save", (route) => {
+    saves++;
+    return route.fulfill({
+      json: { saved: true, participationStatus: question("last") },
+    });
+  });
+  const add = await openMappingOnboarding({ page, projectApi });
+  const dialog = page.getByRole("dialog");
+  const yes = dialog.getByRole("radio", { name: "yes" });
+  const progress = dialog.getByRole("progressbar");
+  await expect(progress).toHaveJSProperty("max", 3);
+  await yes.check();
+  await expect(progress).toHaveJSProperty("value", 1);
+  await dialog.getByRole("button", { name: en.auth_continue }).click();
+  await expect(dialog.getByText("Question last")).toBeVisible();
+  await expect(progress).toHaveJSProperty("value", 2);
+  await page.goBack();
+  await expect(yes).toBeChecked();
+  await page.goForward();
+  await expect(dialog.getByText("Question last")).toBeVisible();
+  await dialog
+    .getByRole("button", { name: en.participant_activity_back })
+    .click();
+  await expect(yes).toBeChecked();
+  await dialog.getByRole("button", { name: en.auth_continue }).click();
+  await expect(dialog.getByText("Question last")).toBeVisible();
+  await dialog.getByRole("button", { name: en.workspace_dialog_close }).click();
+  await expect(add).toBeFocused();
+  await expect(page).toHaveURL(brandedActivity);
+  expect(saves).toBe(1);
+  await page.goBack();
+  await expect(page).toHaveURL(`/project/${listedAddress}`);
+});
+
+test("Mapping writing tips share the composer and return to the unsent selection", async ({
+  page,
+  projectApi,
+}) => {
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  const add = await openMappingOnboarding({ page, projectApi });
   const editor = page.getByRole("dialog", {
     name: en.participant_statement_add,
   });
@@ -1968,6 +2168,13 @@ test("localized Analysis replaces subtabs and restores its own history entry", a
   await expect(survey).toHaveAttribute("aria-current", "page");
   // This time the Activity link, not the selected section, owned focus.
   await expect(activityLink).toBeFocused();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: fr.participant_activity_back, exact: true })
+    .click();
+  await expect(page).toHaveURL(activity);
+  await page.goForward();
+  await expect(page).toHaveURL(`${analysis}&view=survey`);
 
   const deepLink = `${analysis}&view=statements&checkpoint=checkpoint`;
   await page.goto(`${deepLink}&from=notification`);
@@ -2731,6 +2938,31 @@ test("a readable activity needs affirmative indexing policy to advertise its sta
       expect(head).not.toMatch(/rel="canonical"|hreflang=|property="og:url"/);
     }
   }
+});
+
+test("legacy onboarding links return to the localized activity without resuming a stale challenge", async ({
+  page,
+  projectApi,
+}) => {
+  for (const [legacy, target] of [
+    ["/conversation/activity/onboarding", "/conversation/activity"],
+    [
+      `/fr${brandedActivity}/onboarding/verify/email-code`,
+      `/fr${brandedActivity}`,
+    ],
+  ]) {
+    const response = await page.request.get(legacy, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(new URL(response.headers().location, response.url()).href).toBe(
+      new URL(target, response.url()).href,
+    );
+  }
+  const malformed = await page.request.get(
+    "/conversation/activity%3Flogin%3D1/onboarding",
+    { maxRedirects: 0 },
+  );
+  expect(malformed.status()).toBe(404);
+  expect(projectApi.requests).toHaveLength(0);
 });
 
 test("a listed activity links back to its project, shares standalone, and rejects unrelated nested addresses", async ({

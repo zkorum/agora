@@ -20,6 +20,7 @@
   import { isProjectSurveyAnswerComplete } from "$logic/agora/project-survey.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
+  import ProgressBar from "$ui/shared/progress-bar.svelte";
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
@@ -36,6 +37,7 @@
     disabled,
     reviewing = false,
     resolution,
+    forwardToQuestion,
     onstatus,
     onrecheck,
     onrecovered,
@@ -47,6 +49,7 @@
     disabled: boolean;
     reviewing?: boolean;
     resolution: Resolution;
+    forwardToQuestion?: (questionIds: readonly string[]) => boolean;
     onstatus: (result: {
       saved: boolean;
       participationStatus: ParticipationStatus;
@@ -199,6 +202,19 @@
   async function save(skip = false) {
     if (!form || !question || working || uncertain || disabled) return;
     if (skip && question.isRequired) return;
+    // The server may have skipped already answered questions. Follow the
+    // actual visit, or recheck admission if that step is no longer available.
+    const saved = question.currentAnswer?.optionSlugIds;
+    const unchanged = skip
+      ? question.isPassed
+      : question.isCurrentAnswerValid &&
+        saved?.length === choices.length &&
+        choices.every((id) => saved.includes(id));
+    if (unchanged && !reviewing) {
+      if (!forwardToQuestion?.(form.questions.map((q) => q.questionSlugId)))
+        await onrecheck();
+      return;
+    }
     const pending = {
       questionId: question.questionSlugId,
       version: question.currentSemanticVersion,
@@ -279,11 +295,21 @@
         question: field,
         selectedOptionIds: choices,
       })}
-    <p
-      >{question.scope === "project"
+    <p>
+      {question.scope === "project"
         ? m.participant_survey_project_questions()
-        : m.participant_survey_activity_questions()}</p
-    >
+        : m.participant_survey_activity_questions()}
+    </p>
+    {#if !reviewing && form && form.questions.length > 1}
+      <ProgressBar
+        compact
+        label={m.participant_survey_complete()}
+        max={form.questions.length}
+        value={form.questions.filter(
+          (q) => q.isCurrentAnswerValid || q.isPassed,
+        ).length}
+      />
+    {/if}
     <div class="grid min-w-0 gap-3">
       {#key field.id}
         <div class="min-w-0" {@attach focusQuestion}>

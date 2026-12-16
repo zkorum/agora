@@ -25,17 +25,20 @@
   import { readUncachedOutcome } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
+  import { page } from "$app/state";
   import ParticipantEmailUpdateActions from "$ui/agora/participant-email-update-actions.svelte";
   import { emailUpdateDescription } from "$ui/agora/participant-email-update-description.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
   import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
 
   import AccountCredentialForm from "./account-credential-form.svelte";
   import LiveParticipationSurvey from "./live-participation-survey.svelte";
+  import { createOnboardingNavigation } from "./onboarding-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SignInDialog from "./sign-in-dialog.svelte";
 
@@ -69,6 +72,17 @@
     focusFallback?: () => HTMLElement | null;
   }
   const session = getProjectManagementSession();
+  const navigation = createOnboardingNavigation((participationVisit) =>
+    goto(page.url.href, {
+      shallow: true,
+      state: {
+        ...page.state,
+        participationVisit,
+        participationCode: undefined,
+        accountPhoneCode: undefined,
+      },
+    }),
+  );
   const loginLabel = $derived(signInEntry(session.isGuest).label);
   const cache = useQueryClient();
   let visit = $state.raw<Visit>();
@@ -120,6 +134,7 @@
   }
 
   function reset(result: ParticipationResult = { kind: "interrupted" }) {
+    navigation.reset();
     visit?.settle?.(result);
     visit?.controller.abort();
     visit = undefined;
@@ -143,12 +158,38 @@
     }
   });
 
+  // Shallow Back/Forward updates page.state without remounting this page.
+  function observeStep() {
+    const token = page.state.participationVisit;
+    untrack(() => {
+      navigation.restore({
+        token,
+        onExit: () => void finishClose(),
+        onQuestion: (questionSlugId) => {
+          if (!visit || !owned) return;
+          // Ignore any later completion from the question we just left.
+          visit = { ...visit };
+          working = false;
+          failed = false;
+          status = {
+            status: "onboarding_required",
+            nextStep: {
+              kind: "survey",
+              routeResolution: { kind: "question", questionSlugId },
+            },
+          };
+        },
+      });
+    });
+  }
+  $effect(observeStep);
+
   function observeViewer() {
     if (viewerId !== observedViewer) {
       observedViewer = viewerId;
       dismissToast(readyToastId);
     }
-    if (visit && !owned) reset();
+    if (visit && !owned) close({ kind: "interrupted" });
   }
   $effect(observeViewer);
 
@@ -181,7 +222,11 @@
   }
   $effect(releasePrivateReads);
 
-  async function close(
+  function close(result?: Exclude<ParticipationResult, { kind: "ready" }>) {
+    navigation.leave(() => void finishClose(result));
+  }
+
+  async function finishClose(
     result?: Exclude<ParticipationResult, { kind: "ready" }>,
   ) {
     const opener = visit?.opener;
@@ -211,7 +256,18 @@
       focusFallback?.()?.focus({ preventScroll: true });
   }
 
-  function present(next: ParticipationStatus) {
+  async function present(next: ParticipationStatus) {
+    if (next.status !== "ready") {
+      const current = visit;
+      const resolution =
+        next.status === "onboarding_required" && next.nextStep.kind === "survey"
+          ? next.nextStep.routeResolution
+          : undefined;
+      await navigation.enter(
+        resolution?.kind === "question" ? resolution.questionSlugId : undefined,
+      );
+      if (!current || !isCurrent(current)) return;
+    }
     status = next;
     if (next.status === "ready") {
       if (!isClosed)
@@ -221,7 +277,7 @@
         });
       // Only a check that was already ready on the original click can permit
       // a write. Completing onboarding always requires a second click.
-      void close({ kind: "returned", viewerId, completed: true });
+      close({ kind: "returned", viewerId, completed: true });
     } else if (next.status === "blocked") {
       onBlocked();
     } else if (
@@ -250,7 +306,7 @@
           ? active.userId
           : undefined;
       if (confirmedId !== current.viewerId) {
-        await close();
+        close();
         return;
       }
       const next = await cache.query(
@@ -267,16 +323,17 @@
         return;
       }
       if (isClosed) {
-        await close();
+        close();
         return;
       }
       initial?.onpresent?.();
-      present(next);
+      await present(next);
     } catch (error) {
       if (isCurrent(current)) {
         initial?.onpresent?.();
         session.reportSessionError(error);
-        failed = true;
+        await navigation.enter();
+        if (isCurrent(current)) failed = true;
       }
     } finally {
       window.clearTimeout(timer);
@@ -317,7 +374,7 @@
         viewerId,
         controller: new AbortController(),
       };
-      present(rejection);
+      void present(rejection);
     };
 
   function beginLogin() {
@@ -328,23 +385,29 @@
     if (!showLogin || !visit) return;
     const userId = authenticatedUserId;
     if (!userId || userId !== session.userId) {
-      await close();
+      close();
       return;
     }
     const previous = visit;
     // The shared session updates before the workspace's participant reader.
     await tick();
     if (visit !== previous || userId !== viewerId) {
-      if (visit === previous) await close();
+      if (visit === previous) close();
       return;
     }
     visit = { ...previous, viewerId: userId };
     // The completed login step must not remount its dialog while the fresh
     // status is loading; it would compete with the original action for focus.
-    status = undefined;
     showLogin = false;
     authenticatedUserId = undefined;
-    await check(visit);
+    recheckAfterVerification(visit);
+  }
+
+  function recheckAfterVerification(current: Visit) {
+    status = undefined;
+    navigation.leave(() => {
+      if (isCurrent(current)) void check(current);
+    });
   }
 
   async function recoverConsent() {
@@ -416,7 +479,7 @@
           throwOnError: true,
         });
       if (!isCurrent(current)) return;
-      present(data.participationStatus);
+      await present(data.participationStatus);
       if (
         !data.saved &&
         data.participationStatus.status === "onboarding_required" &&
@@ -478,7 +541,7 @@
     next: ParticipationStatus;
   }) {
     const reader = saved ? await confirmSurveyViewer(current) : current;
-    if (reader && isCurrent(reader)) present(next);
+    if (reader && isCurrent(reader)) await present(next);
   }
 
   async function surveyRecovered(current: Visit) {
@@ -504,6 +567,7 @@
 {#if visit && owned && showLogin && session.client}
   <SignInDialog
     client={session.client}
+    participationVisit={page.state.participationVisit}
     opener={visit.opener}
     returnTo="current"
     activeUserId={session.userId}
@@ -542,25 +606,28 @@
         {/if}
       {/if}
       {#if step?.kind === "survey" && session.client}
-        <LiveParticipationSurvey
-          client={session.client}
-          {conversationSlugId}
-          {locale}
-          {viewerId}
-          disabled={isClosed || working || failed}
-          resolution={step.routeResolution}
-          onstatus={(result: {
-            saved: boolean;
-            participationStatus: ParticipationStatus;
-          }) =>
-            surveySaved({
-              current,
-              saved: result.saved,
-              next: result.participationStatus,
-            })}
-          onrecheck={() => check(current)}
-          onrecovered={() => surveyRecovered(current)}
-        />
+        {#key step.routeResolution.kind === "question" ? step.routeResolution.questionSlugId : step.routeResolution.kind}
+          <LiveParticipationSurvey
+            client={session.client}
+            {conversationSlugId}
+            {locale}
+            {viewerId}
+            disabled={isClosed || working || failed}
+            resolution={step.routeResolution}
+            forwardToQuestion={navigation.forwardToQuestion}
+            onstatus={(result: {
+              saved: boolean;
+              participationStatus: ParticipationStatus;
+            }) =>
+              surveySaved({
+                current,
+                saved: result.saved,
+                next: result.participationStatus,
+              })}
+            onrecheck={() => check(current)}
+            onrecovered={() => surveyRecovered(current)}
+          />
+        {/key}
       {/if}
       {#if !isClosed && failed}
         <p role="status">{m.participant_conversation_load_error()}</p>
@@ -606,10 +673,12 @@
               ? phonePolicy.data.countryPolicy.registrationCountries
               : []}
             {dir}
-            onreturn={(fromCode) => {
-              if (!fromCode) void close();
+            onreturn={() => {
+              if (status) close();
             }}
-            onattached={() => void check(current)}
+            onattached={() => {
+              recheckAfterVerification(current);
+            }}
           />
         {:else if phonePolicy.isError}
           <Button variant="neutral" onclick={() => void phonePolicy.refetch()}
@@ -625,11 +694,25 @@
       {/if}
     </div>
   {/snippet}
+  {#snippet back()}
+    <DialogBackButton
+      iconOnly
+      label={m.participant_activity_back()}
+      onclick={() => {
+        history.back();
+      }}
+    />
+  {/snippet}
   <Dialog
     open
     variant={consent ? "survey" : "participant-action"}
     headingRole="compact"
     {title}
+    backAction={step?.kind === "survey" &&
+    page.state.participationVisit &&
+    !working
+      ? back
+      : undefined}
     description={consent ? emailUpdateDescription(consent.scope) : undefined}
     children={consent && !uncertainConsent ? undefined : body}
     footer={consent && !uncertainConsent ? emailUpdateActions : undefined}
@@ -638,7 +721,7 @@
     closeDisabled={working}
     rootProps={{
       onOpenChange: (open) => {
-        if (!open && !working) void close();
+        if (!open && !working) close();
       },
     }}
     contentProps={{

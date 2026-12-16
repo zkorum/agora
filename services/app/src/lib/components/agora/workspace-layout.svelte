@@ -500,7 +500,7 @@
     if (
       previous?.startsWith("/") &&
       !previous.startsWith("//") &&
-      isProjectDetail
+      (isProjectDetail || participantConversation)
     ) {
       const href = page.url.origin + previous;
       const label = m.participant_activity_back();
@@ -582,7 +582,8 @@
       const origin = organizationBackLink({
         origin:
           participantOrigin?.source === "history" ||
-          participantOrigin?.source === "explore"
+          participantOrigin?.source === "explore" ||
+          (participantConversation && participantOrigin?.source === "project")
             ? participantOrigin
             : undefined,
         observedPush: !!page.state.previousScreen,
@@ -757,6 +758,14 @@
       return;
     }
     const { from, to } = navigation;
+    // Onboarding may be above a suspended, dirty statement editor. A
+    // same-URL sheet transition doesn't leave that editor or its draft.
+    if (
+      participantConversation &&
+      navigation.shallow &&
+      from?.url.href === to?.url.href
+    )
+      return;
     const sameActivity =
       from?.params?.conversationSlugId !== undefined &&
       from.params.conversationSlugId === to?.params?.conversationSlugId &&

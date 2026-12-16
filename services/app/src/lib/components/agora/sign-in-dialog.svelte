@@ -29,6 +29,7 @@
   import type { SignInPhone } from "#lib/logic/agora/sign-in-phone.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getStatementDraftSession } from "$state/agora/statement-draft-session.svelte.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
@@ -50,6 +51,7 @@
     opener,
     returnTo,
     activeUserId,
+    participationVisit: initialParticipationVisit,
     resumeGuestAttempt,
     onverifyingchange,
     onerror,
@@ -60,6 +62,7 @@
     opener: HTMLElement;
     returnTo: WorkspaceLoginTarget["returnTo"];
     activeUserId: string | undefined;
+    participationVisit?: string;
     resumeGuestAttempt?: string;
     onverifyingchange: (verifying: boolean) => void;
     onerror: (cause: unknown) => void;
@@ -80,6 +83,8 @@
     | { step: "code" | "check"; recipient: Recipient };
   let view = $state.raw<View>({ step: "entry" });
   const step = $derived(view.step);
+  const participationVisit = untrack(() => initialParticipationVisit);
+  let participationChallenge: { id: string; recipient: Recipient } | undefined;
   let intent = $state<"login" | "signup">("login");
   let phoneInput = $state("");
   let phoneCountry = $state<CountryCode>();
@@ -237,10 +242,15 @@
     focusStep();
   }
 
+  function editRecipient() {
+    participationChallenge = undefined;
+    error = "";
+  }
+
   function changeMethod(next: Recipient["method"]) {
     if (next === entryMethod) return;
     entryMethod = next;
-    error = "";
+    editRecipient();
     token = undefined;
     if (next === "phone" && phonePanel?.status !== "ready")
       void loadPhoneEntry();
@@ -261,7 +271,7 @@
   async function switchIntent() {
     intent = intent === "login" ? "signup" : "login";
     changeMethod("email");
-    error = "";
+    editRecipient();
     await tick();
     focusStep();
   }
@@ -289,7 +299,12 @@
       : recipient.phone.phoneNumber;
   }
   function canContinueSignIn() {
-    return mounted && !activeUserId;
+    return (
+      mounted &&
+      !activeUserId &&
+      (!participationVisit ||
+        page.state.participationVisit === participationVisit)
+    );
   }
   async function requestCode(recipient: Recipient) {
     if (
@@ -359,6 +374,16 @@
         restartRecipient = undefined;
         expires = Date.parse(result.codeExpiry);
         code = "";
+        if (participationVisit && !resend) {
+          const id = crypto.randomUUID();
+          await goto((page.shallow?.url ?? page.url).href, {
+            shallow: true,
+            state: { ...page.state, participationCode: id },
+          });
+          if (!canContinueSignIn() || page.state.participationCode !== id)
+            return;
+          participationChallenge = { id, recipient };
+        }
         await go({ step: "code", recipient });
       } else if (result.reason === "throttled") {
         updateClock();
@@ -730,6 +755,12 @@
   }
 
   function returnToEntry() {
+    participationChallenge = undefined;
+    expires = 0;
+    return showEntry();
+  }
+
+  function showEntry() {
     storePendingSignup(undefined);
     if (view.step === "check") {
       // A lost reply might have consumed the last code. Restart with a new
@@ -737,11 +768,35 @@
       restartRecipient = destination(view.recipient);
     }
     code = "";
-    expires = 0;
     expectedUserId = undefined;
     token = undefined;
     return go({ step: "entry" });
   }
+
+  function changeRecipient() {
+    if (participationChallenge) history.back();
+    else void returnToEntry();
+  }
+
+  // Shallow Back/Forward updates page.state without running afterNavigate.
+  // Let verification settle first: a lost reply or guest review owns its view.
+  function observeParticipationCode() {
+    if (!participationVisit || !canContinueSignIn() || busy) return;
+    const id = page.state.participationCode;
+    if (step === "code" && !id) {
+      void untrack(showEntry);
+    } else if (step === "entry" && id) {
+      const challenge = participationChallenge;
+      if (challenge?.id !== id || challenge.recipient.method !== entryMethod) {
+        // Forward after editing the address cannot revive the old challenge.
+        history.back();
+        return;
+      }
+      void untrack(() => go({ step: "code", recipient: challenge.recipient }));
+    }
+  }
+  $effect(observeParticipationCode);
+
   const backAllowed = $derived(step === "code");
   // The dialog owns the draft handoff until the decision is reconciled.
   const reviewingGuest = $derived(step === "guest" && busy);
@@ -761,7 +816,7 @@
       ? m.auth_change_phone()
       : m.auth_change_email()}
     disabled={busy}
-    onclick={returnToEntry}><Icon name="back" /></Button
+    onclick={changeRecipient}><Icon name="back" /></Button
   >
 {/snippet}
 
@@ -887,9 +942,7 @@
                 spellcheck: false,
                 required: true,
                 disabled: busy,
-                oninput: () => {
-                  error = "";
-                },
+                oninput: editRecipient,
                 class: "h-14.5",
                 "data-step-focus": true,
                 "aria-describedby": error ? errorId : undefined,
@@ -906,9 +959,7 @@
             bind:selected={phoneCountry}
             restrictedMessage={countryRestriction}
             errorDescriptionId={error ? errorId : undefined}
-            onedit={() => {
-              error = "";
-            }}
+            onedit={editRecipient}
             onsubmit={(phone: SignInPhone) => {
               void requestCode({ method: "phone", phone });
             }}>{@render entryControls()}</phonePanel.component

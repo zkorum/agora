@@ -8,6 +8,7 @@
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import ProgressBar from "$ui/shared/progress-bar.svelte";
 
   import type { RankingMode } from "../../../../../shared/src/types/zod.js";
   import type { ParticipationCompletion } from "./view-types.js";
@@ -317,26 +318,12 @@
               `,
           ]}
         >
-          <progress
-            max="100"
+          <ProgressBar
+            max={100}
             value={comparison.progressPercent}
-            aria-label={m.participant_comparison_progress()}
-            aria-valuetext={progressText}
-            class="
-              h-1.5 min-w-0 flex-1 appearance-none overflow-hidden rounded-full
-              border-0 bg-sky-lighter
-              forced-colors:border forced-colors:border-[CanvasText]
-              forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none
-              [&::-moz-progress-bar]:rounded-full
-              not-forced-colors:[&::-moz-progress-bar]:gradient-primary
-              forced-colors:[&::-moz-progress-bar]:bg-[CanvasText]
-              [&::-webkit-progress-bar]:bg-sky-lighter
-              forced-colors:[&::-webkit-progress-bar]:bg-[Canvas]
-              [&::-webkit-progress-value]:rounded-full
-              not-forced-colors:[&::-webkit-progress-value]:gradient-primary
-              forced-colors:[&::-webkit-progress-value]:bg-[CanvasText]
-            "
-          ></progress>
+            label={m.participant_comparison_progress()}
+            valueText={progressText}
+          />
           <span
             aria-live="polite"
             aria-atomic="true"

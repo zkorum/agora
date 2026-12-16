@@ -19,6 +19,9 @@ declare global {
       requiredIdentity?: "registered" | "known-device";
     }
     interface PageState {
+      /** Live onboarding markers are meaningful only to the mounted visit. */
+      participationVisit?: string;
+      participationCode?: string;
       surveyVisit?: string;
       /** Opaque row token resolved only by the originating account's inbox. */
       notificationExport?: string;
