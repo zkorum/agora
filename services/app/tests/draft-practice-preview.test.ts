@@ -968,6 +968,7 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
   });
   const openPreview = banner.getByRole("button", {
     name: messages.activity_preview_title,
+    exact: true,
   });
   await expect(
     banner.getByRole("button", { name: messages.editor_discard_changes }),

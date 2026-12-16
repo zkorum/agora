@@ -38,6 +38,7 @@
   } = $props();
   const leave = $derived(mode === "published-leave" || mode === "save-changes");
   const statement = $derived(mode === "statement-draft");
+  const showSave = $derived(leave || statement);
   const keepId = $props.id();
 </script>
 
@@ -97,23 +98,23 @@
     >
       <Button
         id={keepId}
-        variant="neutral"
+        variant={showSave ? "neutral" : "solid"}
         size="control"
         disabled={pending}
         onclick={oncancel}>{m.editor_keep_editing()}</Button
       >
       <Button
-        variant={statement ? "danger" : "neutral"}
+        variant="danger"
         size="control"
-        loading={pending && !leave && !statement}
-        disabled={pending && (leave || statement)}
+        loading={pending && !showSave}
+        disabled={pending && showSave}
         onclick={() => onresolve("discard")}
       >
         {statement
           ? m.participant_statement_draft_discard()
           : m.editor_discard_changes()}
       </Button>
-      {#if leave || statement}
+      {#if showSave}
         <Button
           variant="solid"
           size="control"

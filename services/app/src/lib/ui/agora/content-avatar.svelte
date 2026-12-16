@@ -14,7 +14,7 @@
     imageUrl?: string;
     children?: Snippet;
     compactBallot?: boolean;
-    size?: "size-9" | "size-8" | "size-5" | "size-4";
+    size?: "size-9" | "size-8" | "size-full";
   } = $props();
 
   let avatar = $derived(

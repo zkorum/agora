@@ -32,7 +32,7 @@
   } = $props();
 
   const identityClass =
-    "inline-flex max-w-89.5 items-center gap-1.5 text-sm max-md:[--conversation-icon-padding:3px] md:gap-2 md:text-base/6 @max-[23em]/workspace-header:gap-0.5";
+    "inline-flex max-w-89.5 items-center gap-1.5 text-sm max-md:[--conversation-icon-padding:3px] md:gap-2 md:text-base/6 @max-[27em]/workspace-header:gap-0.5";
   const itemClass =
     "flex w-full items-center gap-3 rounded-[9px] p-2.5 text-start text-sm/5 text-ink-dark no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-light [@media(max-height:360px)]:py-1";
   const searchable = $derived(shouldShowSelectionSearch(items.length));

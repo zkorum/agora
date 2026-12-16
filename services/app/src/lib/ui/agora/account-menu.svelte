@@ -73,9 +73,11 @@
   }
   const itemClass =
     "flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 py-2.5 text-sm/5.25 font-medium data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-sky-lightest data-highlighted:outline-none";
+  // At 200% text size, the collapsed sidebar can shrink the trigger to 36px
+  // despite the 32px avatar and 8px padding. Keep the tap target at least 44px wide.
   const triggerClass = $derived([
-    "flex w-full cursor-pointer items-center gap-3 rounded-xl bg-transparent px-4 py-3 text-start text-base leading-6 font-medium tracking-ui text-ink-light hover:bg-sky-lighter focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed",
-    compact ? "min-h-11 justify-center" : "min-h-12",
+    "flex w-full min-w-[44px] cursor-pointer items-center gap-2 rounded-xl bg-transparent p-[8px] text-start text-base leading-6 font-medium tracking-ui text-ink-light hover:bg-sky-lighter focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed",
+    compact ? "justify-center" : "justify-between",
   ]);
 </script>
 
@@ -90,27 +92,30 @@
         <DropdownMenu.Trigger
           bind:ref={() => trigger, setTrigger}
           data-workspace-account-control
-          class={[
-            triggerClass,
-            !compact && "justify-between",
-            participant && "gap-2 px-2 py-1",
-          ]}
+          class={triggerClass}
           aria-label={user.username || guest
             ? m.app_account_menu_for({ name: label })
             : m.app_account_menu()}
           title={label}
           aria-busy={!!trigger && loadingLoginButton === trigger}
         >
-          {#if trigger && loadingLoginButton === trigger}
-            <Spinner />
-          {:else}
-            <ContentAvatar
-              seed={user.username}
-              size={participant ? "size-8" : compact ? "size-5" : "size-4"}
-            >
-              <Icon name="user" size={16} />
-            </ContentAvatar>
-          {/if}
+          <span
+            class="
+              grid size-[32px] shrink-0 place-items-center
+              @max-sm/workspace-header:size-[28px]
+            "
+          >
+            {#if trigger && loadingLoginButton === trigger}
+              <Spinner />
+            {:else}
+              <ContentAvatar seed={user.username} size="size-full">
+                <span
+                  class="icon-[lucide--user-round] size-[16px]"
+                  aria-hidden="true"
+                ></span>
+              </ContentAvatar>
+            {/if}
+          </span>
           {#if !compact || participant}
             <span
               class={[

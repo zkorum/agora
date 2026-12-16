@@ -287,8 +287,8 @@
                 !participant &&
                   (hasWorkspaceStart
                     ? `
-                      max-md:h-14 max-md:grid-cols-[minmax(0,1fr)_auto]
-                      max-md:grid-rows-[56px]
+                      max-md:grid-cols-[minmax(0,1fr)_auto]
+                      max-md:grid-rows-[minmax(56px,auto)]
                     `
                     : [
                         compactPage
@@ -298,8 +298,10 @@
                           `
                           : "max-md:grid-cols-[1fr_auto_1fr]",
                         header
-                          ? "max-md:h-[114px] max-md:grid-rows-[52px_62px]"
-                          : "max-md:h-14 max-md:grid-rows-[56px]",
+                          ? `
+                            max-md:grid-rows-[minmax(52px,auto)_minmax(62px,auto)]
+                          `
+                          : "max-md:grid-rows-[minmax(56px,auto)]",
                       ]),
               ],
           participant && "md:px-6",
@@ -312,9 +314,9 @@
           headerStart &&
             header &&
             `
-              @max-[27em]/workspace-header:grid-cols-[minmax(7rem,1fr)_minmax(0,auto)]
+              @max-[27em]/workspace-header:grid-cols-[minmax(max(7rem,112px),1fr)_minmax(0,auto)]
+              @max-[27em]/workspace-header:gap-x-1
               @max-[24em]/workspace-header:has-data-workspace-switcher-retry:stack-workspace-header
-              @max-[23em]/workspace-header:gap-x-1
               @max-[20em]/workspace-header:stack-workspace-header
             `,
         ]}
@@ -465,7 +467,8 @@
             <div
               class="
                 col-start-2 row-start-1 flex items-center justify-end gap-2
-                @max-[23em]/workspace-header:gap-1
+                @max-[27em]/workspace-header:gap-1
+                @max-[20em]/workspace-header:flex-wrap
               "
             >
               {@render header()}
@@ -481,12 +484,14 @@
           </div>
         {:else if header}<div
             class={[
-              "ms-auto flex items-center gap-2",
-              hasWorkspaceStart &&
-                `
-                  min-w-0 shrink-0
+              "flex items-center gap-2",
+              hasWorkspaceStart
+                ? `
+                  max-w-full min-w-0 shrink-0
                   max-md:gap-1
-                `,
+                  md:ms-auto
+                `
+                : "ms-auto",
               !participant && "max-md:col-start-2 max-md:justify-end",
               !participant && !hasWorkspaceStart && "max-md:row-start-2",
               participant && "max-w-full min-w-0 shrink-0",

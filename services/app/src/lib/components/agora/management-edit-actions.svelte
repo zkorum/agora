@@ -32,12 +32,14 @@
       class="
         hidden
         max-md:inline
+        @max-2xl/workspace-header:inline
         @max-[27rem]/workspace-actions:inline
       ">{short}</span
     >
     <span
       class="
         max-md:hidden
+        @max-2xl/workspace-header:hidden
         @max-[27rem]/workspace-actions:hidden
       ">{full}</span
     >
@@ -45,7 +47,7 @@
 {/snippet}
 
 <Button
-  variant="neutral"
+  variant="danger"
   size="control"
   class="
     min-w-0
