@@ -5,15 +5,6 @@
 SET LOCAL lock_timeout = '5s';
 SET LOCAL TIME ZONE 'UTC';
 
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM ranking_score WHERE group_sources_snapshot IS NOT NULL
-               AND group_sources_snapshot <> 'null'::jsonb) THEN
-        RAISE EXCEPTION 'Legacy group context requires classification before its column can be removed';
-    END IF;
-END;
-$$;
---> statement-breakpoint
 ALTER TYPE "content_translation_source_kind" ADD VALUE 'gathering_field';
 --> statement-breakpoint
 ALTER TYPE "content_translation_source_kind" ADD VALUE 'gathering_response';

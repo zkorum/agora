@@ -254,7 +254,7 @@ CREATE TABLE "mapping_generation" (
 	CONSTRAINT "mapping_generation_reserved_tokens_check" CHECK ("reserved_tokens" >= 0),
 	CONSTRAINT "mapping_generation_status_check" CHECK ("status" in ('queued', 'running', 'ready', 'failed', 'needs_refresh')),
 	CONSTRAINT "mapping_generation_provider_check" CHECK ("provider" in ('bedrock', 'simulated')),
-	CONSTRAINT "mapping_generation_failure_check" CHECK ("failure" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'provider_configuration', 'selection_unavailable')),
+	CONSTRAINT "mapping_generation_failure_check" CHECK ("failure" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable')),
 	CONSTRAINT "mapping_generation_lease_check" CHECK ((((("status" = 'running') and (("lease_token" is not null)))) or ((("status" <> 'running') and (("lease_token" is null))))))
 );
 --> statement-breakpoint
@@ -857,6 +857,8 @@ ALTER TABLE "vote" ADD COLUMN "retired_at" timestamp(3);
 --> statement-breakpoint
 ALTER TYPE "conversation_type" RENAME VALUE 'ranking' TO 'prioritizing';
 --> statement-breakpoint
+ALTER TABLE "ranking_score" DROP COLUMN "group_sources_snapshot";
+--> statement-breakpoint
 ALTER TABLE "conversation_moderation" ALTER COLUMN "author_id" DROP NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "conversation_report" ALTER COLUMN "author_id" DROP NOT NULL;
@@ -936,8 +938,6 @@ CREATE INDEX "mapping_generation_context_expiry" ON "mapping_generation" ("creat
 CREATE INDEX "mapping_generation_project_budget" ON "mapping_generation" ("project_id","created_at");
 --> statement-breakpoint
 CREATE INDEX "mapping_generation_user_budget" ON "mapping_generation" ("requested_by","created_at");
---> statement-breakpoint
-CREATE UNIQUE INDEX "organization_invitation_pending_unique" ON "organization_invitation" ("organization_id","recipient_email") WHERE "status" = 'pending';
 --> statement-breakpoint
 CREATE INDEX "organization_invitation_recipient_idx" ON "organization_invitation" ("recipient_email") WHERE "status" = 'pending';
 --> statement-breakpoint

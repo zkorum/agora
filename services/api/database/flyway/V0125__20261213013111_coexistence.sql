@@ -367,7 +367,7 @@ ALTER TABLE "comparison_answer" ADD COLUMN "cancelled_by_operation_id" uuid;
 --> statement-breakpoint
 ALTER TABLE "comparison_item_moderation" ADD COLUMN "site_decision" boolean;
 --> statement-breakpoint
-ALTER TABLE "conversation_draft" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;
+ALTER TABLE "conversation_draft" ADD COLUMN "slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "conversation_email_update_delivery_attempt_conversation" ADD COLUMN "link_included" boolean DEFAULT true NOT NULL;
 --> statement-breakpoint
@@ -396,6 +396,12 @@ ALTER TABLE "gathering_moderation" ADD COLUMN "site_decision" boolean;
 ALTER TABLE "opinion_moderation" ADD COLUMN "site_decision" boolean;
 --> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "inviting_ownership_id" integer;
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "accepted_ownership_id" integer;
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "resolved_by_user_id" uuid;
 --> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD COLUMN "recipient_purged" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
@@ -427,13 +433,9 @@ ALTER TABLE "project_organization_attribution" ALTER COLUMN "slug_id" SET DEFAUL
 --> statement-breakpoint
 ALTER TABLE "project_survey_question_identity" ADD COLUMN "slug_id" varchar(8) DEFAULT left(rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '='), 8) NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "slug_id" varchar(22);
+ALTER TABLE "project" ADD COLUMN "slug_id" varchar(7);
 --> statement-breakpoint
-ALTER TABLE "project" ALTER COLUMN "slug_id" SET DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=');
---> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "management_slug_id" varchar(22);
---> statement-breakpoint
-ALTER TABLE "project" ALTER COLUMN "management_slug_id" SET DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=');
+ALTER TABLE "project" ALTER COLUMN "slug_id" SET DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=');
 --> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "pre_moderation_enabled" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
@@ -443,11 +445,15 @@ DROP INDEX "gathering_response_author_unique";
 --> statement-breakpoint
 CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));
 --> statement-breakpoint
+CREATE UNIQUE INDEX "organization_invitation_pending_unique" ON "organization_invitation" ("organization_id","recipient_email") WHERE (("status" = 'pending') and (("inviting_ownership_id" is null)));
+--> statement-breakpoint
 ALTER TABLE "project_survey_question_identity" ADD CONSTRAINT "project_survey_question_project_slug_key" UNIQUE("project_id","slug_id");
 --> statement-breakpoint
 ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_key" UNIQUE("slug_id");
 --> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_slug_id_key" UNIQUE("slug_id");
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_accepted_ownership_id_key" UNIQUE("accepted_ownership_id");
 --> statement-breakpoint
 CREATE INDEX "abuse_evidence_asset" ON "abuse_report_evidence" ("media_asset_id") WHERE ("released_at" is null);
 --> statement-breakpoint
@@ -494,6 +500,8 @@ CREATE UNIQUE INDEX "organization_one_current_handle" ON "organization_handle" (
 CREATE INDEX "org_invitation_email_attempt_retention_idx" ON "organization_invitation_email_attempt" ("created_at","id") WHERE ("recipient_digest" is not null);
 --> statement-breakpoint
 CREATE INDEX "org_invitation_email_feedback_pending_idx" ON "organization_invitation_email_feedback" ("created_at","message_id") WHERE ("processed_at" is null);
+--> statement-breakpoint
+CREATE UNIQUE INDEX "organization_invitation_ownership_pending_unique" ON "organization_invitation" ("inviting_ownership_id","recipient_email") WHERE "status" = 'pending';
 --> statement-breakpoint
 CREATE INDEX "organization_invitation_expiry_idx" ON "organization_invitation" ("expires_at","id") WHERE "status" = 'pending';
 --> statement-breakpoint

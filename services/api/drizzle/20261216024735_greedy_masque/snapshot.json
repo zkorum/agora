@@ -2,9 +2,9 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "d4f9ecc4-7337-4113-a408-cdf1877f631f",
+  "id": "10100c73-c61f-47f7-8d7f-ba6107b8784a",
   "prevIds": [
-    "29c007c8-179f-4e18-a3da-5282d0a0e6bc"
+    "fbf4d057-8920-4157-89b4-d7647d8d2bae"
   ],
   "footprints": [
     {
@@ -153,24 +153,6 @@
         "n|col|public.ai_budget_policy.provider",
         "e|uniqueness|public.ai_budget_policy.provider"
       ]
-    },
-    {
-      "statementType": "alter_check",
-      "statementTarget": [
-        "table",
-        "public",
-        "mapping_generation"
-      ],
-      "writes": [
-        "s|ck|public.mapping_generation.mapping_generation_failure_check"
-      ],
-      "reads": [
-        "n|tbl|public.mapping_generation",
-        "n|sch|public",
-        "n|col|public.mapping_generation.failure",
-        "e|col|public.mapping_generation.failure"
-      ],
-      "sqlHash": "2ee125909c92a76d"
     }
   ],
   "deltas": [
@@ -687,13 +669,6 @@
         "name": "ai_usage_kind",
         "value": "((((\"stage\" = 'hold') and (\"id\" = \"operation_id\") and ((\"expires_at\" is not null)) and ((\"model\" is null)) and ((\"region\" is null)) and ((\"input_tokens\" is null)) and ((\"output_tokens\" is null)))) or (((\"stage\" <> 'hold') and (\"id\" <> \"operation_id\") and ((\"expires_at\" is null)) and ((\"model\" is not null)) and ((\"region\" is not null)))))",
         "entityType": "checks"
-      }
-    },
-    {
-      "op": "alter",
-      "key": "checks\u0000[\"public\",\"mapping_generation\",\"mapping_generation_failure_check\"]",
-      "set": {
-        "value": "\"failure\" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable')"
       }
     }
   ]

@@ -5,22 +5,10 @@
 SET LOCAL lock_timeout = '5s';
 SET LOCAL TIME ZONE 'UTC';
 
--- Do not erase unclassified legacy numerical/account context.
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM ranking_score WHERE group_sources_snapshot IS NOT NULL
-               AND group_sources_snapshot <> 'null'::jsonb) THEN
-        RAISE EXCEPTION 'Legacy group context requires classification before its column can be removed';
-    END IF;
-END;
-$$;
-
 ALTER TABLE organization_membership ADD CONSTRAINT organization_membership_role_required
     CHECK (role IS NOT NULL) NOT VALID;
 
 ALTER TABLE "project_contact" DROP CONSTRAINT "project_contact_name_or_affiliation_check";
---> statement-breakpoint
-ALTER TABLE "ranking_score" DROP COLUMN "group_sources_snapshot";
 --> statement-breakpoint
 ALTER TABLE "analysis_input_baseline" ADD CONSTRAINT "analysis_baseline_certificate_fk" FOREIGN KEY ("baseline_input_snapshot_id") REFERENCES "analysis_input_baseline"("input_snapshot_id");
 --> statement-breakpoint

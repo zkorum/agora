@@ -16,8 +16,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["Application event"] },
     { parts: ["Project document compression candidates selected"] },
     { parts: ["Prioritization item versions awaiting backfill"] },
-    { parts: ["Projects eligible for survey translation"] },
-    { parts: ["Project survey translation jobs added"] },
     { parts: ["Project document compression preparation completed"] },
     { parts: ["API server failed to start"] },
     { parts: ["[Survey] Failed to queue ranking recomputation"] },
@@ -92,7 +90,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     },
     { parts: ["[AnalysisScheduler] Queueing conversation for math work"] },
     { parts: ["[AnalysisScheduler] Queued conversation for math work"] },
-    { parts: ["[AnalysisScheduler] Variant refresh batch complete"] },
     {
         parts: [
             "[AnalysisScheduler] Failed to queue conversation for math work",

@@ -31,11 +31,6 @@ FROM conversation parent
 WHERE child.conversation_id = parent.id AND parent.deleted_at IS NOT NULL
   AND child.deleted_at IS NULL;
 
-UPDATE vote source SET retired_at = clock_timestamp()
-FROM "user" account
-WHERE source.author_id = account.id AND account.deletion_reason = 'guest_merge'
-  AND source.current_content_id IS NULL AND source.retired_at IS NULL;
-
--- Active-parent rows with unexplained null content, and legacy inactive votes
--- without merge provenance, remain unclassified and blocked from routine purge.
+-- V0118.2 has no deletion_reason. Inactive votes have no merge provenance;
+-- like unexplained null content, they stay unclassified and blocked from purge.
 -- No acceptance timestamps, checkpoint values, matrices or AI descriptions change.

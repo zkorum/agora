@@ -29,24 +29,23 @@ BEGIN
 END;
 $$;
 
+-- Vue allowed reuse after deletion. Reserve each distinct custom address
+-- before assigning suffixes, so a duplicate cannot take e.g. another org's
+-- "river-2". Prefer the active owner, otherwise the most recently deleted.
+INSERT INTO organization_handle (handle, organization_id, is_current)
+SELECT DISTINCT ON (slug) slug, id, true
+FROM organization
+WHERE slug IS DISTINCT FROM 'user-' || replace(auto_provisioned_for_user_id::text, '-', '')
+ORDER BY slug, deleted_at DESC NULLS FIRST, id;
+
 DO $$
 DECLARE
     org organization;
 BEGIN
-    -- The active-only legacy unique index allows historical reuse. Without
-    -- evidence of which organization published the address, don't redirect it.
-    IF EXISTS (
-        SELECT slug FROM organization
-        WHERE slug IS DISTINCT FROM 'user-' || replace(auto_provisioned_for_user_id::text, '-', '')
-        GROUP BY slug HAVING count(*) > 1
-    ) THEN
-        RAISE EXCEPTION 'Review historical organization slug reuse before allocating public handles';
-    END IF;
-
-    -- First reserve *all* custom addresses, including recoverable rows.
-    -- Then a collision among generated handles can safely take a suffix.
-    FOR org IN SELECT * FROM organization
-        ORDER BY (slug IS NOT DISTINCT FROM 'user-' || replace(auto_provisioned_for_user_id::text, '-', '')), id
+    -- Give active personal handles priority over retired duplicates.
+    FOR org IN SELECT o.* FROM organization o
+        WHERE NOT EXISTS (SELECT FROM organization_handle h WHERE h.organization_id = o.id AND h.is_current)
+        ORDER BY o.deleted_at IS NOT NULL, o.id
     LOOP
         PERFORM allocate_initial_organization_handle(org);
     END LOOP;

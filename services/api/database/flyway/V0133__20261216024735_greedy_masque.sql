@@ -31,5 +31,4 @@ CREATE INDEX "ai_usage_personal" ON "ai_usage" ("provider","user_id","created_at
 CREATE INDEX "ai_usage_platform" ON "ai_usage" ("provider","created_at");--> statement-breakpoint
 CREATE INDEX "ai_usage_operation" ON "ai_usage" ("operation_id");--> statement-breakpoint
 ALTER TABLE "ai_usage" ADD CONSTRAINT "ai_usage_user_id_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE SET NULL;--> statement-breakpoint
-ALTER TABLE "ai_usage" ADD CONSTRAINT "ai_usage_provider_ai_budget_policy_provider_fkey" FOREIGN KEY ("provider") REFERENCES "ai_budget_policy"("provider");--> statement-breakpoint
-ALTER TABLE "mapping_generation" DROP CONSTRAINT "mapping_generation_failure_check", ADD CONSTRAINT "mapping_generation_failure_check" CHECK ("failure" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable'));
+ALTER TABLE "ai_usage" ADD CONSTRAINT "ai_usage_provider_ai_budget_policy_provider_fkey" FOREIGN KEY ("provider") REFERENCES "ai_budget_policy"("provider");

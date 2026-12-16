@@ -27,7 +27,6 @@
         "preview:csv": "node ./scripts/preview-csv.mjs",
         "backfill:rich-text-plain-text": "tsx scripts/backfill-rich-text-plain-text.ts",
         "backfill:prioritization-item-content": "tsx src/cli/backfillPrioritizationItemContent.ts",
-        "prepare:project-survey-translations": "tsx src/cli/prepareProjectSurveyTranslations.ts",
         "documents:compress": "node --loader esm-module-alias/loader --no-warnings dist/cli/compressProjectDocuments.js",
         "invitations:capture": "tsx src/cli/captureOrganizationInvitation.ts",
         "dev:invitations:capture": "tsx src/cli/captureOrganizationInvitation.ts",

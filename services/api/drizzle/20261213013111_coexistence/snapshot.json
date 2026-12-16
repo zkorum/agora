@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "80dcc10f-956b-4ed0-ae00-4c866c3c5e64",
+  "id": "22a453bf-0d57-48f7-8de0-0547179e50e1",
   "prevIds": [
     "18a406e9-5194-4218-84bb-849a211f854b"
   ],
@@ -1081,6 +1081,60 @@
         "column",
         "public",
         "organization_invitation",
+        "inviting_ownership_id"
+      ],
+      "writes": [
+        "s|col|public.organization_invitation.inviting_ownership_id",
+        "n|col|public.organization_invitation.inviting_ownership_id",
+        "e|col|public.organization_invitation.inviting_ownership_id"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitation",
+        "accepted_ownership_id"
+      ],
+      "writes": [
+        "s|col|public.organization_invitation.accepted_ownership_id",
+        "n|col|public.organization_invitation.accepted_ownership_id",
+        "e|col|public.organization_invitation.accepted_ownership_id"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitation",
+        "resolved_by_user_id"
+      ],
+      "writes": [
+        "s|col|public.organization_invitation.resolved_by_user_id",
+        "n|col|public.organization_invitation.resolved_by_user_id",
+        "e|col|public.organization_invitation.resolved_by_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitation",
         "recipient_purged"
       ],
       "writes": [
@@ -1303,24 +1357,6 @@
         "s|col|public.project.slug_id",
         "n|col|public.project.slug_id",
         "e|col|public.project.slug_id"
-      ],
-      "reads": [
-        "n|tbl|public.project",
-        "n|sch|public"
-      ]
-    },
-    {
-      "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "project",
-        "management_slug_id"
-      ],
-      "writes": [
-        "s|col|public.project.management_slug_id",
-        "n|col|public.project.management_slug_id",
-        "e|col|public.project.management_slug_id"
       ],
       "reads": [
         "n|tbl|public.project",
@@ -1670,6 +1706,24 @@
       "sqlHash": "2dba7792a8eddb85"
     },
     {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitation",
+        "role"
+      ],
+      "writes": [
+        "s|colprop|public.organization_invitation.role.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|col|public.organization_invitation.role"
+      ],
+      "sqlHash": "cdfddf0abd1ccb05"
+    },
+    {
       "statementType": "recreate_index",
       "statementTarget": [
         "index",
@@ -1781,6 +1835,29 @@
       ],
       "sharedWrites": [],
       "sqlHash": "349601f192ed9992"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_invitation",
+        "organization_invitation_pending_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_invitation_pending_unique",
+        "n|idx|public.organization_invitation_pending_unique",
+        "e|idx|public.organization_invitation_pending_unique",
+        "n|rel|public.organization_invitation_pending_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|col|public.organization_invitation.organization_id",
+        "n|col|public.organization_invitation.recipient_email"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "670ae5eadf769fcb"
     },
     {
       "statementType": "add_unique",
@@ -1952,6 +2029,26 @@
       "statementTarget": [
         "table",
         "public",
+        "organization_invitation"
+      ],
+      "writes": [
+        "s|uq|public.organization_invitation.organization_invitation_accepted_ownership_id_key",
+        "n|uq|public.organization_invitation.organization_invitation_accepted_ownership_id_key",
+        "e|uq|public.organization_invitation.organization_invitation_accepted_ownership_id_key",
+        "n|con|public.organization_invitation.organization_invitation_accepted_ownership_id_key",
+        "n|rel|public.organization_invitation_accepted_ownership_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|col|public.organization_invitation.accepted_ownership_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
         "organization_membership"
       ],
       "writes": [
@@ -2025,26 +2122,6 @@
         "n|tbl|public.project",
         "n|sch|public",
         "n|col|public.project.slug_id"
-      ]
-    },
-    {
-      "statementType": "add_unique",
-      "statementTarget": [
-        "table",
-        "public",
-        "project"
-      ],
-      "writes": [
-        "s|uq|public.project.project_management_slug_id_key",
-        "n|uq|public.project.project_management_slug_id_key",
-        "e|uq|public.project.project_management_slug_id_key",
-        "n|con|public.project.project_management_slug_id_key",
-        "n|rel|public.project_management_slug_id_key"
-      ],
-      "reads": [
-        "n|tbl|public.project",
-        "n|sch|public",
-        "n|col|public.project.management_slug_id"
       ]
     },
     {
@@ -2562,6 +2639,27 @@
         "n|sch|public",
         "n|col|public.organization_invitation_email_feedback.created_at",
         "n|col|public.organization_invitation_email_feedback.message_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_invitation",
+        "organization_invitation_ownership_pending_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_invitation_ownership_pending_unique",
+        "n|idx|public.organization_invitation_ownership_pending_unique",
+        "e|idx|public.organization_invitation_ownership_pending_unique",
+        "n|rel|public.organization_invitation_ownership_pending_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|col|public.organization_invitation.inviting_ownership_id",
+        "n|col|public.organization_invitation.recipient_email"
       ]
     },
     {
@@ -4138,6 +4236,75 @@
       "statementTarget": [
         "table",
         "public",
+        "organization_invitation"
+      ],
+      "writes": [
+        "s|fk|public.organization_invitation.organization_invitation_tlk8ZNldsHQU_fkey",
+        "n|fk|public.organization_invitation.organization_invitation_tlk8ZNldsHQU_fkey",
+        "e|fk|public.organization_invitation.organization_invitation_tlk8ZNldsHQU_fkey",
+        "n|con|public.organization_invitation.organization_invitation_tlk8ZNldsHQU_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|tbl|public.project_organization_ownership",
+        "n|sch|public",
+        "n|col|public.organization_invitation.inviting_ownership_id",
+        "n|col|public.project_organization_ownership.id",
+        "e|uniqueness|public.project_organization_ownership.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_invitation"
+      ],
+      "writes": [
+        "s|fk|public.organization_invitation.organization_invitation_VbEKelAwyrNv_fkey",
+        "n|fk|public.organization_invitation.organization_invitation_VbEKelAwyrNv_fkey",
+        "e|fk|public.organization_invitation.organization_invitation_VbEKelAwyrNv_fkey",
+        "n|con|public.organization_invitation.organization_invitation_VbEKelAwyrNv_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|tbl|public.project_organization_ownership",
+        "n|sch|public",
+        "n|col|public.organization_invitation.accepted_ownership_id",
+        "n|col|public.project_organization_ownership.id",
+        "e|uniqueness|public.project_organization_ownership.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_invitation"
+      ],
+      "writes": [
+        "s|fk|public.organization_invitation.organization_invitation_resolved_by_user_id_user_id_fkey",
+        "n|fk|public.organization_invitation.organization_invitation_resolved_by_user_id_user_id_fkey",
+        "e|fk|public.organization_invitation.organization_invitation_resolved_by_user_id_user_id_fkey",
+        "n|con|public.organization_invitation.organization_invitation_resolved_by_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.organization_invitation.resolved_by_user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
         "organization_localization"
       ],
       "writes": [
@@ -4921,6 +5088,28 @@
       "statementTarget": [
         "table",
         "public",
+        "organization_invitation"
+      ],
+      "writes": [
+        "s|ck|public.organization_invitation.organization_invitation_purpose_check",
+        "n|ck|public.organization_invitation.organization_invitation_purpose_check",
+        "e|ck|public.organization_invitation.organization_invitation_purpose_check",
+        "n|con|public.organization_invitation.organization_invitation_purpose_check"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitation",
+        "n|sch|public",
+        "n|col|public.organization_invitation.inviting_ownership_id",
+        "n|col|public.organization_invitation.role",
+        "n|col|public.organization_invitation.resolved_by_user_id",
+        "n|col|public.organization_invitation.recipient_purged"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
         "organization_membership"
       ],
       "writes": [
@@ -5036,45 +5225,6 @@
       "statementTarget": [
         "table",
         "public",
-        "project"
-      ],
-      "writes": [
-        "s|ck|public.project.project_management_slug_id_format",
-        "n|ck|public.project.project_management_slug_id_format",
-        "e|ck|public.project.project_management_slug_id_format",
-        "n|con|public.project.project_management_slug_id_format"
-      ],
-      "reads": [
-        "n|tbl|public.project",
-        "n|sch|public",
-        "n|col|public.project.management_slug_id"
-      ]
-    },
-    {
-      "statementType": "add_check",
-      "statementTarget": [
-        "table",
-        "public",
-        "project"
-      ],
-      "writes": [
-        "s|ck|public.project.project_management_slug_not_invitation",
-        "n|ck|public.project.project_management_slug_not_invitation",
-        "e|ck|public.project.project_management_slug_not_invitation",
-        "n|con|public.project.project_management_slug_not_invitation"
-      ],
-      "reads": [
-        "n|tbl|public.project",
-        "n|sch|public",
-        "n|col|public.project.management_slug_id",
-        "n|col|public.project.slug_id"
-      ]
-    },
-    {
-      "statementType": "add_check",
-      "statementTarget": [
-        "table",
-        "public",
         "user"
       ],
       "writes": [
@@ -5123,6 +5273,24 @@
       "statementTarget": [
         "table",
         "public",
+        "mapping_generation"
+      ],
+      "writes": [
+        "s|ck|public.mapping_generation.mapping_generation_failure_check"
+      ],
+      "reads": [
+        "n|tbl|public.mapping_generation",
+        "n|sch|public",
+        "n|col|public.mapping_generation.failure",
+        "e|col|public.mapping_generation.failure"
+      ],
+      "sqlHash": "2ee125909c92a76d"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
         "organization_invitation"
       ],
       "writes": [
@@ -5136,12 +5304,15 @@
         "n|col|public.organization_invitation.recipient_email",
         "n|col|public.organization_invitation.accepted_email_id",
         "n|col|public.organization_invitation.accepted_membership_id",
+        "n|col|public.organization_invitation.accepted_ownership_id",
+        "n|col|public.organization_invitation.resolved_by_user_id",
+        "n|col|public.organization_invitation.inviting_ownership_id",
         "e|col|public.organization_invitation.status",
         "e|col|public.organization_invitation.recipient_email",
         "e|col|public.organization_invitation.accepted_email_id",
         "e|col|public.organization_invitation.accepted_membership_id"
       ],
-      "sqlHash": "8c997b0050fa0a64"
+      "sqlHash": "6b8760432c1d3361"
     }
   ],
   "deltas": [
@@ -6322,11 +6493,11 @@
         "schema": "public",
         "table": "conversation_draft",
         "name": "slug_id",
-        "type": "varchar(22)",
+        "type": "varchar(7)",
         "typeSchema": null,
         "notNull": true,
         "dimensions": 0,
-        "default": "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')",
+        "default": "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')",
         "generated": null,
         "identity": null,
         "entityType": "columns"
@@ -8028,6 +8199,54 @@
       "row": {
         "schema": "public",
         "table": "organization_invitation",
+        "name": "inviting_ownership_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
+        "name": "accepted_ownership_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
+        "name": "resolved_by_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
         "name": "recipient_purged",
         "type": "boolean",
         "typeSchema": null,
@@ -8854,27 +9073,11 @@
         "schema": "public",
         "table": "project",
         "name": "slug_id",
-        "type": "varchar(22)",
+        "type": "varchar(7)",
         "typeSchema": null,
         "notNull": true,
         "dimensions": 0,
-        "default": "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "project",
-        "name": "management_slug_id",
-        "type": "varchar(22)",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')",
+        "default": "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')",
         "generated": null,
         "identity": null,
         "entityType": "columns"
@@ -9737,6 +9940,37 @@
         ],
         "isUnique": false,
         "where": "(\"processed_at\" is null)",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_ownership_pending_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inviting_ownership_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "recipient_email",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" = 'pending'",
         "with": "",
         "method": "btree",
         "concurrently": false,
@@ -11281,6 +11515,66 @@
       "op": "create",
       "row": {
         "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_tlk8ZNldsHQU_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inviting_ownership_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project_organization_ownership",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_VbEKelAwyrNv_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "accepted_ownership_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project_organization_ownership",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_resolved_by_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "resolved_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
         "table": "organization_localization",
         "name": "organization_localization_VOANdA5M2ChF_fkey",
         "nameExplicit": false,
@@ -12422,6 +12716,20 @@
       "op": "create",
       "row": {
         "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_accepted_ownership_id_key",
+        "nameExplicit": false,
+        "columns": [
+          "accepted_ownership_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
         "table": "organization_membership",
         "name": "organization_membership_slug_id_key",
         "nameExplicit": false,
@@ -12511,20 +12819,6 @@
         "nameExplicit": false,
         "columns": [
           "slug_id"
-        ],
-        "nullsNotDistinct": false,
-        "entityType": "uniques"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "project",
-        "name": "project_management_slug_id_key",
-        "nameExplicit": false,
-        "columns": [
-          "management_slug_id"
         ],
         "nullsNotDistinct": false,
         "entityType": "uniques"
@@ -12664,7 +12958,7 @@
         "schema": "public",
         "table": "conversation_draft",
         "name": "conversation_draft_slug_id_format",
-        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{22}$'",
+        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{7}$'",
         "entityType": "checks"
       }
     },
@@ -12962,6 +13256,16 @@
       "op": "create",
       "row": {
         "schema": "public",
+        "table": "organization_invitation",
+        "name": "organization_invitation_purpose_check",
+        "value": "(((((\"inviting_ownership_id\" is null)) and ((\"role\" is not null)) and ((\"resolved_by_user_id\" is null)))) or ((((\"inviting_ownership_id\" is not null)) and ((\"role\" is null)) and (\"recipient_purged\" = false))))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
         "table": "organization_membership",
         "name": "organization_membership_slug_id_format",
         "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{22}$'",
@@ -13134,27 +13438,7 @@
         "schema": "public",
         "table": "project",
         "name": "project_slug_id_format",
-        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{22}$'",
-        "entityType": "checks"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "project",
-        "name": "project_management_slug_id_format",
-        "value": "\"management_slug_id\" ~ '^[A-Za-z0-9_-]{22}$'",
-        "entityType": "checks"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "project",
-        "name": "project_management_slug_not_invitation",
-        "value": "\"management_slug_id\" <> \"slug_id\"",
+        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{7}$'",
         "entityType": "checks"
       }
     },
@@ -13346,6 +13630,13 @@
     },
     {
       "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_invitation\",\"role\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
       "key": "indexes\u0000[\"public\",\"phone_hash_active_unique\"]",
       "set": {
         "where": "\"is_deleted\" = false"
@@ -13381,6 +13672,13 @@
     },
     {
       "op": "alter",
+      "key": "indexes\u0000[\"public\",\"organization_invitation_pending_unique\"]",
+      "set": {
+        "where": "((\"status\" = 'pending') and ((\"inviting_ownership_id\" is null)))"
+      }
+    },
+    {
+      "op": "alter",
       "key": "checks\u0000[\"public\",\"conversation_email_update_scope_safety_block\",\"conversation_email_update_safety_target_check\"]",
       "set": {
         "value": "((num_nonnulls(\"organization_id\", \"project_id\", \"conversation_id\", \"facilitator_user_id\") + \"facilitator_purged\"::integer = 1) and (((((\"target_kind\" = 'organization') and ((\"organization_id\" is not null)))) or (((\"target_kind\" = 'project') and ((\"project_id\" is not null)))) or (((\"target_kind\" = 'conversation') and ((\"conversation_id\" is not null)))) or (((\"target_kind\" = 'facilitator') and ((((\"facilitator_user_id\" is not null)) or (\"facilitator_purged\" = true))))))))"
@@ -13388,9 +13686,16 @@
     },
     {
       "op": "alter",
+      "key": "checks\u0000[\"public\",\"mapping_generation\",\"mapping_generation_failure_check\"]",
+      "set": {
+        "value": "\"failure\" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable')"
+      }
+    },
+    {
+      "op": "alter",
       "key": "checks\u0000[\"public\",\"organization_invitation\",\"organization_invitation_state_check\"]",
       "set": {
-        "value": "((((\"status\" = 'pending') and (\"recipient_purged\" = false) and ((\"recipient_email\" is not null)) and ((\"accepted_email_id\" is null)) and ((\"accepted_membership_id\" is null)))) or (((\"status\" = 'accepted') and ((\"recipient_email\" is null)) and (\"recipient_purged\" = ((\"accepted_email_id\" is null))) and (\"recipient_purged\" = ((\"accepted_membership_id\" is null))))) or (((\"status\" in ('declined', 'revoked', 'expired')) and (\"recipient_purged\" = false) and ((\"recipient_email\" is null)) and ((\"accepted_email_id\" is null)) and ((\"accepted_membership_id\" is null)))))"
+        "value": "((((\"status\" = 'pending') and (\"recipient_purged\" = false) and ((\"recipient_email\" is not null)) and ((\"accepted_email_id\" is null)) and ((\"accepted_membership_id\" is null)) and ((\"accepted_ownership_id\" is null)) and ((\"resolved_by_user_id\" is null)))) or (((\"status\" = 'accepted') and ((\"recipient_email\" is null)) and ((\"inviting_ownership_id\" is null)) and ((\"accepted_ownership_id\" is null)) and (\"recipient_purged\" = ((\"accepted_email_id\" is null))) and (\"recipient_purged\" = ((\"accepted_membership_id\" is null))))) or (((\"status\" = 'accepted') and ((\"inviting_ownership_id\" is not null)) and ((\"accepted_ownership_id\" is not null)) and (\"inviting_ownership_id\" <> \"accepted_ownership_id\") and ((\"recipient_email\" is null)) and ((\"accepted_email_id\" is null)) and ((\"accepted_membership_id\" is null)))) or (((\"status\" in ('declined', 'revoked', 'expired')) and (\"recipient_purged\" = false) and ((\"accepted_ownership_id\" is null)) and ((\"recipient_email\" is null)) and ((\"accepted_email_id\" is null)) and ((\"accepted_membership_id\" is null)))))"
       }
     }
   ]

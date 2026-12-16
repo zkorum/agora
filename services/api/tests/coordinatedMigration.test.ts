@@ -164,20 +164,22 @@ describe("ordered populated coordinated upgrade", () => {
     beforeAll(async () => {
         const snapshots: Record<string, unknown> = {};
         const directory = new URL("../drizzle/", import.meta.url);
-        for (const entry of await readdir(directory, { withFileTypes: true })) {
-            if (!entry.isDirectory() || entry.name > baselineFolder) continue;
-            snapshots[entry.name] = z
-                .record(z.string(), z.unknown())
-                .parse(
-                    JSON.parse(
-                        await readFile(
-                            new URL(`${entry.name}/snapshot.json`, directory),
-                            "utf8",
-                        ),
-                    ),
-                );
+        const folders = (await readdir(directory, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort();
+        async function reconstructThrough(last: string) {
+            for (const folder of folders) {
+                if (folder > last) break;
+                if (folder in snapshots) continue;
+                const url = new URL(`${folder}/snapshot.json`, directory);
+                snapshots[folder] = z
+                    .record(z.string(), z.unknown())
+                    .parse(JSON.parse(await readFile(url, "utf8")));
+            }
+            return await reconstruct(snapshots);
         }
-        const baseline = await reconstruct(snapshots);
+        const baseline = await reconstructThrough(baselineFolder);
         // v1 generates different names for implicit constraints. A historical
         // upgrade fixture must preserve the names actually deployed by v0.
         const historical = {
@@ -191,17 +193,12 @@ describe("ordered populated coordinated upgrade", () => {
         baselineSql = (
             await generateMigration(await generateDrizzleJson({}), historical)
         ).join("\n");
-        snapshots[finalFolder] = z
-            .record(z.string(), z.unknown())
-            .parse(
-                JSON.parse(
-                    await readFile(
-                        new URL(`${finalFolder}/snapshot.json`, directory),
-                        "utf8",
-                    ),
-                ),
-            );
-        const final = await reconstruct(snapshots);
+        const final = await reconstructThrough(finalFolder);
+        // The deployment uses the final failure reasons from V0125 at table creation.
+        const coexistence = await reconstructThrough(
+            "20261213013111_coexistence",
+        );
+        const mappingCheck = "mapping_generation_failure_check";
         // The pinned draft includes unshipped selection and recovery storage.
         // The deployed credential indexes stay exactly as they were at V0118.2.
         const credentialIndexes = new Set([
@@ -230,14 +227,25 @@ describe("ordered populated coordinated upgrade", () => {
                 if (entity.entityType === "tables")
                     return entity.name !== "analysis_survey_choice";
                 if (entity.entityType === "indexes")
-                    return !credentialIndexes.has(entity.name);
+                    return (
+                        !credentialIndexes.has(entity.name) &&
+                        entity.name !== "organization_invitation_pending_unique"
+                    );
                 if (
                     entity.entityType === "columns" ||
                     entity.entityType === "checks"
                 )
-                    return !omitted.has(entity.name);
+                    return (
+                        !omitted.has(entity.name) &&
+                        entity.name !== mappingCheck
+                    );
                 return true;
             }),
+            ...coexistence.ddl.filter(
+                (entity) =>
+                    entity.entityType === "checks" &&
+                    entity.name === mappingCheck,
+            ),
             ...baseline.ddl.filter(
                 (entity) =>
                     entity.entityType === "indexes" &&
@@ -376,13 +384,22 @@ describe("ordered populated coordinated upgrade", () => {
 
     it("preserves legacy BWS/frozen counts, repairs ownership and assigns historical roles", async () => {
         const before = await readCatalog(client);
+        await client.unsafe(`
+            INSERT INTO ranking_score (conversation_id, scores, participant_counts, pipeline_config, computed_at, group_sources_snapshot)
+            VALUES (101, '[{"score":0.5}]', '{}', '{}', '2026-01-01', '{"legacy":true}')
+        `);
         await client.unsafe("SET TIME ZONE 'Pacific/Honolulu'");
         await applyThrough();
         expect(
             await client.unsafe(
+                `SELECT scores FROM ranking_score WHERE conversation_id = 101`,
+            ),
+        ).toEqual([{ scores: [{ score: 0.5 }] }]);
+        expect(
+            await client.unsafe(
                 `SELECT directory_visibility FROM project WHERE id = 100`,
             ),
-        ).toEqual([{ directory_visibility: "listed" }]);
+        ).toEqual([{ directory_visibility: "unlisted" }]);
         const actual = await readCatalog(client);
         const expected = await readCatalog(expectedClient);
         expect(actual.columns).toEqual(expected.columns);
@@ -759,25 +776,6 @@ describe("ordered populated coordinated upgrade", () => {
         } finally {
             await observer.end({ timeout: 5 });
         }
-    }, 120_000);
-
-    it("does not drop unclassified legacy group context", async () => {
-        await client.unsafe(`
-            INSERT INTO ranking_score (conversation_id, scores, participant_counts, pipeline_config, computed_at, group_sources_snapshot)
-            VALUES (101, '[]', '{}', '{}', '2026-01-01', '{"legacy":true}')
-        `);
-        await expect(applyThrough()).rejects.toThrow(
-            "Legacy group context requires classification",
-        );
-        expect(
-            z
-                .array(z.object({ retained: z.literal(true) }))
-                .parse(
-                    await client.unsafe(
-                        `SELECT group_sources_snapshot = '{"legacy":true}'::jsonb AS retained FROM ranking_score`,
-                    ),
-                ),
-        ).toHaveLength(1);
     }, 120_000);
 
     it("permits a normal writer while the migrated FK validation lock is held", async () => {

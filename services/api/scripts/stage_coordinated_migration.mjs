@@ -8,6 +8,7 @@ import { assertDeploymentLayout } from "./copy_drizzle_v1_migrations.mjs";
 import {
     buildCoexistencePhases,
     isUnpublishedRecoveryOperation,
+    readCoexistenceDraft,
 } from "./coexistence_migration.mjs";
 import {
     equivalentIndexRebuilds,
@@ -25,14 +26,6 @@ const sourceSha256 =
     "38c7235c91a3f26b41eae1a1d4fbb4e0f43df1f7cc64f5ec039da35590fddda6";
 const baseName = `V0120__${source}.sql`;
 const delimiter = "--> statement-breakpoint";
-const legacyContextGuard = `DO $$
-BEGIN
-    IF EXISTS (SELECT FROM ranking_score WHERE group_sources_snapshot IS NOT NULL
-               AND group_sources_snapshot <> 'null'::jsonb) THEN
-        RAISE EXCEPTION 'Legacy group context requires classification before its column can be removed';
-    END IF;
-END;
-$$;`;
 
 /** @param {string} value */
 function hash(value) {
@@ -73,6 +66,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         throw new Error(
             "The generated draft changed; review the deployment split again.",
         );
+    const { mappingCheck } = await readCoexistenceDraft({ serviceDirectory });
     /** @type {string[]} */
     const enumAdditions = [];
     /** @type {string[]} */
@@ -94,7 +88,6 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
     let timestampNoops = 0;
     let enumOperations = 0;
     let roleColumns = 0;
-    let legacyDrops = 0;
     let unpublishedChoiceOperations = 0;
     let omittedRecovery = 0;
     for (const original of draft
@@ -102,6 +95,16 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         .map((sql) => sql.trim())
         .filter(Boolean)) {
         let sql = original;
+        if (sql.startsWith('CREATE TABLE "mapping_generation" ')) {
+            sql = sql.replace(
+                /CONSTRAINT "mapping_generation_failure_check" CHECK .+(?=,$)/m,
+                mappingCheck,
+            );
+            if (!sql.includes(mappingCheck))
+                throw new Error(
+                    "Failed to stage the Mapping failure constraint.",
+                );
+        }
         if (isUnpublishedRecoveryOperation(sql)) {
             omittedRecovery++;
             continue;
@@ -116,6 +119,9 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         const createIndex =
             /^CREATE (UNIQUE )?INDEX "(\w+)" ON "(\w+)" ([^]*)$/.exec(sql);
         const indexName = dropIndex ?? createIndex?.at(2);
+        // Invitations remain empty until V0125 installs both purposes.
+        if (createIndex?.[2] === "organization_invitation_pending_unique")
+            continue;
         if (
             indexName !== undefined &&
             equivalentIndexRebuilds.includes(indexName)
@@ -254,14 +260,6 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         )
             continue;
         if (
-            sql ===
-            `ALTER TABLE "ranking_score" DROP COLUMN "group_sources_snapshot";`
-        ) {
-            constraints.push(sql);
-            legacyDrops++;
-            continue;
-        }
-        if (
             /^ALTER TABLE /.test(sql) &&
             /ADD CONSTRAINT "[^"]+" (?:FOREIGN KEY|CHECK) /.test(sql)
         ) {
@@ -289,7 +287,6 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         timestampNoops !== 306 ||
         enumOperations !== 6 ||
         roleColumns !== 1 ||
-        legacyDrops !== 1 ||
         enumAdditions.length !== 4 ||
         omittedIndexOperations !== 212 ||
         omittedChecks !== 119 ||
@@ -301,7 +298,6 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
                     timestampNoops,
                     enumOperations,
                     roleColumns,
-                    legacyDrops,
                     omittedIndexOperations,
                     omittedChecks,
                     concurrentBuilds,
@@ -362,7 +358,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         phase({
             name: baseName,
             // New enum labels must commit before even an inline new-table CHECK uses them.
-            sql: [legacyContextGuard, ...enumAdditions].join(separator),
+            sql: enumAdditions.join(separator),
         }),
         phase({
             name: "V0120.1__expand_activity_schema.sql",
@@ -402,10 +398,9 @@ WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
                         await read("prepare-deletion-intent-backfill.sql"),
                     ),
                     prefix: "agora_backfill_deletion_intent",
-                    expected: 7,
+                    expected: 6,
                 }),
                 replay.backfill,
-                await read("backfill-default-project-directory-visibility.sql"),
                 boundedLiveRefresh(
                     body(await read("refresh-deleted-account-live-inputs.sql")),
                 ),
@@ -414,10 +409,7 @@ WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
         }),
         phase({
             name: "V0120.4__enforce_coordinated_constraints.sql",
-            sql: `-- Do not erase unclassified legacy numerical/account context.
-${legacyContextGuard}
-
-ALTER TABLE organization_membership ADD CONSTRAINT organization_membership_role_required
+            sql: `ALTER TABLE organization_membership ADD CONSTRAINT organization_membership_role_required
     CHECK (role IS NOT NULL) NOT VALID;
 
 ${constraints.join(separator)}`,

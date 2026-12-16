@@ -15,8 +15,6 @@ ALTER TABLE "project_organization_attribution" VALIDATE CONSTRAINT "project_orga
 --> statement-breakpoint
 ALTER TABLE "project" VALIDATE CONSTRAINT "project_slug_id_present";
 --> statement-breakpoint
-ALTER TABLE "project" VALIDATE CONSTRAINT "project_management_slug_id_present";
---> statement-breakpoint
 ALTER TABLE "conversation_email_update_delivery_attempt" VALIDATE CONSTRAINT "email_update_attempt_recipient_fk";
 --> statement-breakpoint
 ALTER TABLE "conversation_email_update" VALIDATE CONSTRAINT "conversation_email_update_mCIgKIb8fgVj_fkey";
@@ -58,10 +56,6 @@ ALTER TABLE "organization" VALIDATE CONSTRAINT "organization_provisioning_origin
 ALTER TABLE "project_organization_attribution" VALIDATE CONSTRAINT "project_organization_attribution_slug_id_format";
 --> statement-breakpoint
 ALTER TABLE "project" VALIDATE CONSTRAINT "project_slug_id_format";
---> statement-breakpoint
-ALTER TABLE "project" VALIDATE CONSTRAINT "project_management_slug_id_format";
---> statement-breakpoint
-ALTER TABLE "project" VALIDATE CONSTRAINT "project_management_slug_not_invitation";
 --> statement-breakpoint
 ALTER TABLE "user" VALIDATE CONSTRAINT "user_account_deletion_check";
 --> statement-breakpoint

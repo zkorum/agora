@@ -1,4 +1,4 @@
--- Read-only preview of the final V0134 listing on a V0118.2 database.
+-- Read-only preview of the final V0127 listing on a V0118.2 database.
 SELECT directory_visibility AS current_visibility, 'listed' AS proposed_visibility,
        count(*) AS project_count
 FROM project

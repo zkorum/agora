@@ -359,7 +359,7 @@ ALTER TABLE "zk_passport" DROP CONSTRAINT "zk_passport_recovery_reservation_chec
 ALTER TABLE "comparison_answer" ADD COLUMN "created_by_operation_id" uuid;--> statement-breakpoint
 ALTER TABLE "comparison_answer" ADD COLUMN "cancelled_by_operation_id" uuid;--> statement-breakpoint
 ALTER TABLE "comparison_item_moderation" ADD COLUMN "site_decision" boolean;--> statement-breakpoint
-ALTER TABLE "conversation_draft" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
+ALTER TABLE "conversation_draft" ADD COLUMN "slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
 ALTER TABLE "conversation_email_update_delivery_attempt_conversation" ADD COLUMN "link_included" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "conversation_email_update_scope_safety_block" ADD COLUMN "facilitator_purged" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "conversation_email_update" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
@@ -373,6 +373,9 @@ ALTER TABLE "device" ADD COLUMN "logout_all_operation_id" uuid;--> statement-bre
 ALTER TABLE "gathering_moderation" ADD COLUMN "site_decision" boolean;--> statement-breakpoint
 ALTER TABLE "opinion_moderation" ADD COLUMN "site_decision" boolean;--> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "inviting_ownership_id" integer;--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "accepted_ownership_id" integer;--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD COLUMN "resolved_by_user_id" uuid;--> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD COLUMN "recipient_purged" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "organization_localization" ADD COLUMN "logo_media_asset_id" integer;--> statement-breakpoint
 ALTER TABLE "organization_localization" ADD COLUMN "inherit_default_logo" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -385,8 +388,7 @@ ALTER TABLE "project_content" ADD COLUMN "banner_media_asset_id" integer;--> sta
 ALTER TABLE "project_external_organization" ADD COLUMN "logo_media_asset_id" integer;--> statement-breakpoint
 ALTER TABLE "project_organization_attribution" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
 ALTER TABLE "project_survey_question_identity" ADD COLUMN "slug_id" varchar(8) DEFAULT left(rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '='), 8) NOT NULL;--> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "management_slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL;--> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "pre_moderation_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "qv_input_snapshot" ADD COLUMN "survey_report" jsonb;--> statement-breakpoint
 ALTER TABLE "organization" DROP COLUMN "retired_for_account_deletion_at";--> statement-breakpoint
@@ -406,6 +408,7 @@ ALTER TABLE "conversation_email_update_recipient" ALTER COLUMN "display_language
 ALTER TABLE "conversation_email_update" ALTER COLUMN "authorizing_premium_feature_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "conversation_email_update_user_complaint_suppression" ALTER COLUMN "user_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "conversation_email_update_user_conversation_preference" ALTER COLUMN "enabled" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization_invitation" ALTER COLUMN "role" DROP NOT NULL;--> statement-breakpoint
 DROP INDEX "phone_hash_active_unique";--> statement-breakpoint
 CREATE UNIQUE INDEX "phone_hash_active_unique" ON "phone" ("phone_hash") WHERE "is_deleted" = false;--> statement-breakpoint
 DROP INDEX "zk_passport_nullifier_active_unique";--> statement-breakpoint
@@ -416,6 +419,8 @@ DROP INDEX "conversation_export_artifact_shared_unique";--> statement-breakpoint
 CREATE UNIQUE INDEX "conversation_export_artifact_shared_unique" ON "conversation_export_artifact" ("generation_id","file_type","audience") WHERE ((("subject_user_id" is null)) and ("subject_purged" = false));--> statement-breakpoint
 DROP INDEX "gathering_response_author_unique";--> statement-breakpoint
 CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));--> statement-breakpoint
+DROP INDEX "organization_invitation_pending_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "organization_invitation_pending_unique" ON "organization_invitation" ("organization_id","recipient_email") WHERE (("status" = 'pending') and (("inviting_ownership_id" is null)));--> statement-breakpoint
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_polis_config_unique" UNIQUE("id","polis_config_id");--> statement-breakpoint
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_ranking_config_unique" UNIQUE("id","ranking_config_id");--> statement-breakpoint
 ALTER TABLE "opinion_content" ADD CONSTRAINT "opinion_content_id_opinion_unique" UNIQUE("id","opinion_id");--> statement-breakpoint
@@ -424,11 +429,11 @@ ALTER TABLE "project_survey_question_identity" ADD CONSTRAINT "project_survey_qu
 ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
 ALTER TABLE "conversation_email_update" ADD CONSTRAINT "conversation_email_update_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_accepted_ownership_id_key" UNIQUE("accepted_ownership_id");--> statement-breakpoint
 ALTER TABLE "organization_membership" ADD CONSTRAINT "organization_membership_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
 ALTER TABLE "project_organization_attribution" ADD CONSTRAINT "project_organization_attribution_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
 ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_key" UNIQUE("slug_id");--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_id_key" UNIQUE("management_slug_id");--> statement-breakpoint
 CREATE INDEX "abuse_evidence_asset" ON "abuse_report_evidence" ("media_asset_id") WHERE ("released_at" is null);--> statement-breakpoint
 CREATE INDEX "abuse_report_request_report_created_idx" ON "abuse_report_request" ("report_id","created_at");--> statement-breakpoint
 CREATE INDEX "abuse_report_reporter" ON "abuse_report" ("reporter_user_id","id");--> statement-breakpoint
@@ -454,6 +459,7 @@ CREATE UNIQUE INDEX "opinion_submission_pending_edit_unique" ON "opinion_submiss
 CREATE UNIQUE INDEX "organization_one_current_handle" ON "organization_handle" ("organization_id") WHERE "is_current" = true;--> statement-breakpoint
 CREATE INDEX "org_invitation_email_attempt_retention_idx" ON "organization_invitation_email_attempt" ("created_at","id") WHERE ("recipient_digest" is not null);--> statement-breakpoint
 CREATE INDEX "org_invitation_email_feedback_pending_idx" ON "organization_invitation_email_feedback" ("created_at","message_id") WHERE ("processed_at" is null);--> statement-breakpoint
+CREATE UNIQUE INDEX "organization_invitation_ownership_pending_unique" ON "organization_invitation" ("inviting_ownership_id","recipient_email") WHERE "status" = 'pending';--> statement-breakpoint
 CREATE INDEX "organization_invitation_expiry_idx" ON "organization_invitation" ("expires_at","id") WHERE "status" = 'pending';--> statement-breakpoint
 CREATE INDEX "organization_localization_logo_media_asset_idx" ON "organization_localization" ("logo_media_asset_id") WHERE ("logo_media_asset_id" is not null);--> statement-breakpoint
 CREATE INDEX "organization_logo_media_asset_idx" ON "organization" ("logo_media_asset_id") WHERE ("logo_media_asset_id" is not null);--> statement-breakpoint
@@ -523,6 +529,9 @@ ALTER TABLE "opinion_submission" ADD CONSTRAINT "opinion_submission_published_fk
 ALTER TABLE "organization_handle" ADD CONSTRAINT "organization_handle_organization_id_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id");--> statement-breakpoint
 ALTER TABLE "organization_invitation_email_attempt" ADD CONSTRAINT "organization_invitation_email_attempt_HuaFikXON2fi_fkey" FOREIGN KEY ("invitation_id") REFERENCES "organization_invitation"("id");--> statement-breakpoint
 ALTER TABLE "organization_invitation_email_feedback" ADD CONSTRAINT "organization_invitation_email_feedback_RAmbA7K0c23j_fkey" FOREIGN KEY ("attempt_id") REFERENCES "organization_invitation_email_attempt"("id");--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_tlk8ZNldsHQU_fkey" FOREIGN KEY ("inviting_ownership_id") REFERENCES "project_organization_ownership"("id");--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_VbEKelAwyrNv_fkey" FOREIGN KEY ("accepted_ownership_id") REFERENCES "project_organization_ownership"("id");--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_resolved_by_user_id_user_id_fkey" FOREIGN KEY ("resolved_by_user_id") REFERENCES "user"("id") ON DELETE SET NULL;--> statement-breakpoint
 ALTER TABLE "organization_localization" ADD CONSTRAINT "organization_localization_VOANdA5M2ChF_fkey" FOREIGN KEY ("logo_media_asset_id") REFERENCES "media_asset"("id");--> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_logo_media_asset_id_media_asset_id_fkey" FOREIGN KEY ("logo_media_asset_id") REFERENCES "media_asset"("id");--> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_cover_media_asset_id_media_asset_id_fkey" FOREIGN KEY ("cover_media_asset_id") REFERENCES "media_asset"("id");--> statement-breakpoint
@@ -547,7 +556,7 @@ ALTER TABLE "project_public_slug" ADD CONSTRAINT "project_public_slug_project_id
 ALTER TABLE "signup_outcome" ADD CONSTRAINT "signup_outcome_user_id_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id");--> statement-breakpoint
 ALTER TABLE "signup_outcome" ADD CONSTRAINT "signup_outcome_organization_id_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id");--> statement-breakpoint
 ALTER TABLE "signup_outcome" ADD CONSTRAINT "signup_outcome_project_id_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "project"("id");--> statement-breakpoint
-ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
+ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$');--> statement-breakpoint
 ALTER TABLE "conversation_email_update_delivery_attempt" ADD CONSTRAINT "email_update_attempt_destination_check" CHECK (((((("email_credential_id" is not null)) and (("email_snapshot" is not null)))) or (((("email_credential_id" is null)) and (("email_snapshot" is null)) and (("finished_at" is not null))))));--> statement-breakpoint
 ALTER TABLE "conversation_email_update_recipient" ADD CONSTRAINT "email_update_recipient_destination_check" CHECK (((((("user_id" is not null)) and (("materialized_email_credential_id" is not null)) and (("materialized_email_snapshot" is not null)) and (("display_language" is not null)))) or (((("user_id" is null)) and (("materialized_email_credential_id" is null)) and (("materialized_email_snapshot" is null)) and (("display_language" is null)) and ("status" in ('provider_accepted', 'skipped', 'permanent_failed', 'unknown'))))));--> statement-breakpoint
 ALTER TABLE "conversation_email_update" ADD CONSTRAINT "conversation_email_update_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
@@ -558,14 +567,14 @@ ALTER TABLE "conversation" ADD CONSTRAINT "conversation_community_results_visibi
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_qv_community_results_visibility_check" CHECK (((("prioritization_type" is null)) or ("prioritization_type" <> 'qv') or ("community_results_visibility" <> 'everyone')));--> statement-breakpoint
 ALTER TABLE "event_ticket" ADD CONSTRAINT "event_ticket_account_check" CHECK (((("user_id" is not null)) or ("is_deleted" = true)));--> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_purpose_check" CHECK (((((("inviting_ownership_id" is null)) and (("role" is not null)) and (("resolved_by_user_id" is null)))) or (((("inviting_ownership_id" is not null)) and (("role" is null)) and ("recipient_purged" = false)))));--> statement-breakpoint
 ALTER TABLE "organization_membership" ADD CONSTRAINT "organization_membership_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_provisioning_origin_check" CHECK ((("auto_provisioned_user_purged" = false) or (("auto_provisioned_for_user_id" is null))));--> statement-breakpoint
 ALTER TABLE "project_organization_attribution" ADD CONSTRAINT "project_organization_attribution_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
 ALTER TABLE "project_survey_question_identity" ADD CONSTRAINT "project_survey_question_slug_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{8}$');--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_id_format" CHECK ("management_slug_id" ~ '^[A-Za-z0-9_-]{22}$');--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_not_invitation" CHECK ("management_slug_id" <> "slug_id");--> statement-breakpoint
+ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$');--> statement-breakpoint
 ALTER TABLE "user" ADD CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at")))))))));--> statement-breakpoint
 ALTER TABLE "conversation_email_update_scope_safety_block" DROP CONSTRAINT "conversation_email_update_safety_target_check", ADD CONSTRAINT "conversation_email_update_safety_target_check" CHECK (((num_nonnulls("organization_id", "project_id", "conversation_id", "facilitator_user_id") + "facilitator_purged"::integer = 1) and ((((("target_kind" = 'organization') and (("organization_id" is not null)))) or ((("target_kind" = 'project') and (("project_id" is not null)))) or ((("target_kind" = 'conversation') and (("conversation_id" is not null)))) or ((("target_kind" = 'facilitator') and (((("facilitator_user_id" is not null)) or ("facilitator_purged" = true)))))))));--> statement-breakpoint
-ALTER TABLE "organization_invitation" DROP CONSTRAINT "organization_invitation_state_check", ADD CONSTRAINT "organization_invitation_state_check" CHECK ((((("status" = 'pending') and ("recipient_purged" = false) and (("recipient_email" is not null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)))) or ((("status" = 'accepted') and (("recipient_email" is null)) and ("recipient_purged" = (("accepted_email_id" is null))) and ("recipient_purged" = (("accepted_membership_id" is null))))) or ((("status" in ('declined', 'revoked', 'expired')) and ("recipient_purged" = false) and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null))))));
+ALTER TABLE "mapping_generation" DROP CONSTRAINT "mapping_generation_failure_check", ADD CONSTRAINT "mapping_generation_failure_check" CHECK ("failure" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable'));--> statement-breakpoint
+ALTER TABLE "organization_invitation" DROP CONSTRAINT "organization_invitation_state_check", ADD CONSTRAINT "organization_invitation_state_check" CHECK ((((("status" = 'pending') and ("recipient_purged" = false) and (("recipient_email" is not null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)) and (("accepted_ownership_id" is null)) and (("resolved_by_user_id" is null)))) or ((("status" = 'accepted') and (("recipient_email" is null)) and (("inviting_ownership_id" is null)) and (("accepted_ownership_id" is null)) and ("recipient_purged" = (("accepted_email_id" is null))) and ("recipient_purged" = (("accepted_membership_id" is null))))) or ((("status" = 'accepted') and (("inviting_ownership_id" is not null)) and (("accepted_ownership_id" is not null)) and ("inviting_ownership_id" <> "accepted_ownership_id") and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)))) or ((("status" in ('declined', 'revoked', 'expired')) and ("recipient_purged" = false) and (("accepted_ownership_id" is null)) and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null))))));

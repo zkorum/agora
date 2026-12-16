@@ -26,8 +26,6 @@ CREATE UNIQUE INDEX CONCURRENTLY "project_organization_attribution_slug_id_key" 
 --> statement-breakpoint
 CREATE UNIQUE INDEX CONCURRENTLY "project_slug_id_key" ON "project" ("slug_id");
 --> statement-breakpoint
-CREATE UNIQUE INDEX CONCURRENTLY "project_management_slug_id_key" ON "project" ("management_slug_id");
---> statement-breakpoint
 CREATE UNIQUE INDEX CONCURRENTLY "comparison_answer_created_operation_unique" ON "comparison_answer" ("comparison_response_id","created_by_operation_id") WHERE ("created_by_operation_id" is not null);
 --> statement-breakpoint
 CREATE UNIQUE INDEX CONCURRENTLY "comparison_answer_cancelled_operation_unique" ON "comparison_answer" ("comparison_response_id","cancelled_by_operation_id") WHERE ("cancelled_by_operation_id" is not null);

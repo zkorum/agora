@@ -24,7 +24,3 @@ ALTER TABLE "project_organization_attribution" DROP CONSTRAINT "project_organiza
 ALTER TABLE "project" ALTER COLUMN "slug_id" SET NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "project" DROP CONSTRAINT "project_slug_id_present";
---> statement-breakpoint
-ALTER TABLE "project" ALTER COLUMN "management_slug_id" SET NOT NULL;
---> statement-breakpoint
-ALTER TABLE "project" DROP CONSTRAINT "project_management_slug_id_present";

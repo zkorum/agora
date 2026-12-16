@@ -124,13 +124,10 @@ and replace the email, analysis and content translation workers before
 enabling the new API. Old email workers cannot authorize new
 reviews with a null historical entitlement reference.
 
-After rollout, run `pnpm exec tsx scripts/refresh-analysis-variants.ts 0 25`
-from `services/api` with the deployment's database and queue settings. The
-arguments are the exclusive conversation ID cursor and batch size (maximum
-100). Use the batch log's `conversationId` as the next cursor. Stop when
-the log omits that field. The script schedules open conversations with active votes
-and a current result from before full variant generation. It leaves closed
-results and historical snapshots intact.
+Historical Analysis results expose the group counts that were actually
+generated. Missing counts remain unavailable at those checkpoints. Normal
+recalculation of live activities generates new variants; no rollout refresh
+is required.
 
 ## Svelte organization deletion
 
@@ -410,14 +407,12 @@ revision and language. Honor `Retry-After` on 429 and wait for a new user
 action. The [worker](../content-translation-worker/README.md) also scans
 PostgreSQL, so a failed Valkey wakeup after a committed edit only delays work.
 
-### Existing project surveys
+### Project survey translations
 
-After V0132 and the matching content translation worker are deployed, run
-`pnpm prepare:project-survey-translations` to count eligible projects. Add
-`--apply` to queue current question wording for the project's languages and
-eligible activity overrides. The worker picks up these jobs from PostgreSQL.
-Reruns skip existing jobs, including leased work. No participant answers are
-read. Each page still checks its own language policy before displaying a translation.
+Project surveys start empty on the first upgrade from V0118.2. Survey and
+language settings changes schedule translation of current question wording
+for the project's languages and eligible activity overrides. Each page
+checks its own language policy before displaying a translation.
 
 ### AI Suggestions for Seed Statements
 

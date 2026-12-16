@@ -15,8 +15,6 @@ ALTER TABLE "project_organization_attribution" ADD CONSTRAINT "project_organizat
 --> statement-breakpoint
 ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_present" CHECK ("slug_id" IS NOT NULL) NOT VALID;
 --> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_id_present" CHECK ("management_slug_id" IS NOT NULL) NOT VALID;
---> statement-breakpoint
 DROP INDEX "conversation_export_artifact_shared_unique";
 --> statement-breakpoint
 ALTER INDEX "conversation_export_artifact_shared_unique__v0125" RENAME TO "conversation_export_artifact_shared_unique";
@@ -38,8 +36,6 @@ ALTER TABLE "organization" ADD CONSTRAINT "organization_slug_id_key" UNIQUE USIN
 ALTER TABLE "project_organization_attribution" ADD CONSTRAINT "project_organization_attribution_slug_id_key" UNIQUE USING INDEX "project_organization_attribution_slug_id_key";
 --> statement-breakpoint
 ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_key" UNIQUE USING INDEX "project_slug_id_key";
---> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_id_key" UNIQUE USING INDEX "project_management_slug_id_key";
 --> statement-breakpoint
 ALTER TABLE "abuse_report_evidence" ADD CONSTRAINT "abuse_report_evidence_report_id_abuse_report_id_fkey" FOREIGN KEY ("report_id") REFERENCES "abuse_report"("id");
 --> statement-breakpoint
@@ -147,6 +143,12 @@ ALTER TABLE "organization_invitation_email_attempt" ADD CONSTRAINT "organization
 --> statement-breakpoint
 ALTER TABLE "organization_invitation_email_feedback" ADD CONSTRAINT "organization_invitation_email_feedback_RAmbA7K0c23j_fkey" FOREIGN KEY ("attempt_id") REFERENCES "organization_invitation_email_attempt"("id");
 --> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_tlk8ZNldsHQU_fkey" FOREIGN KEY ("inviting_ownership_id") REFERENCES "project_organization_ownership"("id");
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_VbEKelAwyrNv_fkey" FOREIGN KEY ("accepted_ownership_id") REFERENCES "project_organization_ownership"("id");
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_resolved_by_user_id_user_id_fkey" FOREIGN KEY ("resolved_by_user_id") REFERENCES "user"("id") ON DELETE SET NULL;
+--> statement-breakpoint
 ALTER TABLE "organization_localization" ADD CONSTRAINT "organization_localization_VOANdA5M2ChF_fkey" FOREIGN KEY ("logo_media_asset_id") REFERENCES "media_asset"("id") NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_logo_media_asset_id_media_asset_id_fkey" FOREIGN KEY ("logo_media_asset_id") REFERENCES "media_asset"("id") NOT VALID;
@@ -195,7 +197,7 @@ ALTER TABLE "signup_outcome" ADD CONSTRAINT "signup_outcome_organization_id_orga
 --> statement-breakpoint
 ALTER TABLE "signup_outcome" ADD CONSTRAINT "signup_outcome_project_id_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "project"("id");
 --> statement-breakpoint
-ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');
+ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$');
 --> statement-breakpoint
 ALTER TABLE "conversation_email_update_delivery_attempt" ADD CONSTRAINT "email_update_attempt_destination_check" CHECK (((((("email_credential_id" is not null)) and (("email_snapshot" is not null)))) or (((("email_credential_id" is null)) and (("email_snapshot" is null)) and (("finished_at" is not null)))))) NOT VALID;
 --> statement-breakpoint
@@ -217,6 +219,8 @@ ALTER TABLE "event_ticket" ADD CONSTRAINT "event_ticket_account_check" CHECK (((
 --> statement-breakpoint
 ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$');
 --> statement-breakpoint
+ALTER TABLE "organization_invitation" ADD CONSTRAINT "organization_invitation_purpose_check" CHECK (((((("inviting_ownership_id" is null)) and (("role" is not null)) and (("resolved_by_user_id" is null)))) or (((("inviting_ownership_id" is not null)) and (("role" is null)) and ("recipient_purged" = false)))));
+--> statement-breakpoint
 ALTER TABLE "organization_membership" ADD CONSTRAINT "organization_membership_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$') NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "organization" ADD CONSTRAINT "organization_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$') NOT VALID;
@@ -227,17 +231,13 @@ ALTER TABLE "project_organization_attribution" ADD CONSTRAINT "project_organizat
 --> statement-breakpoint
 ALTER TABLE "project_survey_question_identity" ADD CONSTRAINT "project_survey_question_slug_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{8}$');
 --> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$') NOT VALID;
---> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_id_format" CHECK ("management_slug_id" ~ '^[A-Za-z0-9_-]{22}$') NOT VALID;
---> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_management_slug_not_invitation" CHECK ("management_slug_id" <> "slug_id") NOT VALID;
+ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$') NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "user" ADD CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "conversation_email_update_scope_safety_block" DROP CONSTRAINT "conversation_email_update_safety_target_check", ADD CONSTRAINT "conversation_email_update_safety_target_check" CHECK (((num_nonnulls("organization_id", "project_id", "conversation_id", "facilitator_user_id") + "facilitator_purged"::integer = 1) and ((((("target_kind" = 'organization') and (("organization_id" is not null)))) or ((("target_kind" = 'project') and (("project_id" is not null)))) or ((("target_kind" = 'conversation') and (("conversation_id" is not null)))) or ((("target_kind" = 'facilitator') and (((("facilitator_user_id" is not null)) or ("facilitator_purged" = true))))))))) NOT VALID;
 --> statement-breakpoint
-ALTER TABLE "organization_invitation" DROP CONSTRAINT "organization_invitation_state_check", ADD CONSTRAINT "organization_invitation_state_check" CHECK ((((("status" = 'pending') and ("recipient_purged" = false) and (("recipient_email" is not null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)))) or ((("status" = 'accepted') and (("recipient_email" is null)) and ("recipient_purged" = (("accepted_email_id" is null))) and ("recipient_purged" = (("accepted_membership_id" is null))))) or ((("status" in ('declined', 'revoked', 'expired')) and ("recipient_purged" = false) and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null))))));
+ALTER TABLE "organization_invitation" DROP CONSTRAINT "organization_invitation_state_check", ADD CONSTRAINT "organization_invitation_state_check" CHECK ((((("status" = 'pending') and ("recipient_purged" = false) and (("recipient_email" is not null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)) and (("accepted_ownership_id" is null)) and (("resolved_by_user_id" is null)))) or ((("status" = 'accepted') and (("recipient_email" is null)) and (("inviting_ownership_id" is null)) and (("accepted_ownership_id" is null)) and ("recipient_purged" = (("accepted_email_id" is null))) and ("recipient_purged" = (("accepted_membership_id" is null))))) or ((("status" = 'accepted') and (("inviting_ownership_id" is not null)) and (("accepted_ownership_id" is not null)) and ("inviting_ownership_id" <> "accepted_ownership_id") and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null)))) or ((("status" in ('declined', 'revoked', 'expired')) and ("recipient_purged" = false) and (("accepted_ownership_id" is null)) and (("recipient_email" is null)) and (("accepted_email_id" is null)) and (("accepted_membership_id" is null))))));
 --> statement-breakpoint
 ALTER TABLE "event_ticket" ALTER COLUMN "user_id" DROP NOT NULL;
 --> statement-breakpoint
@@ -260,3 +260,5 @@ ALTER TABLE "conversation_email_update" ALTER COLUMN "authorizing_premium_featur
 ALTER TABLE "conversation_email_update_user_complaint_suppression" ALTER COLUMN "user_id" DROP NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "conversation_email_update_user_conversation_preference" ALTER COLUMN "enabled" DROP NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "organization_invitation" ALTER COLUMN "role" DROP NOT NULL;

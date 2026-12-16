@@ -7,7 +7,7 @@ import { boundedJob } from "./coordinated_migration_batches.mjs";
 // This is a deployment split of one reviewed Drizzle delta, not a SQL parser.
 const source = "20261213013111_coexistence";
 const sourceSha256 =
-    "fbb1f35573fe4af44c8ada750dd749e82635d5550e04de89fa2c9d392aa4b16f";
+    "4b6f7675785018aaa40a671fd4ded9e2a4ffa5870f8246a796db15e638fd859a";
 const separator = "\n--> statement-breakpoint\n";
 
 // The two pinned drafts introduce then remove the same recovery schema.
@@ -28,7 +28,7 @@ export function isUnpublishedRecoveryOperation(sql) {
 }
 
 /** @param {{ serviceDirectory: string }} options */
-export async function buildCoexistencePhases({ serviceDirectory }) {
+export async function readCoexistenceDraft({ serviceDirectory }) {
     const draft = await readFile(
         join(serviceDirectory, "drizzle", source, "migration.sql"),
         "utf8",
@@ -36,6 +36,34 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
     if (createHash("sha256").update(draft).digest("hex") !== sourceSha256)
         throw new Error("Review the changed coexistence draft before staging.");
 
+    // V0120 creates mapping_generation. Use the final generated check there
+    // instead of installing a provisional constraint and replacing it here.
+    const change =
+        /ALTER TABLE "mapping_generation" DROP CONSTRAINT "mapping_generation_failure_check", ADD (CONSTRAINT "mapping_generation_failure_check" CHECK [^;]+);/;
+    const mappingCheck = change.exec(draft)?.[1];
+    if (!mappingCheck) throw new Error("Missing Mapping failure constraint.");
+    return { draft: draft.replace(change, ""), mappingCheck };
+}
+
+// No project IDs have been shared yet. Keep the first assignment (including
+// committed batches on retry) and redraw only collisions before the unique build.
+const resolveProjectCollisions = `DO $$
+BEGIN
+    FOR attempt IN 1..5 LOOP
+        WITH duplicates AS (
+            SELECT slug_id, min(id) AS retained_id FROM project
+            GROUP BY slug_id HAVING count(*) > 1
+        )
+        UPDATE project p SET slug_id = DEFAULT
+        FROM duplicates d WHERE p.slug_id = d.slug_id AND p.id <> d.retained_id;
+        IF NOT FOUND THEN RETURN; END IF;
+    END LOOP;
+    RAISE EXCEPTION 'Repeated project identifier collisions';
+END $$;`;
+
+/** @param {{ serviceDirectory: string }} options */
+export async function buildCoexistencePhases({ serviceDirectory }) {
+    const { draft } = await readCoexistenceDraft({ serviceDirectory });
     // These are empty throughout the drained upgrade. V0120 introduced
     // the last four; only V0118.2 tables need online builds and bounded fills.
     const empty = new Set([
@@ -56,6 +84,7 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
     const finalize = [];
     for (const statement of draft.split("--> statement-breakpoint")) {
         const sql = statement.trim();
+        if (!sql) continue;
         if (isUnpublishedRecoveryOperation(sql)) {
             omittedRecovery++;
             continue;
@@ -69,6 +98,10 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
             continue;
         }
         const table = /^ALTER TABLE "(\w+)"/.exec(sql)?.[1];
+        // V0120 skips the provisional membership-only index. Build both
+        // final invitation indexes here, once the ownership columns exist.
+        if (sql === 'DROP INDEX "organization_invitation_pending_unique";')
+            continue;
         // Keep shared artifacts unique until the narrower index is valid.
         // Swap in the transactional phase so a failed build is always retryable.
         const shared = "conversation_export_artifact_shared_unique";
@@ -103,7 +136,7 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
             continue;
         }
         const slug =
-            /ADD COLUMN "(\w+)" (varchar\(22\)) DEFAULT (.+) NOT NULL;/.exec(
+            /ADD COLUMN "(\w+)" (varchar\((?:7|22)\)) DEFAULT (.+) NOT NULL;/.exec(
                 sql,
             );
         if (slug && !empty.has(table)) {
@@ -163,8 +196,8 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
     if (
         omittedSelections !== 1 ||
         omittedRecovery !== 18 ||
-        fill.length !== 6 ||
-        indexes.length !== 19
+        fill.length !== 5 ||
+        indexes.length !== 18
     )
         throw new Error("Unexpected coexistence deployment operations.");
     return {
@@ -174,7 +207,7 @@ export async function buildCoexistencePhases({ serviceDirectory }) {
             { name: `V0125__${source}.sql`, sql: expand.join(separator) },
             {
                 name: "V0125.1__fill_public_identifiers.sql",
-                sql: fill.join(separator),
+                sql: [...fill, resolveProjectCollisions].join(separator),
                 transactional: false,
             },
             {

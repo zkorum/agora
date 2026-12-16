@@ -1,2 +1,0 @@
-ALTER TABLE "conversation_draft" DROP CONSTRAINT "conversation_draft_slug_id_format";--> statement-breakpoint
-ALTER TABLE "conversation_draft" ALTER COLUMN "slug_id" SET DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=');

@@ -9,11 +9,11 @@ rather than executing the unsplit Drizzle SQL.
 | Version | Purpose |
 | --- | --- |
 | V0119 | Hash-pinned ticket retirement; preserves ticket/nullifier rows |
-| V0120 | Check for unclassified legacy group context; commit new enum values before constraints use them |
+| V0120 | Commit new enum values before constraints use them |
 | V0120.1 | Expand activity, survey, and export schema; rename comparison tables/columns and the existing enum label; replace scoring functions in the same transaction |
 | .2 | Build indexes on existing tables concurrently, then attach or swap them |
-| .3 | Fill missing Admin roles and comparison subtypes; repair vote ownership; normalize deletion intent and replay events; restore eligible default-project visibility; refresh live tallies, notification high-water marks and dirty revisions |
-| .4 | Recheck legacy context; install existing-table FKs and CHECKs as NOT VALID |
+| .3 | Fill missing Admin roles and comparison subtypes; repair vote ownership; normalize deletion markers and replay events; refresh live tallies, notification high-water marks and dirty revisions |
+| .4 | Install existing-table FKs and CHECKs as NOT VALID |
 | .5 | Validate constraints without holding the installation locks; finalize role NOT NULL |
 | .6 | Check existing owners/Admins; install governance, participant unlink, retired-device, replay, and retained numerical input guards |
 | .7 | Seal ranking choice sources |
@@ -22,21 +22,19 @@ rather than executing the unsplit Drizzle SQL.
 | V0121 | Hash-pinned single-statement retirement of `user_mute_preference` |
 | V0123.2–V0124 | Retire survey free text, write-ins and Topics; replace dependent triggers and scoring functions |
 | V0125 | Create final feature tables and indexes on empty tables; expand existing tables and commit the notification enum value |
-| V0125.1 | Fill six identifier columns on five historical tables in bounded, restartable batches |
-| V0125.2 | Build 19 indexes concurrently, including the deletion deadline and replacement shared-export index |
+| V0125.1 | Fill five identifier columns on five historical tables in bounded, restartable batches |
+| V0125.2 | Build 18 indexes concurrently, including the deletion deadline and replacement shared-export index |
 | V0125.3–.5 | Swap the shared-export index, attach unique indexes, install CHECKs and FKs with the nullability changes, validate separately, then enforce required identifiers |
-| V0126–V0127 | Reserve organization handles and legacy project addresses |
-| V0127.1–.2 | Shorten draft IDs before V0128 creates a trigger on `conversation_draft.slug_id` that prevents changing its type |
+| V0126 | Reserve organization handles |
+| V0127 | Open Vue standalone projects, reserve all active project addresses and release stale Vue shortcuts |
 | V0128 | Initialize participant and management ordering and install maintenance triggers under one write fence |
 | V0129 | Import historical reports and open private site reviews |
 | V0130 | Enforce contribution decision notification integrity |
 | V0131 | Store save receipts for draft and published activities |
 | V0132 | Add project survey question translations and revision-scoped translation work |
 | V0133 | Add AI budget policy and usage records |
-| V0134 | Open the existing Vue standalone projects in Svelte and release stale Vue shortcuts |
-| V0135–V0136 | Replace pre-launch Svelte project identifiers with a single seven-character ID |
 
-There are 35 migrations after V0118.2 (209 total). Gaps before the pinned
+There are 30 migrations after V0118.2 (204 total). Gaps before the pinned
 retirements are intentional. Never baseline an earlier branch database at
 the latest version or repair its checksums to match this chain. Restore a verified V0118.2
 backup or rebuild a disposable development database.
@@ -45,7 +43,7 @@ The prepared SQL sources remain under `scripts/` because existing regression
 tests and the staging tool use them. They are assembly inputs, not extra manual
 production steps. `scripts/stage_coordinated_migration.mjs` packages their reviewed
 predicates into this chain. Large historical backfills use bounded keyset
-procedures. The directory backfill updates only eligible default-project rows.
+procedures. V0127 applies final visibility once, before V0128 uses it for ordering.
 Do not independently edit both copies.
 
 The Drizzle baseline is the v1 conversion of the released `large_boomerang`
@@ -72,12 +70,24 @@ credential indexes in place and preserve historical `auth_type` labels.
 If a disposable database used the provisional V0130 package, rebuild it
 with the current chain.
 
-V0131 and V0132 are separate, transactional copies of their Drizzle drafts.
+V0120.1 uses the final Mapping failure check from the pinned V0125 draft when
+creating the table. V0125 introduces seven-character project and draft IDs
+directly. Each project has one ID for invitations and management; authorization
+is independent of the ID. There are no prior Svelte IDs to convert.
+
+V0120.1 creates the empty organization invitation table. V0125 adds the
+ownership columns and builds separate pending-invitation indexes for membership
+and project ownership. V0125.3 installs the corresponding checks and foreign
+keys and makes the membership role optional for ownership invitations.
+There are no invitations to convert from V0118.2.
+
+V0131–V0133 are separate, transactional copies of their Drizzle drafts.
 V0131 creates an empty receipt table. V0132 locks an existing work table,
 builds a partial unique index and validates the new source rules. Keeping them
 separate releases the receipt foreign-key locks before that scan and lets a
-failed V0132 roll back without undoing V0131. Neither needs a data backfill
-on the first upgrade from V0118.2.
+failed V0132 roll back without undoing V0131. V0133 creates empty AI policy
+and usage tables. None requires historical data. Provision the [AI
+allowance](../../README.md#shared-ai-allowance) separately before enabling paid calls.
 
 ## Large-table execution
 
@@ -102,7 +112,7 @@ on the first upgrade from V0118.2.
   runner too: the default transaction-level advisory lock can block the first
   `CREATE INDEX CONCURRENTLY` even with the per-script sidecar.
 - The staged phases set a five-second lock timeout to limit metadata waits.
-  V0131 and V0132 inherit the Flyway connection's `lock_timeout`. Verify a
+  V0131–V0133 inherit the Flyway connection's `lock_timeout`. Verify a
   bounded setting for the migration role on the target database; PostgreSQL's
   default of zero allows indefinite waits. This timeout does not limit the
   duration of a scan, index build or backfill once locks are acquired.
@@ -118,7 +128,9 @@ on the first upgrade from V0118.2.
   the partial index and validating constraints still scan historical rows.
   Keep translation workers stopped during migration.
 - V0125 sets volatile defaults separately on populated tables. V0125.1
-  assigns only missing values. V0125.5 uses validated presence checks to
+  assigns only missing values, then resolves duplicate short project IDs by
+  retaining the lowest project ID in each collision and regenerating the rest.
+  V0125.5 uses validated presence checks to
   enforce NOT NULL without rescanning. Drafts, organization invitations,
   Gathering responses and project survey question identities are introduced
   during this cutover and must still be empty before V0125.
@@ -127,10 +139,10 @@ on the first upgrade from V0118.2.
   Breaking names/contracts still require an incompatible-service cutover.
 
 `scripts/reviewed_drizzle_migrations.mjs` pins the released export mapping,
-the splits through V0120.6 and V0125.5 and the exact V0131 and V0132 copies.
+the splits through V0120.6 and V0125.5 and the exact V0131–V0133 copies.
 The normal copier verifies the sources and deployment files. Its dry run
 must succeed with no proposed copies. It rejects conflicting versions and
-unexpected transaction sidecars, including on the two direct copies.
+unexpected transaction sidecars, including on the three direct copies.
 
 When replacing an unpublished draft, archive its Drizzle directory and
 corresponding Flyway base file together. `pnpm db:generate` runs the copier
@@ -155,8 +167,8 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 1. **Prepare the release.** From the same reviewed revision as the images,
    prepare `services/api` with its dependencies, pnpm and Docker. The API runtime
    image omits the Flyway directory and TypeScript scripts. Check the release
-   artifact against the reviewed files: 174 unchanged released migrations, 35
-   additions through V0136 and [four sidecars](#large-table-execution). Record
+   artifact against the reviewed files: 174 unchanged released migrations, 30
+   additions through V0133 and [four sidecars](#large-table-execution). Record
    the Flyway image digest used in rehearsal and use the same image at cutover.
    The package script uses an unversioned image name.
 2. **Rehearse on a representative restore.** Confirm the primary and backup,
@@ -168,14 +180,20 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 3. **Drain and inventory.** Stop new export requests first. Let queued and
    running exports finish, then stop incompatible API instances, workers,
    scheduled jobs and other clients. Verify a restorable backup of the drained
-   primary. Save the private membership, [project](#shared-project-addresses-v0127-and-v0134),
+   primary. Save the private membership, [project](#shared-project-addresses-v0127),
    [organization](#organization-handles-v0126) and [deleted account](#final-account-deletion-and-public-credits-v0125)
-   inventories. Resolve legacy group context and address conflicts before migration.
+   inventories. Record known published addresses that Vue no longer stores.
 4. **Migrate and convert.** From `services/api`, point the private
    `database/flyway/flyway.conf` and the API's database configuration at the
-   same primary. Run `pnpm db:migrate` in normal order. Verify the successful
-   history through V0136, then run `pnpm backfill:prioritization-item-content --apply`.
-   Require zero remaining versions. Keep clients stopped on any failure and
+   same primary. Run the following in order, verifying 204 successful migrations
+   through V0133 before starting the second command:
+
+   ```sh
+   pnpm db:migrate
+   pnpm backfill:prioritization-item-content --apply
+   ```
+
+   Require zero remaining item versions. Keep clients stopped on any failure and
    review the [recovery notes](#failure-recovery) before retrying.
 5. **Verify before restarting writers.** Compare inventories, reservations,
    Admins, owners and deletion state. Check index validity and constraint
@@ -197,12 +215,10 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
    group counts, suppression and owner-only answers and memberships. Old
    downloads are not rewritten. Complete the [coexistence checks](#coexistence-deployment)
    before reopening traffic.
-7. **After rollout**, run the [bounded Analysis refresh](../../README.md#feature-access-rollout)
-   to exhaustion. It skips closed conversations. Monitor worker progress,
-   object cleanup and replica lag. If project surveys already exist, follow
-   [survey translation preparation](../../README.md#existing-project-surveys)
-   with the matching worker running. Review the dry-run count before queuing
-   work. A direct V0118.2 upgrade introduces project surveys with no revisions.
+7. **After rollout**, monitor worker progress, object cleanup and replica lag.
+   No additional backfill is required. Historical Analysis checkpoints retain
+   the available group counts. Normal live recalculations generate new variants.
+   V0118.2 has no project surveys; future edits schedule translations automatically.
    Keep permanent account purge disabled until its independent gates pass.
 
 ## Deployment gates
@@ -222,14 +238,14 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
   which uses the same HTML conversion as new writes. Verify
   `SELECT count(*) FROM ranking_item_content WHERE content IS NULL;` returns zero.
 - Before restarting writers on the first upgrade, require zero rows in
-  `activity_save_receipt` and `project_survey_question_translation`, and no
+  `conversation_draft`, `activity_save_receipt`, `project_survey_revision`,
+  `project_survey_question_translation` and `ai_usage`, and no
   `project_survey_question` jobs in `content_translation_work`. Compare retained
   translation job IDs, source revisions, languages and states against the
   drained inventory, excluding only the retired free-text jobs from V0123.2.
-- V0120 fails before expansion if nonempty legacy `group_sources_snapshot` needs
-  classification; `.4` rechecks before dropping the column. No blobs are erased
-  to make a migration pass. `.6` refuses orphan organizations/projects rather
-  than inventing an Admin/owner.
+- V0120.1 drops `ranking_score.group_sources_snapshot`, an unused placeholder
+  for plural weighting. Stored scores and participant counts are preserved.
+  V0120.6 refuses orphan organizations/projects rather than inventing an Admin/owner.
 - Measure target sizes, write load, I/O/WAL headroom, long transactions and
   replica lag. Concurrent builds/batched commits reduce blocking, not resource
   consumption; they do not certify an entirely online or fast deployment.
@@ -267,51 +283,52 @@ and complete the upgrade and item conversion before serving restored data.
   be recreated on retry; most predicates only repair outstanding rows. The live
   refresh can advance dirty revisions again on retry, but never rewrites frozen
   numerical evidence. Review Flyway's failed entry before any repair/retry.
-- For a failed V0131 or V0132, verify transaction rollback before retrying.
+- For a failed V0131–V0133 migration, verify transaction rollback before retrying.
   After a V0131 rollback, history should end at V0130 with no receipt table.
   After a V0132 rollback, V0131 and its table should remain, with no new
-  translation table, work columns, index or enum label. Resolve the cause and
+  translation table, work columns, index or enum label. After a V0133 rollback,
+  history should end at V0132 with neither AI table. Resolve the cause and
   rerun `pnpm db:migrate` with the same files. A clean transactional rollback
   needs no `repair`. If the connection dropped, check for a committed version
   first; do not remove its objects.
 
-## Shared project addresses (V0127 and V0134)
+## Shared project addresses (V0127)
 
 **Production baseline: `main` at V0118.2, before the first Svelte deployment.**
-Every non-deleted, non-internal project has a legacy address, even when unlisted
-or named `project-<uuid>`. V0127 only inserts missing reservations. It never
-changes a slug, listing status, invitation, management identifier or existing
-reservation. It skips deleted projects and Vue “No project” scopes.
-V0134 lists all active Vue “No project” collections, including empty ones
-and those containing only private activities. It replaces their internal keys
-with reserved public addresses, preserving activity IDs, assignments and
-indexing preferences. Private activity titles and descriptions can appear
-on the project page without links. The activities stay out of the feed.
-It also replaces untouched generated titles and organization display names.
-V0135–V0136 remove the separate management ID and shorten the invitation
-IDs introduced by V0125. These IDs did not exist on V0118.2.
-Do not distribute Svelte links before the upgrade finishes; pre-launch links
-using the old IDs will not resolve afterward.
-Keep writers stopped through the full upgrade. Rehearse the project/content updates and
-deferred ownership checks on a restore to measure transaction time and WAL.
+V0127 expects an empty address registry. It reserves every active project's
+address, including unlisted projects and chosen `project-<uuid>` slugs.
+Regular projects keep their visibility. Deleted projects are skipped.
 
-V0134 supersedes V0120.3's intermediate activity-based listing. Do not rerun
-either backfill once facilitators can change project visibility.
+All active Vue “No project” collections become listed, including empty ones
+and those containing only private activities. Only the exact generated
+`org-<original organization ID>-default` key is replaced with a new public
+address. A Vue administrator could rename a collection without clearing its
+shortcut; these chosen addresses are preserved. Activity IDs, assignments
+and indexing preferences stay intact. Private activity titles and descriptions
+can appear on the project page without links. The activities stay out of the feed.
+
+V0127 also replaces untouched generated titles and organization display names.
+Keep writers stopped through the full upgrade. Rehearse the project and content
+updates and deferred ownership checks on a restore to measure transaction time and WAL.
+
+Do not rerun this conversion once facilitators can change project visibility.
 Check generated names on the restore: `nicobao's organization`, handle
 `@nicobao` if available, and `Untitled project`. Review differing historical
 names privately: a username or organization rename can make an old generated
-name indistinguishable from a chosen one. V0134 preserves those differences.
+name indistinguishable from a chosen one. V0127 preserves those differences.
 
 1. **Before `pnpm db:migrate`**, drain all project writers, including old API
    instances. Back up the primary and privately save this inventory. It runs on
    V0118.2, which has no `project_public_slug` table yet.
 
 ```sql
-SELECT id, slug, directory_visibility FROM project
-WHERE deleted_at IS NULL AND auto_provisioned_for_organization_id IS NULL ORDER BY id;
+SELECT id, slug, directory_visibility, auto_provisioned_for_organization_id,
+       slug IS NOT DISTINCT FROM
+           'org-' || auto_provisioned_for_organization_id || '-default' AS generated_key
+FROM project WHERE deleted_at IS NULL ORDER BY id;
 
 -- Record these separately. An existing owner must be verified for each
--- project; V0134 detaches the stale shortcut, never the actual ownership.
+-- project; V0127 detaches the stale shortcut, never the actual ownership.
 SELECT p.id, p.auto_provisioned_for_organization_id FROM project p
 WHERE p.deleted_at IS NULL AND p.auto_provisioned_for_organization_id IS NOT NULL
 AND NOT EXISTS (
@@ -321,15 +338,17 @@ AND NOT EXISTS (
 );
 ```
 
-2. **After migration, before reopening writes**, require an exact match for
-   the original explicitly named IDs and no remaining stale shortcuts. The
+2. **After migration, before reopening writes**, compare by project ID with the
+   saved inventory. Only generated keys should change. Every former collection
+   must be listed, including those whose shortcut was released. Other visibility
+   must match. Rerun the stale shortcut query and require zero rows. The
    check below must return zero rows. At this cutover every active project
    has a reserved address, including unlisted projects with a chosen Vue slug.
 
 ```sql
 SELECT p.id, p.slug, a.slug AS current_reservation,
        r.project_id AS reserved_by, r.is_current,
-       p.auto_provisioned_for_organization_id IS NOT NULL AS internal
+       p.auto_provisioned_for_organization_id IS NOT NULL AS vue_shortcut
 FROM project p
 LEFT JOIN project_public_slug a ON a.project_id = p.id AND a.is_current
 LEFT JOIN project_public_slug r ON r.slug = p.slug
@@ -350,7 +369,9 @@ ORDER BY p.id;
 
 3. **Deploy the new API before reopening writes.** Check both sites against the
    same `project.slug` and current reservation, including rename, unlist and
-   relist on a test project. A listed project can show unindexed activity
+   relist on a test project. Renaming releases the old address for another
+   project. Unlisting and soft deletion keep the current address reserved.
+   A listed project can show unindexed activity
    summaries without links. After unlisting, check that Explore, the feed and
    Vue's slug-only project pages return no activity summaries. Direct activity
    links and permanent project invitations still work. Never roll back to
@@ -405,19 +426,21 @@ publication, and their shape does not establish their origin.
 
 ## Organization handles (V0126)
 
-Before deploying the organization profile endpoints, V0126
-locks organization writers while it reserves custom addresses, allocates personal
-handles, and installs the insert trigger. The reservation includes retired rows.
-Allow for the write pause when scheduling the backfill.
+V0126 reserves each custom address for the active Vue organization. If all
+organizations that used it are deleted, the most recently deleted one keeps it.
+The migration then allocates personal handles and suffixes conflicts automatically.
+For example, if `river` and `river-2` are taken, a retired duplicate of `river`
+gets `river-3`. Vue slugs and deletion status do not change.
+
+After cutover, changing an organization handle releases its old spelling
+immediately. Unlisting and soft deletion keep the current handle reserved.
+The historical aliases below apply only to verified pre-upgrade links.
 
 **Deployment TODO — preserve previously published organization profile URLs.**
 These URLs exist; reconcile them before enabling the new public routes.
 
-- [ ] Before running V0126, inventory the published URLs and confirm the
-  intended organization ID for each. Check for reused slugs in active and
-  retired rows. Vue's active-slug index does not establish historical ownership,
-  and Vue renames did not retain the old spelling. V0126 stops on a reused
-  custom slug rather than choosing an owner.
+- [ ] Before running V0126, inventory published URLs and their organization IDs.
+  Vue renames did not retain old spellings.
 - [ ] After the backfill, reserve verified historical handles missing from the
   backfill as non-current aliases for the same organization. If an address is
   already reserved to a different organization or its ownership is uncertain,

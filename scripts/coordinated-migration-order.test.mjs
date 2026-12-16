@@ -50,7 +50,7 @@ test("checked-in fractional phases match the prepared sources and ordered plan",
   );
 });
 
-test("the reviewed receipt and translation migrations cannot be switched to autocommit", async (t) => {
+test("the reviewed receipt, translation and allowance migrations cannot be switched to autocommit", async (t) => {
   const flywayDirectory = await mkdtemp(join(tmpdir(), "agora-flyway-"));
   t.after(() => rm(flywayDirectory, { recursive: true, force: true }));
   const shipped = join(serviceDirectory, "database/flyway");
@@ -66,7 +66,7 @@ test("the reviewed receipt and translation migrations cannot be switched to auto
     });
   assert.deepEqual(await verify(), []);
   const files = await readdir(flywayDirectory);
-  for (const version of ["V0131", "V0132"]) {
+  for (const version of ["V0131", "V0132", "V0133"]) {
     const migration = files.find(
       (name) => name.startsWith(`${version}__`) && name.endsWith(".sql")
     );
@@ -167,16 +167,11 @@ test("cutover does not cast old enum labels or run serializer-only timestamp alt
   }
 });
 
-test("frozen evidence and legacy context are not fabricated or silently discarded", () => {
+test("backfills preserve frozen evidence and require active Admins", () => {
   const data = sql("V0120.3");
   assert.doesNotMatch(
     data,
     /(?:UPDATE|INSERT INTO|DELETE FROM)\s+(?:ranking_input_|ranking_conversation_stats_|analysis_input_snapshot|analysis_snapshot_result)/i
-  );
-  const contract = sql("V0120.4");
-  assert.ok(
-    contract.indexOf("Legacy group context requires classification") <
-      contract.indexOf('DROP COLUMN "group_sources_snapshot"')
   );
   assert.match(
     sql("V0120.6"),
@@ -216,7 +211,7 @@ test("large-table builds and keyset backfills have the required nontransactional
 test("only new empty-table indexes remain synchronous; changed unique indexes build before replacement", () => {
   assert.equal(
     [...sql("V0120.1").matchAll(/CREATE (?:UNIQUE )?INDEX /g)].length,
-    46
+    45
   );
   assert.equal(
     [...sql("V0120.2").matchAll(/CREATE (?:UNIQUE )?INDEX CONCURRENTLY /g)]
