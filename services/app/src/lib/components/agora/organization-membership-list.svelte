@@ -9,7 +9,10 @@
     projectOwnerPreferenceOptions,
     saveProjectOwnerPreference,
   } from "#lib/api/project-owner-preference.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
@@ -192,6 +195,14 @@
       progress.kind === "unconfirmed",
   );
 
+  export function blocksRefresh() {
+    return busy;
+  }
+
+  export function refreshOptions() {
+    return options.refetch({ cancelRefetch: false });
+  }
+
   async function confirmed(organizationSlugId: string) {
     const read = projectCreationOptions({ client, userId });
     await cache.cancelQueries({ queryKey: read.queryKey, exact: true });
@@ -285,14 +296,15 @@
   layout={layout.value}
   onlayoutchange={layout.set}
 />
-{#if options.isError || options.data === null}
+{#if showReadRetry(options) || options.data === null}
   <div class="flex flex-wrap items-center gap-3">
     <p role="status">{m.org_default_load_error()}</p>
     <Button
       size="control"
       variant="neutral"
       loading={options.isFetching}
-      onclick={() => void options.refetch()}>{m.auth_retry()}</Button
+      disabled={busy}
+      onclick={() => void refreshOptions()}>{m.auth_retry()}</Button
     >
   </div>
 {/if}

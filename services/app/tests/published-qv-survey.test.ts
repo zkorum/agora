@@ -89,10 +89,66 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("manual Moderation refresh replaces the revision and resumes change checks", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/management/moderation/feed", (route) =>
+    route.fulfill({
+      json: {
+        isQv: true,
+        isClosed: false,
+        reviews: [],
+        submissions: [],
+        changes: { revision: `revision${String(++reads)}` },
+        published: {
+          kind: "comparisons",
+          title: "Park improvements",
+          canEditConversation: true,
+          items: [],
+        },
+      },
+    }),
+  );
+  await page.route("**/management/moderation/changes", (route) => {
+    const { sinceRevision } = z
+      .object({ sinceRevision: z.string().optional() })
+      .parse(route.request().postDataJSON());
+    return route.fulfill({
+      json: { count: 0, reported: 0, changed: sinceRevision === "revision1" },
+    });
+  });
+  await page.goto(`${setupPath}/moderation`);
+  const changed = page.getByRole("button", {
+    name: messages.submission_refresh_changes,
+  });
+  await expect(changed).toBeVisible();
+  expect(reads).toBe(1);
+  const nextCheck = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/moderation/changes") &&
+      request.postData()?.includes("revision2") === true,
+  );
+  await page
+    .getByRole("button", { name: messages.refresh, exact: true })
+    .press("Enter");
+  await nextCheck;
+  await expect(changed).toBeHidden();
+  expect(reads).toBe(2);
+});
+
 test("a malformed Setup refresh offers Retry without losing staged items", async ({
   page,
 }) => {
   await page.goto(setupPath);
+  const refresh = page.getByRole("button", {
+    name: messages.refresh,
+    exact: true,
+  });
+  await expect(refresh).toBeEnabled();
+  const setupRead = page.waitForResponse(setupReadPath);
+  await refresh.press("Enter");
+  await setupRead;
   await page
     .getByRole("button", { name: messages.authoring_add_statement })
     .click();
@@ -106,6 +162,7 @@ test("a malformed Setup refresh offers Retry without losing staged items", async
     name: `${messages.published_activity_review_undo} · ${proposal}`,
   });
   await expect(undo).toBeVisible();
+  await expect(refresh).toBeDisabled();
   await page.route(setupReadPath, (route) => route.fulfill({ json: {} }), {
     times: 1,
   });

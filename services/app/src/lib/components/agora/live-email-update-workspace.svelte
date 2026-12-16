@@ -5,6 +5,7 @@
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import {
     clearUnavailableEmailUpdates,
+    projectEmailUpdateKey,
     type ProjectEmailUpdateScope,
     projectEmailWorkspaceOptions,
   } from "#lib/api/project-email-update.js";
@@ -91,6 +92,25 @@
     ),
   );
   const sentHref = $derived(emailUpdateHref(scope));
+  function refreshHistory() {
+    return cache.refetchQueries(
+      {
+        type: "active",
+        queryKey: [
+          projectEmailUpdateKey,
+          session.userId,
+          projectSlugId,
+          scope.conversationSlugId,
+        ],
+        predicate: ({ queryKey: [, , , , , operation] }) =>
+          operation === "workspace" ||
+          operation === "history-list" ||
+          operation === "history-detail" ||
+          operation === "history-preview",
+      },
+      { cancelRefetch: false },
+    );
+  }
   const composeHref = $derived(
     emailUpdateHref({
       ...scope,
@@ -181,7 +201,11 @@
   "
 >
   <header class="grid min-w-0 gap-1 border-b border-sky-lighter pb-4">
-    <WorkspacePageHeading {title} parentTitle={fixedConversation?.title} />
+    <WorkspacePageHeading
+      {title}
+      parentTitle={fixedConversation?.title}
+      onrefresh={!composing && workspace ? refreshHistory : undefined}
+    />
     {#if fixedConversation && !unavailable}
       <p class="text-sm font-semibold wrap-anywhere text-ink-light">
         <bdi>{fixedConversation.title}</bdi>

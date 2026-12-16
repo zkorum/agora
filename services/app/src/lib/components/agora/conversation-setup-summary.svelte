@@ -15,6 +15,7 @@
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
+  import RefreshButton from "$ui/shared/refresh-button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
@@ -33,6 +34,7 @@
     method,
     status,
     settingsHref,
+    onrefresh,
     oneditname,
     oneditdescription,
     disabled = false,
@@ -45,6 +47,7 @@
     method?: PrioritizationMethod;
     status: ConversationViewStatus;
     settingsHref?: string;
+    onrefresh?: () => Promise<void>;
     oneditname?: (event: MouseEvent) => void;
     oneditdescription?: (event: MouseEvent) => void;
     disabled?: boolean;
@@ -126,6 +129,12 @@
       {/if}
       <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
         <ConversationBadge {status} />
+        {#if onrefresh}
+          <RefreshButton
+            {onrefresh}
+            disabled={visit.publishedBusy || visit.dirty}
+          />
+        {/if}
         {#if visit.dirty}
           <Chip variant="tinted">
             <span

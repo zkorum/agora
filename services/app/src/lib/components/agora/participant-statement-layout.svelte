@@ -23,6 +23,7 @@
     tabBarHeight,
     controls,
     feedback,
+    updates,
     filterOpen = $bindable(false),
     composerTrigger = $bindable(null),
     panels,
@@ -30,6 +31,7 @@
     dir: "ltr" | "rtl";
     tabBarHeight: number;
     controls: ParticipantStatementControls | undefined;
+    updates?: { busy: boolean; show: () => Promise<void> };
     feedback?: {
       conversationSlugId: string;
       viewerId: string | undefined;
@@ -85,7 +87,10 @@
         (counts && !counts.history && !counts.pending && !counts.rejected)),
   );
   const showToolbar = $derived(
-    controls && (!!controls.add || (!hideFilters && controls.items.length > 1)),
+    controls &&
+      (!!updates ||
+        !!controls.add ||
+        (!hideFilters && controls.items.length > 1)),
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
   const floating = $derived(!desktop.current && tabBarHeight > 0);
@@ -147,14 +152,44 @@
     id={toolbarId}
     class={[
       `
-        @container/statement-toolbar flex max-w-full min-w-0 flex-wrap
+        @container/statement-toolbar flex min-h-11 max-w-full min-w-0 flex-wrap
         items-center justify-end gap-2
         md:border-b md:bg-sky-off-white md:py-1
       `,
-      pinnedHeight > 0 && "sticky top-(--analysis-sticky-top) z-10",
+      pinnedHeight > 0 &&
+        "sticky top-(--analysis-sticky-top) z-10 bg-sky-off-white",
       listUnderToolbar ? "md:border-sky-light" : "md:border-transparent",
     ]}
   >
+    <span aria-live="polite" class="sr-only">
+      {updates ? m.polis_new_opinions() : ""}
+    </span>
+    {#if updates}
+      <div class="me-auto min-w-0 flex-1">
+        <Button
+          size="control"
+          variant={!desktop.current && listUnderToolbar
+            ? "tinted-outline"
+            : "ghost"}
+          class="
+            min-h-11 max-w-full px-2
+            max-md:rounded-full
+          "
+          title={m.polis_new_opinions()}
+          aria-label={m.polis_new_opinions()}
+          loading={updates.busy}
+          onclick={updates.show}
+        >
+          {#if !updates.busy}
+            <span
+              class="icon-[lucide--arrow-up] size-4 shrink-0"
+              aria-hidden="true"
+            ></span>
+          {/if}
+          <span class="truncate">{m.polis_new_opinions()}</span>
+        </Button>
+      </div>
+    {/if}
     {#if controls.items.length > 1}
       <Select
         type="single"
@@ -241,7 +276,10 @@
       `,
   ]}
   style:--statement-sticky-height={`${pinnedHeight}px`}
-  {@attach showToolbar && desktop.current && tabBarHeight > 0 && observeList}
+  {@attach showToolbar &&
+    (desktop.current || !!updates) &&
+    tabBarHeight > 0 &&
+    observeList}
 >
   {@render panels()}
 </div>

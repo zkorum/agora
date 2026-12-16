@@ -19,7 +19,12 @@
     md:px-10 md:pt-8
   "
 >
-  <div class="pb-3"><WorkspacePageHeading {title} /></div>
+  <div class="pb-3"
+    ><WorkspacePageHeading
+      {title}
+      onrefresh={inbox ? async () => inbox.retry() : undefined}
+    /></div
+  >
   {#if inbox?.hasEmailWarning}
     <div class="sticky top-0 z-10 bg-sky-off-white pb-3">
       <NotificationEmailWarning />

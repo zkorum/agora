@@ -20,6 +20,58 @@ import { mappingResultPreferenceKey } from "./published-mapping-setup.js";
 import { qvResultsKey } from "./published-qv.js";
 import type { VisibilityMethod } from "./results-visibility.js";
 
+// Manual refresh joins existing reads, including the ballot and report observers
+// that share a query. Leave inactive tabs, other readers and drafts alone.
+export function refreshConversationView({
+  cache,
+  conversationSlugId,
+  audience,
+}: {
+  cache: QueryClient;
+  conversationSlugId: string;
+  audience: "participant" | "management";
+}) {
+  return cache.refetchQueries(
+    {
+      type: "active",
+      predicate: ({ meta, queryKey: [key, first, second, section] }) => {
+        if (audience === "management")
+          return (
+            meta?.managedConversationSlugId === conversationSlugId ||
+            (key === "moderation-feed" &&
+              second === conversationSlugId &&
+              section === "pending-count")
+          );
+        if (meta?.participantMethodReportSlugId === conversationSlugId)
+          return true;
+        switch (key) {
+          case activitySurveyReportKey:
+            return first === conversationSlugId && second === "participant";
+          case "conversation-page":
+          case "participation-survey":
+          case "mapping-stats":
+          case "mapping-votes":
+          case "mapping-next-opinion":
+          case "mapping-withdrawal":
+          case "comparison-ballot":
+          case "comparisons-withdrawal":
+            return first === conversationSlugId;
+          case "branded-conversation-page":
+          case "contribution-submissions":
+          case "gathering-review":
+          case ownGatheringResponseKey:
+          case "qv-ballot":
+          case "qv-withdrawal":
+            return second === conversationSlugId;
+          default:
+            return false;
+        }
+      },
+    },
+    { cancelRefetch: false },
+  );
+}
+
 export function refreshAfterActivityLifecycle({
   cache,
   userId,

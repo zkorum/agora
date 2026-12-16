@@ -85,7 +85,10 @@
   {#if feed.denied || (result && !rows)}
     <p role="status">{m.participant_conversation_not_found()}</p>
   {:else if session.userId}
-    {#if rows}<WorkspacePageHeading title={rows.title} />{/if}
+    {#if rows}<WorkspacePageHeading
+        title={rows.title}
+        onrefresh={feed.showNew}
+      />{/if}
     <ModerationFeedControls {feed} {conversationSlugId} />
     {#if filter !== "pending" && opinions.length}
       <OpinionModerationFeed

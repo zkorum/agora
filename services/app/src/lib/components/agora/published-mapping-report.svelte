@@ -31,7 +31,7 @@
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
-  import { getLiveRefresh } from "./live-refresh.js";
+  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
   import {
     mappingCheckpointLabel,
     mappingFramePresentation,
@@ -244,35 +244,14 @@
       }
     }
 
-    // Keep at most one trailing read per resource. Slow labels must not
-    // delay a newer snapshot or a full revalidation.
-    function coalesce(read: () => Promise<void>) {
-      let pending = false;
-      let draining = false;
-      async function drain() {
-        try {
-          while (pending && isCurrent()) {
-            pending = false;
-            await read();
-          }
-        } finally {
-          draining = false;
-        }
-      }
-      return () => {
-        pending = true;
-        if (draining) return;
-        draining = true;
-        queueMicrotask(() => void drain());
-      };
-    }
-    const wakeReport = coalesce(refreshReports);
-    const wakeDescriptions = coalesce(refreshDescriptions);
+    // Slow labels must not delay a newer snapshot or a full revalidation.
+    const reports = createLiveRead(refreshReports);
+    const descriptions = createLiveRead(refreshDescriptions);
 
     function revalidate() {
       checkpointPending = true;
-      wakeReport();
-      if (paused && descriptionCursor) wakeDescriptions();
+      reports.wake();
+      if (paused && descriptionCursor) descriptions.wake();
     }
 
     const unsubscribe = liveRefresh.subscribe({
@@ -287,7 +266,7 @@
             event.closingCheckpointIds
           )
             checkpointPending = true;
-          wakeReport();
+          reports.wake();
           return;
         }
         // English is the fallback until the reader's translation is ready.
@@ -297,7 +276,7 @@
           descriptionCursor &&
           (paused || (!liveQuery.isError && !selectedQuery.isError))
         )
-          wakeDescriptions();
+          descriptions.wake();
         else revalidate();
       },
       onSourceInvalidation: discardPause,
@@ -308,6 +287,8 @@
     });
     return () => {
       active = false;
+      reports.dispose();
+      descriptions.dispose();
       unsubscribe();
     };
   }

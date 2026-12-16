@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
+
+  import { refreshConversationView } from "#lib/api/activity-report-cache.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import type { ConversationViewKind } from "$ui/agora/view-types.js";
 
@@ -28,11 +31,19 @@
     background: boolean;
   } = $props();
   const toolbar = getManagementToolbar();
+  const cache = useQueryClient();
+  function refresh() {
+    return refreshConversationView({
+      cache,
+      conversationSlugId,
+      audience: "management",
+    });
+  }
 </script>
 
 <!-- A hidden Setup heading must not take over the active tab's scroll title. -->
 {#if analysisActive}
-  <WorkspacePageHeading {title} />
+  <WorkspacePageHeading {title} onrefresh={refresh} />
 {:else if !background}
   <ConversationSetupSummary
     {projectSlugId}
@@ -42,6 +53,7 @@
     {kind}
     {method}
     {status}
+    onrefresh={refresh}
     settingsHref={toolbar.settingsHref}
   />
 {/if}

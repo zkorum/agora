@@ -96,7 +96,10 @@
     />
     {#if moderationProject}
       <header class="grid gap-2">
-        <WorkspacePageHeading title={moderationProject.title} />
+        <WorkspacePageHeading
+          title={moderationProject.title}
+          onrefresh={() => query.refetch({ cancelRefetch: false })}
+        />
         <p class="text-sm text-ink-light">{m.org_moderator()}</p>
       </header>
       {#each moderationProject.conversations as conversation (conversation.conversationSlugId)}

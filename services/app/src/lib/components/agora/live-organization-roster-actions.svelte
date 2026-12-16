@@ -195,6 +195,10 @@
     exact: true,
   });
 
+  export function blocksRefresh() {
+    return attempt !== undefined || confirmation !== undefined;
+  }
+
   function cancelEmailCheck() {
     emailCheck?.abort();
     emailCheck = undefined;
@@ -789,7 +793,9 @@
         variant="neutral"
         size="control"
         loading={pendingLoading}
-        onclick={() => void cache.invalidateQueries(exactPending)}
+        disabled={blocksRefresh()}
+        onclick={() =>
+          void cache.invalidateQueries(exactPending, { cancelRefetch: false })}
         >{m.auth_retry()}</Button
       >
     </div>

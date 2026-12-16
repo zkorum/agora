@@ -48,7 +48,10 @@
     entry: ParticipationEntry | undefined;
     closed: boolean;
     enabled: boolean;
-    onpublished: (publication: { slug: string; edit: boolean }) => void;
+    onpublished: (publication: {
+      slug: string;
+      previousSourceVersion: string | undefined;
+    }) => void;
     approvalRequired: boolean;
     refresh: () => void;
   } = $props();
@@ -136,7 +139,10 @@
         ? m.participant_statement_updated()
         : m.participant_statement_published(),
     });
-    onpublished({ slug, edit: !!editing });
+    onpublished({
+      slug,
+      previousSourceVersion: editing?.displayContent.sourceVersion,
+    });
     return true;
   }
 

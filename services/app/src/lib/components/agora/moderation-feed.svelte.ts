@@ -269,9 +269,20 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       void cache.invalidateQueries({
         queryKey: [projectManagementOverviewKey, owner],
       });
-      void cache.invalidateQueries({ queryKey: resource, refetchType: "none" });
+      void cache.invalidateQueries({
+        queryKey: [...resource, "pages"],
+        refetchType: "none",
+      });
+      void cache.invalidateQueries({
+        queryKey: [...resource, "pending-count"],
+      });
+      const previous = head?.changes;
       // Replace the old collection only once the new first page succeeds.
       await cache.infiniteQuery({ ...current, pages: 1, staleTime: 0 });
+      // A changed watermark starts its own check. An unchanged one needs to
+      // resume polling if the previous check exhausted its retries.
+      if (current === options && updates.isError && previous === head?.changes)
+        await updates.refetch({ cancelRefetch: false });
     } catch {
       // The observed query retains the previous pages and exposes Retry.
     } finally {

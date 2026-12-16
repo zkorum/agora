@@ -386,7 +386,14 @@
     md:p-10
   "
 >
-  <div {@attach expire}><WorkspacePageHeading {title} /></div>
+  <div {@attach expire}>
+    <WorkspacePageHeading
+      {title}
+      onrefresh={remote.isEnabled
+        ? () => remote.refetch({ cancelRefetch: false })
+        : undefined}
+    />
+  </div>
   <p class="text-base text-ink-light">{m.history_intro()}</p>
   {#if (!session.userId && history.matchScope === undefined) || (remote.isFetching && !remote.data && !showRetry)}
     <div role="progressbar" aria-label={title} class="grid gap-6">

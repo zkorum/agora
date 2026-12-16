@@ -2,6 +2,7 @@
   import { createQuery } from "@tanstack/svelte-query";
 
   import { postApiV1ConversationManagementModerationChanges } from "#lib/api/generated/sdk.gen.js";
+  import type { PostApiV1ConversationManagementModerationChangesResponse } from "#lib/api/generated/types.gen.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
@@ -22,40 +23,50 @@
     active,
   }: { conversationSlugId: string; active: boolean } = $props();
   const session = getProjectManagementSession();
-  const pending = createQuery(() => {
-    const { userId, client } = session;
-    const slug = conversationSlugId;
-    return {
-      queryKey: ["moderation-feed", userId, slug, "pending-count"],
-      meta: { privateResultsUserId: userId, moderatedConversationSlugId: slug },
-      enabled: !!client && !!userId && !!slug,
-      ...safeReadRetry,
-      refetchOnMount: "always",
-      refetchOnWindowFocus: true,
-      refetchOnReconnect: true,
-      queryFn: async ({ signal }) => {
-        if (!client || !userId || userId !== session.userId)
-          throw new SessionChangedError();
-        try {
-          // No feed search or watermark: this is the entire pending queue.
-          const { data } =
-            await postApiV1ConversationManagementModerationChanges({
-              client,
-              signal,
-              throwOnError: true,
-              body: { conversationSlugId: slug },
-            });
-          throwIfAborted(signal);
-          if (userId !== session.userId) throw new SessionChangedError();
-          return data;
-        } catch (error) {
-          if (!signal.aborted && userId === session.userId)
-            session.reportSessionError(error);
-          throw error;
-        }
+  const pending =
+    createQuery<PostApiV1ConversationManagementModerationChangesResponse>(
+      () => {
+        const { userId, client } = session;
+        const slug = conversationSlugId;
+        const watchBadge = !active;
+        return {
+          queryKey: ["moderation-feed", userId, slug, "pending-count"],
+          meta: {
+            privateResultsUserId: userId,
+            moderatedConversationSlugId: slug,
+          },
+          enabled: !!client && !!userId && !!slug,
+          ...safeReadRetry,
+          refetchOnMount: "always",
+          refetchOnWindowFocus: true,
+          refetchOnReconnect: true,
+          // The open queue already watches a filtered revision every 15 seconds.
+          refetchInterval: ({ state }) =>
+            watchBadge && state.status === "success" ? 30_000 : false,
+          queryFn: async ({ signal }) => {
+            if (!client || !userId || userId !== session.userId)
+              throw new SessionChangedError();
+            try {
+              // No feed search or watermark: this is the entire pending queue.
+              const { data } =
+                await postApiV1ConversationManagementModerationChanges({
+                  client,
+                  signal,
+                  throwOnError: true,
+                  body: { conversationSlugId: slug },
+                });
+              throwIfAborted(signal);
+              if (userId !== session.userId) throw new SessionChangedError();
+              return data;
+            } catch (error) {
+              if (!signal.aborted && userId === session.userId)
+                session.reportSessionError(error);
+              throw error;
+            }
+          },
+        };
       },
-    };
-  });
+    );
   const retryable = $derived(
     showReadRetry(pending) &&
       (!pending.isError || isTransientReadFailure(pending.error)),

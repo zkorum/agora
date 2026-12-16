@@ -111,6 +111,9 @@
     ...organizationPages({ locale, query }, initial),
     enabled: browser && !shelf && (!searching || tab !== "projects"),
   }));
+  const activeQueries = $derived(
+    [shelves, projects, organizations].filter((read) => read.isEnabled),
+  );
   const organizationRows = $derived(
     organizationsFromPages(organizations.data?.pages),
   );
@@ -265,6 +268,12 @@
     return organizations.fetchNextPage({ cancelRefetch: false });
   }
 
+  function refreshCatalog() {
+    return Promise.all(
+      activeQueries.map((read) => read.refetch({ cancelRefetch: false })),
+    );
+  }
+
   async function retryShelves() {
     await shelves.refetch();
     return undefined;
@@ -357,7 +366,10 @@
     md:p-10
   "
 >
-  <WorkspacePageHeading {title} />
+  <WorkspacePageHeading
+    {title}
+    onrefresh={mounted && activeQueries.length ? refreshCatalog : undefined}
+  />
   {#if landing}<p class="text-base text-ink-light">{m.explore_intro()}</p>{/if}
   <CollectionToolbar
     label={m.explore_search_hint()}

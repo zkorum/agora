@@ -41,6 +41,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
+  import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { SegmentedControlItem } from "$ui/shared/view-types.js";
 
@@ -621,6 +622,14 @@
               ms-auto flex max-w-full flex-wrap items-center justify-end gap-2
             "
           >
+            <RefreshButton
+              onrefresh={() =>
+                Promise.all([
+                  query.refetch({ cancelRefetch: false }),
+                  linkedSources.refresh(),
+                ])}
+              disabled={query.isFetchingNextPage}
+            />
             <SegmentedControl
               appearance="icon"
               rootProps={{

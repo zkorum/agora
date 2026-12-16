@@ -10,6 +10,7 @@
     type InitialConversationPage,
   } from "#lib/api/conversation-page-query.js";
   import { postApiV1OpinionFetchCommentStatsByConversation } from "#lib/api/generated/sdk.gen.js";
+  import { zPostApiV1OpinionFetchCommentStatsByConversationResponse } from "#lib/api/generated/zod.gen.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
@@ -24,6 +25,7 @@
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { showStatusToast } from "$ui/shared/toast.js";
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
@@ -32,7 +34,7 @@
   import LiveMappingVote from "./live-mapping-vote.svelte";
   import LiveParticipationEntry from "./live-participation-entry.svelte";
   import LiveQvBallot from "./live-qv-ballot.svelte";
-  import { getLiveRefresh } from "./live-refresh.js";
+  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
   import type {
     ParticipantCounts,
     ParticipantReportHandle,
@@ -297,6 +299,10 @@
       queueMicrotask(() => void drain());
     }
 
+    const statsReads = createLiveRead(async () => {
+      if (stats.isEnabled) await stats.refetch({ cancelRefetch: false });
+    });
+    let lastStatsAt = 0;
     const unsubscribe = liveRefresh.subscribe({
       topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
       conversationSlugId: slug,
@@ -304,13 +310,49 @@
         onWakeup();
         refreshStats();
       },
-      onAnalysis: refreshStats,
-      onSourceInvalidation: (slugs) => {
-        refreshStats();
+      onNewOpinion: () => {
+        statsReads.wake();
+      },
+      onAnalysis(event) {
+        if (
+          event.changeKind !== "descriptions" &&
+          event.conversationViewSnapshotId !==
+            stats.data?.conversationViewSnapshotId
+        )
+          statsReads.wake();
+      },
+      onOpinionStats(event) {
+        if (
+          !stats.isEnabled ||
+          event.timestamp < lastStatsAt ||
+          (stats.data &&
+            event.conversationViewSnapshotId <
+              stats.data.conversationViewSnapshotId)
+        )
+          return;
+        const result =
+          zPostApiV1OpinionFetchCommentStatsByConversationResponse.safeParse(
+            event,
+          );
+        if (!result.success) return;
+        lastStatsAt = event.timestamp;
+        const queryKey = ["mapping-stats", slug];
+        void cache.cancelQueries({ queryKey });
+        cache.setQueryData(queryKey, result.data);
+        if (event.isClosed !== wasClosed) onWakeup();
+      },
+      onSourceInvalidation: (change) => {
+        if (change && "opinions" in change) onWakeup();
+        statsReads.wake();
         const target = removal?.body.target;
         if (
-          !slugs ||
-          (target?.kind === "opinion" && slugs.includes(target.opinionSlugId))
+          !change ||
+          (target?.kind === "opinion" &&
+            ("opinions" in change
+              ? change.opinions.some(
+                  (item) => item.opinionSlugId === target.opinionSlugId,
+                )
+              : change.opinionSlugId === target.opinionSlugId))
         )
           invalidated = true;
       },
@@ -333,6 +375,7 @@
     });
     return () => {
       active = false;
+      statsReads.dispose();
       unsubscribe();
     };
   }
@@ -426,6 +469,13 @@
         {/key}
       {/if}
       {#if conversation.presentation.conversationType === "polis"}
+        {#if !analysis && !hasFailure && stats.isError}
+          <ReadRetry
+            message={m.refresh_failed()}
+            loading={stats.isFetching}
+            retry={refreshStats}
+          />
+        {/if}
         <RoutedActivityTabs
           bind:pinnedHeight={tabBarHeight}
           {conversationSlugId}

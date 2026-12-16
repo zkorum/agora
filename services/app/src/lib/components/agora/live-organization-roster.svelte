@@ -14,7 +14,10 @@
     organizationRosterQueryOptions,
   } from "#lib/api/organization-roster.js";
   import { projectManagementListKey } from "#lib/api/project-management-cache.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { navigating } from "$app/state";
@@ -67,6 +70,16 @@
       ? pendingQuery.data
       : undefined,
   );
+  let actions = $state.raw<{ blocksRefresh(): boolean }>();
+  const refreshBlocked = $derived(actions?.blocksRefresh() ?? false);
+  const failed = $derived(showReadRetry(query));
+
+  function refresh() {
+    return Promise.all([
+      query.refetch({ cancelRefetch: false }),
+      pendingQuery.isEnabled && pendingQuery.refetch({ cancelRefetch: false }),
+    ]);
+  }
 
   let active = true;
   onDestroy(() => {
@@ -210,16 +223,22 @@
     {#if roster}
       <bdi class="text-sm wrap-anywhere text-ink-light">{roster.name}</bdi>
     {/if}
-    <WorkspacePageHeading title={m.org_members()} parentTitle={roster?.name} />
+    <WorkspacePageHeading
+      title={m.org_members()}
+      parentTitle={roster?.name}
+      onrefresh={query.isEnabled && !refreshBlocked ? refresh : undefined}
+    />
   </div>
-  {#if query.isError}
+  {#if failed}
     <div class="flex flex-wrap items-center gap-3">
       <p role="status">{m.authoring_action_failed()}</p>
       <Button
         variant="neutral"
         size="control"
         loading={query.isFetching}
-        onclick={() => void query.refetch()}>{m.auth_retry()}</Button
+        disabled={refreshBlocked}
+        onclick={() => void query.refetch({ cancelRefetch: false })}
+        >{m.auth_retry()}</Button
       >
     </div>
   {/if}
@@ -230,10 +249,11 @@
     {#if roster.viewerRole === "admin" && pending !== null && session.userId}
       {#key `${session.userId}:${organizationSlugId}`}
         <LiveOrganizationRosterActions
+          bind:this={actions}
           {roster}
           userId={session.userId}
           {pending}
-          pendingFailed={pendingQuery.isError}
+          pendingFailed={showReadRetry(pendingQuery)}
           pendingLoading={pendingQuery.isFetching}
           {recheckSelfAccess}
           onleft={(scope: { userId: string; organizationSlugId: string }) => {
@@ -255,14 +275,15 @@
             variant="neutral"
             size="control"
             loading={pendingQuery.isFetching}
-            onclick={() => void pendingQuery.refetch()}>{m.auth_retry()}</Button
+            onclick={() => void pendingQuery.refetch({ cancelRefetch: false })}
+            >{m.auth_retry()}</Button
           >
         </div>
       {/if}
     {/if}
   {:else if roster === null}
     <p role="status">{m.org_unavailable()}</p>
-  {:else if !query.isError}
+  {:else if !failed}
     <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
     <div aria-hidden="true" class="grid gap-3">
       <Skeleton class="h-14 w-full rounded-xl" />

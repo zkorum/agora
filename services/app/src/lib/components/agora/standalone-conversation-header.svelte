@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { createInfiniteQuery } from "@tanstack/svelte-query";
+  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
   import type { Snippet } from "svelte";
 
+  import { refreshConversationView } from "#lib/api/activity-report-cache.js";
   import type { ConversationPage } from "#lib/api/conversation-page-query.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { participantProjectPageOptions } from "#lib/api/participant-project-page.js";
@@ -20,6 +21,7 @@
   import Button from "$ui/shared/button.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import AbuseMenu from "./abuse-menu.svelte";
   import AccountVisit from "./account-visit.svelte";
@@ -46,6 +48,7 @@
     refresh: () => Promise<{ isError: boolean }>;
   } = $props();
   const context = getWorkspaceProjects();
+  const cache = useQueryClient();
   const observeTitle = getWorkspaceTitleObserver();
   // Reuse a listed project's public artwork and credits without delaying
   // participation or resolving a private invitation as a public address.
@@ -166,6 +169,14 @@
         {/snippet}
         {#snippet titleAction()}
           {#if confirmed}
+            <RefreshButton
+              onrefresh={() =>
+                refreshConversationView({
+                  cache,
+                  conversationSlugId: conversation.conversationSlugId,
+                  audience: "participant",
+                })}
+            />
             {#if !embedded}
               {#key conversation.conversationSlugId}
                 <SubscriptionBell

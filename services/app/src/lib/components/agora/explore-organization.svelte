@@ -20,6 +20,7 @@
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import ExploreOrganizations from "./explore-organizations.svelte";
@@ -81,6 +82,9 @@
     showReadRetry(result) || result.data?.pages.length === 0,
   );
   const pending = $derived(result.isPending && !failed);
+  function refresh() {
+    return result.refetch({ cancelRefetch: false });
+  }
   function loadMore() {
     return result.fetchNextPage({ cancelRefetch: false });
   }
@@ -124,7 +128,7 @@
 
   async function retryProjects() {
     if (result.isFetchNextPageError) return await loadMoreProjects();
-    await result.refetch();
+    await refresh();
     return undefined;
   }
 </script>
@@ -152,11 +156,19 @@
   ]}
 >
   {#if unavailable}
-    <WorkspacePageHeading {title} />
-    <p role="status">{m.org_public_unavailable()}</p>
+    <WorkspacePageHeading {title} onrefresh={refresh} />
+    {#if failed}
+      <ReadRetry
+        message={m.authoring_action_failed()}
+        loading={result.isFetching}
+        retry={() => void refresh()}
+      />
+    {:else}
+      <p role="status">{m.org_public_unavailable()}</p>
+    {/if}
   {:else if organizationHandle}
     {#if profile}
-      <PublicOrganizationHeader {profile} />
+      <PublicOrganizationHeader {profile} onrefresh={refresh} />
     {:else if pending}
       <div
         aria-hidden="true"
@@ -171,7 +183,7 @@
         <Skeleton class="w-3/4" />
       </div>
     {:else}
-      <WorkspacePageHeading {title} />
+      <WorkspacePageHeading {title} onrefresh={refresh} />
     {/if}
     <div class="grid min-w-0 gap-4">
       {#if profile}
@@ -208,7 +220,7 @@
         loadingMore={result.isFetchingNextPage}
         {interactive}
         retry={retryProjects}
-        refresh={() => result.refetch({ cancelRefetch: false })}
+        {refresh}
         {readScope}
         loadMore={result.hasNextPage ? loadMoreProjects : undefined}
         autoLoad
@@ -232,7 +244,7 @@
       {/if}
     </div>
   {:else}
-    <WorkspacePageHeading {title} />
+    <WorkspacePageHeading {title} onrefresh={refresh} />
     {@render toolbar(m.explore_search_organizations())}
     {#if pending}
       <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
@@ -242,16 +254,16 @@
     {:else if !result.hasNextPage && !failed}
       <p role="status">{m.explore_no_organizations()}</p>
     {/if}
-    {#if failed}
-      <p role="status">{m.authoring_action_failed()}</p>
-    {/if}
     {#if failed && !result.isFetchNextPageError}
-      <Button
-        variant="neutral"
+      <ReadRetry
+        message={m.authoring_action_failed()}
         loading={result.isFetching}
-        onclick={() => void result.refetch()}>{m.auth_retry()}</Button
-      >
+        retry={() => void refresh()}
+      />
     {:else}
+      {#if failed}
+        <p role="status">{m.authoring_action_failed()}</p>
+      {/if}
       <InfiniteScroll
         more={result.hasNextPage}
         busy={result.isFetching}

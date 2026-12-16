@@ -31,11 +31,17 @@
     roleLabel,
   } from "./organization-links.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
     membershipCount,
     memberships,
-  }: { membershipCount: number | undefined; memberships: Snippet } = $props();
+    refreshMemberships,
+  }: {
+    membershipCount: number | undefined;
+    memberships: Snippet;
+    refreshMemberships: (() => Promise<unknown>) | undefined;
+  } = $props();
 
   const session = getProjectManagementSession();
   const received = createQuery(() =>
@@ -85,6 +91,23 @@
     (height) => (pinnedHeight = height),
   );
   let retainMemberships = $state(false);
+
+  const invitationQueries = $derived(
+    [received, ownership].filter((query) => query.isEnabled),
+  );
+  const onrefresh = $derived(
+    tab === "memberships"
+      ? refreshMemberships
+      : invitationQueries.length
+        ? refreshInvitations
+        : undefined,
+  );
+  function refreshInvitations() {
+    return Promise.all(
+      invitationQueries.map((query) => query.refetch({ cancelRefetch: false })),
+    );
+  }
+
   function selectTab(next: typeof tab) {
     if (next === tab) return;
     const url = new URL(page.url.href);
@@ -96,6 +119,7 @@
   }
 </script>
 
+<WorkspacePageHeading title={m.app_account_organizations()} {onrefresh} />
 <Tabs
   value={tab}
   {tabs}
@@ -158,7 +182,8 @@
                 variant="neutral"
                 size="control"
                 loading={received.isFetching}
-                onclick={() => void received.refetch()}>{m.auth_retry()}</Button
+                onclick={() => void received.refetch({ cancelRefetch: false })}
+                >{m.auth_retry()}</Button
               >
             </div>
           {:else if !personal}
@@ -208,7 +233,7 @@
           {invitations}
           failed={showReadRetry(ownership)}
           fetching={ownership.isFetching}
-          retry={() => void ownership.refetch()}
+          retry={() => void ownership.refetch({ cancelRefetch: false })}
         />
       {/if}
     </div>

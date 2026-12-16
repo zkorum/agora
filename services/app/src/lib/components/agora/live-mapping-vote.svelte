@@ -2,23 +2,20 @@
   import {
     createInfiniteQuery,
     createQuery,
-    type InfiniteData,
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { refreshActiveSession } from "#lib/api/active-session.js";
   import type { Client } from "#lib/api/generated/client/index.js";
-  import type {
-    PostApiV1ConversationParticipantFeedbackResponse,
-    PostApiV1OpinionFetchPageResponse,
-  } from "#lib/api/generated/types.gen.js";
+  import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
   import {
     type BallotUpdate,
     createMappingBallot,
   } from "#lib/api/mapping-ballot.js";
   import {
+    invalidateOpinionSources,
     type MappingOpinion,
     mappingOpinionPageOptions,
     mappingOpinionPageQueryPrefix,
@@ -26,6 +23,10 @@
     mappingVotesOptions,
     MAX_MAPPING_OPINION_EXCLUSIONS,
     nextMappingOpinionOptions,
+    type OpinionNotice,
+    type OpinionSlot,
+    replaceOpinionSlots,
+    unlinkOpinionAuthor,
   } from "#lib/api/mapping-vote.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
   import {
@@ -44,12 +45,17 @@
   import type { OpinionVoteChoice } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
+  import { dismissToast, showErrorToast } from "$ui/shared/toast.js";
 
-  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
+  import {
+    buildRealtimeConversationTopic,
+    type SSEEventDataByType,
+  } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
-  import { getLiveRefresh } from "./live-refresh.js";
+  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
   import { createMappingOpinionTarget } from "./mapping-opinion-target.svelte.js";
   import { opinionList } from "./opinion-list.js";
@@ -186,6 +192,10 @@
       filter,
       active: enabled && !oneAtATime && !feedbackView,
     }),
+    // Returning to the tab must not implicitly press “Show new statements”.
+    // Explicit refresh and stream gaps still revalidate the whole list.
+    refetchOnWindowFocus: () => !hasNewOpinions,
+    refetchOnReconnect: () => !hasNewOpinions,
     // Keep only public pages through the first guest vote or publication.
     placeholderData: (previous, query) =>
       viewerId &&
@@ -242,19 +252,23 @@
       (!admitted && !handingOff) ||
       (pages.isError && !isTransientReadFailure(pages.error))
     )
-      return new Map<string, MappingOpinion>();
-    return opinionList<MappingOpinion>({
+      return new Map<string, OpinionSlot>();
+    return opinionList<OpinionSlot>({
       pages: pages.data?.pages ?? [],
       key: (item) =>
-        item.moderation.status === "unmoderated" &&
-        item.opinionSlugId !== unavailableSlug
+        "notice" in item ||
+        (item.moderation.status === "unmoderated" &&
+          item.opinionSlugId !== unavailableSlug)
           ? item.opinionSlugId
           : undefined,
       target: pages.isPending ? undefined : target.opinion,
     });
   });
 
-  type Card = MappingOpinion & { id: string };
+  interface Card {
+    id: string;
+    slot: OpinionSlot;
+  }
   function emptyHistory() {
     return { position: 0, cards: new Array<Card>() };
   }
@@ -351,7 +365,9 @@
     if (!enabled || !oneAtATime || target.pending) return;
     if (
       unavailableSlug &&
-      history.cards.some((card) => card.id === unavailableSlug)
+      history.cards.some(
+        (card) => card.id === unavailableSlug && !("notice" in card.slot),
+      )
     )
       removeFromHistories(new Set([unavailableSlug]));
     const opinion = target.opinion;
@@ -361,7 +377,7 @@
       const index = history.cards.findIndex((card) => card.id === id);
       if (index >= 0) history.position = index;
       history.cards.splice(history.position, index >= 0 ? 1 : 0, {
-        ...opinion,
+        slot: opinion,
         id,
       });
       return;
@@ -369,7 +385,7 @@
     if (current || next.isError || next.data?.status !== "ready") return;
     const item = next.data.opinion;
     if (history.cards.some((card) => card.id === item.opinionSlugId)) return;
-    history.cards.push({ ...item, id: item.opinionSlugId });
+    history.cards.push({ slot: item, id: item.opinionSlugId });
   }
   $effect(presentNext);
 
@@ -384,6 +400,8 @@
     pageCount: number;
   }>();
   function resetBallot() {
+    liveCounts.clear();
+    newOpinion = undefined;
     proposal = undefined;
     pendingAdvance = undefined;
     guestCard = undefined;
@@ -397,6 +415,9 @@
   }
   function resetSources() {
     ++revision;
+    edits.clear();
+    liveCounts.clear();
+    newOpinion = undefined;
     proposal = undefined;
     pendingAdvance = undefined;
     presented = undefined;
@@ -437,6 +458,7 @@
     if (reader !== viewerId && (reader || session.userId))
       untrack(() => {
         if (target.request?.kind === "publication") target.clear();
+        edits.clear();
         presented = undefined;
         resetBallot();
         histories = { discover: emptyHistory(), new: emptyHistory() };
@@ -471,13 +493,50 @@
       stack.cards = stack.cards.filter((card) => !removed.has(card.id));
     }
   }
-  function redact(slugs: readonly string[]) {
-    const removed = new Set(slugs);
-    if (target.request?.slug && removed.has(target.request.slug)) {
-      if (current?.id === target.request.slug) presented = undefined;
-      target.invalidate();
+  type Redaction = SSEEventDataByType["opinion_redacted"]["opinions"][number];
+  const edits = new SvelteMap<string, symbol>();
+  function replaceSlots({
+    replace,
+    pinned,
+  }: {
+    replace: (slot: OpinionSlot) => OpinionSlot;
+    pinned?: MappingOpinion;
+  }) {
+    for (const stack of [histories.discover, histories.new]) {
+      for (const card of stack.cards) card.slot = replace(card.slot);
     }
-    for (const slug of removed) {
+    replaceOpinionSlots({
+      cache,
+      conversationSlugId,
+      viewerId,
+      replace,
+      pinned:
+        pinned && !oneAtATime
+          ? { item: pinned, feedback: !!feedbackView }
+          : undefined,
+    });
+  }
+  function changeSources(
+    events: readonly (Redaction | { opinionSlugId: string; action: "edit" })[],
+  ) {
+    const affected = new Map(
+      events.map((event) => [event.opinionSlugId, event.action]),
+    );
+    const pinned =
+      target.opinion && affected.has(target.opinion.opinionSlugId)
+        ? target.opinion
+        : undefined;
+    const heights = new SvelteMap<string, number>();
+    for (const [slug, action] of affected) {
+      const node = document.getElementById(cardId(slug));
+      if (node) heights.set(slug, node.getBoundingClientRect().height);
+      if (action === "unlink_author") continue;
+      if (node?.contains(document.activeElement))
+        node.focus({ preventScroll: true });
+      edits.delete(slug);
+      liveCounts.delete(slug);
+      if (pendingAdvance?.item.opinionSlugId === slug)
+        pendingAdvance = undefined;
       if (proposal?.slug === slug) proposal = undefined;
       ballot?.retire(slug);
       originalVotes.delete(slug);
@@ -486,77 +545,234 @@
       if (checking === slug) checking = undefined;
       if (returnTo?.item.opinionSlugId === slug) returnTo = undefined;
     }
-    removeFromHistories(removed);
-    const list = {
-      queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
-    };
-    const feedback = {
-      queryKey: ["contribution-submissions", viewerId, conversationSlugId],
-    };
-    void cache.cancelQueries(list);
-    void cache.cancelQueries(feedback);
-    cache.setQueriesData<InfiniteData<PostApiV1OpinionFetchPageResponse>>(
-      list,
-      (data) =>
-        data && {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            items: page.items.filter(
-              (item) => !removed.has(item.opinionSlugId),
-            ),
-          })),
-        },
-    );
-    // Counts and notification decisions share the feedback prefix but are
-    // single responses, not pages. A decision can also carry old wording.
-    void cache.resetQueries({ queryKey: [...feedback.queryKey, "decision"] });
-    for (const view of ["mine", "history"])
-      cache.setQueriesData<
-        InfiniteData<PostApiV1ConversationParticipantFeedbackResponse>
-      >(
-        { queryKey: [...feedback.queryKey, view] },
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              items: page.items.filter(
-                (card) =>
-                  card.kind !== "opinion" ||
-                  !removed.has(card.opinion.opinionSlugId),
-              ),
-            })),
-          },
-      );
-    void cache.resetQueries({
-      queryKey: mappingOpinionQueryPrefix(conversationSlugId),
+    invalidateOpinionSources({ cache, conversationSlugId, viewerId });
+    if (
+      next.isFetching ||
+      (next.data?.status === "ready" &&
+        affected.has(next.data.opinion.opinionSlugId))
+    )
+      void cache.resetQueries({
+        queryKey: mappingOpinionQueryPrefix(conversationSlugId),
+      });
+    const reload = new SvelteSet<string>();
+    replaceSlots({
+      pinned,
+      replace(slot) {
+        const slug = slot.opinionSlugId;
+        const action = affected.get(slug);
+        if (!action) return slot;
+        if (action === "unlink_author") return unlinkOpinionAuthor(slot);
+        if (
+          "notice" in slot &&
+          (slot.notice === "account" ||
+            (slot.notice === "deleted" && action !== "hide_account"))
+        )
+          return slot;
+        if (action === "edit") reload.add(slug);
+        return {
+          opinionSlugId: slug,
+          height: heights.get(slug) ?? 0,
+          authorUnlinked:
+            "notice" in slot ? slot.authorUnlinked : !slot.username,
+          previousSourceVersion:
+            "notice" in slot
+              ? slot.previousSourceVersion
+              : slot.displayContent.sourceVersion,
+          notice:
+            action === "edit"
+              ? "loading"
+              : action === "hide_account"
+                ? "account"
+                : "deleted",
+        };
+      },
     });
-    void cache.invalidateQueries(list);
-    void cache.invalidateQueries(feedback);
-    if (viewerId) void votes.refetch();
-    refresh();
+    if (target.request?.slug && affected.has(target.request.slug)) {
+      if (pinned && heights.has(target.request.slug)) {
+        selection = filter;
+        target.clear();
+      } else target.invalidate();
+    }
+    for (const slug of reload) void readEdit(slug);
+  }
+  async function readEdit(slug: string) {
+    const reader = viewerId;
+    const language = locale;
+    const request = Symbol();
+    edits.set(slug, request);
+    const options = linkedOpinionOptions({
+      client,
+      userId: reader,
+      locale: language,
+      conversationSlugId,
+      opinionSlugId: slug,
+    });
+    let replacement: MappingOpinion | OpinionNotice["notice"];
+    try {
+      await cache.cancelQueries({ queryKey: options.queryKey });
+      if (edits.get(slug) !== request || destroyed) return;
+      const item = await cache.query({ ...options, staleTime: 0 });
+      replacement =
+        item?.moderation.status === "unmoderated" ? item : "unavailable";
+    } catch {
+      replacement = "failed";
+    }
+    if (
+      destroyed ||
+      reader !== viewerId ||
+      language !== locale ||
+      edits.get(slug) !== request
+    )
+      return;
+    edits.delete(slug);
+    replaceSlots({
+      replace(slot) {
+        if (
+          slot.opinionSlugId !== slug ||
+          !("notice" in slot) ||
+          (slot.notice !== "loading" && slot.notice !== "failed")
+        )
+          return slot;
+        if (typeof replacement === "string")
+          return { ...slot, notice: replacement };
+        // A replica can still serve the wording the event just retired.
+        if (
+          replacement.displayContent.sourceVersion ===
+          slot.previousSourceVersion
+        )
+          return { ...slot, notice: "failed" };
+        return slot.authorUnlinked
+          ? unlinkOpinionAuthor(replacement)
+          : replacement;
+      },
+    });
+  }
+  function edit(opinionSlugId: string) {
+    changeSources([{ opinionSlugId, action: "edit" }]);
+  }
+  // A new statement must not reorder a list while someone is voting. A
+  // first-page read started after the event consumes the notice. Loading
+  // more rows or replacing one edited card must not dismiss it.
+  const pageStartedAt = $derived(pages.data?.pages[0]?.startedAt ?? 0);
+  let newOpinion = $state.raw<{
+    filter: ParticipantOpinionFilter;
+    receivedAt: number;
+  }>();
+  const hasNewOpinions: boolean = $derived(
+    !isClosed &&
+      newOpinion?.filter === filter &&
+      newOpinion.receivedAt >= pageStartedAt,
+  );
+  async function showNewOpinions() {
+    const notice = newOpinion;
+    const opener = document.activeElement;
+    const result = await pages.refetch({ cancelRefetch: false });
+    await tick();
+    if (!enabled || destroyed || notice?.filter !== filter) return;
+    const toastId = `new-statements-${conversationSlugId}`;
+    if (result.isError) {
+      // The sticky action can be many screens away from the inline Retry.
+      showErrorToast({
+        id: toastId,
+        message: m.participant_mapping_opinions_load_error(),
+      });
+      return;
+    }
+    dismissToast(toastId);
+    if (
+      notice !== newOpinion ||
+      (document.activeElement !== opener &&
+        document.activeElement !== document.body)
+    )
+      return;
+    const first = opinions.keys().next().value;
+    const start = first ? document.getElementById(cardId(first)) : heading();
+    start?.focus({ preventScroll: true });
+    start?.scrollIntoView({ block: "start" });
+  }
+  type VoteCounts =
+    SSEEventDataByType["opinion_vote_counts_updated"]["opinionVoteCounts"][number];
+  const liveCounts = new SvelteMap<
+    string,
+    {
+      counts: VoteCounts;
+      timestamp: number;
+      delivery: number | undefined;
+      receivedAt: number;
+    }
+  >();
+  function tally(item: MappingOpinion) {
+    const latest = liveCounts.get(item.opinionSlugId);
+    return latest && latest.receivedAt >= pageStartedAt ? latest.counts : item;
   }
   function observeSources() {
+    if (!liveRefresh) return;
+    const arrivals = createLiveRead(async () => {
+      if (!enabled || isClosed) return;
+      if (next.isEnabled && next.data?.status === "caught_up")
+        await next.refetch({ cancelRefetch: false });
+      else if (pages.isEnabled && !opinions.size && filter !== "my_votes")
+        await pages.refetch({ cancelRefetch: false });
+    });
     function refreshWithdrawal() {
       if (enabled && isClosed && viewerId)
         void cache.invalidateQueries({
           queryKey: ["mapping-withdrawal", conversationSlugId, viewerId],
         });
     }
-    return liveRefresh?.subscribe({
+    const unsubscribe = liveRefresh.subscribe({
       topic: buildRealtimeConversationTopic({ conversationSlugId }),
       conversationSlugId,
       onReconnect: () => {
         if (enabled && viewerId) void votes.refetch();
         refreshWithdrawal();
       },
-      onAnalysis: refreshWithdrawal,
-      onSourceInvalidation: (slugs) => {
-        if (slugs) redact(slugs);
-        else resetSources();
+      onNewOpinion({ opinionSlugId }) {
+        if (!enabled || isClosed || (filter !== "discover" && filter !== "new"))
+          return;
+        if (oneAtATime || !opinions.size) arrivals.wake();
+        else if (!opinions.has(opinionSlugId))
+          newOpinion = { filter, receivedAt: performance.now() };
+      },
+      onVoteCounts({ opinionVoteCounts, timestamp, delivery }) {
+        if (!enabled || !pages.isEnabled || handingOff) return;
+        for (const counts of opinionVoteCounts) {
+          const slug = counts.opinionSlugId;
+          const item = opinions.get(slug);
+          if (!item || "notice" in item || !selected(item)) continue;
+          const previous = liveCounts.get(slug);
+          if (
+            previous &&
+            (delivery !== undefined && previous.delivery !== undefined
+              ? delivery <= previous.delivery
+              : timestamp < previous.timestamp)
+          )
+            continue;
+          liveCounts.set(slug, {
+            counts,
+            timestamp,
+            delivery,
+            receivedAt: performance.now(),
+          });
+        }
+      },
+      onAnalysis(event) {
+        if (event.changeKind !== "descriptions") refreshWithdrawal();
+      },
+      onSourceInvalidation: (change) => {
+        if (!change) resetSources();
+        else if ("opinions" in change) changeSources(change.opinions);
+        else if (
+          displayed(change.opinionSlugId)?.displayContent.sourceVersion !==
+          change.sourceVersion
+        )
+          edit(change.opinionSlugId);
       },
     });
+    return () => {
+      arrivals.dispose();
+      unsubscribe();
+    };
   }
   function historyDenied() {
     resetBallot();
@@ -586,11 +802,23 @@
     });
     refresh();
   }
-  function published({ slug, edit }: { slug: string; edit: boolean }) {
-    if (edit) {
+  function published({
+    slug,
+    previousSourceVersion,
+  }: {
+    slug: string;
+    previousSourceVersion: string | undefined;
+  }) {
+    if (previousSourceVersion) {
       selection = filter;
-      redact([slug]);
-      target.publish(slug);
+      // The stream can deliver the author's edit before the write reply.
+      const shown = displayed(slug);
+      if (
+        !edits.has(slug) &&
+        (!shown || shown.displayContent.sourceVersion === previousSourceVersion)
+      )
+        edit(slug);
+      refresh();
       return;
     }
     selection = filter === "new" ? "new" : "discover";
@@ -644,7 +872,8 @@
           session.isGuest &&
           oneAtATime &&
           current?.id === guestCard &&
-          current.displayContent.sourceVersion ===
+          !("notice" in current.slot) &&
+          current.slot.displayContent.sourceVersion ===
             request.item.displayContent.sourceVersion &&
           request.opener.isConnected &&
           canVote() &&
@@ -667,11 +896,14 @@
     return active && !destroyed ? document.getElementById(headingId) : null;
   }
   function displayed(slug: string) {
-    return oneAtATime
-      ? current
+    const slot = oneAtATime
+      ? current?.slot
       : feedbackView
         ? personalList?.opinion(slug)
         : opinions.get(slug);
+    return slot && !("notice" in slot) && slot.opinionSlugId === slug
+      ? slot
+      : undefined;
   }
   function restoreFocus() {
     const pending = returnTo;
@@ -749,11 +981,12 @@
   >();
   function baseline(item: MappingOpinion) {
     const original = originalVotes.get(item.opinionSlugId);
+    const counts = tally(item);
     if (
       original?.sourceVersion === item.displayContent.sourceVersion &&
-      original.agree === item.numAgrees &&
-      original.disagree === item.numDisagrees &&
-      original.pass === item.numPasses
+      original.agree === counts.numAgrees &&
+      original.disagree === counts.numDisagrees &&
+      original.pass === counts.numPasses
     )
       return original;
   }
@@ -891,14 +1124,16 @@
     });
     // Anchor the tally before the first optimistic choice, including changes
     // queued while participation or an earlier cast is still being checked.
-    if (!oneAtATime && !baseline(item))
+    if (!oneAtATime && !baseline(item)) {
+      const counts = tally(item);
       originalVotes.set(slug, {
         sourceVersion,
-        agree: item.numAgrees,
-        disagree: item.numDisagrees,
-        pass: item.numPasses,
+        agree: counts.numAgrees,
+        disagree: counts.numDisagrees,
+        pass: counts.numPasses,
         choice: before,
       });
+    }
     ballot.choose({
       opinionSlugId: slug,
       sourceVersion,
@@ -959,7 +1194,7 @@
         );
         if (visible()) {
           advance?.(false);
-          if (changed) resetSources();
+          if (changed) edit(slug);
           else if (
             denial?.participationStatus.status === "blocked" &&
             opener === document.activeElement
@@ -1007,10 +1242,7 @@
     const before = opinions;
     const reader = viewerId;
     const initial = filter;
-    const result =
-      pages.hasNextPage && (!pages.isError || pages.isFetchNextPageError)
-        ? await pages.fetchNextPage({ cancelRefetch: false })
-        : await pages.refetch();
+    const result = await pages.fetchNextPage({ cancelRefetch: false });
     await tick();
     if (
       destroyed ||
@@ -1027,8 +1259,8 @@
     else if (!opener.isConnected) heading()?.focus();
   }
   function identity(item: MappingOpinion): StatementIdentity {
-    if (item.isSeed) return { kind: "seed" };
     if (!item.username) return { kind: "deleted-account" };
+    if (item.isSeed) return { kind: "seed" };
     return {
       kind: "submitted",
       participant: { username: item.username },
@@ -1043,10 +1275,11 @@
     choice: OpinionVoteChoice | undefined;
   }) {
     if (!choice || oneAtATime || (!admitted && !handingOff)) return;
+    const latest = tally(item);
     const counts = {
-      agree: item.numAgrees,
-      disagree: item.numDisagrees,
-      pass: item.numPasses,
+      agree: latest.numAgrees,
+      disagree: latest.numDisagrees,
+      pass: latest.numPasses,
     };
     // An empty snapshot can also mean no public counts are available.
     if (!counts.agree && !counts.disagree && !counts.pass) return;
@@ -1091,14 +1324,14 @@
 {/snippet}
 
 {#snippet statement(
-  item: MappingOpinion,
+  slot: OpinionSlot,
   advance?: (ready?: boolean) => void,
   isAdvancing?: () => boolean,
 )}
-  {@const slug = item.opinionSlugId}
+  {@const slug = slot.opinionSlugId}
   {@const contentId = `${cardId(slug)}-statement`}
-  {@const voting = item.moderation.status === "unmoderated"}
-  {@const highlighted = slug === target.opinion?.opinionSlugId}
+  {@const highlighted =
+    !("notice" in slot) && slug === target.opinion?.opinionSlugId}
   <div
     id={cardId(slug)}
     tabindex="-1"
@@ -1110,98 +1343,134 @@
       data-linked-opinion:focus:outline-hidden
     "
   >
-    <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
-      {#snippet children(html: string, control: Snippet)}
-        <StatementCard
-          {highlighted}
-          identity={identity(item)}
-          edited={item.isEdited}
-          compactBallot={voting}
-        >
-          {#snippet actions()}
-            <AbuseMenu
-              {publicSlug}
-              target={{
-                kind: "opinion",
-                conversationSlugId,
-                opinionSlugId: slug,
-                sourceVersion: item.displayContent.sourceVersion,
+    {#if "notice" in slot}
+      <div
+        class="
+          grid min-h-(--slot-height) content-center justify-items-start gap-2
+          rounded-xl border border-sky-lighter bg-sky-white p-4 text-ink-light
+        "
+        style:--slot-height={`${slot.height}px`}
+        role="status"
+      >
+        {#if slot.notice === "loading"}
+          <span>{m.polis_analysis_edited()}</span>
+        {:else if slot.notice === "failed"}
+          <p>{m.participant_statement_load_error()}</p>
+          <Button
+            variant="neutral"
+            size="control"
+            onclick={() => {
+              edit(slug);
+            }}>{m.auth_retry()}</Button
+          >
+        {:else if slot.notice === "unavailable"}
+          <p>{m.participant_statement_unavailable()}</p>
+        {:else}
+          {#if slot.notice === "account"}
+            <span class="text-sm italic">{m.statement_deleted_account()}</span>
+          {/if}
+          <p>{m.statement_deleted()}</p>
+        {/if}
+      </div>
+    {:else}
+      {@const item = slot}
+      {@const voting = item.moderation.status === "unmoderated"}
+      <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
+        {#snippet children(html: string, control: Snippet)}
+          <StatementCard
+            {highlighted}
+            identity={identity(item)}
+            edited={item.isEdited}
+            compactBallot={voting}
+          >
+            {#snippet actions()}
+              <AbuseMenu
+                {publicSlug}
+                target={{
+                  kind: "opinion",
+                  conversationSlugId,
+                  opinionSlugId: slug,
+                  sourceVersion: item.displayContent.sourceVersion,
+                }}
+                username={item.isSeed ? undefined : item.username}
+                displayedText={html}
+              />
+            {/snippet}
+            <OpinionCardBody {html} {contentId} {voting} />
+            {#if advance}
+              {@const pause = () => {
+                pendingAdvance = undefined;
+                advance(false);
               }}
-              username={item.isSeed ? undefined : item.username}
-              displayedText={html}
-            />
-          {/snippet}
-          <OpinionCardBody {html} {contentId} {voting} />
-          {#if advance}
-            {@const pause = () => {
-              pendingAdvance = undefined;
-              advance(false);
-            }}
-            <div role="presentation" onfocusin={pause} onpointerdown={pause}>
+              <div role="presentation" onfocusin={pause} onpointerdown={pause}>
+                {@render control()}
+              </div>
+            {:else}
               {@render control()}
-            </div>
-          {:else}
-            {@render control()}
-          {/if}
-          {#if item.moderation.status === "unmoderated"}
-            {@const vote = selected(item)}
-            <OpinionVoteControls
-              label={m.authoring_statement()}
-              labelledby={contentId}
-              activation={isClosed ? "withdraw" : "toggle"}
-              selected={vote}
-              onvote={(choice: OpinionVoteChoice) => {
-                choose({ item, choice, advance, isAdvancing });
-              }}
-              disabled={isClosed
-                ? !vote || !withdrawal?.canWithdraw()
-                : !session.client || !entry || (!readable && !handingOff)}
-              locked={voteLocked(slug)}
-            />
-            {@const voteBreakdown = breakdown({ item, choice: vote })}
-            {#if voteBreakdown}
-              <OpinionVoteBar {voteBreakdown} aligned />
             {/if}
-            {#if allowStatements && !item.isSeed && item.management?.editing.allowed}
-              <Button
-                size="control"
-                variant="neutral"
-                disabled={isClosed}
-                onclick={(
-                  event: MouseEvent & { currentTarget: HTMLButtonElement },
-                ) => void composer?.begin(event.currentTarget, item)}
+            {#if item.moderation.status === "unmoderated"}
+              {@const vote = selected(item)}
+              <OpinionVoteControls
+                label={m.authoring_statement()}
+                labelledby={contentId}
+                activation={isClosed ? "withdraw" : "toggle"}
+                selected={vote}
+                onvote={(choice: OpinionVoteChoice) => {
+                  choose({ item, choice, advance, isAdvancing });
+                }}
+                disabled={isClosed
+                  ? !vote || !withdrawal?.canWithdraw()
+                  : !session.client || !entry || (!readable && !handingOff)}
+                locked={voteLocked(slug)}
+              />
+              {@const voteBreakdown = breakdown({ item, choice: vote })}
+              {#if voteBreakdown}
+                <OpinionVoteBar {voteBreakdown} aligned />
+              {/if}
+              {#if allowStatements && !item.isSeed && item.management?.editing.allowed}
+                <Button
+                  size="control"
+                  variant="neutral"
+                  disabled={isClosed}
+                  onclick={(
+                    event: MouseEvent & { currentTarget: HTMLButtonElement },
+                  ) => void composer?.begin(event.currentTarget, item)}
+                >
+                  {m.authoring_edit_statement()}
+                </Button>
+              {/if}
+            {:else}
+              <p class="text-sm text-ink-light"
+                >{m.moderation_moderated()} · {moderationReasons[
+                  item.moderation.reason
+                ]()}</p
               >
-                {m.authoring_edit_statement()}
-              </Button>
+              {#if item.moderation.explanation}<p dir="auto"
+                  >{item.moderation.explanation}</p
+                >{/if}
             {/if}
-          {:else}
-            <p class="text-sm text-ink-light"
-              >{m.moderation_moderated()} · {moderationReasons[
-                item.moderation.reason
-              ]()}</p
-            >
-            {#if item.moderation.explanation}<p dir="auto"
-                >{item.moderation.explanation}</p
-              >{/if}
-          {/if}
-          {#if !item.isSeed && item.management?.canDelete && viewerId && session.client && item.displayContent.sourceVersion}
-            <StatementRemovalButton
-              body={{
-                conversationSlugId,
-                expectedViewerId: viewerId,
-                sourceVersion: item.displayContent.sourceVersion,
-                target: { kind: "opinion", opinionSlugId: slug },
-              }}
-              content={item.opinion}
-              removed={() => {
-                if (!destroyed) redact([slug]);
-              }}
-            />
-          {/if}
-        </StatementCard>
-      {/snippet}
-    </OpinionReading>
-    {@render feedback(slug)}
+            {#if !item.isSeed && item.management?.canDelete && viewerId && session.client && item.displayContent.sourceVersion}
+              <StatementRemovalButton
+                body={{
+                  conversationSlugId,
+                  expectedViewerId: viewerId,
+                  sourceVersion: item.displayContent.sourceVersion,
+                  target: { kind: "opinion", opinionSlugId: slug },
+                }}
+                content={item.opinion}
+                removed={() => {
+                  if (!destroyed) {
+                    changeSources([{ opinionSlugId: slug, action: "redact" }]);
+                    refresh();
+                  }
+                }}
+              />
+            {/if}
+          </StatementCard>
+        {/snippet}
+      </OpinionReading>
+      {@render feedback(slug)}
+    {/if}
   </div>
 {/snippet}
 
@@ -1232,12 +1501,17 @@
         !persisted.size,
     }}
     bind:filterOpen
+    updates={pages.isEnabled && hasNewOpinions
+      ? { busy: pages.isFetching, show: showNewOpinions }
+      : undefined}
     controls={{
       items: filters,
       value: filter,
       onfilter: (value: ParticipantStatementFilter) => {
         if (value !== "voting" && value !== filter) {
           target.clear();
+          liveCounts.clear();
+          newOpinion = undefined;
           selection = value;
         }
       },
@@ -1338,6 +1612,7 @@
                 statements={history.cards}
                 bind:requestedPosition={history.position}
                 paused={!active ||
+                  (!!current && "notice" in current.slot) ||
                   isClosed ||
                   !!proposal ||
                   filterOpen ||
@@ -1348,7 +1623,7 @@
                   advance: (ready?: boolean) => void,
                   isAdvancing: () => boolean,
                 )}
-                  {@render statement(item, advance, isAdvancing)}
+                  {@render statement(item.slot, advance, isAdvancing)}
                 {/snippet}
                 {#snippet liveEnd()}
                   {#if next.isError}
@@ -1380,6 +1655,13 @@
               </OneAtATime>
             {/key}
           {:else}
+            {#if showReadRetry(pages) && !pages.isFetchNextPageError}
+              <ReadRetry
+                message={m.participant_mapping_opinions_load_error()}
+                loading={pages.isFetching}
+                retry={() => void pages.refetch({ cancelRefetch: false })}
+              />
+            {/if}
             {#if opinions.size}
               <ul
                 class="
@@ -1393,7 +1675,7 @@
                 {/each}
               </ul>
             {/if}
-            {#if pages.isError || pages.hasNextPage}
+            {#if pages.isFetchNextPageError || (pages.hasNextPage && !pages.isError)}
               <div class="grid justify-items-start gap-2">
                 {#if pages.isError}<p role="status"
                     >{m.participant_mapping_opinions_load_error()}</p
@@ -1412,11 +1694,11 @@
                     : m.polis_analysis_load_more()}
                 </Button>
               </div>
-            {:else if pages.isPending}
+            {:else if pages.isPending && !showReadRetry(pages)}
               <ActivitySkeleton view="statements" />
             {:else if emptyMapping}
               <MappingEmptyState {add} />
-            {:else if !opinions.size && !target.request}
+            {:else if !pages.isError && !opinions.size && !target.request}
               <p role="status"
                 >{filter === "my_votes"
                   ? m.polis_filter_empty_my_votes()

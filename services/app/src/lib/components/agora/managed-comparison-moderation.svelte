@@ -189,7 +189,7 @@
   "
 >
   {#if rows}
-    <WorkspacePageHeading title={rows.title} />
+    <WorkspacePageHeading title={rows.title} onrefresh={feed.showNew} />
   {/if}
   {#if feed.denied || (result && !rows)}
     <p role="status">{m.participant_conversation_not_found()}</p>

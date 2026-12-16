@@ -1038,6 +1038,331 @@ async function prepareMappingCards({
   );
 }
 
+test("live edits and deletion keep the same Mapping turn until Next", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  const edited = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more native trees",
+  });
+  edited.isEdited = true;
+  edited.displayContent.sourceVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0003";
+  await mockOpinionTarget({ page, opinion: edited });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_source_changed\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinionSlugId: "trees",
+        previousSourceVersion: firstVersion,
+        sourceVersion: edited.displayContent.sourceVersion,
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(page.getByText(edited.opinion)).toBeVisible();
+  await expect(
+    page.getByText(en.polis_analysis_edited, { exact: true }),
+  ).toBeVisible();
+  const choice = page.getByRole("radio").first();
+  await choice.focus();
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_redacted\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinions: [{ opinionSlugId: "trees", action: "redact" }],
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(
+    page.getByText(en.statement_deleted, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(edited.opinion)).toHaveCount(0);
+  await expect(choice).toHaveCount(0);
+  await page
+    .getByRole("button", { name: en.authoring_next, exact: true })
+    .click();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+});
+
+test("an edit retry never restores retired wording or an unlinked author", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  const opinionSlugId = "trees";
+  const original = mappingStatement({
+    opinionSlugId,
+    text: "Plant more trees",
+  });
+  const updated = mappingStatement({
+    opinionSlugId,
+    text: "Plant native trees",
+  });
+  updated.displayContent.sourceVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0003";
+  updated.isEdited = true;
+  const release = Promise.withResolvers<undefined>();
+  const lookup = "**/opinion/fetch-by-slug-id-list";
+  let stale = true;
+  await page.route(lookup, async (route) => {
+    if (!stale) await release.promise;
+    await route.fulfill({
+      json: [
+        {
+          conversationSlugId: "activity",
+          isOwn: false,
+          opinion: stale ? original : updated,
+        },
+      ],
+    });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await expect(page.getByText(original.opinion)).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_source_changed\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinionSlugId,
+        previousSourceVersion: firstVersion,
+        sourceVersion: updated.displayContent.sourceVersion,
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(
+    page.getByText(en.participant_statement_load_error),
+  ).toBeVisible();
+  await expect(page.getByText(original.opinion)).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  stale = false;
+  try {
+    const reading = page.waitForRequest(lookup);
+    await page
+      .getByRole("status")
+      .filter({ hasText: en.participant_statement_load_error })
+      .getByRole("button", { name: en.auth_retry })
+      .click();
+    await reading;
+    const reread = page.waitForRequest("**/conversation/page/fetch");
+    for (const stream of projectApi.streams.keys())
+      stream.write(
+        `event: opinion_redacted\ndata: ${JSON.stringify({
+          conversationSlugId: "activity",
+          opinions: [{ opinionSlugId, action: "unlink_author" }],
+          timestamp: Date.now(),
+        })}\n\n`,
+      );
+    await reread;
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(page.getByText(updated.opinion)).toBeVisible();
+  await expect(
+    page.getByText(en.statement_deleted_account, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/gardener/)).toHaveCount(0);
+});
+
+test("older vote deliveries cannot roll back a selected statement's tally", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  const opinionSlugId = "trees";
+  const item = mappingStatement({ opinionSlugId, text: "Plant more trees" });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [item], nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({
+      json: [
+        { opinionSlugId, sourceVersion: firstVersion, votingAction: "agree" },
+      ],
+    }),
+  );
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await expect(page.getByRole("img", { name: /Agree: 70%/ })).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  for (const stream of projectApi.streams.keys()) {
+    for (const delivery of [8, 6])
+      stream.write(
+        `id: delivery:${String(delivery)}\nevent: opinion_vote_counts_updated\ndata: ${JSON.stringify(
+          {
+            conversationSlugId: "activity",
+            opinionVoteCounts: [
+              {
+                opinionSlugId,
+                numParticipants: 10,
+                numAgrees: delivery,
+                numDisagrees: 10 - delivery,
+                numPasses: 0,
+              },
+            ],
+            timestamp: Date.now(),
+          },
+        )}\n\n`,
+      );
+  }
+  await expect(page.getByRole("img", { name: /Agree: 80%/ })).toBeVisible();
+  await expect(page.getByRole("radio", { checked: true })).toHaveAccessibleName(
+    en.authoring_agree,
+  );
+});
+
+test("a burst of new statements waits for the reader and an account removal leaves a stable slot", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  const trees = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  const buses = mappingStatement({
+    opinionSlugId: "buses",
+    text: "Run more buses",
+  });
+  const paths = mappingStatement({
+    opinionSlugId: "paths",
+    text: "Add walking paths",
+  });
+  let items = [trees, buses];
+  let reads = 0;
+  await page.route("**/opinion/fetch-page", (route) => {
+    reads++;
+    if (reads === 2 || reads === 3)
+      return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { items, nextCursor: null } });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const second = page.getByText(buses.opinion, { exact: true });
+  await expect(second).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const before = await second.boundingBox();
+  items = [paths, buses];
+  for (const stream of projectApi.streams.keys()) {
+    stream.write(
+      `event: opinion_redacted\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinions: [{ opinionSlugId: "trees", action: "hide_account" }],
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+    for (let index = 0; index < 8; index++)
+      stream.write(
+        `event: new_opinion\ndata: ${JSON.stringify({
+          conversationSlugId: "activity",
+          opinionSlugId: `new${String(index)}`,
+          timestamp: Date.now(),
+        })}\n\n`,
+      );
+  }
+  await expect(
+    page.getByText(en.statement_deleted_account, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(en.statement_deleted, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(trees.opinion)).toHaveCount(0);
+  const show = page.getByRole("button", { name: en.polis_new_opinions });
+  await expect(show).toBeVisible();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(show).toBeVisible();
+  expect((await second.boundingBox())?.y).toBe(before?.y);
+  expect(reads).toBe(1);
+  await show.press("Enter");
+  await expect(
+    page
+      .getByRole("main")
+      .getByText(en.participant_mapping_opinions_load_error),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: en.project_workspace_notifications })
+      .getByText(en.participant_mapping_opinions_load_error),
+  ).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect(page.getByText(trees.opinion)).toHaveCount(0);
+  await expect(show).toBeEnabled();
+  await show.press("Enter");
+  await expect(page.getByText(paths.opinion)).toBeInViewport();
+  await expect(show).toHaveCount(0);
+  await expect(
+    page.getByText(en.statement_deleted, { exact: true }),
+  ).toHaveCount(0);
+  expect(reads).toBe(4);
+});
+
+test.describe("touch refresh", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
+  test("only a completed downward pull at the top refreshes Statements", async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    let reads = 0;
+    const items = Array.from({ length: 10 }, (_, i) =>
+      mappingStatement({
+        opinionSlugId: `item${String(i)}`,
+        text: `Statement ${String(i)}`,
+      }),
+    );
+    await page.route("**/opinion/fetch-page", (route) => {
+      reads++;
+      return route.fulfill({ json: { items, nextCursor: null } });
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
+    const refresh = page.getByRole("button", { name: en.refresh, exact: true });
+    await expect(refresh).toBeInViewport();
+    const main = page.locator("main");
+    const cdp = await page.context().newCDPSession(page);
+    async function pull(distance: number) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: 150, y: 240 }],
+      });
+      for (const offset of [25, distance])
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: 150, y: 240 + offset }],
+        });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    }
+    await main.evaluate((node) => (node.scrollTop = 350));
+    await pull(130);
+    await main.evaluate((node) => (node.scrollTop = 0));
+    await pull(45);
+    await expect.poll(() => projectApi.streams.size).toBe(1);
+    for (const stream of projectApi.streams.keys())
+      stream.write(
+        `event: new_opinion\ndata: ${JSON.stringify({ conversationSlugId: "activity", opinionSlugId: "extra", timestamp: Date.now() })}\n\n`,
+      );
+    const updates = page.getByRole("button", { name: en.polis_new_opinions });
+    await expect(updates).toBeInViewport();
+    await main.evaluate((node) => (node.scrollTop = 650));
+    await expect(updates).toBeInViewport();
+    await main.evaluate((node) => (node.scrollTop = 0));
+    expect(reads).toBe(1);
+    await pull(130);
+    await expect(updates).toHaveCount(0);
+    expect(reads).toBe(2);
+    await refresh.press("Enter");
+    await expect.poll(() => reads).toBe(3);
+    await expect(refresh).toBeFocused();
+  });
+});
+
 test("a one-at-a-time Mapping link leads the queue once and supports Previous", async ({
   page,
   projectApi,

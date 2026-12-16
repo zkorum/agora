@@ -344,6 +344,7 @@
     <WorkspacePageHeading
       {title}
       count={projectManagement.projects ? projectRows.length : undefined}
+      onrefresh={accountFilters ? projectManagement.retry : undefined}
     />
     {#if accountFilters && projectRows.length}
       {@render createButton()}

@@ -26,6 +26,7 @@
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
@@ -251,6 +252,15 @@
             titleRegionAttachment={observeTitle({ title: text.title })}
           >
             {#snippet titleAction()}
+              <RefreshButton
+                disabled={selected.isFetchingNextPage}
+                onrefresh={() =>
+                  Promise.all([
+                    overview.refetch({ cancelRefetch: false }),
+                    searchResults.isEnabled &&
+                      searchResults.refetch({ cancelRefetch: false }),
+                  ])}
+              />
               {#key projectAddress}
                 {#if publicSlug && !overview.isPlaceholderData}
                   <ParticipantShareControl

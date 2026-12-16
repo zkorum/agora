@@ -6,6 +6,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import Button from "$ui/shared/button.svelte";
+  import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import AbuseMenu from "./abuse-menu.svelte";
   import { profileHref } from "./organization-links.js";
@@ -15,11 +16,13 @@
 
   let {
     profile,
+    onrefresh,
   }: {
     profile: Extract<
       PostApiV1OrganizationProfileResponse,
       { found: true }
     >["profile"];
+    onrefresh: () => Promise<unknown>;
   } = $props();
   const session = getProjectManagementSession();
   const permission = createQuery(() =>
@@ -41,6 +44,13 @@
     projectHttpsUrlSchema.safeParse(profile.websiteUrl).data,
   );
   let cover = $derived(profile.coverImageUrl);
+
+  function refresh() {
+    return Promise.all([
+      onrefresh(),
+      permission.isEnabled && permission.refetch({ cancelRefetch: false }),
+    ]);
+  }
 </script>
 
 <header
@@ -64,7 +74,8 @@
       credit={{ name: profile.displayName, image: profile.imageUrl }}
       size="tile"
     />
-    <div class="flex max-w-full items-center gap-1">
+    <div class="flex max-w-full flex-wrap items-center gap-1">
+      <RefreshButton onrefresh={refresh} />
       {#if canEdit}
         <Button
           href={profileHref(profile.organizationSlugId)}

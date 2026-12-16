@@ -9,8 +9,11 @@
   import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
-  import type { PostApiV1ConversationParticipantFeedbackResponse as FeedbackPage } from "#lib/api/generated/types.gen.js";
-  import type { MappingOpinion } from "#lib/api/mapping-vote.js";
+  import type {
+    FeedbackPage,
+    MappingOpinion,
+    OpinionSlot,
+  } from "#lib/api/mapping-vote.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
@@ -62,7 +65,7 @@
     entry?: ParticipationEntry;
     allowStatements?: boolean;
     fields?: Readonly<GatheringResponseFormat>;
-    statement?: Snippet<[MappingOpinion]>;
+    statement?: Snippet<[OpinionSlot]>;
     targetOpinion?: MappingOpinion;
     unavailableSlug?: string;
   } = $props();
@@ -93,7 +96,12 @@
       ...safeReadRetry,
       initialPageParam: firstCursor(),
       getNextPageParam: (page: FeedbackPage) => page.next,
-      queryFn: async ({ signal, pageParam, client: cache, queryKey }) => {
+      queryFn: async ({
+        signal,
+        pageParam,
+        client: cache,
+        queryKey,
+      }): Promise<FeedbackPage> => {
         if (!reader) throw new Error("Missing reader");
         try {
           const { data } = await postApiV1ConversationParticipantFeedback({
@@ -133,7 +141,8 @@
       case "submission":
         return card.receipt.submissionSlugId;
       case "opinion":
-        return card.opinion.opinionSlugId === unavailableSlug
+        return !("notice" in card.opinion) &&
+          card.opinion.opinionSlugId === unavailableSlug
           ? undefined
           : card.opinion.opinionSlugId;
       case "prioritizationItem":
@@ -164,7 +173,9 @@
   );
   export function opinion(slug: string) {
     const card = cards.get(slug);
-    return card?.kind === "opinion" ? card.opinion : undefined;
+    return card?.kind === "opinion" && !("notice" in card.opinion)
+      ? card.opinion
+      : undefined;
   }
   async function refresh() {
     await query.refetch();

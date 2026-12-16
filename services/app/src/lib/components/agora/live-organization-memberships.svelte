@@ -45,6 +45,19 @@
     }),
   );
   const showRetry = $derived(showReadRetry(query));
+  let list = $state.raw<{
+    blocksRefresh(): boolean;
+    refreshOptions(): Promise<unknown>;
+  }>();
+  const refreshBlocked = $derived(list?.blocksRefresh() ?? false);
+
+  function refresh() {
+    return Promise.all([
+      query.refetch({ cancelRefetch: false }),
+      list?.refreshOptions(),
+    ]);
+  }
+
   const memberships = $derived(
     session.userId && (!query.isError || isTransientReadFailure(query.error))
       ? query.data
@@ -79,7 +92,9 @@
         variant="neutral"
         size="control"
         loading={query.isFetching}
-        onclick={() => void query.refetch()}>{m.auth_retry()}</Button
+        disabled={refreshBlocked}
+        onclick={() => void query.refetch({ cancelRefetch: false })}
+        >{m.auth_retry()}</Button
       >
     </div>
   {/if}
@@ -159,6 +174,7 @@
     {#if memberships.organizations.length}
       {#key session.userId}
         <OrganizationMembershipList
+          bind:this={list}
           {layout}
           organizations={memberships.organizations}
           client={session.client}
@@ -189,18 +205,22 @@
     organizationSlugId && "@container max-w-4xl",
   ]}
 >
-  <WorkspacePageHeading
-    {title}
-    parentTitle={settings ? organization?.name : undefined}
-  />
   {#if !organizationSlugId && session.userId}
     {#key session.userId}
       <OrganizationWorkspaceTabs
         membershipCount={memberships?.organizations.length}
         memberships={membershipContent}
+        refreshMemberships={query.isEnabled && !refreshBlocked
+          ? refresh
+          : undefined}
       />
     {/key}
   {:else}
+    <WorkspacePageHeading
+      {title}
+      parentTitle={settings ? organization?.name : undefined}
+      onrefresh={!settings && query.isEnabled ? refresh : undefined}
+    />
     {@render membershipContent()}
   {/if}
 </div>

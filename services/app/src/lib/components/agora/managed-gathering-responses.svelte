@@ -2,7 +2,10 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
-  import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
+  import {
+    refreshConversationView,
+    refreshLiveReportQueries,
+  } from "#lib/api/activity-report-cache.js";
   import {
     hasHttpStatus,
     isUncertainWrite,
@@ -262,7 +265,17 @@
   "
 >
   {#if rows}
-    <WorkspacePageHeading title={rows.conversationTitle} />
+    <WorkspacePageHeading
+      title={rows.conversationTitle}
+      onrefresh={section === "moderation"
+        ? feed.showNew
+        : () =>
+            refreshConversationView({
+              cache,
+              conversationSlugId,
+              audience: "management",
+            })}
+    />
   {/if}
   {#if section === "moderation" && session.userId && !feed.denied && (!feed.result || rows)}
     <ModerationFeedControls {feed} {conversationSlugId} gatheringMode />

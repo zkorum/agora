@@ -214,7 +214,7 @@
       liveRefresh,
       conversationSlugId: slug,
       method: "qv",
-      onQvStats: () => void refreshBallot(),
+      onQvStats: refreshBallot,
       onVisibilityChange: () => void refreshBallot(),
       async refresh() {
         await Promise.all([

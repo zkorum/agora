@@ -255,7 +255,7 @@
           class="icon-[lucide--refresh-cw] size-4"
           aria-hidden="true"
         ></span>{/if}
-      {m.conversation_export_refresh()}
+      {m.refresh()}
     </Button>
   </div>
   {#if showReadRetry(detail)}

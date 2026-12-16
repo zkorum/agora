@@ -48,7 +48,14 @@ export function createLinkedConversationCatalog(
   // Retrying a mismatch refreshes two successful reads. Keep Retry in place
   // until both have settled, even if the first reply fixes the mismatch.
   let retrying = $state(false);
+  function refresh() {
+    return Promise.all([
+      links.refetch({ cancelRefetch: false }),
+      navigation.refetch({ cancelRefetch: false }),
+    ]);
+  }
   return {
+    refresh,
     // Setup and source attribution don't depend on a position. Only the
     // complete saved order can identify the last eligible project cards.
     get sources() {
@@ -79,7 +86,7 @@ export function createLinkedConversationCatalog(
       if (retrying) return;
       retrying = true;
       try {
-        await Promise.all([links.refetch(), navigation.refetch()]);
+        await refresh();
       } finally {
         retrying = false;
       }

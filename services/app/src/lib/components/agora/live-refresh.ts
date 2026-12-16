@@ -9,13 +9,17 @@ import {
   buildRealtimeConversationTopic,
   type SSEContentTranslationUpdatedData,
   type SSEConversationAnalysisUpdatedData,
+  type SSEConversationCommentStatsUpdatedData,
   type SSEConversationSettingsUpdatedData,
+  type SSEEventDataByType,
+  type SSENewOpinionData,
   zodSSEContentTranslationUpdatedData,
   zodSSEConversationAnalysisUpdatedData,
   zodSSEConversationSettingsUpdatedData,
   zodSSEEventDataByType,
   zodSSESubscriptionReadyData,
 } from "../../../../../shared/src/types/sse.js";
+import { parseRealtimeCursor } from "../../../../../shared/src/utils/realtimeCursor.js";
 import { createTranslationRecovery } from "./translation-recovery.js";
 
 const streamPath = "/api/v1/realtime/stream";
@@ -31,6 +35,8 @@ const reportEvents = {
   conversation_results_visibility_updated: "visibility",
 } as const;
 type ReportEvent = (typeof reportEvents)[keyof typeof reportEvents];
+type OpinionChange = SSEEventDataByType[
+  "opinion_redacted" | "opinion_source_changed"];
 
 interface TranslationSubscription {
   topic: string;
@@ -43,7 +49,14 @@ interface Subscription {
   conversationSlugId: string;
   onReconnect: () => void;
   onAnalysis?: (data: SSEConversationAnalysisUpdatedData) => void;
-  onSourceInvalidation?: (redacted?: readonly string[]) => void;
+  onNewOpinion?: (data: SSENewOpinionData) => void;
+  onOpinionStats?: (data: SSEConversationCommentStatsUpdatedData) => void;
+  onVoteCounts?: (
+    data: SSEEventDataByType["opinion_vote_counts_updated"] & {
+      delivery: number | undefined;
+    },
+  ) => void;
+  onSourceInvalidation?: (change?: OpinionChange) => void;
   onComparisonItems?: () => void;
   onSettings?: (data: SSEConversationSettingsUpdatedData) => void;
   onReport?: (kind: ReportEvent, configChanged?: boolean) => void;
@@ -58,7 +71,10 @@ function parseMessage(event: MessageEvent<string>): unknown {
 }
 
 interface Connection {
-  listen: (kind: string, handler: (data: unknown) => void) => void;
+  listen: (
+    kind: string,
+    handler: (data: unknown, eventId: string) => void,
+  ) => void;
 }
 
 // Native EventSource reconnects preserve Last-Event-ID. Only replace a closed
@@ -115,7 +131,8 @@ function connect({
     register({
       listen(kind, handler) {
         source.addEventListener(kind, (event: MessageEvent<string>) => {
-          if (connection === source) handler(parseMessage(event));
+          if (connection === source)
+            handler(parseMessage(event), event.lastEventId);
         });
       },
     });
@@ -226,6 +243,41 @@ export function createLiveRefresh({
   }
 
   function listenForActivity({ listen }: Connection) {
+    listen("new_opinion", (input) => {
+      const result = zodSSEEventDataByType.new_opinion.safeParse(input);
+      if (!result.success) return;
+      for (const subscription of subscriptions)
+        if (subscription.conversationSlugId === result.data.conversationSlugId)
+          subscription.onNewOpinion?.(result.data);
+    });
+    listen("conversation_comment_stats_updated", (input, eventId) => {
+      const result =
+        zodSSEEventDataByType.conversation_comment_stats_updated.safeParse(
+          input,
+        );
+      if (!result.success) return;
+      for (const subscription of subscriptions) {
+        if (subscription.conversationSlugId !== result.data.conversationSlugId)
+          continue;
+        subscription.onOpinionStats?.(result.data);
+        if (result.data.opinionVoteCounts.length)
+          subscription.onVoteCounts?.({
+            ...result.data,
+            delivery: parseRealtimeCursor(eventId),
+          });
+      }
+    });
+    listen("opinion_vote_counts_updated", (input, eventId) => {
+      const result =
+        zodSSEEventDataByType.opinion_vote_counts_updated.safeParse(input);
+      if (!result.success) return;
+      for (const subscription of subscriptions)
+        if (subscription.conversationSlugId === result.data.conversationSlugId)
+          subscription.onVoteCounts?.({
+            ...result.data,
+            delivery: parseRealtimeCursor(eventId),
+          });
+    });
     listen("conversation_analysis_updated", (data) => {
       const result = zodSSEConversationAnalysisUpdatedData.safeParse(data);
       if (!result.success) return;
@@ -313,21 +365,20 @@ export function createLiveRefresh({
             conversationSlugId: data.conversationSlugId,
             reason: "mapping",
           });
-          const redacted =
-            "opinions" in data &&
-            data.opinions.every((o) => o.action === "redact")
-              ? data.opinions.map((o) => o.opinionSlugId)
-              : undefined;
           for (const subscription of subscriptions) {
             if (subscription.topic === topic)
-              subscription.onSourceInvalidation?.(redacted);
+              subscription.onSourceInvalidation?.(data);
           }
         }
       });
     }
     listen("resync_required", (data) => {
-      if (zodSSEEventDataByType.resync_required.safeParse(data).success)
-        invalidateGap(new Set([...subscriptions].map(({ topic }) => topic)));
+      if (!zodSSEEventDataByType.resync_required.safeParse(data).success)
+        return;
+      invalidateGap(new Set([...subscriptions].map(({ topic }) => topic)));
+      // A replay gap can also hide settings or managed results that are not
+      // covered by the immediate participant-content reset.
+      for (const subscription of subscriptions) subscription.onReconnect();
     });
   }
 
@@ -436,6 +487,47 @@ export function getLiveRefresh() {
   return hasLiveRefresh() ? readLiveRefresh() : undefined;
 }
 
+// SSE messages arrive as separate browser tasks. Batch a burst across tasks
+// and keep at most one trailing read if the server is slower than delivery.
+// Access revocations and redactions always bypass this queue.
+export function createLiveRead(read: () => Promise<unknown>) {
+  let pending = false;
+  let running = false;
+  let timer: number | undefined;
+  let disposed = false;
+  function schedule() {
+    if (!pending || running || disposed || timer !== undefined) return;
+    if (document.hidden || !navigator.onLine) return;
+    timer = window.setTimeout(() => void run(), 200);
+  }
+  async function run() {
+    timer = undefined;
+    if (disposed || document.hidden || !navigator.onLine) return;
+    pending = false;
+    running = true;
+    try {
+      await read();
+    } finally {
+      running = false;
+      schedule();
+    }
+  }
+  document.addEventListener("visibilitychange", schedule);
+  window.addEventListener("online", schedule);
+  return {
+    wake() {
+      pending = true;
+      schedule();
+    },
+    dispose() {
+      disposed = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener("online", schedule);
+    },
+  };
+}
+
 export function subscribeToReport({
   liveRefresh,
   conversationSlugId,
@@ -452,36 +544,27 @@ export function subscribeToReport({
   surveyLocale?: Locale;
   refresh: () => Promise<void>;
   onVisibilityChange?: () => void;
-  onQvStats?: () => void;
+  onQvStats?: () => Promise<void>;
   onComparisonItems?: () => void;
 }) {
   if (!liveRefresh) return;
-  let active = true;
-  let pending = false;
-  let draining = false;
-  async function drain() {
-    try {
-      while (active && pending) {
-        pending = false;
-        await refresh();
-      }
-    } finally {
-      draining = false;
-    }
-  }
+  let full = false;
+  const reads = createLiveRead(async () => {
+    const read = full ? refresh : onQvStats;
+    full = false;
+    await read?.();
+  });
   function wakeup() {
-    pending = true;
-    if (draining) return;
-    draining = true;
-    queueMicrotask(() => void drain());
+    full = true;
+    reads.wake();
   }
   const unsubscribe = liveRefresh.subscribe({
     topic: buildRealtimeConversationTopic({ conversationSlugId }),
     conversationSlugId,
     onReconnect: wakeup,
     onComparisonItems,
-    onSourceInvalidation: (slugs) => {
-      if (!slugs) onComparisonItems?.();
+    onSourceInvalidation: (change) => {
+      if (!change) onComparisonItems?.();
     },
     onSettings: wakeup,
     // Both Survey surfaces show participation counts. Only the aggregate
@@ -502,7 +585,7 @@ export function subscribeToReport({
       if (kind === "visibility") {
         onVisibilityChange?.();
       } else if (kind === "qv-stats") {
-        onQvStats?.();
+        if (onQvStats) reads.wake();
       } else if (
         kind === method ||
         method === "survey" ||
@@ -512,7 +595,7 @@ export function subscribeToReport({
     },
   });
   return () => {
-    active = false;
+    reads.dispose();
     unsubscribe();
   };
 }
