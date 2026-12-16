@@ -397,6 +397,10 @@
       : undefined}
     closeLabel={m.workspace_dialog_close()}
     contentProps={{
+      class:
+        !mobileIndex && section === "email-updates"
+          ? "max-md:h-(--sheet-limit)"
+          : undefined,
       onEscapeKeydown(event: KeyboardEvent) {
         if (!hasBack) return;
         event.preventDefault();
@@ -557,6 +561,7 @@
                 rel="noopener noreferrer">{m.settings_read_published()}</Button
               >
             {:else if section === "email-updates" && account}
+              {@render sectionHeading(m.settings_email_updates())}
               {#key account.userId}
                 <EmailSubscriptions
                   client={account.settingsClient}

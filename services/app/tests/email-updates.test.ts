@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
 import type {
+  PostApiV1EmailSettingsReadResponse,
   PostApiV1ProjectManageEmailUpdateHistoryDetailResponse,
   PostApiV1ProjectManageEmailUpdateHistoryListResponse,
   PostApiV1ProjectManageEmailUpdateWorkspaceResponse,
@@ -194,4 +195,55 @@ test("leaving a fixed composer asks before discarding and keeps the sent scope",
   await page.goBack();
   await expect(subject).toBeEmpty();
   expect(writes).toEqual([]);
+});
+
+test("searching email preferences keeps the pause switch and search field in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const results = Promise.withResolvers<undefined>();
+  const project = {
+    key: "garden",
+    projectKey: "garden",
+    title: "Jardin partagé",
+    projectTitle: "Jardin partagé",
+    choice: "on",
+    enabled: true,
+    available: true,
+    activity: false,
+  } satisfies PostApiV1EmailSettingsReadResponse["items"][number];
+  const queries: string[] = [];
+  await page.route("**/api/v1/email-settings/read", async (route) => {
+    const { search } = z
+      .object({ search: z.string() })
+      .parse(route.request().postDataJSON());
+    queries.push(search);
+    if (search) await results.promise;
+    await route.fulfill({
+      json: { paused: true, verified: true, items: search ? [] : [project] },
+    });
+  });
+  await page.goto("/fr/manage?settings=account&accountAction=email-updates");
+  const dialog = page.getByRole("dialog");
+  const pause = dialog.getByRole("switch", { name: fr.email_pause });
+  const search = dialog.getByRole("searchbox", { name: fr.history_search });
+  await expect(pause).toBeChecked();
+  await expect(dialog.getByText(project.title)).toBeVisible();
+  const searchTop = () =>
+    search.evaluate((input) => input.getBoundingClientRect().top);
+  const top = await searchTop();
+  try {
+    await search.pressSequentially("budget");
+    await search.press("Enter");
+    await expect.poll(() => queries).toEqual(["", "budget"]);
+    await expect(pause).toBeChecked();
+    await expect(search).toBeFocused();
+    expect(await searchTop()).toBe(top);
+  } finally {
+    results.resolve(undefined);
+  }
+  await expect(dialog.getByText(fr.settings_email_empty)).toBeVisible();
+  expect(await searchTop()).toBe(top);
+  await search.clear();
+  await expect(dialog.getByText(project.title)).toBeVisible();
 });
