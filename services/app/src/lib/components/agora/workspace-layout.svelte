@@ -211,44 +211,37 @@
   const analysisNavigation = provideAnalysisNavigation(
     createAnalysisNavigation(() => participantOwner?.userId),
   );
-  let conversationMinHeight = $state(0);
-  function reserveConversationScroll(alignAnalysis: boolean) {
+  let analysisScrollOffset = $state(0);
+  function reserveAnalysisScroll() {
     const pane = contentRef;
     if (!pane) return;
     // Even a short desktop report needs enough range to align the activity tabs.
     const tabsTop = conversationTabsTop(pane) ?? 0;
-    const top = alignAnalysis ? tabsTop : Math.min(pane.scrollTop, tabsTop);
-    conversationMinHeight = top > 0 ? pane.clientHeight + top : 0;
+    analysisScrollOffset = Math.max(
+      0,
+      desktop.current ? tabsTop : Math.min(pane.scrollTop, tabsTop),
+    );
   }
   function resizeConversation() {
-    const alignAnalysis =
-      participantConversation &&
-      desktop.current &&
-      page.url.searchParams.get("tab") === "analysis";
-    if (conversationMinHeight || alignAnalysis)
-      reserveConversationScroll(alignAnalysis);
+    if (analysisScrollOffset > 0) reserveAnalysisScroll();
   }
   onNavigate(({ from, to }) => {
     if (
       !participantConversation ||
       !contentRef ||
       !from ||
-      from.url.pathname !== to?.url.pathname
+      from.url.pathname !== to?.url.pathname ||
+      to.url.searchParams.get("tab") !== "analysis"
     ) {
-      conversationMinHeight = 0;
+      analysisScrollOffset = 0;
       return;
     }
-    const fromTab = from.url.searchParams.get("tab");
-    const toTab = to.url.searchParams.get("tab");
-    const alignAnalysis = desktop.current && toTab === "analysis";
-    if (fromTab !== toTab || alignAnalysis)
-      reserveConversationScroll(alignAnalysis);
+    if (desktop.current || from.url.searchParams.get("tab") !== "analysis")
+      reserveAnalysisScroll();
   });
   function showAnalysisTabs() {
     if (participantConversation && desktop.current && contentRef) {
-      flushSync(() => {
-        reserveConversationScroll(true);
-      });
+      flushSync(reserveAnalysisScroll);
       revealParticipantAnalysis(contentRef);
       return;
     }
@@ -1377,7 +1370,7 @@
 
 <div
   {dir}
-  style:--conversation-min-height={`${conversationMinHeight}px`}
+  style:--analysis-scroll-offset={`${analysisScrollOffset}px`}
   class={[
     "flex h-(--viewport-height) min-h-80 flex-col",
     {

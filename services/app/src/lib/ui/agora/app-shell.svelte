@@ -530,7 +530,8 @@
         <!-- Frame spacing scrolls with the content, not beneath sticky actions. -->
         <div
           class="
-            grid min-h-full grid-cols-1
+            grid min-h-[calc(100%+var(--analysis-scroll-offset,0px))]
+            grid-cols-1
             md:px-6 md:pb-6
           "
         >

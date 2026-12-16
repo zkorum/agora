@@ -2136,6 +2136,9 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
     });
   await expect(analysis).toBeVisible();
   expect(await distance()).toBeGreaterThan(10);
+  const overflow = () =>
+    main.evaluate((pane) => pane.scrollHeight - pane.clientHeight);
+  await expect.poll(overflow).toBe(0);
   await analysis.click();
   await expect.poll(distance).toBeLessThan(1);
   await main.evaluate((pane) => {
@@ -2150,6 +2153,7 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
   await page.goBack();
   await expect(page).toHaveURL("/conversation/activity");
   await expect(analysis).not.toHaveAttribute("aria-current", "page");
+  await expect.poll(overflow).toBe(0);
 });
 
 test("localized Analysis replaces subtabs and restores its own history entry", async ({
