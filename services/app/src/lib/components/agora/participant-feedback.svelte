@@ -33,6 +33,7 @@
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
+  import { opinionList } from "./opinion-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import StatementRemovalButton from "./statement-removal-button.svelte";
 
@@ -48,6 +49,8 @@
     allowStatements = false,
     fields,
     statement,
+    targetOpinion,
+    unavailableSlug,
   }: {
     view: "mine" | "history";
     client: Client | undefined;
@@ -60,6 +63,8 @@
     allowStatements?: boolean;
     fields?: Readonly<GatheringResponseFormat>;
     statement?: Snippet<[MappingOpinion]>;
+    targetOpinion?: MappingOpinion;
+    unavailableSlug?: string;
   } = $props();
 
   const session = getProjectManagementSession();
@@ -128,7 +133,9 @@
       case "submission":
         return card.receipt.submissionSlugId;
       case "opinion":
-        return card.opinion.opinionSlugId;
+        return card.opinion.opinionSlugId === unavailableSlug
+          ? undefined
+          : card.opinion.opinionSlugId;
       case "prioritizationItem":
         return card.itemSlugId;
       case "gatheringResponse":
@@ -139,13 +146,14 @@
     query.isError && !isTransientReadFailure(query.error),
   );
   const cards = $derived(
-    new Map(
-      unavailable
-        ? []
-        : query.data?.pages.flatMap((page) =>
-            page.items.map((card) => [key(card), card] as const),
-          ),
-    ),
+    opinionList<FeedbackPage["items"][number]>({
+      pages: unavailable ? [] : (query.data?.pages ?? []),
+      key,
+      target:
+        !unavailable && !query.isPending && targetOpinion
+          ? { kind: "opinion", opinion: targetOpinion }
+          : undefined,
+    }),
   );
   const pending = $derived(
     Array.from(cards.values()).flatMap((card) =>

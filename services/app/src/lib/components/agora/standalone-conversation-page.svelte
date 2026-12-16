@@ -19,7 +19,7 @@
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
-  import { navigating, page } from "$app/state";
+  import { page } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
@@ -27,7 +27,6 @@
   import { showStatusToast } from "$ui/shared/toast.js";
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
-  import LinkedMappingOpinion from "./linked-mapping-opinion.svelte";
   import LiveComparisonBallot from "./live-comparison-ballot.svelte";
   import LiveConversationExport from "./live-conversation-export.svelte";
   import LiveMappingVote from "./live-mapping-vote.svelte";
@@ -71,55 +70,8 @@
   const session = getProjectManagementSession();
   let participationEntry = $state<ParticipationEntry>();
   setSurveyEntry(() => participationEntry);
-  let checkingParticipation = $state(false);
-
-  function canOpenMappingBallot() {
-    return (
-      conversation?.presentation.conversationType === "polis" &&
-      !conversation.isClosed &&
-      !conversation.preModerationEnabled
-    );
-  }
-
-  async function openMappingBallot(opener: HTMLElement) {
-    if (!participationEntry || checkingParticipation || !canOpenMappingBallot())
-      return;
-    const origin = page.url.href;
-    checkingParticipation = true;
-    try {
-      const result = await participationEntry.requestParticipation({
-        action: "vote",
-        opener,
-      });
-      if (
-        (result.kind === "ready" ||
-          (result.kind === "returned" && result.completed)) &&
-        result.viewerId === userId &&
-        page.url.href === origin &&
-        !navigating.to &&
-        canOpenMappingBallot()
-      ) {
-        await goto(
-          participantConversationHref({
-            conversationSlugId,
-            publicSlug,
-            locale,
-          }),
-        );
-      }
-    } finally {
-      checkingParticipation = false;
-    }
-  }
   const opinionParams = $derived(
     embedded ? [] : page.url.searchParams.getAll("opinion"),
-  );
-  // Invalid links show unavailable rather than opening an unrelated ballot.
-  const hasOpinionLink = $derived(opinionParams.length > 0);
-  const linkedOpinionSlugId = $derived(
-    opinionParams.length === 1 && /^[A-Za-z0-9_-]{1,10}$/.test(opinionParams[0])
-      ? opinionParams[0]
-      : undefined,
   );
   const workspace = getWorkspaceProjects();
   const liveRefresh = getLiveRefresh();
@@ -187,7 +139,7 @@
   const fallbackHref = $derived.by(() => {
     const href = participantConversationHref({ conversationSlugId });
     if (analysis) return href + page.url.search;
-    if (!hasOpinionLink) return href;
+    if (!opinionParams.length) return href;
     const params = new SvelteURLSearchParams();
     for (const value of opinionParams) params.append("opinion", value);
     return `${href}?${params}`;
@@ -221,9 +173,6 @@
     lastStatus = { slug, closed };
   }
   let tabBarHeight = $state(0);
-  const showLiveMappingBallot = $derived(
-    !hasOpinionLink && conversation?.presentation.conversationType === "polis",
-  );
   const stats = createQuery(() => ({
     queryKey: ["mapping-stats", conversationSlugId],
     enabled:
@@ -364,14 +313,6 @@
           (target?.kind === "opinion" && slugs.includes(target.opinionSlugId))
         )
           invalidated = true;
-        if (
-          hasOpinionLink &&
-          (!slugs ||
-            (linkedOpinionSlugId && slugs.includes(linkedOpinionSlugId)))
-        )
-          void cache.resetQueries({
-            queryKey: ["linked-opinion", userId, locale, slug],
-          });
       },
       onComparisonItems: () => {
         if (removal?.body.target.kind === "prioritizationItem")
@@ -494,11 +435,10 @@
           counts={mappingCounts}
           statementCount={counts?.opinionCount}
         />
-      {/if}
-      {#if showLiveMappingBallot && conversation.presentation.conversationType === "polis"}
         {#key conversationSlugId}
           <LiveMappingVote
             activityTitle={title}
+            {opinionParams}
             {publicSlug}
             {tabBarHeight}
             publicClient={client}
@@ -522,57 +462,38 @@
             }}
           />
         {/key}
-      {/if}
-      {#if session.identityStatus === "checking" && conversation.presentation.conversationType === "polis" && (analysis || hasOpinionLink)}
-        <ActivitySkeleton view={analysis ? "analysis" : "single"} />
-      {:else if analysis && conversation.presentation.conversationType === "polis"}
-        <!-- Route updates can reevaluate this key without changing the reader. -->
-        {#key JSON.stringify([conversationSlugId, userId, session.userId])}
-          <PublishedMappingReport
-            bind:this={mappingReport}
-            scope={session.userId && session.client
-              ? {
-                  client: session.client,
-                  conversationSlugId,
-                  locale,
-                  audience: "participant",
-                  getUserId: () => session.userId,
-                  onSessionError: session.reportSessionError,
-                }
-              : { client, conversationSlugId, locale, audience: "participant" }}
-          >
-            {#snippet exportAction()}
-              <LiveConversationExport
-                {conversationSlugId}
-                activityTitle={title}
-                audience="participant"
-              />
-            {/snippet}
-          </PublishedMappingReport>
-        {/key}
-      {:else if hasOpinionLink && conversation.presentation.conversationType === "polis"}
-        {#key `${conversationSlugId}:${linkedOpinionSlugId ?? ""}:${userId ?? ""}`}
-          <LinkedMappingOpinion
-            {publicSlug}
-            client={userId ? session.client : client}
-            {userId}
-            {locale}
-            {conversationSlugId}
-            opinionSlugId={linkedOpinionSlugId}
-          />
-        {/key}
-        {#if !conversation.preModerationEnabled}
-          <Button
-            class="mt-4 justify-self-start"
-            variant="solid"
-            size="control"
-            disabled={!browser || !session.client || conversation.isClosed}
-            loading={checkingParticipation}
-            onclick={(
-              event: MouseEvent & { currentTarget: HTMLButtonElement },
-            ) => void openMappingBallot(event.currentTarget)}
-            >{m.app_nav_participate()}</Button
-          >
+        {#if analysis && session.identityStatus === "checking"}
+          <ActivitySkeleton view="analysis" />
+        {:else if analysis}
+          <!-- Route updates can reevaluate this key without changing the reader. -->
+          {#key JSON.stringify([conversationSlugId, userId, session.userId])}
+            <PublishedMappingReport
+              bind:this={mappingReport}
+              scope={session.userId && session.client
+                ? {
+                    client: session.client,
+                    conversationSlugId,
+                    locale,
+                    audience: "participant",
+                    getUserId: () => session.userId,
+                    onSessionError: session.reportSessionError,
+                  }
+                : {
+                    client,
+                    conversationSlugId,
+                    locale,
+                    audience: "participant",
+                  }}
+            >
+              {#snippet exportAction()}
+                <LiveConversationExport
+                  {conversationSlugId}
+                  activityTitle={title}
+                  audience="participant"
+                />
+              {/snippet}
+            </PublishedMappingReport>
+          {/key}
         {/if}
       {/if}
     {:else}

@@ -769,6 +769,160 @@ function mappingStatement({
   };
 }
 
+async function mockOpinionTarget({
+  page,
+  opinion,
+  isOwn = false,
+}: {
+  page: Page;
+  opinion: PostApiV1OpinionFetchPageResponse["items"][number];
+  isOwn?: boolean;
+}) {
+  await page.route("**/opinion/fetch-by-slug-id-list", (route) =>
+    route.fulfill({
+      json: [{ opinion, conversationSlugId: "activity", isOwn }],
+    }),
+  );
+}
+
+test("a Mapping link opens the matching Discover card in place and keeps it through voting and Analysis", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  projectApi.mappingReportParticipants = 2;
+  await provisionSignedInDevice(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  const items = [
+    mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+    ...Array.from({ length: 5 }, (_, index) =>
+      mappingStatement({
+        opinionSlugId: `other${String(index)}`,
+        text: `Other statement ${String(index)}`,
+      }),
+    ),
+    opinion,
+  ];
+  await mockOpinionTarget({ page, opinion });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items, nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await page.route("**/vote/cast", (route) =>
+    route.fulfill({ json: { success: true } }),
+  );
+  await openInteractivePage({ page, path: `${brandedActivity}?opinion=trees` });
+  const target = page.locator("[data-linked-opinion]");
+  await expect(target).toContainText(opinion.opinion);
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expect(page.getByText(opinion.opinion, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("radiogroup").first()).toHaveAccessibleName(
+    "Run more buses",
+  );
+  const cast = page.waitForRequest("**/vote/cast");
+  await target
+    .getByRole("radio", { name: en.authoring_agree, exact: true })
+    .click();
+  expect((await cast).postDataJSON()).toMatchObject({
+    opinionSlugId: "trees",
+    chosenOption: "agree",
+  });
+  await expect(
+    target.getByRole("radio", { checked: true }),
+  ).toHaveAccessibleName(en.authoring_agree);
+  await page
+    .getByRole("link", { name: en.draft_preview_analysis, exact: true })
+    .click();
+  await expect(target).toBeHidden();
+  await page
+    .getByRole("link", {
+      name: en.prioritization_analysis_statements,
+      exact: true,
+    })
+    .click();
+  await expect(target).toBeVisible();
+  await page.getByRole("combobox", { name: en.polis_filter_title }).click();
+  await page.getByRole("option", { name: en.polis_filter_new }).click();
+  await expect(target).toHaveCount(0);
+});
+
+test("a missing Mapping link shows a notice and keeps other statements votable", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  await page.route("**/opinion/fetch-by-slug-id-list", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          mappingStatement({ opinionSlugId: "trees", text: "Stale statement" }),
+          mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await openInteractivePage({ page, path: `${brandedActivity}?opinion=trees` });
+  await expect(
+    page.getByText(en.participant_statement_unavailable),
+  ).toBeInViewport();
+  await expect(page.getByRole("radiogroup")).toHaveAccessibleName(
+    "Run more buses",
+  );
+  await expect(page.getByText("Stale statement")).toHaveCount(0);
+});
+
+test("a moved Mapping link opens Moderation history without vote controls", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  opinion.moderation = {
+    status: "moderated",
+    action: "move",
+    reason: "off_topic",
+    explanation: "This belongs in the parks activity.",
+    createdAt: opinion.createdAt,
+    updatedAt: opinion.updatedAt,
+  };
+  await mockOpinionTarget({ page, opinion });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+  await page.route("**/participant/feedback", (route) =>
+    route.fulfill({ json: { items: [{ kind: "opinion", opinion }] } }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/conversation/activity?opinion=trees",
+  });
+  await expect(
+    page.getByRole("combobox", { name: en.polis_filter_title }),
+  ).toContainText(en.moderation_history);
+  await expect(
+    page.getByText(opinion.opinion, { exact: true }),
+  ).toBeInViewport();
+  await expect(page.getByText(opinion.moderation.explanation)).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+});
+
 for (const closed of [false, true]) {
   test(`clearing a Mapping vote ${closed ? "after closing" : "while open"} leaves other votes selected`, async ({
     page,
@@ -883,6 +1037,75 @@ async function prepareMappingCards({
     route.fulfill({ json: { status: "ready" } }),
   );
 }
+
+test("a one-at-a-time Mapping link leads the queue once and supports Previous", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  const opinion = mappingStatement({
+    opinionSlugId: "buses",
+    text: "Run more buses",
+  });
+  await mockOpinionTarget({ page, opinion });
+  await openInteractivePage({
+    page,
+    path: "/conversation/activity?opinion=buses",
+  });
+  const target = page.locator("[data-linked-opinion]");
+  await expect(target).toContainText(opinion.opinion);
+  await expect(target.getByRole("radio")).toHaveCount(3);
+  await page
+    .getByRole("button", { name: en.authoring_next, exact: true })
+    .click();
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await page
+    .getByRole("button", { name: en.authoring_previous, exact: true })
+    .click();
+  await expect(target).toContainText(opinion.opinion);
+});
+
+test("removing a linked statement announces it and keeps the current turn", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await mockOpinionTarget({
+    page,
+    opinion: mappingStatement({
+      opinionSlugId: "trees",
+      text: "Plant more trees",
+    }),
+  });
+  await openInteractivePage({ page, path: `${brandedActivity}?opinion=trees` });
+  await expect(page.locator("[data-linked-opinion]")).toBeInViewport();
+  await page
+    .getByRole("button", { name: en.authoring_next, exact: true })
+    .click();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+  await page.route("**/opinion/fetch-by-slug-id-list", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_redacted\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinions: [{ opinionSlugId: "trees", action: "redact" }],
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(
+    page
+      .getByRole("region", { name: en.project_workspace_notifications })
+      .getByText(en.participant_statement_unavailable),
+  ).toBeVisible();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+  await page
+    .getByRole("button", { name: en.authoring_next, exact: true })
+    .click();
+  await expect(page.getByText(en.mapping_preview_complete)).toBeVisible();
+});
 
 test("Mapping allows quick corrections after a slow guest handoff, then asks on review", async ({
   page,
@@ -1408,6 +1631,39 @@ test("participant onboarding revisits saved survey questions and Close skips the
   expect(saves).toBe(1);
   await page.goBack();
   await expect(page).toHaveURL(`/project/${listedAddress}`);
+});
+
+test("publishing a Mapping statement reveals it even outside the first Discover page", async ({
+  page,
+  projectApi,
+}) => {
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  await provisionSignedInDevice(page);
+  await mockOpinionTarget({ page, opinion, isOwn: true });
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await page.route("**/participant/mapping/opinion/publish", (route) =>
+    route.fulfill({
+      json: { success: true, opinionSlugId: opinion.opinionSlugId },
+    }),
+  );
+  await openMappingOnboarding({ page, projectApi });
+  const editor = page.getByRole("dialog", {
+    name: en.participant_statement_add,
+  });
+  await editor.getByRole("textbox").fill(opinion.opinion);
+  await editor
+    .getByRole("button", { name: en.participant_statement_submit })
+    .click();
+  await expect(editor).toBeHidden();
+  const target = page.locator("[data-linked-opinion]");
+  await expect(target).toContainText(opinion.opinion);
+  await expect(target).toBeInViewport();
+  await expect(target.getByRole("radio")).toHaveCount(3);
 });
 
 test("Mapping writing tips share the composer and return to the unsent selection", async ({

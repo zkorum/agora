@@ -14,7 +14,6 @@
     PostApiV1ConversationParticipantFeedbackResponse,
     PostApiV1OpinionFetchPageResponse,
   } from "#lib/api/generated/types.gen.js";
-  import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
   import {
     type BallotUpdate,
     createMappingBallot,
@@ -29,7 +28,10 @@
     nextMappingOpinionOptions,
   } from "#lib/api/mapping-vote.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
   import type { StatementIdentity } from "$logic/agora/statement-identity.js";
@@ -49,6 +51,8 @@
   import LiveMappingComposer from "./live-mapping-composer.svelte";
   import { getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
+  import { createMappingOpinionTarget } from "./mapping-opinion-target.svelte.js";
+  import { opinionList } from "./opinion-list.js";
   import { moderationReasons } from "./opinion-moderation.js";
   import OpinionReading from "./opinion-reading.svelte";
   import ParticipantFeedback from "./participant-feedback.svelte";
@@ -70,6 +74,7 @@
     activityTitle,
     publicSlug,
     publicClient,
+    opinionParams,
     tabBarHeight = 0,
     viewerId,
     conversationSlugId,
@@ -87,6 +92,7 @@
     activityTitle: string;
     publicSlug: string | undefined;
     publicClient: Client | undefined;
+    opinionParams: readonly string[];
     tabBarHeight?: number;
     viewerId: string | undefined;
     conversationSlugId: string;
@@ -120,6 +126,16 @@
   }>();
   let filterOpen = $state(false);
   let selection = $state<ParticipantOpinionFilter>("discover");
+  const client = $derived(viewerId ? session.client : publicClient);
+  const enabled = $derived(active && admitted);
+  const target = createMappingOpinionTarget(() => ({
+    opinionParams,
+    active,
+    client: enabled ? client : undefined,
+    userId: viewerId,
+    locale,
+    conversationSlugId,
+  }));
   const filters = $derived(
     participantOpinionFilters({
       showPersonalFilters: !!viewerId,
@@ -129,9 +145,13 @@
         !discoverOnly || (value !== "new" && value !== "moderated"),
     ),
   );
-  const filter = $derived(
-    filters.find((item) => item.value === selection)?.value ?? "discover",
-  );
+  const filter = $derived.by(() => {
+    if (target.opinion?.moderation.status === "moderated") return "moderated";
+    if (target.request?.kind === "link") return "discover";
+    return (
+      filters.find((item) => item.value === selection)?.value ?? "discover"
+    );
+  });
   const selectedOrder = $derived(
     oneAtATimeOrder({ votingPresentation, filter }),
   );
@@ -147,8 +167,6 @@
   let personalList = $state.raw<{
     opinion: (slug: string) => MappingOpinion | undefined;
   }>();
-  const client = $derived(viewerId ? session.client : publicClient);
-  const enabled = $derived(active && admitted);
   const add = $derived<ParticipantStatementControls["add"]>(
     allowStatements
       ? {
@@ -219,43 +237,22 @@
   const persisted = $derived(
     new Map(votes.data?.votes.map((vote) => [vote.opinionSlugId, vote])),
   );
-  // Discover may rank a new statement outside every page already loaded.
-  // Resolve the publication by slug, never by text or a guessed page position.
-  let publishedSlug = $state<string>();
-  const pinned = createQuery(() =>
-    linkedOpinionOptions({
-      client: enabled ? client : undefined,
-      userId: viewerId,
-      locale,
-      conversationSlugId,
-      opinionSlugId: publishedSlug,
-    }),
-  );
   const opinions = $derived.by(() => {
-    const items = new SvelteMap<string, MappingOpinion>();
     if (
       (!admitted && !handingOff) ||
       (pages.isError && !isTransientReadFailure(pages.error))
     )
-      return items;
-    for (const page of pages.data?.pages ?? [])
-      for (const item of page.items)
-        if (item.moderation.status === "unmoderated")
-          items.set(item.opinionSlugId, item);
-    if (
-      publishedSlug &&
-      !items.has(publishedSlug) &&
-      !pinned.isError &&
-      pinned.data?.moderation.status === "unmoderated"
-    )
-      items.set(publishedSlug, pinned.data);
-    return items;
+      return new Map<string, MappingOpinion>();
+    return opinionList<MappingOpinion>({
+      pages: pages.data?.pages ?? [],
+      key: (item) =>
+        item.moderation.status === "unmoderated" &&
+        item.opinionSlugId !== unavailableSlug
+          ? item.opinionSlugId
+          : undefined,
+      target: pages.isPending ? undefined : target.opinion,
+    });
   });
-  const listOrder = $derived(
-    publishedSlug
-      ? [...new Set([publishedSlug, ...opinions.keys()])]
-      : [...opinions.keys()],
-  );
 
   type Card = MappingOpinion & { id: string };
   function emptyHistory() {
@@ -273,6 +270,12 @@
       (!!guestCard &&
         (!oneAtATime || current?.id === guestCard) &&
         (!admitted || votes.isPending)),
+  );
+  // A page fetched alongside the lookup can still contain a removed statement.
+  const unavailableSlug = $derived(
+    target.unavailable || (target.pending && !handingOff)
+      ? target.request?.slug
+      : undefined,
   );
   const failures = new SvelteMap<string, string>();
   const feedbackSlugs = $derived(
@@ -298,17 +301,23 @@
   async function reviewVote() {
     if (!reviewTarget) return;
     const { source, position } = reviewTarget;
+    if (source !== filter) target.clear();
     selection = source;
     histories[source].position = position;
     await tick();
     if (active && !destroyed && current)
       document.getElementById(cardId(current.id))?.focus();
   }
-  const exclusions = $derived(
-    [
+  const exclusions = $derived.by(() => {
+    // Keep the target in the bounded exclusions even after a long session.
+    const slug = target.request?.slug;
+    const ids = [
       ...new Set([...history.cards.map((card) => card.id), ...changes.keys()]),
-    ].slice(-MAX_MAPPING_OPINION_EXCLUSIONS),
-  );
+    ];
+    if (!slug) return ids.slice(-MAX_MAPPING_OPINION_EXCLUSIONS);
+    const others = ids.filter((id) => id !== slug);
+    return [...others.slice(1 - MAX_MAPPING_OPINION_EXCLUSIONS), slug];
+  });
   const next = createQuery(() =>
     nextMappingOpinionOptions({
       client,
@@ -324,7 +333,7 @@
   const emptyMapping = $derived(
     filter === "discover" &&
       !handingOff &&
-      !publishedSlug &&
+      !target.request &&
       (oneAtATime
         ? next.isSuccess &&
           next.data.status === "caught_up" &&
@@ -335,17 +344,29 @@
           !failures.size
         : pages.isSuccess && !pages.hasNextPage && !opinions.size),
   );
-  // Pin a card before prefetching its successor. A background read must never
-  // replace the statement someone is currently reading.
+  // Insert the target once, preserving the unanswered turn immediately after
+  // it. Prefetches and the guest handoff must never rewind the reader.
+  let presented: typeof target.request;
   function presentNext() {
+    if (!enabled || !oneAtATime || target.pending) return;
     if (
-      !enabled ||
-      !oneAtATime ||
-      current ||
-      next.isError ||
-      next.data?.status !== "ready"
+      unavailableSlug &&
+      history.cards.some((card) => card.id === unavailableSlug)
     )
+      removeFromHistories(new Set([unavailableSlug]));
+    const opinion = target.opinion;
+    if (opinion && target.request !== presented) {
+      presented = target.request;
+      const id = opinion.opinionSlugId;
+      const index = history.cards.findIndex((card) => card.id === id);
+      if (index >= 0) history.position = index;
+      history.cards.splice(history.position, index >= 0 ? 1 : 0, {
+        ...opinion,
+        id,
+      });
       return;
+    }
+    if (current || next.isError || next.data?.status !== "ready") return;
     const item = next.data.opinion;
     if (history.cards.some((card) => card.id === item.opinionSlugId)) return;
     history.cards.push({ ...item, id: item.opinionSlugId });
@@ -378,7 +399,8 @@
     ++revision;
     proposal = undefined;
     pendingAdvance = undefined;
-    publishedSlug = undefined;
+    presented = undefined;
+    target.invalidate();
     guestCard = undefined;
     returnTo = undefined;
     if (heading()?.parentElement?.contains(document.activeElement))
@@ -414,7 +436,8 @@
     // A concurrent sign-in must start from that account's own history.
     if (reader !== viewerId && (reader || session.userId))
       untrack(() => {
-        publishedSlug = undefined;
+        if (target.request?.kind === "publication") target.clear();
+        presented = undefined;
         resetBallot();
         histories = { discover: emptyHistory(), new: emptyHistory() };
         if (selection === "my_votes" || selection === "my_statements")
@@ -439,9 +462,21 @@
     };
   }
   $effect(lifecycle);
+  function removeFromHistories(removed: ReadonlySet<string>) {
+    // Keep the visible card pinned when an earlier card disappears.
+    for (const stack of [histories.discover, histories.new]) {
+      stack.position -= stack.cards
+        .slice(0, stack.position)
+        .filter((card) => removed.has(card.id)).length;
+      stack.cards = stack.cards.filter((card) => !removed.has(card.id));
+    }
+  }
   function redact(slugs: readonly string[]) {
     const removed = new Set(slugs);
-    if (publishedSlug && removed.has(publishedSlug)) publishedSlug = undefined;
+    if (target.request?.slug && removed.has(target.request.slug)) {
+      if (current?.id === target.request.slug) presented = undefined;
+      target.invalidate();
+    }
     for (const slug of removed) {
       if (proposal?.slug === slug) proposal = undefined;
       ballot?.retire(slug);
@@ -451,13 +486,7 @@
       if (checking === slug) checking = undefined;
       if (returnTo?.item.opinionSlugId === slug) returnTo = undefined;
     }
-    // Keep the visible card pinned when an earlier card disappears.
-    for (const stack of [histories.discover, histories.new]) {
-      stack.position -= stack.cards
-        .slice(0, stack.position)
-        .filter((card) => removed.has(card.id)).length;
-      stack.cards = stack.cards.filter((card) => !removed.has(card.id));
-    }
+    removeFromHistories(removed);
     const list = {
       queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
     };
@@ -559,13 +588,13 @@
   }
   function published({ slug, edit }: { slug: string; edit: boolean }) {
     if (edit) {
+      selection = filter;
       redact([slug]);
+      target.publish(slug);
       return;
     }
-    if (votingPresentation === "list") {
-      if (filter !== "new") selection = "discover";
-      publishedSlug = slug;
-    }
+    selection = filter === "new" ? "new" : "discover";
+    target.publish(slug);
     // Keep the list and the current one-at-a-time turn in place while refreshing.
     void cache.invalidateQueries({
       queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
@@ -578,16 +607,6 @@
     });
     if (viewerId) void votes.refetch();
     refresh();
-  }
-  function revealPublication(target: HTMLElement) {
-    const frame = requestAnimationFrame(() => {
-      if (!active || !target.isConnected) return;
-      target.scrollIntoView({ block: "start" });
-      target.focus({ preventScroll: true });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
   }
   function update(slug: string, value: BallotUpdate | undefined) {
     if (
@@ -1079,10 +1098,22 @@
   {@const slug = item.opinionSlugId}
   {@const contentId = `${cardId(slug)}-statement`}
   {@const voting = item.moderation.status === "unmoderated"}
-  <div id={cardId(slug)} tabindex="-1" class="grid min-w-0 gap-2">
+  {@const highlighted = slug === target.opinion?.opinionSlugId}
+  <div
+    id={cardId(slug)}
+    tabindex="-1"
+    aria-labelledby={highlighted ? contentId : undefined}
+    data-linked-opinion={highlighted ? "" : undefined}
+    {@attach highlighted && target.reveal}
+    class="
+      grid min-w-0 gap-2
+      data-linked-opinion:focus:outline-hidden
+    "
+  >
     <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
       {#snippet children(html: string, control: Snippet)}
         <StatementCard
+          {highlighted}
           identity={identity(item)}
           edited={item.isEdited}
           compactBallot={voting}
@@ -1206,7 +1237,7 @@
       value: filter,
       onfilter: (value: ParticipantStatementFilter) => {
         if (value !== "voting" && value !== filter) {
-          publishedSlug = undefined;
+          target.clear();
           selection = value;
         }
       },
@@ -1250,7 +1281,23 @@
               />
             {/key}
           {/if}
-          {#if feedbackView}
+          {#if showReadRetry(target.query)}
+            <p role="status">{m.participant_statement_load_error()}</p>
+            <Button
+              variant="neutral"
+              size="control"
+              loading={target.query.isFetching}
+              onclick={() => void target.query.refetch()}
+              >{m.auth_retry()}</Button
+            >
+          {:else if target.unavailable}
+            <p role="status" tabindex="-1" {@attach target.reveal}>
+              {m.participant_statement_unavailable()}
+            </p>
+          {/if}
+          {#if target.waitingToReveal && !handingOff && (oneAtATime || target.request?.kind === "link")}
+            <ActivitySkeleton view="single" />
+          {:else if feedbackView}
             <ParticipantFeedback
               bind:this={personalList}
               view={feedbackView}
@@ -1263,6 +1310,8 @@
               closed={isClosed}
               {allowStatements}
               {statement}
+              targetOpinion={target.opinion}
+              {unavailableSlug}
             />
           {:else if emptyMapping && oneAtATime}
             <MappingEmptyState {add} />
@@ -1331,7 +1380,7 @@
               </OneAtATime>
             {/key}
           {:else}
-            {#if opinions.size || publishedSlug}
+            {#if opinions.size}
               <ul
                 class="
                   grid min-w-0 gap-4
@@ -1339,35 +1388,8 @@
                   compact-ballot:gap-2
                 "
               >
-                {#each listOrder as slug (slug)}
-                  {@const item = opinions.get(slug)}
-                  <li
-                    tabindex="-1"
-                    {@attach slug === publishedSlug && revealPublication}
-                    aria-labelledby={item
-                      ? `${cardId(slug)}-statement`
-                      : undefined}
-                  >
-                    {#if item}
-                      {@render statement(item)}
-                    {:else if pinned.isPending}
-                      <ActivitySkeleton view="single" />
-                    {:else if pinned.isError}
-                      <p role="status">{m.participant_statement_load_error()}</p
-                      >
-                      <Button
-                        variant="neutral"
-                        size="control"
-                        loading={pinned.isFetching}
-                        onclick={() => void pinned.refetch()}
-                        >{m.auth_retry()}</Button
-                      >
-                    {:else}
-                      <p role="status"
-                        >{m.participant_statement_unavailable()}</p
-                      >
-                    {/if}
-                  </li>
+                {#each opinions as [slug, item] (slug)}
+                  <li>{@render statement(item)}</li>
                 {/each}
               </ul>
             {/if}
@@ -1394,7 +1416,7 @@
               <ActivitySkeleton view="statements" />
             {:else if emptyMapping}
               <MappingEmptyState {add} />
-            {:else if !opinions.size && !publishedSlug}
+            {:else if !opinions.size && !target.request}
               <p role="status"
                 >{filter === "my_votes"
                   ? m.polis_filter_empty_my_votes()

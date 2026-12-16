@@ -57,7 +57,7 @@ export function linkedOpinionOptions({
           )?.opinion ?? null
         );
       } catch (error) {
-        if (hasHttpStatus(error, [403, 404])) return null;
+        if (hasHttpStatus(error, [403, 404, 410])) return null;
         throw error;
       }
     },

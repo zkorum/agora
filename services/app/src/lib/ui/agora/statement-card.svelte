@@ -9,16 +9,20 @@
     edited,
     actions,
     compactBallot = false,
+    highlighted = false,
   }: ComponentProps<typeof StatementCardHeader> & {
     children: Snippet;
+    highlighted?: boolean;
   } = $props();
 </script>
 
 <article
-  class="
-    @container/statement-card min-w-0 rounded-xl border border-sky-lighter
-    bg-sky-white
-  "
+  class={[
+    "@container/statement-card min-w-0 rounded-xl border",
+    highlighted
+      ? "border-primary-light bg-primary-lightest"
+      : "border-sky-lighter bg-sky-white",
+  ]}
 >
   <div
     class={[
