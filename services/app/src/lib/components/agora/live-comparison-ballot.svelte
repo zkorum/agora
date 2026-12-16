@@ -693,7 +693,6 @@
                 progressPercent: view.progress,
                 advanceMs: comparisonTiming.advanceMs,
                 beforeNext,
-                waiting: busy,
                 forwardDisabled:
                   !isCompleteSelection(selection) ||
                   busy ||

@@ -745,6 +745,7 @@ async function openFirstVote({
 }) {
   projectApi.conversationType = "polis";
   projectApi.allowSignedRead = true;
+  const admission = Promise.withResolvers<undefined>();
   const cast = Promise.withResolvers<undefined>();
   let accepted = false;
   await page.route("**/auth/session", (route) =>
@@ -785,9 +786,10 @@ async function openFirstVote({
       } satisfies PostApiV1OpinionFetchPageResponse,
     });
   });
-  await page.route("**/participant/onboarding/status", (route) =>
-    route.fulfill({ json: { status: "ready" } }),
-  );
+  await page.route("**/participant/onboarding/status", async (route) => {
+    await admission.promise;
+    await route.fulfill({ json: { status: "ready" } });
+  });
   await page.route("**/vote/cast", async (route) => {
     if (accepted) return route.fulfill({ status: 403, json: {} });
     await cast.promise;
@@ -802,9 +804,17 @@ async function openFirstVote({
   const tally = page.getByRole("img", { name: /Agree: 73%/ });
   try {
     await agree.click();
-    await expect(agree).toHaveAttribute("aria-busy", "true");
+    await expect(agree).toBeChecked();
+    await expect(agree).not.toHaveAttribute("aria-busy", "true");
+    await expect(tally).toBeVisible();
+    const casting = page.waitForRequest("**/vote/cast");
+    admission.resolve(undefined);
+    await casting;
+    await expect(agree).toBeChecked();
+    await expect(agree).not.toHaveAttribute("aria-busy", "true");
     await expect(tally).toBeVisible();
   } finally {
+    admission.resolve(undefined);
     cast.resolve(undefined);
   }
   await expect(page.getByText("More trees", { exact: true })).toBeVisible();

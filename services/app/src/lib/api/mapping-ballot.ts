@@ -29,7 +29,7 @@ export interface BallotUpdate extends MappingChoice {
 type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
-  admit: () => Promise<boolean>;
+  admit: (onpresent: () => void) => Promise<boolean>;
   reject: (denial?: Denial) => void;
   identify: () => Promise<boolean>;
 }
@@ -193,7 +193,11 @@ export function createMappingBallot({
     try {
       let ready = false;
       try {
-        ready = await intent.admit();
+        ready = await intent.admit(() => {
+          // Opening onboarding means this click cannot submit a vote.
+          if (!stopped() && !retired.has(slug) && !pending.has(slug))
+            update(slug, receipts.get(slug));
+        });
       } catch (error) {
         if (!signal.aborted && !retired.has(slug)) {
           reportError(error);

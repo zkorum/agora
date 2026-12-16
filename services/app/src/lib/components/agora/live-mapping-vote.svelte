@@ -325,6 +325,7 @@
     pageCount: number;
   }>();
   function resetBallot() {
+    pendingAdvance = undefined;
     guestCard = undefined;
     ballot?.stop();
     ballot = undefined;
@@ -335,6 +336,7 @@
     returnTo = undefined;
   }
   function resetSources() {
+    pendingAdvance = undefined;
     ++revision;
     publishedSlug = undefined;
     guestCard = undefined;
@@ -537,6 +539,12 @@
     };
   }
   function update(slug: string, value: BallotUpdate | undefined) {
+    if (
+      pendingAdvance?.item.opinionSlugId === slug &&
+      guestCard !== slug &&
+      value?.phase !== "admitting"
+    )
+      pendingAdvance = undefined;
     if (!value) {
       changes.delete(slug);
       return;
@@ -556,6 +564,25 @@
     const updated = votes.dataUpdatedAt;
     if (!updated || snapshot === undefined) return;
     untrack(() => {
+      // Give a new guest the full correction window once voting unlocks.
+      const request = pendingAdvance;
+      if (request && request.item.opinionSlugId === guestCard) {
+        pendingAdvance = undefined;
+        if (
+          snapshot &&
+          viewerId &&
+          session.isGuest &&
+          oneAtATime &&
+          current?.id === guestCard &&
+          current.displayContent.sourceVersion ===
+            request.item.displayContent.sourceVersion &&
+          request.opener.isConnected &&
+          canVote() &&
+          !voteLocked(guestCard) &&
+          selected(request.item) === request.choice
+        )
+          request.advance?.();
+      }
       guestCard = undefined;
       if (snapshot === null) resetBallot();
       else ballot?.observeHistory(snapshot);
@@ -629,6 +656,15 @@
       ? local.choice
       : savedVote(item);
   }
+  function voteLocked(slug: string) {
+    return (
+      handingOff ||
+      !readable ||
+      !admitted ||
+      changes.get(slug)?.phase === "unconfirmed" ||
+      (!viewerId && changes.size > 0)
+    );
+  }
   // The first guest read replaces the public card with a new object, often
   // with the same published counts. Only adjust that unchanged count frame.
   const originalVotes = new SvelteMap<
@@ -651,24 +687,17 @@
     )
       return original;
   }
-  function saving(item: MappingOpinion) {
-    const change = changes.get(item.opinionSlugId);
-    return (
-      change?.sourceVersion === item.displayContent.sourceVersion &&
-      (change.phase === "admitting" ||
-        change.phase === "sending" ||
-        change.phase === "checking")
-    );
-  }
-  function choose({
-    item,
-    choice,
-    advance,
-  }: {
+  interface VoteSelection {
     item: MappingOpinion;
     choice: OpinionVoteChoice;
     advance?: (ready?: boolean) => void;
-  }) {
+  }
+  interface VoteRequest extends VoteSelection {
+    opener: HTMLElement;
+  }
+  let pendingAdvance: VoteRequest | undefined;
+
+  function choose({ item, choice, advance }: VoteSelection) {
     const signed = session.client;
     const participation = entry;
     const slug = item.opinionSlugId;
@@ -700,6 +729,8 @@
     const before = selected(item);
     returnTo = undefined;
     advance?.(false);
+    const request = { item, choice, advance, opener };
+    if (advance) pendingAdvance = request;
     ballot ??= createMappingBallot({
       client: signed,
       conversationSlugId,
@@ -708,16 +739,27 @@
       onDenied: historyDenied,
       reportError: session.reportSessionError,
     });
+    // Anchor the tally before the first optimistic choice, including changes
+    // queued while participation or an earlier cast is still being checked.
+    if (!oneAtATime && !baseline(item))
+      originalVotes.set(slug, {
+        sourceVersion,
+        agree: item.numAgrees,
+        disagree: item.numDisagrees,
+        pass: item.numPasses,
+        choice: before,
+      });
     ballot.choose({
       opinionSlugId: slug,
       sourceVersion,
       choice,
-      async admit() {
+      async admit(onpresent) {
         if (!visible() || reader !== viewerId) return false;
         const admission = await participation.requestParticipation({
           action: "vote",
           opener,
           focusFallback: heading,
+          onpresent,
         });
         if (admission.kind !== "ready") {
           if (
@@ -737,15 +779,7 @@
         )
           return false;
         if (!reader) guestCard = slug;
-        if (!oneAtATime && !baseline(item))
-          originalVotes.set(slug, {
-            sourceVersion,
-            agree: item.numAgrees,
-            disagree: item.numDisagrees,
-            pass: item.numPasses,
-            choice: before,
-          });
-        advance?.();
+        else if (pendingAdvance === request && opener.isConnected) advance?.();
         return true;
       },
       async identify() {
@@ -848,19 +882,14 @@
       createdAt: Date.parse(item.createdAt),
     };
   }
-  function breakdown(item: MappingOpinion) {
-    if (oneAtATime || ((!readable || !admitted) && !handingOff)) return;
-    // Show the provisional result after admission, while the cast and durable
-    // confirmation run. A rejection or uncertain reply restores the saved view.
-    const local = changes.get(item.opinionSlugId);
-    const choice =
-      local?.sourceVersion === item.displayContent.sourceVersion &&
-      (local.phase === "sending" ||
-        local.phase === "buffered" ||
-        local.phase === "confirmed")
-        ? local.choice
-        : savedVote(item);
-    if (!choice) return;
+  function breakdown({
+    item,
+    choice,
+  }: {
+    item: MappingOpinion;
+    choice: OpinionVoteChoice | undefined;
+  }) {
+    if (!choice || oneAtATime || (!admitted && !handingOff)) return;
     const counts = {
       agree: item.numAgrees,
       disagree: item.numDisagrees,
@@ -941,6 +970,7 @@
           <OpinionCardBody {html} {contentId} {voting} />
           {#if advance}
             {@const pause = () => {
+              pendingAdvance = undefined;
               advance(false);
             }}
             <div role="presentation" onfocusin={pause} onpointerdown={pause}>
@@ -950,11 +980,11 @@
             {@render control()}
           {/if}
           {#if item.moderation.status === "unmoderated"}
+            {@const vote = selected(item)}
             <OpinionVoteControls
               label={m.authoring_statement()}
               labelledby={contentId}
-              selected={selected(item)}
-              pending={saving(item)}
+              selected={vote}
               onvote={(choice: OpinionVoteChoice) => {
                 choose({ item, choice, advance });
               }}
@@ -962,13 +992,9 @@
                 !session.client ||
                 !entry ||
                 (!readable && !handingOff)}
-              locked={handingOff ||
-                !readable ||
-                !admitted ||
-                changes.get(slug)?.phase === "unconfirmed" ||
-                (!viewerId && changes.size > 0)}
+              locked={voteLocked(slug)}
             />
-            {@const voteBreakdown = breakdown(item)}
+            {@const voteBreakdown = breakdown({ item, choice: vote })}
             {#if voteBreakdown}
               <OpinionVoteBar {voteBreakdown} aligned />
             {/if}

@@ -34,7 +34,6 @@
       completion: ParticipationCompletion;
       forwardDisabled: boolean;
       advanceMs?: number;
-      waiting?: boolean;
       beforeNext?: (turn: Turn) => boolean;
       help?: Snippet;
     };
@@ -415,17 +414,7 @@
               "
               aria-hidden="true"
             ></span>
-            {#if comparison?.waiting}
-              <span
-                class="
-                  icon-[lucide--loader-circle] size-5
-                  motion-safe:animate-spin
-                "
-                aria-hidden="true"
-              ></span>
-            {:else}
-              <Icon name="forward" />
-            {/if}
+            <Icon name="forward" />
           </Button>
         {/if}
       </div>

@@ -2,7 +2,6 @@
   import { RadioGroup } from "bits-ui";
 
   import * as m from "#lib/paraglide/messages.js";
-  import Spinner from "$ui/shared/spinner.svelte";
 
   import type { OpinionVoteControlsProps } from "./view-types.js";
 
@@ -13,10 +12,8 @@
     onvote,
     disabled = false,
     locked = false,
-    pending = false,
   }: OpinionVoteControlsProps & {
     labelledby?: string;
-    pending?: boolean;
   } = $props();
 
   const choices = $derived([
@@ -66,7 +63,6 @@
     {#each choices as choice (choice.value)}
       <RadioGroup.Item
         value={choice.value}
-        aria-busy={pending && selected === choice.value}
         class={[
           `
             flex min-h-11 min-w-0 cursor-pointer flex-col items-center
@@ -84,20 +80,16 @@
           choice.states,
         ]}
       >
-        {#if pending && selected === choice.value}
-          <Spinner size={14} />
-        {:else}
-          <span
-            class={[
-              `
-                size-1.5 shrink-0 rounded-full
-                @min-[26rem]/votes:size-2
-              `,
-              choice.color,
-            ]}
-            aria-hidden="true"
-          ></span>
-        {/if}
+        <span
+          class={[
+            `
+              size-1.5 shrink-0 rounded-full
+              @min-[26rem]/votes:size-2
+            `,
+            choice.color,
+          ]}
+          aria-hidden="true"
+        ></span>
         <span class="max-w-full min-w-0 wrap-anywhere">{choice.label}</span>
       </RadioGroup.Item>
     {/each}

@@ -323,14 +323,22 @@
     }
   }
 
-  async function check(current: Visit, initial?: { onpresent?: () => void }) {
+  async function check(
+    current: Visit,
+    initial?: Parameters<ParticipationEntry["requestParticipation"]>[0],
+  ) {
     const client = session.client;
     if (!client || !isCurrent(current) || working) return;
     working = true;
     failed = false;
     const timer = window.setTimeout(() => {
-      // An active editor shows its own busy state until it yields to a dialog.
-      if (!initial?.onpresent && isCurrent(current)) slowCheck = true;
+      // Votes already show the selection, and active editors own their feedback.
+      if (
+        initial?.action !== "vote" &&
+        !initial?.onpresent &&
+        isCurrent(current)
+      )
+        slowCheck = true;
     }, 250);
     try {
       const active = await readSessionForLogin({ client, queryClient: cache });
@@ -379,23 +387,23 @@
   }
 
   export const requestParticipation: ParticipationEntry["requestParticipation"] =
-    async ({ opener, focusFallback, onpresent }) =>
+    async (request) =>
       new Promise<ParticipationResult>((settle) => {
         if (!session.client || isClosed || visit) {
           settle({ kind: "interrupted" });
           return;
         }
         const current = {
-          opener,
+          opener: request.opener,
           initialViewerId: viewerId,
           viewerId,
           controller: new AbortController(),
           settle,
-          focusFallback,
+          focusFallback: request.focusFallback,
         };
         dismissToast(readyToastId);
         visit = current;
-        void check(current, { onpresent });
+        void check(current, request);
       });
 
   export const showParticipationRejection: ParticipationEntry["showParticipationRejection"] =
