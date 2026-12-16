@@ -11,7 +11,7 @@
   import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Select from "$ui/shared/select.svelte";
-  import { showSuccessToast } from "$ui/shared/toast.js";
+  import { showStatusToast } from "$ui/shared/toast.js";
 
   import ParticipationModeField from "./participation-mode-field.svelte";
   import {
@@ -65,7 +65,7 @@
     authentication = value;
     if (value !== "email_verification" && emailUpdates === "ask") {
       emailUpdates = "off";
-      showSuccessToast({
+      showStatusToast({
         id: "project-email-updates-turned-off",
         message: m.project_create_email_updates_turned_off(),
       });

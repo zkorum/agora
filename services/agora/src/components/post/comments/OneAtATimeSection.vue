@@ -36,7 +36,7 @@
       :conversation-organization-name="props.conversationOrganizationName"
       :highlighted-opinion="editingOpinion ?? null"
       :editing-opinion-slug-id="editingOpinion?.opinionSlugId"
-      :voting-utilities="{ userVotes, castVote }"
+      :voting-utilities="{ userVotes, castVote, requestWithdrawal: undefined }"
       :on-view-analysis="props.onViewAnalysis"
       :is-voting-disabled="
         props.isVotingDisabled ||

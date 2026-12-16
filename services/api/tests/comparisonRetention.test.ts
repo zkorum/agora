@@ -37,8 +37,10 @@ import {
 } from "../src/service/rankingItemModeration.js";
 import {
     getClosedVoteWithdrawalStatus,
+    readClosedVoteWithdrawalOutcome,
     withdrawClosedVotes,
 } from "../src/service/closedVoteWithdrawal.js";
+import { comparisonCatalog } from "../src/service/comparisonBallot.js";
 import { resolveRetainedComparisonBaseline } from "../src/shared-backend/comparisonRetention.js";
 import type { RankingItemDisplayPreferences } from "../src/service/rankingItemDisplay.js";
 
@@ -719,10 +721,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         "withdraws only the owner's %s inputs after finalization without touching retained evidence",
         async (method) => {
             const f = await seed({ method });
-            const {
-                slugId: conversationSlugId,
-                voteBufferEpoch,
-            } = f.conversation;
+            const { slugId: conversationSlugId, voteBufferEpoch } =
+                f.conversation;
             const now = new Date();
             const didWrite = "did:test:compare-withdrawal";
             await db.insert(schema.deviceTable).values({
@@ -732,15 +732,66 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 sessionExpiry: new Date(now.getTime() + 60_000),
             });
             const owner = { db, conversationSlugId, userId: f.userId };
+            const later = {
+                best: "other001",
+                worst: "other002",
+                set: ["other001", "other002"],
+            };
+            const [kept] = await db
+                .insert(schema.comparisonAnswerTable)
+                .values({
+                    comparisonResponseId: f.response.id,
+                    position: 1,
+                    bestSlugId: later.best,
+                    worstSlugId: later.worst,
+                    candidateSet: later.set,
+                })
+                .returning();
+            await db
+                .update(schema.comparisonResponseTable)
+                .set({
+                    comparisons: [
+                        {
+                            best: first(f.slugs),
+                            worst: first(f.slugs.slice(-1)),
+                            set: f.slugs,
+                        },
+                        later,
+                    ],
+                })
+                .where(eq(schema.comparisonResponseTable.id, f.response.id));
+            const revision = async () =>
+                db.transaction(
+                    async (tx) =>
+                        (
+                            await comparisonCatalog({
+                                tx,
+                                conversationSlugId,
+                                userId: f.userId,
+                                method,
+                                conversationId: f.conversation.id,
+                                responseId: f.response.id,
+                            })
+                        ).revision,
+                );
+            const scope = {
+                conversationSlugId,
+                closeEpoch: voteBufferEpoch,
+                expectedViewerId: f.userId,
+            };
             const action = {
                 db,
                 didWrite,
                 userId: f.userId,
                 now,
                 request: {
-                    conversationSlugId,
-                    closeEpoch: voteBufferEpoch,
-                    expectedViewerId: f.userId,
+                    ...scope,
+                    target: {
+                        kind: "comparison" as const,
+                        revision: await revision(),
+                        position: 0,
+                        operationId: randomUUID(),
+                    },
                 },
             };
             await f.prepareClose();
@@ -759,6 +810,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             );
             const before = await evidence();
             await expect(
+                withdrawClosedVotes({ ...action, request: scope }),
+            ).rejects.toMatchObject({ statusCode: 409 });
+            await expect(
                 withdrawClosedVotes({
                     ...action,
                     request: {
@@ -773,13 +827,51 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             await expect(withdrawClosedVotes(action)).resolves.toEqual({
                 success: true,
             });
+            await expect(
+                readClosedVoteWithdrawalOutcome(action),
+            ).resolves.toEqual({ withdrawn: true });
+            const next = {
+                ...action,
+                request: {
+                    ...scope,
+                    target: {
+                        ...action.request.target,
+                        operationId: randomUUID(),
+                    },
+                },
+            };
+            await expect(
+                readClosedVoteWithdrawalOutcome(next),
+            ).resolves.toEqual({ withdrawn: false });
+            await expect(withdrawClosedVotes(next)).rejects.toMatchObject({
+                statusCode: 409,
+            });
+            await expect(
+                getClosedVoteWithdrawalStatus(owner),
+            ).resolves.toMatchObject({ available: true });
+            expect(
+                await db.select().from(schema.comparisonResponseTable),
+            ).toMatchObject([{ comparisons: [later] }]);
+            expect(
+                await db
+                    .select()
+                    .from(schema.comparisonAnswerTable)
+                    .where(eq(schema.comparisonAnswerTable.id, kept.id)),
+            ).toEqual([{ ...kept, position: 0 }]);
+            next.request.target.revision = await revision();
+            await expect(withdrawClosedVotes(next)).resolves.toEqual({
+                success: true,
+            });
             await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual(
                 { available: false },
             );
             expect(await evidence()).toEqual(before);
-            const answers = await db.select().from(schema.comparisonAnswerTable);
-            expect(answers).toHaveLength(1);
-            expect(first(answers).deletedAt).toBeInstanceOf(Date);
+            const answers = await db
+                .select()
+                .from(schema.comparisonAnswerTable);
+            expect(answers).toHaveLength(2);
+            for (const answer of answers)
+                expect(answer.deletedAt).toBeInstanceOf(Date);
             expect(
                 await db.select().from(schema.comparisonResponseTable),
             ).toMatchObject([
@@ -790,7 +882,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     ranking: null,
                 },
             ]);
-            const scores = await db.select().from(schema.comparisonUserEntityScoreTable);
+            const scores = await db
+                .select()
+                .from(schema.comparisonUserEntityScoreTable);
             expect(scores).toHaveLength(1);
             expect(first(scores).deletedAt).toBeInstanceOf(Date);
         },
@@ -937,15 +1031,19 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 organizationId: organization.id,
                 userId: moderatorId,
             });
-            await expect(managedItems(siteOnlyId)).rejects.toMatchObject({ statusCode: 404 });
-            await expect(moderateRankingItem({
-                method: "comparisons",
-                scopeMode: "project",
-                db,
-                userId: siteOnlyId,
-                request: { ...moderationRequest, action: "move" },
-                valkey: undefined,
-            })).rejects.toMatchObject({ statusCode: 403 });
+            await expect(managedItems(siteOnlyId)).rejects.toMatchObject({
+                statusCode: 404,
+            });
+            await expect(
+                moderateRankingItem({
+                    method: "comparisons",
+                    scopeMode: "project",
+                    db,
+                    userId: siteOnlyId,
+                    request: { ...moderationRequest, action: "move" },
+                    valkey: undefined,
+                }),
+            ).rejects.toMatchObject({ statusCode: 403 });
             await expect(moderate("hide")).rejects.toMatchObject({
                 statusCode: 403,
             });
@@ -953,23 +1051,33 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             expect(await managedItems(moderatorId)).toMatchObject({
                 kind: "comparisons",
                 canEditConversation: false,
-                items: [{
-                    itemSlugId: item.slugId,
-                    state: { kind: "moved", reason: "Off topic" },
-                }],
+                items: [
+                    {
+                        itemSlugId: item.slugId,
+                        state: { kind: "moved", reason: "Off topic" },
+                    },
+                ],
             });
-            await db.update(schema.userTable)
-                .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            await db
+                .update(schema.userTable)
+                .set({
+                    authRestrictedAt: new Date(),
+                    authRestrictionReason: "test restriction",
+                })
                 .where(eq(schema.userTable.id, moderatorId));
-            await expect(managedItems(moderatorId)).rejects.toMatchObject({ statusCode: 404 });
-            await expect(moderateRankingItem({
-                method: "comparisons",
-                scopeMode: "project",
-                db,
-                userId: moderatorId,
-                request: { ...moderationRequest, action: "restore" },
-                valkey: undefined,
-            })).rejects.toMatchObject({ statusCode: 403 });
+            await expect(managedItems(moderatorId)).rejects.toMatchObject({
+                statusCode: 404,
+            });
+            await expect(
+                moderateRankingItem({
+                    method: "comparisons",
+                    scopeMode: "project",
+                    db,
+                    userId: moderatorId,
+                    request: { ...moderationRequest, action: "restore" },
+                    valkey: undefined,
+                }),
+            ).rejects.toMatchObject({ statusCode: 403 });
             expect((await history()).items).toMatchObject([
                 { action: "move", content: "<p>Retained document</p>" },
             ]);
@@ -1178,13 +1286,15 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .set({ currentContentId: null, deletedAt: new Date() })
                 .where(eq(schema.rankingItemTable.id, item.id));
             const { rankings } = await getComparisonResults(checkpoint);
-            expect(rankings).toMatchObject([{
-                itemSlugId: item.slugId,
-                isDeleted: true,
-                displayContent: null,
-                externalUrl: null,
-                avgRank: 1,
-            }]);
+            expect(rankings).toMatchObject([
+                {
+                    itemSlugId: item.slugId,
+                    isDeleted: true,
+                    displayContent: null,
+                    externalUrl: null,
+                    avgRank: 1,
+                },
+            ]);
             expect(first(rankings).score).toBeCloseTo(0.7);
             // Simulate the Closing publication pointer independently of the
             // worker. No replacement result acquires a second permanent link.

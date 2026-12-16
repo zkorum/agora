@@ -15,6 +15,7 @@
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import {
     type NormalizedUserRichText,
@@ -207,12 +208,26 @@
     else requestDecision({ mode: "statement-draft", afterClose });
   }
 
+  function saveDraft(afterClose?: () => void) {
+    if (!persist(body)) return;
+    if (body && typeof draftScope === "object")
+      showSuccessToast({
+        id: "participant-statement-draft",
+        message:
+          draftScope.owner.kind === "visitor"
+            ? m.participant_statement_draft_saved_tab()
+            : m.participant_statement_draft_saved_browser(),
+      });
+    close(afterClose);
+  }
+
   function resolveDecision(action: "save" | "discard") {
-    if (decision?.mode === "discard") {
+    if (!decision) return;
+    if (decision.mode === "discard") {
       // Cancel abandons this edit, not the previously saved draft.
       if (action === "discard") close();
-    } else if (decision && persist(action === "save" ? body : ""))
-      close(decision.afterClose);
+    } else if (action === "save") saveDraft(decision.afterClose);
+    else if (persist("")) close(decision.afterClose);
   }
 
   const register = getEditorRegistration();
@@ -421,7 +436,7 @@
           size="control"
           disabled={busy}
           onclick={() => {
-            if (persist(body)) close();
+            saveDraft();
           }}>{m.participant_statement_draft_save()}</Button
         >
       {/if}

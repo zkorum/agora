@@ -1,5 +1,11 @@
 <template>
   <div>
+    <ClosedVoteWithdrawal
+      v-if="props.allowClosedVoteWithdrawal"
+      ref="withdrawal"
+      :conversation-slug-id="postSlugId"
+      :user-votes="userVotes"
+    />
     <q-infinite-scroll :offset="2000" :disable="!hasMore" @load="onLoad">
       <div>
         <div class="container">
@@ -17,6 +23,7 @@
               :voting-utilities="{
                 userVotes,
                 castVote,
+                requestWithdrawal: withdrawal?.requestWithdrawal,
               }"
               :on-view-analysis="props.onViewAnalysis"
               :is-voting-disabled="props.isVotingDisabled"
@@ -44,6 +51,7 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import NewContentPill from "src/components/feed/NewContentPill.vue";
+import ClosedVoteWithdrawal from "src/components/post/ClosedVoteWithdrawal.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import type { OpinionEditRequest } from "src/composables/opinion/types";
 import type { OpinionListState } from "src/composables/opinion/useOpinionListState";
@@ -57,7 +65,15 @@ import { useInvalidateCommentQueries } from "src/utils/api/comment/useCommentQue
 import { usePagedCommentsQuery } from "src/utils/api/comment/usePagedCommentsQuery";
 import type { CommentFilterOptions } from "src/utils/component/opinion";
 import type { ConversationRouteContext } from "src/utils/router/conversationRouteContext";
-import { computed, inject, onActivated, onDeactivated, ref, watch } from "vue";
+import {
+  computed,
+  inject,
+  onActivated,
+  onDeactivated,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 
 import {
   type CommentSectionTranslations,
@@ -71,6 +87,7 @@ const props = defineProps<{
   conversationOrganizationName: string;
   onViewAnalysis: () => void;
   isVotingDisabled: boolean;
+  allowClosedVoteWithdrawal: boolean;
   conversationRouteContext: ConversationRouteContext;
   opinionState: OpinionListState;
   editingOpinion: DisplayedOpinionItem | undefined;
@@ -82,6 +99,8 @@ const emit = defineEmits<{
 }>();
 
 const isCommentTabActive = ref(true);
+const withdrawal =
+  useTemplateRef<InstanceType<typeof ClosedVoteWithdrawal>>("withdrawal");
 const showNewStatementsPill = ref(false);
 let isCheckingForNewStatements = false;
 

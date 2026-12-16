@@ -123,14 +123,14 @@ export function useBackendVoteApi() {
     return Dto.closedVoteWithdrawalStatusResponse.parse(response.data);
   }
 
-  async function withdrawClosedVotes({
+  async function withdrawClosedVote({
     request,
     isCurrent,
   }: {
-    request: z.infer<typeof Dto.closedVoteWithdrawalRequest>;
+    request: z.infer<typeof Dto.closedVoteWithdrawalOutcomeRequest>;
     isCurrent: () => boolean;
   }) {
-    const params = Dto.closedVoteWithdrawalRequest.parse(request);
+    const params = Dto.closedVoteWithdrawalOutcomeRequest.parse(request);
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1VoteWithdrawPost(params);
     const encodedUcan = await buildEncodedUcan(url, options);
@@ -151,6 +151,6 @@ export function useBackendVoteApi() {
     fetchUserVotesForPostSlugIds,
     castVoteForComment,
     getClosedVoteWithdrawalStatus,
-    withdrawClosedVotes,
+    withdrawClosedVote,
   };
 }

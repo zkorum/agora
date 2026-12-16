@@ -12,6 +12,7 @@
     onread,
     detailsHeader,
     disabled = false,
+    clearOnly = false,
     rootProps = {},
     ref = $bindable(null),
   }: ChoiceGroupProps = $props();
@@ -42,7 +43,7 @@
     {#each items as item (item.value)}
       <ChoiceCard
         {item}
-        {disabled}
+        disabled={disabled || (clearOnly && selected !== item.value)}
         {onread}
         {detailsHeader}
         onclear={selected === item.value && !disabled && !rootProps.readonly

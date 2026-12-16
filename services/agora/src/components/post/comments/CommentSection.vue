@@ -6,6 +6,7 @@
     :conversation-organization-name="conversationOrganizationName"
     :on-view-analysis="onViewAnalysis"
     :is-voting-disabled="isVotingDisabled"
+    :allow-closed-vote-withdrawal="false"
     :conversation-route-context="conversationRouteContext"
     :opinion-state="opinionState"
     :editing-opinion="editingOpinion"

@@ -27,6 +27,10 @@
       "
       :on-view-analysis="props.onViewAnalysis"
       :is-voting-disabled="isVotingDisabled"
+      :allow-closed-vote-withdrawal="
+        conversationData.metadata.isClosed &&
+        conversationData.metadata.isFinalizing !== true
+      "
       :conversation-route-context="props.conversationRouteContext"
       :opinion-state="opinionState"
       :editing-opinion="editingOpinion"

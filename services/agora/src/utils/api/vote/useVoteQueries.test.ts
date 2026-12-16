@@ -204,6 +204,7 @@ function mountActionBar() {
           postSlugId: "conversation",
           votingUtilities: {
             userVotes: voting.userVotes.value,
+            requestWithdrawal: undefined,
             castVote: voting.castVote,
           },
           onViewAnalysis: () => undefined,

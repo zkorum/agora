@@ -185,6 +185,7 @@ export interface WorkspaceLoginTarget {
 export interface WorkspaceAccountControls {
   account?: WorkspaceUser;
   accountStatus?: "checking" | Snippet<[compact: boolean]>;
+  workspaceStatus?: Snippet;
   accountActions?: AccountActions;
   loadingLoginButton?: HTMLElement;
   onlogin?: (target: WorkspaceLoginTarget) => void;
@@ -251,6 +252,7 @@ export interface ChoiceGroupProps {
   onread?: ReadChoice;
   detailsHeader?: Snippet<[id: string]>;
   disabled?: boolean;
+  clearOnly?: boolean;
   rootProps?: Omit<
     RadioGroup.RootProps,
     "children" | "value" | "disabled" | "onValueChange" | "ref"

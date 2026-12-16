@@ -684,6 +684,7 @@ const displayedStatements = computed((): DisplayedOpinionItem[] => {
 
 const votingUtilities: OpinionVotingUtilities = {
   userVotes: [],
+  requestWithdrawal: undefined,
   castVote: (): Promise<CastVoteResponse> => {
     return Promise.resolve({
       success: false,

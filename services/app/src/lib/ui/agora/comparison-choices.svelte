@@ -22,6 +22,7 @@
     selection,
     detailsHeader,
     disabled,
+    clearOnly = false,
     beforeChange,
     onchange,
   }: {
@@ -31,6 +32,7 @@
     selection: BwsSelection;
     detailsHeader?: Snippet<[id: string]>;
     disabled: boolean;
+    clearOnly?: boolean;
     beforeChange?: (trigger?: HTMLInputElement) => boolean;
     onchange: (choice: BwsSelection) => void;
   } = $props();
@@ -52,6 +54,7 @@
     readingId = value;
   };
   function select(best: string | undefined) {
+    if (clearOnly && best !== undefined) return;
     if (beforeChange && !beforeChange()) return;
     if (best === undefined) {
       onchange({});
@@ -67,6 +70,7 @@
     label={m.participant_comparison_pairwise_prompt()}
     {items}
     {disabled}
+    {clearOnly}
     selected={selection.best}
     detailsHeader={linkedGathering ? undefined : detailsHeader}
     onread={linkedGathering ? read : undefined}
@@ -95,6 +99,7 @@
     {detailsHeader}
     {beforeChange}
     {disabled}
+    {clearOnly}
     {onchange}
   />
 {/if}

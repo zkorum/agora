@@ -37,10 +37,10 @@
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
+  import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
-  import MappingVoteWithdrawal from "./mapping-vote-withdrawal.svelte";
   import { participantComparisonFilters } from "./participant-comparison-filter.js";
   import type {
     ParticipantCounts,
@@ -54,6 +54,7 @@
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
   import { getStatementRemoval } from "./statement-removal.js";
   import type { ParticipantStatementFilter } from "./view-types.js";
+  import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
     activityTitle,
@@ -170,6 +171,15 @@
       refresh: async () => {
         await Promise.all([
           query.isEnabled && query.refetch(),
+          closed &&
+            viewerId &&
+            cache.invalidateQueries({
+              queryKey: [
+                "comparisons-withdrawal",
+                conversationSlugId,
+                viewerId,
+              ],
+            }),
           refreshCounts(),
         ]);
       },
@@ -221,7 +231,29 @@
     position: number;
     set: string[];
     saved?: BwsSelection;
+    withdrawn?: true;
   }
+  interface ComparisonWithdrawal {
+    kind: "comparison";
+    position: number;
+    revision: string;
+  }
+  interface WithdrawalCard extends ComparisonWithdrawal {
+    index: number;
+    set: string[];
+  }
+  let withdrawal = $state.raw<{
+    request: (target: ComparisonWithdrawal) => void;
+    canWithdraw: () => boolean;
+  }>();
+  const review = $derived.by(() => {
+    if (!closed || !viewerId) return;
+    const cards = $state<{
+      pending?: WithdrawalCard;
+      cleared: WithdrawalCard[];
+    }>({ cleared: [] });
+    return cards;
+  });
   interface Edit {
     owner: string | undefined;
     task: Task;
@@ -230,34 +262,57 @@
     discardCount: number;
     change?: BallotChange;
     phase: "idle" | "sending" | "checking" | "unconfirmed" | "interrupted";
-    waiting: boolean;
+    waiting: false | "automatic" | "manual";
     slow: boolean;
-    confirm: boolean;
   }
   let edit = $state<Edit>();
   let cursor = $state<number>();
   let changed = $state(false);
   const draft = $derived(
-    edit &&
+    !closed &&
+      edit &&
       edit.owner === viewerId &&
       (edit.change || edit.revision === ballot?.revision)
       ? edit
       : undefined,
   );
+  const awaitingRevision = $derived(
+    review?.cleared.find((card) => card.revision === ballot?.revision),
+  );
   const tasks = $derived.by(() => {
     if (!ballot) return [];
-    const list: Task[] = ballot.history.map(({ position, answer }) => ({
-      id: String(position),
-      position,
-      set: answer.set,
-      saved: answer,
-    }));
+    const list: Task[] = ballot.history
+      .filter(({ position }) => position !== awaitingRevision?.position)
+      .map(({ position, answer }) => ({
+        id: String(position),
+        position,
+        set: answer.set,
+        saved: answer,
+      }));
     if (ballot.next.length)
       list.push({
         id: String(ballot.answerCount),
         position: ballot.answerCount,
         set: ballot.next,
       });
+    if (review) {
+      // The server compacts history. Keep a blank card at each reviewed
+      // index without changing the server positions of the remaining answers.
+      for (const card of review.cleared) {
+        if (
+          !card.set.every((id) =>
+            ballot.items.some((item) => item.slugId === id),
+          )
+        )
+          continue;
+        list.splice(card.index, 0, {
+          id: `withdrawn-${card.revision}`,
+          position: card.position,
+          set: card.set,
+          withdrawn: true,
+        });
+      }
+    }
     if (
       draft?.task.set.every((id) =>
         ballot.items.some((item) => item.slugId === id),
@@ -289,31 +344,82 @@
     !!editing?.waiting &&
       (editing.phase === "sending" || editing.phase === "checking"),
   );
+  // Outside the auto-advance window, let an approved correction settle
+  // before accepting another proposal against the same answer.
+  const correctionPending = $derived(
+    !!draft?.change &&
+      isCompleteSelection(draft.selection) &&
+      (!!draft.task.saved ||
+        draft.change.answer?.best !== draft.selection.best ||
+        draft.change.answer.worst !== draft.selection.worst),
+  );
   const disabled = $derived(
     closed ||
       session.identityStatus !== "ready" ||
       !entry ||
       !session.client ||
       (!!draft?.change && !editing) ||
-      draft?.phase === "unconfirmed" ||
-      !!draft?.confirm,
+      draft?.phase === "unconfirmed",
   );
+  // Scope the proposal to this card and viewer. An acknowledged optimistic
+  // answer can acquire a new revision without changing the edit under review.
+  const currentRevision = $derived(editing?.revision === ballot?.revision);
+  const confirmation = $derived.by(() => {
+    if (paused || disabled || !editing || !currentRevision) return;
+    const pending = $state<{ choice?: BwsSelection }>({});
+    return pending;
+  });
+  const proposed = $derived(confirmation?.choice);
+  const canWithdraw = $derived(
+    withdrawal?.canWithdraw() === true &&
+      !!review &&
+      !!task?.saved &&
+      !awaitingRevision &&
+      session.identityStatus === "ready",
+  );
+  function requestWithdrawal() {
+    if (!canWithdraw || !review || !withdrawal || !task || !ballot) return;
+    const target: ComparisonWithdrawal = {
+      kind: "comparison",
+      position: task.position,
+      revision: ballot.revision,
+    };
+    review.pending = { ...target, index: position, set: task.set };
+    withdrawal.request(target);
+  }
+  function withdrawn(target: ComparisonWithdrawal | { kind: "mapping" }) {
+    if (target.kind !== "comparison" || !review) return;
+    const { pending } = review;
+    if (
+      pending?.position === target.position &&
+      pending.revision === target.revision
+    ) {
+      review.cleared.push(pending);
+      review.cleared.sort((a, b) => a.index - b.index);
+      review.pending = undefined;
+    }
+    edit = undefined;
+    void query.refetch();
+  }
   function move(next: number) {
     if (draft) draft.waiting = false;
     if (editing && next > position) edit = undefined;
     cursor = next;
   }
   function retryChoice(local: Edit) {
-    if (disabled || paused || local !== editing) return;
+    if (!confirmation || proposed || local !== editing) return;
     local.phase = "idle";
-    local.confirm = local.discardCount > 0;
-    if (local.confirm) return;
-    local.waiting = isCompleteSelection(local.selection);
+    if (local.task.saved) {
+      confirmation.choice = local.selection;
+      local.selection = local.task.saved;
+      return;
+    }
+    local.waiting = isCompleteSelection(local.selection) ? "manual" : false;
     void send(local);
   }
   function beforeNext({ automatic }: { automatic: boolean }) {
-    if (!editing) return !!task?.saved;
-    if (!isCompleteSelection(selection) || editing.confirm) return false;
+    if (!editing) return !!task?.saved || !!task?.withdrawn;
+    if (!isCompleteSelection(selection) || proposed) return false;
     if (editing.phase === "interrupted") {
       // A completed or cancelled onboarding visit never authorizes a write.
       // Only a new, deliberate Next may request admission again.
@@ -325,33 +431,64 @@
         editing.task.saved?.best === selection.best &&
         editing.task.saved.worst === selection.worst
       );
-    editing.waiting = true;
+    editing.waiting = automatic ? "automatic" : "manual";
     return false;
   }
-  function choose(choice: BwsSelection, advance: (ready?: boolean) => void) {
-    if (!task || !ballot || disabled || paused) return;
+  function choose({
+    choice,
+    advance,
+    advancing,
+  }: {
+    choice: BwsSelection;
+    advance: (ready?: boolean) => void;
+    advancing: boolean;
+  }) {
+    if (!task || !ballot || disabled || paused || proposed) return;
     changed = false;
     cursor = position;
     if (!editing) {
       edit = {
         owner: viewerId,
         task,
-        selection: choice,
+        selection: task.saved ?? choice,
         revision: ballot.revision,
         discardCount: Math.max(0, ballot.answerCount - task.position - 1),
         phase: "idle",
         waiting: false,
         slow: false,
-        confirm: false,
       };
     }
     if (!edit) return;
-    edit.selection = choice;
-    if (edit.phase === "interrupted") edit.phase = "idle";
+    if (edit.phase === "interrupted") {
+      edit.phase = "idle";
+      if (edit.task.saved) edit.selection = edit.task.saved;
+    }
     edit.waiting = false;
-    edit.confirm = edit.discardCount > 0;
-    advance(!edit.confirm && isCompleteSelection(choice));
-    if (!edit.confirm && !edit.change) void send(edit);
+    if (
+      !advancing &&
+      isCompleteSelection(edit.selection) &&
+      (edit.task.saved || edit.change?.answer)
+    ) {
+      advance(false);
+      if (confirmation) confirmation.choice = choice;
+      return;
+    }
+    edit.selection = choice;
+    advance(isCompleteSelection(choice));
+    if (!edit.change) void send(edit);
+  }
+  function cancelChoice() {
+    if (confirmation) confirmation.choice = undefined;
+  }
+  function confirmChoice() {
+    if (!editing || !proposed) return;
+    const choice = proposed;
+    cancelChoice();
+    editing.selection = choice;
+    editing.waiting = isCompleteSelection(choice) ? "manual" : false;
+    // If the first vote is still saving, reconciliation applies the confirmed
+    // intent against the acknowledged revision instead of racing two writes.
+    if (!editing.change) void send(editing, false, true);
   }
   async function send(local: Edit, checkOnly = false, discardApproved = false) {
     const signed = session.client;
@@ -371,7 +508,7 @@
         change,
         phase: local.phase,
         active: !paused,
-        advanceRequested: local.waiting,
+        advanceRequested: !!local.waiting,
       });
       if (turn === "advance" && editing === local) {
         move(position + 1);
@@ -431,8 +568,10 @@
         if (
           admission.kind !== "ready" ||
           admission.viewerId !== viewerId ||
-          closed
+          closed ||
+          (local.task.saved && local.revision !== ballot?.revision)
         ) {
+          cancelChoice();
           local.phase = "interrupted";
           local.change = undefined;
           local.waiting = false;
@@ -494,7 +633,7 @@
       local.change = undefined;
       local.phase = "idle";
       await tick();
-      if (!current()) return;
+      if (!current() || proposed) return;
       const desired = comparisonChange({
         selection: local.selection,
         saved,
@@ -511,6 +650,7 @@
       } else if (!paused) void send(local);
     } catch (error) {
       if (!current()) return;
+      cancelChoice();
       session.reportSessionError(error);
       local.phase = "interrupted";
       local.change = undefined;
@@ -534,7 +674,9 @@
       !paused &&
       !readingChoice &&
       !document.hidden &&
-      isCompleteSelection(draft.selection);
+      isCompleteSelection(draft.selection)
+        ? "manual"
+        : false;
     void send(draft, true);
   }
   function showRanking() {
@@ -546,6 +688,10 @@
   function reload() {
     edit = undefined;
     cursor = undefined;
+    if (review) {
+      review.pending = undefined;
+      review.cleared = [];
+    }
     void query.refetch();
   }
 </script>
@@ -682,21 +828,23 @@
             <OneAtATime
               statements={tasks}
               bind:requestedPosition={() => position, move}
-              {paused}
+              paused={paused || !!proposed}
               comparison={{
                 method: view.comparisonMethod,
                 prompt,
                 help,
-                instruction: pairwise
-                  ? m.participant_comparison_pairwise_advance()
-                  : m.participant_comparison_bws_advance(),
+                instruction: closed
+                  ? m.participant_comparison_review_hint()
+                  : pairwise
+                    ? m.participant_comparison_pairwise_advance()
+                    : m.participant_comparison_bws_advance(),
                 progressPercent: view.progress,
                 advanceMs: comparisonTiming.advanceMs,
                 beforeNext,
                 forwardDisabled:
-                  !isCompleteSelection(selection) ||
+                  (!task?.withdrawn && !isCompleteSelection(selection)) ||
                   busy ||
-                  !!editing?.confirm ||
+                  !!proposed ||
                   editing?.phase === "unconfirmed" ||
                   (editing?.phase === "interrupted" && disabled),
                 completion: {
@@ -711,7 +859,13 @@
                 },
               }}
             >
-              {#snippet card(current: Task, advance: (ready?: boolean) => void)}
+              {#snippet card(
+                current: Task,
+                advance: (ready?: boolean) => void,
+                isAdvancing: () => boolean,
+              )}
+                {@const advancing = () =>
+                  isAdvancing() || editing?.waiting === "automatic"}
                 {@const sources = current.set.map((id) =>
                   view.items.find((item) => item.slugId === id),
                 )}
@@ -771,10 +925,15 @@
                       {candidates}
                       linkedGathering={view.linkedGathering}
                       detailsHeader={header}
-                      {disabled}
+                      disabled={closed
+                        ? !canWithdraw
+                        : disabled || (correctionPending && !advancing())}
+                      clearOnly={closed}
                       {selection}
                       onchange={(choice: BwsSelection) => {
-                        choose(choice, advance);
+                        if (closed) requestWithdrawal();
+                        else
+                          choose({ choice, advance, advancing: advancing() });
                       }}
                     />
                   {/if}
@@ -791,45 +950,20 @@
                 {/if}
               {/snippet}
             </OneAtATime>
-            {#if editing?.confirm}
-              {@const pending = editing}
-              <div
-                class="
-                  mt-4 flex min-w-0 flex-wrap items-center gap-2
-                  compact-ballot:mt-2
-                "
-              >
-                <p role="status" class="basis-full text-sm wrap-anywhere">
-                  {m.participant_comparison_discard({
-                    count: String(pending.discardCount),
-                  })}
-                </p>
-                <Button
-                  variant="neutral"
-                  size="control"
-                  class="
-                    max-w-full wrap-anywhere whitespace-normal
-                    compact-ballot:min-h-11
-                  "
-                  onclick={() => (edit = undefined)}
-                  >{m.project_create_cancel()}</Button
-                >
-                <Button
-                  variant="solid"
-                  size="control"
-                  class="
-                    max-w-full wrap-anywhere whitespace-normal
-                    compact-ballot:min-h-11
-                  "
-                  disabled={closed}
-                  onclick={() => {
-                    pending.confirm = false;
-                    pending.waiting = isCompleteSelection(pending.selection);
-                    void send(pending, false, true);
-                  }}>{m.participant_comparison_change()}</Button
-                >
-              </div>
-            {:else if editing?.phase === "interrupted" && !closed && !isCompleteSelection(editing.selection) && editing.task.saved}
+            <VoteConfirmation
+              open={!!proposed}
+              title={proposed && isCompleteSelection(proposed)
+                ? m.participant_comparison_change_title()
+                : m.participant_comparison_withdraw_title()}
+              description={editing?.discardCount
+                ? m.participant_comparison_discard({
+                    count: String(editing.discardCount),
+                  })
+                : undefined}
+              oncancel={cancelChoice}
+              onconfirm={confirmChoice}
+            />
+            {#if editing?.phase === "interrupted" && !closed && !isCompleteSelection(editing.selection) && editing.task.saved}
               {@const pending = editing}
               <Button
                 variant="neutral"
@@ -867,26 +1001,28 @@
               {m.participant_comparison_not_enough_items()}
             </p>
           {/if}
-          {#if closed && viewerId && session.client && view.answerCount}
-            {#key viewerId}
-              <MappingVoteWithdrawal
-                {activityTitle}
-                ballot={{
-                  method: "comparisons",
-                  answerCount: view.answerCount,
-                }}
-                client={session.client}
-                {viewerId}
-                {conversationSlugId}
-                onwithdrawn={reload}
-                ondenied={reload}
-                {refresh}
-              />
-            {/key}
-          {/if}
         {:else if session.identityStatus === "unavailable"}
           <p role="status">{m.auth_session_error()}</p>
         {:else if !query.isError}<ActivitySkeleton view="ballot" />{/if}
+        {#if closed && viewerId && session.client}
+          {#key viewerId}
+            <ClosedVoteWithdrawal
+              bind:this={withdrawal}
+              method="comparisons"
+              enabled={!!ballot?.answerCount}
+              {activityTitle}
+              client={session.client}
+              {viewerId}
+              {conversationSlugId}
+              onwithdrawn={withdrawn}
+              ondenied={reload}
+              refresh={() => {
+                void query.refetch();
+                refresh();
+              }}
+            />
+          {/key}
+        {/if}
       {/snippet}
     </ParticipantStatementLayout>
     <LiveMappingComposer

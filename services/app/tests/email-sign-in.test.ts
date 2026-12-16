@@ -130,6 +130,9 @@ for (const transition of ["merge", "login", "different session"]) {
         }),
       });
     expect(decisions).toBe(transition === "login" ? 0 : 1);
+    const merged = page.getByText(messages.auth_guest_merged_done);
+    if (transition === "merge") await expect(merged).toBeVisible();
+    else await expect(merged).toHaveCount(0);
   });
 }
 

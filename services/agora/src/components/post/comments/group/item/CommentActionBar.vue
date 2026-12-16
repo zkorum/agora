@@ -5,54 +5,36 @@
         vote-type="disagree"
         :label="t('disagree')"
         :is-selected="userVoteAction === 'disagree'"
-        :disabled="isVotingDisabled"
+        :disabled="isDisabled('disagree')"
         :set-aria-label="`${t('disagreeAriaLabel')} ${localNumDisagrees}`"
         :vote-count="localNumDisagrees"
         :percentage="formatPercentage(relativeTotalPercentageDisagrees)"
         :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'disagree',
-          })
-        "
+        @click="selectVote('disagree')"
       />
 
       <VotingButton
         vote-type="pass"
         :label="t('pass')"
         :is-selected="userVoteAction === 'pass'"
-        :disabled="isVotingDisabled"
+        :disabled="isDisabled('pass')"
         :set-aria-label="`${t('passAriaLabel')} ${localNumPasses}`"
         :vote-count="localNumPasses"
         :percentage="formatPercentage(relativeTotalPercentagePasses)"
         :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'pass',
-          })
-        "
+        @click="selectVote('pass')"
       />
 
       <VotingButton
         vote-type="agree"
         :label="t('agree')"
         :is-selected="userVoteAction === 'agree'"
-        :disabled="isVotingDisabled"
+        :disabled="isDisabled('agree')"
         :set-aria-label="`${t('agreeAriaLabel')} ${localNumAgrees}`"
         :vote-count="localNumAgrees"
         :percentage="formatPercentage(relativeTotalPercentageAgrees)"
         :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'agree',
-          })
-        "
+        @click="selectVote('agree')"
       />
     </div>
 
@@ -76,12 +58,9 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import VotingButton from "src/components/features/opinion/VotingButton.vue";
 import { useParticipationGate } from "src/composables/conversation/useParticipationGate";
-import type {
-  OpinionVoteParams,
-  OpinionVotingUtilities,
-} from "src/composables/opinion/types";
+import type { OpinionVotingUtilities } from "src/composables/opinion/types";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import type { OpinionItem } from "src/shared/types/zod";
+import type { OpinionItem, VotingOption } from "src/shared/types/zod";
 import { calculatePercentage } from "src/shared/util";
 import type { AnalysisData } from "src/utils/api/comment/analysisData";
 import { useInvalidateConversationQuery } from "src/utils/api/post/useConversationQuery";
@@ -197,16 +176,28 @@ async function openOnboarding(): Promise<void> {
   await openParticipationOnboarding();
 }
 
-async function castPersonalVote({
-  opinionSlugId,
-  voteAction,
-  sourceVersion,
-}: OpinionVoteParams): Promise<void> {
+function isDisabled(option: VotingOption): boolean {
+  return (
+    props.isVotingDisabled &&
+    (userVoteAction.value !== option ||
+      props.votingUtilities.requestWithdrawal === undefined)
+  );
+}
+
+async function selectVote(option: VotingOption): Promise<void> {
+  const { opinionSlugId } = props.commentItem;
+  if (props.isVotingDisabled) {
+    if (userVoteAction.value === option)
+      props.votingUtilities.requestWithdrawal?.({
+        opinionSlugId,
+        votingAction: option,
+      });
+    return;
+  }
   const action = Symbol();
   latestVoteAction = action;
   const isCurrent = () => latestVoteAction === action;
   const participation = captureParticipationAction();
-  if (props.isVotingDisabled) return;
   if (participationStatus.value.status !== "ready") {
     if (isCurrent()) await openOnboarding();
     return;
@@ -214,16 +205,14 @@ async function castPersonalVote({
   if (!isCurrent()) return;
 
   // Re-clicking the selected vote cancels it, including while it is pending.
-  if (userVoteAction.value === voteAction) {
-    voteAction = "cancel";
-  }
+  const voteAction = userVoteAction.value === option ? "cancel" : option;
   hasVotedThisSession.value = voteAction !== "cancel";
 
   try {
     const result = await props.votingUtilities.castVote({
       opinionSlugId,
       voteAction,
-      sourceVersion,
+      sourceVersion: props.sourceVersion,
     });
 
     if (result === undefined || !isCurrent()) return;
@@ -288,7 +277,10 @@ const showViewAnalysisLink = computed(
 
 const shouldShowBanner = computed(
   () =>
-    props.showVoteResults && hasVotedThisSession.value && userCastedVote.value
+    !props.isVotingDisabled &&
+    props.showVoteResults &&
+    hasVotedThisSession.value &&
+    userCastedVote.value
 );
 
 function handleViewAnalysisClick() {

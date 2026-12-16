@@ -12,8 +12,10 @@
     onvote,
     disabled = false,
     locked = false,
+    activation = "select",
   }: OpinionVoteControlsProps & {
     labelledby?: string;
+    activation?: "select" | "toggle" | "withdraw";
   } = $props();
 
   const choices = $derived([
@@ -43,6 +45,14 @@
     const choice = choices.find((item) => item.value === next);
     if (choice) onvote?.(choice.value);
   }
+
+  // RadioGroup only reports changes. Handle explicit reactivation separately
+  // so returning focus or navigating with the arrow keys never clears a vote.
+  function reselect(event: Event) {
+    if (disabled || locked || !selected) return;
+    event.preventDefault();
+    onvote?.(selected);
+  }
 </script>
 
 <div class="@container/votes min-w-0">
@@ -61,8 +71,19 @@
     aria-labelledby={labelledby}
   >
     {#each choices as choice (choice.value)}
+      {@const activate =
+        activation !== "select" && selected === choice.value
+          ? reselect
+          : undefined}
       <RadioGroup.Item
         value={choice.value}
+        disabled={activation === "withdraw" && selected !== choice.value}
+        onclick={activate}
+        onkeydown={(event: KeyboardEvent) => {
+          if (event.key !== " " && event.key !== "Enter") return;
+          if (event.repeat) event.preventDefault();
+          else if (event.key === " ") activate?.(event);
+        }}
         class={[
           `
             flex min-h-11 min-w-0 cursor-pointer flex-col items-center

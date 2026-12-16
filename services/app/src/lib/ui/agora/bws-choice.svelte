@@ -13,6 +13,7 @@
     onchange,
     beforeChange = () => true,
     disabled = false,
+    clearOnly = false,
     detailsHeader,
   }: {
     items: readonly Pick<ChoiceItem, "value" | "content" | "translation">[];
@@ -20,6 +21,7 @@
     onchange: (selection: BwsSelection) => void;
     beforeChange?: (trigger: HTMLInputElement) => boolean;
     disabled?: boolean;
+    clearOnly?: boolean;
     detailsHeader?: Snippet<[id: string]>;
   } = $props();
   const instance = $props.id();
@@ -34,15 +36,13 @@
     value: string | undefined;
     trigger: HTMLInputElement;
   }) {
-    if (disabled) return;
-    if (!beforeChange(trigger)) {
-      // Native activation may have already unchecked another radio before
-      // change fires. Restore this column from the controlled selection.
-      for (const peer of trigger.ownerDocument.getElementsByName(trigger.name))
-        if (peer instanceof HTMLInputElement)
-          peer.checked = peer.value === selection?.[kind];
-      return;
-    }
+    if (disabled || (clearOnly && value !== undefined)) return;
+    // Native activation changes the column before `change` fires. Only the
+    // parent can commit it: it may defer the proposal for confirmation.
+    for (const peer of trigger.ownerDocument.getElementsByName(trigger.name))
+      if (peer instanceof HTMLInputElement)
+        peer.checked = peer.value === selection?.[kind];
+    if (!beforeChange(trigger)) return;
     const next = { ...selection, [kind]: value };
     const other = kind === "best" ? "worst" : "best";
     if (value !== undefined && next[other] === value) next[other] = undefined;
@@ -126,6 +126,7 @@
           {#each kinds as kind (kind)}
             {@const most = kind === "best"}
             {@const checked = selection?.[kind] === item.value}
+            {@const inactive = disabled || (clearOnly && !checked)}
             <td
               class="
                 py-1 text-center align-middle
@@ -140,23 +141,23 @@
                     motion-safe:transition-colors
                     @3xs/bws:w-11 @3xs/bws:rounded-full @3xs/bws:py-0
                   `,
-                  disabled ? "cursor-not-allowed" : "cursor-pointer",
+                  inactive ? "cursor-not-allowed" : "cursor-pointer",
                   most
                     ? `
                       accent-green-darkest
-                      hover:bg-green-lightest
                       has-checked:bg-green-lightest
+                      has-enabled:hover:bg-green-lightest
                     `
                     : `
                       accent-red-darkest
-                      hover:bg-red-lightest
                       has-checked:bg-red-lightest
+                      has-enabled:hover:bg-red-lightest
                     `,
                 ]}
               >
                 <input
                   type="radio"
-                  {disabled}
+                  disabled={inactive}
                   name={`${instance}-${kind}`}
                   value={item.value}
                   {checked}

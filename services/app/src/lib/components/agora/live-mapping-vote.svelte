@@ -45,10 +45,10 @@
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
+  import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
   import { getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
-  import MappingVoteWithdrawal from "./mapping-vote-withdrawal.svelte";
   import { moderationReasons } from "./opinion-moderation.js";
   import OpinionReading from "./opinion-reading.svelte";
   import ParticipantFeedback from "./participant-feedback.svelte";
@@ -64,6 +64,7 @@
     ParticipantStatementControls,
     ParticipantStatementFilter,
   } from "./view-types.js";
+  import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
     activityTitle,
@@ -105,6 +106,14 @@
   const liveRefresh = getLiveRefresh();
   const cache = useQueryClient();
   const headingId = $props.id();
+  interface MappingWithdrawal {
+    kind: "mapping";
+    opinionSlugId: string;
+  }
+  let withdrawal = $state.raw<{
+    request: (target: MappingWithdrawal) => void;
+    canWithdraw: () => boolean;
+  }>();
   let composer = $state.raw<{
     begin: (trigger: HTMLElement, item?: MappingOpinion) => Promise<void>;
     isOpen: () => boolean;
@@ -266,6 +275,35 @@
         (!admitted || votes.isPending)),
   );
   const failures = new SvelteMap<string, string>();
+  const feedbackSlugs = $derived(
+    new Set([
+      ...[...changes.values()]
+        .filter((change) => change.phase === "unconfirmed")
+        .map((change) => change.opinionSlugId),
+      ...failures.keys(),
+    ]),
+  );
+  function findReviewTarget(source: typeof order) {
+    const position = histories[source].cards.findIndex(
+      ({ id }) => id !== current?.id && feedbackSlugs.has(id),
+    );
+    if (position >= 0) return { source, position };
+  }
+  const reviewTarget = $derived(
+    oneAtATime && current && feedbackSlugs.size
+      ? (findReviewTarget(order) ??
+          findReviewTarget(order === "discover" ? "new" : "discover"))
+      : undefined,
+  );
+  async function reviewVote() {
+    if (!reviewTarget) return;
+    const { source, position } = reviewTarget;
+    selection = source;
+    histories[source].position = position;
+    await tick();
+    if (active && !destroyed && current)
+      document.getElementById(cardId(current.id))?.focus();
+  }
   const exclusions = $derived(
     [
       ...new Set([...history.cards.map((card) => card.id), ...changes.keys()]),
@@ -325,6 +363,7 @@
     pageCount: number;
   }>();
   function resetBallot() {
+    proposal = undefined;
     pendingAdvance = undefined;
     guestCard = undefined;
     ballot?.stop();
@@ -336,8 +375,9 @@
     returnTo = undefined;
   }
   function resetSources() {
-    pendingAdvance = undefined;
     ++revision;
+    proposal = undefined;
+    pendingAdvance = undefined;
     publishedSlug = undefined;
     guestCard = undefined;
     returnTo = undefined;
@@ -403,6 +443,7 @@
     const removed = new Set(slugs);
     if (publishedSlug && removed.has(publishedSlug)) publishedSlug = undefined;
     for (const slug of removed) {
+      if (proposal?.slug === slug) proposal = undefined;
       ballot?.retire(slug);
       originalVotes.delete(slug);
       failures.delete(slug);
@@ -488,22 +529,32 @@
       },
     });
   }
-  function clearHistory() {
-    resetBallot();
-    // An older history request can still contain withdrawn or denied votes.
-    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
-  }
   function historyDenied() {
-    clearHistory();
+    resetBallot();
+    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
     cache.setQueryData(votesOptions.queryKey, null);
   }
-  function withdrawn() {
-    clearHistory();
-    cache.setQueryData(votesOptions.queryKey, () => ({
-      startedAt: performance.now(),
-      votes: [],
-    }));
-    resetSources();
+  function withdrawn(target: MappingWithdrawal | { kind: "comparison" }) {
+    if (target.kind !== "mapping") return;
+    const slug = target.opinionSlugId;
+    ballot?.retire(slug);
+    originalVotes.delete(slug);
+    failures.delete(slug);
+    // Stop an older read from restoring this vote. Preserve the snapshot time
+    // so this local edit cannot settle receipts for unrelated statements.
+    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
+    cache.setQueryData(
+      votesOptions.queryKey,
+      (snapshot) =>
+        snapshot && {
+          ...snapshot,
+          votes: snapshot.votes.filter((vote) => vote.opinionSlugId !== slug),
+        },
+    );
+    void cache.invalidateQueries({
+      queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
+      refetchType: "none",
+    });
     refresh();
   }
   function published({ slug, edit }: { slug: string; edit: boolean }) {
@@ -687,6 +738,11 @@
     )
       return original;
   }
+  const choiceLabels = $derived({
+    agree: m.authoring_agree(),
+    disagree: m.authoring_disagree(),
+    pass: m.authoring_unsure(),
+  });
   interface VoteSelection {
     item: MappingOpinion;
     choice: OpinionVoteChoice;
@@ -696,26 +752,104 @@
     opener: HTMLElement;
   }
   let pendingAdvance: VoteRequest | undefined;
+  let proposal = $state.raw<{
+    slug: string;
+    currentRequest: () => VoteRequest | undefined;
+  }>();
+  let confirmationTitle = $state("");
+  let confirmationTrigger: HTMLElement | undefined;
 
-  function choose({ item, choice, advance }: VoteSelection) {
-    const signed = session.client;
-    const participation = entry;
+  function choose({
+    item,
+    choice,
+    advance,
+    isAdvancing,
+  }: VoteSelection & { isAdvancing?: () => boolean }) {
     const slug = item.opinionSlugId;
     const card = document.getElementById(cardId(slug));
     if (
       !card ||
-      !enabled ||
-      !signed ||
-      !participation ||
-      isClosed ||
-      !readable ||
-      item.moderation.status !== "unmoderated" ||
-      selected(item) === choice
+      proposal ||
+      !active ||
+      voteLocked(slug) ||
+      !session.client ||
+      item.moderation.status !== "unmoderated"
     )
       return;
-    const focused = document.activeElement;
+    const before = selected(item);
+    if (isClosed) {
+      if (before === choice && withdrawal?.canWithdraw())
+        withdrawal.request({ kind: "mapping", opinionSlugId: slug });
+      return;
+    }
+    if (!entry) return;
     const opener =
-      focused instanceof HTMLElement && card.contains(focused) ? focused : card;
+      card.querySelector<HTMLElement>(`[data-value="${choice}"]`) ?? card;
+    // Admission can still be pending before the countdown starts. Only the
+    // original mounted card gets this grace period, not a later review.
+    const correcting =
+      isAdvancing &&
+      (isAdvancing() || card.contains(pendingAdvance?.opener ?? null));
+    advance?.(false);
+    if (!before || correcting) {
+      cast({ item, choice, advance, opener });
+      return;
+    }
+    const activity = conversationSlugId;
+    const reader = viewerId;
+    const tab = filter;
+    const sourceVersion = item.displayContent.sourceVersion;
+    confirmationTrigger = opener;
+    confirmationTitle =
+      before === choice
+        ? m.participant_mapping_withdraw_title()
+        : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
+    proposal = {
+      slug,
+      currentRequest() {
+        const offered = displayed(slug);
+        if (
+          canVote() &&
+          !voteLocked(slug) &&
+          conversationSlugId === activity &&
+          viewerId === reader &&
+          filter === tab &&
+          opener.isConnected &&
+          offered?.opinionSlugId === slug &&
+          offered.displayContent.sourceVersion === sourceVersion &&
+          offered.moderation.status === "unmoderated" &&
+          selected(offered) === before
+        )
+          return { item: offered, choice, advance, opener };
+      },
+    };
+  }
+  function dismissStaleProposal() {
+    if (proposal && !proposal.currentRequest()) proposal = undefined;
+  }
+  $effect(dismissStaleProposal);
+  function confirmVote() {
+    const request = proposal?.currentRequest();
+    proposal = undefined;
+    if (request) cast(request);
+  }
+  function restoreVoteFocus(event: Event) {
+    event.preventDefault();
+    const trigger = confirmationTrigger;
+    confirmationTrigger = undefined;
+    if (!active || destroyed) return;
+    if (trigger?.isConnected && !trigger.matches(":disabled"))
+      trigger.focus({ preventScroll: true });
+    else heading()?.focus({ preventScroll: true });
+  }
+  function cast(request: VoteRequest) {
+    const { item, choice, advance, opener } = request;
+    const signed = session.client;
+    const participation = entry;
+    if (!signed || !participation) return;
+    const slug = item.opinionSlugId;
+    const before = selected(item);
+    const clearing = before === choice;
     const reader = viewerId;
     const source = revision;
     const pageCount = pages.data?.pages.length ?? 0;
@@ -726,10 +860,7 @@
       displayed(slug)?.opinionSlugId === slug &&
       displayed(slug)?.displayContent.sourceVersion === sourceVersion;
     failures.delete(slug);
-    const before = selected(item);
     returnTo = undefined;
-    advance?.(false);
-    const request = { item, choice, advance, opener };
     if (advance) pendingAdvance = request;
     ballot ??= createMappingBallot({
       client: signed,
@@ -752,7 +883,7 @@
     ballot.choose({
       opinionSlugId: slug,
       sourceVersion,
-      choice,
+      choice: clearing ? undefined : choice,
       async admit(onpresent) {
         if (!visible() || reader !== viewerId) return false;
         const admission = await participation.requestParticipation({
@@ -779,7 +910,8 @@
         )
           return false;
         if (!reader) guestCard = slug;
-        else if (pendingAdvance === request && opener.isConnected) advance?.();
+        else if (pendingAdvance === request && opener.isConnected)
+          advance?.(!clearing);
         return true;
       },
       async identify() {
@@ -837,12 +969,14 @@
         !destroyed &&
         document.activeElement === document.body &&
         changes.get(slug)?.phase === "confirmed"
-      )
+      ) {
+        const card = document.getElementById(cardId(slug));
         (
-          document
-            .getElementById(cardId(slug))
-            ?.querySelector<HTMLElement>('[aria-checked="true"]') ?? heading()
+          card?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+          card ??
+          heading()
         )?.focus({ preventScroll: true });
+      }
     } catch (error) {
       session.reportSessionError(error);
     } finally {
@@ -903,15 +1037,10 @@
       counts[choice]++;
     }
     const total = counts.agree + counts.disagree + counts.pass;
-    const labels = {
-      agree: m.authoring_agree(),
-      disagree: m.authoring_disagree(),
-      pass: m.authoring_unsure(),
-    };
     const choices: OpinionVoteChoice[] = ["disagree", "pass", "agree"];
     const rows = choices.map((key) => ({
       choice: key,
-      label: labels[key],
+      label: choiceLabels[key],
       count: counts[key],
       percentage: Math.floor((100 * counts[key]) / total),
     }));
@@ -942,7 +1071,11 @@
   {/if}
 {/snippet}
 
-{#snippet statement(item: MappingOpinion, advance?: (ready?: boolean) => void)}
+{#snippet statement(
+  item: MappingOpinion,
+  advance?: (ready?: boolean) => void,
+  isAdvancing?: () => boolean,
+)}
   {@const slug = item.opinionSlugId}
   {@const contentId = `${cardId(slug)}-statement`}
   {@const voting = item.moderation.status === "unmoderated"}
@@ -984,14 +1117,14 @@
             <OpinionVoteControls
               label={m.authoring_statement()}
               labelledby={contentId}
+              activation={isClosed ? "withdraw" : "toggle"}
               selected={vote}
               onvote={(choice: OpinionVoteChoice) => {
-                choose({ item, choice, advance });
+                choose({ item, choice, advance, isAdvancing });
               }}
-              disabled={isClosed ||
-                !session.client ||
-                !entry ||
-                (!readable && !handingOff)}
+              disabled={isClosed
+                ? !vote || !withdrawal?.canWithdraw()
+                : !session.client || !entry || (!readable && !handingOff)}
               locked={voteLocked(slug)}
             />
             {@const voteBreakdown = breakdown({ item, choice: vote })}
@@ -1100,13 +1233,18 @@
           {/if}
           {#if isClosed && viewerId && session.client}
             {#key viewerId}
-              <MappingVoteWithdrawal
+              <ClosedVoteWithdrawal
+                bind:this={withdrawal}
+                method="mapping"
+                enabled={!!votes.data?.votes.length}
                 {activityTitle}
-                ballot={{ method: "mapping", votes: votes.data?.votes }}
                 client={session.client}
                 {viewerId}
                 {conversationSlugId}
-                {refresh}
+                refresh={() => {
+                  void votes.refetch();
+                  refresh();
+                }}
                 ondenied={historyDenied}
                 onwithdrawn={withdrawn}
               />
@@ -1129,14 +1267,39 @@
           {:else if emptyMapping && oneAtATime}
             <MappingEmptyState {add} />
           {:else if oneAtATime}
+            {#if reviewTarget}
+              <div
+                class="
+                  flex flex-wrap items-center justify-between gap-2 rounded-xl
+                  border border-yellow-lighter bg-yellow-lightest p-3 text-sm
+                  text-yellow-darkest
+                "
+              >
+                <p role="status">{m.mapping_vote_needs_review()}</p>
+                <Button
+                  variant="neutral"
+                  size="control"
+                  onclick={() => void reviewVote()}
+                  >{m.mapping_review_vote()}</Button
+                >
+              </div>
+            {/if}
             {#key order}
               <OneAtATime
                 statements={history.cards}
                 bind:requestedPosition={history.position}
-                paused={!active || isClosed || filterOpen || composer?.isOpen()}
+                paused={!active ||
+                  isClosed ||
+                  !!proposal ||
+                  filterOpen ||
+                  composer?.isOpen()}
               >
-                {#snippet card(item: Card, advance: (ready?: boolean) => void)}
-                  {@render statement(item, advance)}
+                {#snippet card(
+                  item: Card,
+                  advance: (ready?: boolean) => void,
+                  isAdvancing: () => boolean,
+                )}
+                  {@render statement(item, advance, isAdvancing)}
                 {/snippet}
                 {#snippet liveEnd()}
                   {#if next.isError}
@@ -1160,7 +1323,7 @@
                     <p>{m.participant_voting_no_statements()}</p>
                   {/if}
                   {#if !next.isPending}
-                    {#each [...new Set( [...changes.keys(), ...failures.keys()] )] as slug (slug)}
+                    {#each feedbackSlugs as slug (slug)}
                       {@render feedback(slug)}
                     {/each}
                   {/if}
@@ -1238,7 +1401,7 @@
                   : m.participant_voting_no_statements()}</p
               >
             {/if}
-            {#each [...new Set( [...changes.keys(), ...failures.keys()] )] as slug (slug)}
+            {#each feedbackSlugs as slug (slug)}
               {#if !opinions.has(slug)}{@render feedback(slug)}{/if}
             {/each}
           {/if}
@@ -1247,6 +1410,13 @@
     {/snippet}
   </ParticipantStatementLayout>
 </section>
+<VoteConfirmation
+  open={proposal !== undefined}
+  title={confirmationTitle}
+  oncancel={() => (proposal = undefined)}
+  onconfirm={confirmVote}
+  onclosefocus={restoreVoteFocus}
+/>
 <LiveMappingComposer
   {approvalRequired}
   bind:this={composer}

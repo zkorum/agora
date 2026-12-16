@@ -502,6 +502,33 @@ describe("complete retained Polis evidence contracts", () => {
         ).toEqual([]);
 
         const owner = { db, conversationSlugId, userId: participantId };
+        const other = await seedOpinion({
+            db,
+            conversationId,
+            conversationContentId: f.contentId,
+            authorId: participantId,
+            slugId: "keepvote",
+            content: "Another statement",
+        });
+        const [kept] = await db
+            .insert(schema.voteTable)
+            .values({
+                authorId: participantId,
+                opinionId: other.opinionId,
+            })
+            .returning();
+        const [keptContent] = await db
+            .insert(schema.voteContentTable)
+            .values({
+                voteId: kept.id,
+                opinionContentId: other.opinionContentId,
+                vote: "pass",
+            })
+            .returning();
+        await db
+            .update(schema.voteTable)
+            .set({ currentContentId: keptContent.id })
+            .where(eq(schema.voteTable.id, kept.id));
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
             available: true,
             closeEpoch: close.closeEpoch,
@@ -515,8 +542,19 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationSlugId,
                 expectedViewerId: participantId,
                 closeEpoch: close.closeEpoch,
+                target: { kind: "mapping" as const, opinionSlugId: "withdraw" },
             },
         };
+        await expect(
+            withdrawClosedVotes({
+                ...withdrawal,
+                request: {
+                    conversationSlugId,
+                    expectedViewerId: participantId,
+                    closeEpoch: close.closeEpoch,
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
         await expect(
             withdrawClosedVotes({
                 ...withdrawal,
@@ -536,10 +574,17 @@ describe("complete retained Polis evidence contracts", () => {
             success: true,
         });
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
-            available: false,
+            available: true,
+            closeEpoch: close.closeEpoch,
         });
-        const votes = await db.select().from(schema.voteTable);
-        expect(votes).toMatchObject([{ id: vote.id, currentContentId: null }]);
+        const votes = await db
+            .select()
+            .from(schema.voteTable)
+            .orderBy(schema.voteTable.id);
+        expect(votes).toMatchObject([
+            { id: vote.id, currentContentId: null },
+            { id: kept.id, currentContentId: keptContent.id },
+        ]);
         expect(first(votes).withdrawnAt).toBeInstanceOf(Date);
         expect(
             await db.select().from(schema.conversationAnalysisCloseTable),

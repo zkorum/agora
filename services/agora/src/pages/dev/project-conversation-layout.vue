@@ -587,6 +587,7 @@ const statementCount = computed(() => {
 });
 const votingUtilities = computed<OpinionVotingUtilities>(() => ({
   userVotes: userVotes.value,
+  requestWithdrawal: undefined,
   castVote,
 }));
 

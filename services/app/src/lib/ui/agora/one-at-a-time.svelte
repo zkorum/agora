@@ -24,7 +24,7 @@
   }: {
     statements: readonly Item[];
     statementLabel?: (item: Item) => string;
-    card: Snippet<[Item, (ready?: boolean) => void]>;
+    card: Snippet<[Item, (ready?: boolean) => void, () => boolean]>;
     requestedPosition?: number;
     comparison?: {
       method: RankingMode;
@@ -59,7 +59,11 @@
   );
   const instructionId = $props.id();
   const advanceDelayMs = $derived(comparison?.advanceMs ?? 850);
-  let countdown = $state.raw<{ timer: number; startedAt: number }>();
+  let countdown = $state.raw<{
+    timer: number;
+    startedAt: number;
+    cardId: string;
+  }>();
   interface Turn {
     destination: number;
     automatic: boolean;
@@ -110,16 +114,27 @@
 
   function advanceAfterVote(ready = true) {
     cancelAdvance();
-    if (!ready || paused) return;
+    if (!ready || paused || !current) return;
     const startedAt = performance.now();
-    const statementId = current?.id;
+    const statementId = current.id;
     const timer = window.setTimeout(() => {
       finishCountdown(statementId);
     }, advanceDelayMs);
-    countdown = { timer, startedAt };
+    countdown = { timer, startedAt, cardId: statementId };
   }
 
-  function finishCountdown(statementId: string | undefined) {
+  // Read at activation time: the current card can still be corrected during
+  // its exit animation, until swap actually moves to the next card.
+  function isAdvancing() {
+    return (
+      !paused &&
+      (countdown
+        ? countdown.cardId === current?.id
+        : pending?.automatic === true)
+    );
+  }
+
+  function finishCountdown(statementId: string) {
     if (!paused && frame && canPresent(frame) && current?.id === statementId)
       navigate({ destination: position + 1, automatic: true });
     else cancelAdvance();
@@ -434,7 +449,11 @@
       tabindex="-1"
     >
       {#if current}
-        {#key current.id}{@render card(current, advanceAfterVote)}{/key}
+        {#key current.id}{@render card(
+            current,
+            advanceAfterVote,
+            isAdvancing,
+          )}{/key}
       {/if}
       <div role="status">
         {#if !current && liveEnd}

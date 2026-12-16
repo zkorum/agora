@@ -168,6 +168,8 @@ test("a lost deletion reply protects both tabs before the signed check finishes,
   deleted = true;
   await retry.click();
   await expect(page).toHaveURL("/manage");
+  await expect(page.getByText(messages.account_deletion_done)).toBeVisible();
+  await expect(page.getByText(messages.auth_logout_done)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: messages.app_account_login, exact: true }),
   ).toBeVisible();

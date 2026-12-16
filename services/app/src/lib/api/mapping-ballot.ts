@@ -10,10 +10,26 @@ import type {
 } from "./generated/types.gen.js";
 import { readPersistedMappingVotes } from "./mapping-vote.js";
 
+type SavedVote = PostApiV1ConversationParticipantMappingVotesResponse[number];
+
 export interface MappingChoice {
   opinionSlugId: string;
   sourceVersion: string;
-  choice: "agree" | "disagree" | "pass";
+  choice: SavedVote["votingAction"] | undefined;
+}
+
+// A cancellation removes the vote. A vote on different wording isn't absence.
+function matches({
+  receipt,
+  saved,
+}: {
+  receipt: MappingChoice;
+  saved: SavedVote | undefined;
+}) {
+  return receipt.choice === undefined
+    ? saved === undefined
+    : saved?.sourceVersion === receipt.sourceVersion &&
+        saved.votingAction === receipt.choice;
 }
 
 export interface BallotUpdate extends MappingChoice {
@@ -100,10 +116,7 @@ export function createMappingBallot({
         const receipt = snapshot.get(slug);
         if (!receipt || receipt !== receipts.get(slug)) continue;
         const saved = votes.find((vote) => vote.opinionSlugId === slug);
-        if (
-          saved?.sourceVersion === receipt.sourceVersion &&
-          saved.votingAction === receipt.choice
-        ) {
+        if (matches({ receipt, saved })) {
           checks.delete(slug);
           receipts.set(slug, {
             ...receipt,
@@ -149,7 +162,7 @@ export function createMappingBallot({
         body: {
           opinionSlugId,
           sourceVersion,
-          chosenOption: choice,
+          chosenOption: choice ?? "cancel",
           clientAction: { sessionId, sequence: ++sequence },
         },
       });
@@ -254,13 +267,11 @@ export function createMappingBallot({
       for (const [slug, receipt] of receipts) {
         // A slow full read can predate a newer per-statement confirmation.
         if (startedAt <= receipt.recordedAt) continue;
-        const vote = saved.get(slug);
         // A full signed read can also settle a lost reply. Once settled,
         // later reads (including another device's changes) own the choice.
         if (
           receipt.phase !== "confirmed" &&
-          (vote?.sourceVersion !== receipt.sourceVersion ||
-            vote.votingAction !== receipt.choice)
+          !matches({ receipt, saved: saved.get(slug) })
         )
           continue;
         checks.delete(slug);

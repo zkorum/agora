@@ -26,6 +26,7 @@
   import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
   import HighlightedText from "$ui/shared/highlighted-text.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { normalizeUserRichTextHtml } from "../../../../../shared/src/richTextHtml.js";
   import HighlightedRichText from "./highlighted-rich-text.svelte";
@@ -345,7 +346,14 @@
         active.state.checkDecision = confirmed
           ? undefined
           : () => resolve(false);
-        if (confirmed && editing?.submissionSlugId === submissionSlugId) edit();
+        if (confirmed) {
+          if (action === "withdraw" && row.body.kind !== "gatheringResponse")
+            showSuccessToast({
+              id: submissionSlugId,
+              message: m.submission_withdrawn(),
+            });
+          if (editing?.submissionSlugId === submissionSlugId) edit();
+        }
       } catch (error) {
         if (disposed() || active !== editor) return;
         session.reportSessionError(error);

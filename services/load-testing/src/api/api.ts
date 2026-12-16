@@ -20133,14 +20133,49 @@ export interface ApiV1VoteWithdrawOutcomePostRequest {
     'conversationSlugId': string;
     'closeEpoch': string;
     'expectedViewerId': string;
+    'target': ApiV1VoteWithdrawOutcomePostRequestTarget;
 }
-export interface ApiV1VoteWithdrawPostRequest {
+/**
+ * @type ApiV1VoteWithdrawOutcomePostRequestTarget
+ */
+export type ApiV1VoteWithdrawOutcomePostRequestTarget = ApiV1VoteWithdrawOutcomePostRequestTargetOneOf | ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1;
+
+export interface ApiV1VoteWithdrawOutcomePostRequestTargetOneOf {
+    'kind': ApiV1VoteWithdrawOutcomePostRequestTargetOneOfKindEnum;
+    'opinionSlugId': string;
+}
+
+export const ApiV1VoteWithdrawOutcomePostRequestTargetOneOfKindEnum = {
+    Mapping: 'mapping',
+} as const;
+
+export type ApiV1VoteWithdrawOutcomePostRequestTargetOneOfKindEnum = typeof ApiV1VoteWithdrawOutcomePostRequestTargetOneOfKindEnum[keyof typeof ApiV1VoteWithdrawOutcomePostRequestTargetOneOfKindEnum];
+
+export interface ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1 {
+    'kind': ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1KindEnum;
+    'position': number;
+    'revision': string;
+    'operationId': string;
+}
+
+export const ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1KindEnum = {
+    Comparison: 'comparison',
+} as const;
+
+export type ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1KindEnum = typeof ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1KindEnum[keyof typeof ApiV1VoteWithdrawOutcomePostRequestTargetOneOf1KindEnum];
+
+/**
+ * @type ApiV1VoteWithdrawPostRequest
+ */
+export type ApiV1VoteWithdrawPostRequest = ApiV1VoteWithdrawOutcomePostRequest | ApiV1VoteWithdrawPostRequestOneOf;
+
+export interface ApiV1VoteWithdrawPostRequestOneOf {
     'conversationSlugId': string;
     'closeEpoch': string;
     'expectedViewerId': string;
-    'qvCommand'?: ApiV1VoteWithdrawPostRequestQvCommand;
+    'qvCommand'?: ApiV1VoteWithdrawPostRequestOneOfQvCommand;
 }
-export interface ApiV1VoteWithdrawPostRequestQvCommand {
+export interface ApiV1VoteWithdrawPostRequestOneOfQvCommand {
     'commandId': string;
     'expectedResponseRevision': number;
 }

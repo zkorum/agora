@@ -21,6 +21,7 @@ import type {
   PostApiV1GatheringResponsesListResponse,
   PostApiV1OpinionFetchCommentStatsByConversationResponse,
   PostApiV1OpinionFetchPageResponse,
+  PostApiV1OpinionNextUnansweredResponse,
   PostApiV1ParticipantHistoryResolveResponse,
   PostApiV1ParticipantTranslationRequestResponse,
   PostApiV1ProjectParticipantPageConversationsFetchResponse,
@@ -78,6 +79,7 @@ interface ProjectApi {
   onStreamConnected?: () => void;
   conversationClosed: boolean;
   conversationType?: "polis" | "prioritizing" | "qv";
+  votingPresentation?: "list" | "one_at_a_time";
   comparisonMethod?: "pairwise" | "bws";
   mappingReportParticipants?: number;
   mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
@@ -302,7 +304,10 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           conversationSlugId: "activity",
           presentation:
             api.conversationType === "polis"
-              ? { conversationType: "polis", votingPresentation: "list" }
+              ? {
+                  conversationType: "polis",
+                  votingPresentation: api.votingPresentation ?? "list",
+                }
               : api.conversationType === "qv"
                 ? {
                     conversationType: "prioritizing",
@@ -734,6 +739,294 @@ test("Back cannot restore a redacted Mapping statement after leaving the activit
   ).toBeVisible();
 });
 
+function mappingStatement({
+  opinionSlugId,
+  text,
+}: {
+  opinionSlugId: string;
+  text: string;
+}): PostApiV1OpinionFetchPageResponse["items"][number] {
+  return {
+    opinionSlugId,
+    createdAt: "2026-01-08T12:00:00.000Z",
+    updatedAt: "2026-01-08T12:00:00.000Z",
+    opinion: text,
+    sourceLanguageCode: null,
+    numParticipants: 10,
+    numAgrees: 7,
+    numDisagrees: 3,
+    numPasses: 0,
+    username: "gardener",
+    isSeed: false,
+    moderation: { status: "unmoderated" },
+    displayContent: {
+      sourceVersion: firstVersion,
+      status: "available",
+      mode: "original",
+      translationControl: null,
+      content: { content: text },
+    },
+  };
+}
+
+for (const closed of [false, true]) {
+  test(`clearing a Mapping vote ${closed ? "after closing" : "while open"} leaves other votes selected`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    projectApi.conversationClosed = closed;
+    projectApi.allowSignedRead = true;
+    await provisionSignedInDevice(page);
+    const items = [
+      mappingStatement({ opinionSlugId: "trees", text: "Plant more trees" }),
+      mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+    ];
+    await page.route("**/opinion/fetch-page", (route) =>
+      route.fulfill({ json: { items, nextCursor: null } }),
+    );
+    await page.route("**/participant/onboarding/status", (route) =>
+      route.fulfill({ json: { status: "ready" } }),
+    );
+    const writes: unknown[] = [];
+    await page.route("**/participant/mapping/votes", (route) =>
+      route.fulfill({
+        json: [
+          {
+            opinionSlugId: "trees",
+            sourceVersion: firstVersion,
+            votingAction: "agree",
+          },
+          {
+            opinionSlugId: "buses",
+            sourceVersion: firstVersion,
+            votingAction: "disagree",
+          },
+        ].slice(writes.length),
+      }),
+    );
+    await page.route("**/vote/withdraw/status", (route) =>
+      route.fulfill({ json: { available: true, closeEpoch: firstVersion } }),
+    );
+    await page.route(closed ? "**/vote/withdraw" : "**/vote/cast", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { success: true } });
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    const agree = page
+      .getByRole("radio", { name: en.authoring_agree, exact: true })
+      .first();
+    const disagree = page
+      .getByRole("radio", { name: en.authoring_disagree, exact: true })
+      .last();
+    await expect(agree).toBeChecked();
+    await expect(agree).toBeEnabled();
+    await expect(disagree).toBeChecked();
+    await expect(
+      page.getByRole("button", {
+        name: en.participant_qv_withdraw,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await agree.press("Space");
+    const dialog = page.getByRole("dialog", {
+      name: en.participant_mapping_withdraw_title,
+    });
+    await dialog
+      .getByRole("button", { name: en.project_create_cancel })
+      .click();
+    await expect(agree).toBeChecked();
+    await expect(agree).toBeFocused();
+    expect(writes).toHaveLength(0);
+    await agree.click();
+    await dialog.getByRole("button", { name: en.auth_confirm }).click();
+    if (closed) await expect(agree).toBeDisabled();
+    await expect(agree).not.toBeChecked();
+    await expect(disagree).toBeChecked();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject(
+      closed
+        ? { target: { kind: "mapping", opinionSlugId: "trees" } }
+        : { chosenOption: "cancel", opinionSlugId: "trees" },
+    );
+  });
+}
+
+async function prepareMappingCards({
+  page,
+  projectApi,
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+}) {
+  projectApi.conversationType = "polis";
+  projectApi.votingPresentation = "one_at_a_time";
+  projectApi.allowSignedRead = true;
+  const statements = [
+    mappingStatement({ opinionSlugId: "trees", text: "Plant more trees" }),
+    mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+  ];
+  await page.route("**/opinion/next-unanswered", (route) => {
+    const { excludedOpinionSlugIds } = z
+      .object({ excludedOpinionSlugIds: z.array(z.string()).optional() })
+      .parse(route.request().postDataJSON());
+    const remaining = statements.filter(
+      (item) => !excludedOpinionSlugIds?.includes(item.opinionSlugId),
+    );
+    const opinion = remaining.at(0);
+    const json: PostApiV1OpinionNextUnansweredResponse = opinion
+      ? { status: "ready", opinion, remainingCount: remaining.length }
+      : { status: "caught_up", remainingCount: 0 };
+    return route.fulfill({ json });
+  });
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+}
+
+test("Mapping allows quick corrections after a slow guest handoff, then asks on review", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  const choices: string[] = [];
+  const history = Promise.withResolvers<undefined>();
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: choices.length
+        ? { kind: "guest", userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9" }
+        : { kind: "visitor" },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", async (route) => {
+    await history.promise;
+    await route.fulfill({
+      json: [
+        {
+          opinionSlugId: "trees",
+          sourceVersion: firstVersion,
+          votingAction: choices.at(-1),
+        },
+      ],
+    });
+  });
+  await page.route("**/vote/cast", (route) => {
+    choices.push(
+      z
+        .object({ chosenOption: z.string() })
+        .parse(route.request().postDataJSON()).chosenOption,
+    );
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  const disagree = page.getByRole("radio", {
+    name: en.authoring_disagree,
+    exact: true,
+  });
+  await expect(agree).toBeEnabled();
+  await page.clock.pauseAt(
+    new Date(await page.evaluate(() => Date.now() + 1000)),
+  );
+  try {
+    const reading = page.waitForRequest("**/participant/mapping/votes");
+    await agree.click();
+    await reading;
+    // A slow first history read must not consume the correction window.
+    await page.clock.runFor(1500);
+    await expect(page.getByText("Plant more trees")).toBeVisible();
+    await expect(agree).toBeChecked();
+  } finally {
+    history.resolve(undefined);
+  }
+  await expect(page.getByRole("radiogroup")).not.toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+  await page.clock.runFor(600);
+  await disagree.click();
+  await expect.poll(() => choices).toEqual(["agree", "disagree"]);
+  await page.clock.runFor(500);
+  await expect(disagree).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.clock.resume();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+  await page
+    .getByRole("button", { name: en.authoring_previous, exact: true })
+    .click();
+  await expect(disagree).toBeChecked();
+  await agree.click();
+  await expect(
+    page.getByRole("dialog", {
+      name: en.participant_mapping_change_title.replace(
+        "{choice}",
+        en.authoring_agree,
+      ),
+    }),
+  ).toBeVisible();
+  expect(choices).toEqual(["agree", "disagree"]);
+});
+
+test("a lost vote reply can be checked after auto-advance without voting twice", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await provisionSignedInDevice(page);
+  let writes = 0;
+  let restored = false;
+  await page.route("**/participant/mapping/votes", (route) => {
+    if (!writes) return route.fulfill({ json: [] });
+    if (!restored)
+      return route.fulfill({ status: 503, headers: { "Retry-After": "90" } });
+    return route.fulfill({
+      json: [
+        {
+          opinionSlugId: "trees",
+          sourceVersion: firstVersion,
+          votingAction: "agree",
+        },
+      ],
+    });
+  });
+  const reply = Promise.withResolvers<undefined>();
+  await page.route("**/vote/cast", async (route) => {
+    writes++;
+    await reply.promise;
+    await route.abort("connectionreset");
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const review = page.getByRole("button", { name: en.mapping_review_vote });
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  try {
+    await agree.click();
+    await expect(page.getByText("Run more buses")).toBeVisible();
+    await expect(review).toBeHidden();
+  } finally {
+    reply.resolve(undefined);
+  }
+  await review.click();
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await expect(review).toBeHidden();
+  const unconfirmed = page.getByText(en.settings_change_unconfirmed);
+  await expect(unconfirmed).toBeVisible();
+  restored = true;
+  await page
+    .getByRole("button", { name: en.project_create_check_again })
+    .click();
+  await expect(unconfirmed).toBeHidden();
+  await expect(agree).toBeChecked();
+  expect(writes).toBe(1);
+});
+
 async function openFirstVote({
   page,
   projectApi,
@@ -759,29 +1052,7 @@ async function openFirstVote({
     const text = accepted ? "More trees" : "More trees (original)";
     return route.fulfill({
       json: {
-        items: [
-          {
-            opinionSlugId: "trees",
-            createdAt: "2026-01-08T12:00:00.000Z",
-            updatedAt: "2026-01-08T12:00:00.000Z",
-            opinion: text,
-            sourceLanguageCode: null,
-            numParticipants: 10,
-            numAgrees: 7,
-            numDisagrees: 3,
-            numPasses: 0,
-            username: "gardener",
-            isSeed: false,
-            moderation: { status: "unmoderated" },
-            displayContent: {
-              sourceVersion: firstVersion,
-              status: "available",
-              mode: "original",
-              translationControl: null,
-              content: { content: text },
-            },
-          },
-        ],
+        items: [mappingStatement({ opinionSlugId: "trees", text })],
         nextCursor: null,
       } satisfies PostApiV1OpinionFetchPageResponse,
     });
@@ -871,9 +1142,25 @@ test("the first guest vote keeps its breakdown through a slow history read and r
     "aria-readonly",
     "true",
   );
-  await page
-    .getByRole("radio", { name: en.authoring_disagree, exact: true })
-    .click();
+  const disagree = page.getByRole("radio", {
+    name: en.authoring_disagree,
+    exact: true,
+  });
+  const change = page.getByRole("dialog", {
+    name: en.participant_mapping_change_title.replace(
+      "{choice}",
+      en.authoring_disagree,
+    ),
+  });
+  await disagree.click();
+  await expect(change).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(agree).toBeChecked();
+  await expect(page.getByText(en.participant_mapping_vote_failed)).toHaveCount(
+    0,
+  );
+  await disagree.click();
+  await change.getByRole("button", { name: en.auth_confirm }).click();
   await expect(
     page.getByText(en.participant_mapping_vote_failed),
   ).toBeVisible();
@@ -1401,6 +1688,291 @@ test("the open activity rereads its current settings after close and after a mis
 });
 
 for (const comparisonMethod of ["pairwise", "bws"] as const) {
+  const earlier = {
+    best: "item0",
+    worst: "item1",
+    set:
+      comparisonMethod === "bws"
+        ? ["item0", "item1", "item4"]
+        : ["item0", "item1"],
+  };
+  const later = { best: "item2", worst: "item3", set: ["item2", "item3"] };
+  const revised =
+    comparisonMethod === "bws"
+      ? { ...earlier, best: "item4" }
+      : { ...earlier, best: earlier.worst, worst: earlier.best };
+  function comparisonBallot(
+    answers: (typeof earlier)[],
+  ): PostApiV1ConversationParticipantComparisonsReadResponse {
+    return {
+      comparisonMethod,
+      linkedGathering: false,
+      revision: (answers.length === 2
+        ? "a"
+        : answers.length
+          ? "b"
+          : "c"
+      ).repeat(64),
+      items: ["Trees", "Buses", "Parks", "Libraries", "Gardens"].map(
+        (content, i) => ({
+          slugId: `item${String(i)}`,
+          mine: false,
+          identity: { kind: "seed", createdAt: "2026-01-08T12:00:00.000Z" },
+          displayContent: {
+            status: "available",
+            mode: "original",
+            content: { content: `<p>${content}</p>` },
+            sourceVersion: firstVersion,
+            translationControl: null,
+          },
+        }),
+      ),
+      history: answers.map((answer, position) => ({ answer, position })),
+      answerCount: answers.length,
+      next: [],
+      progress: 100,
+      ranking: null,
+      operationConfirmed: false,
+      statementConfirmed: false,
+    };
+  }
+
+  async function prepareOpenComparisons({
+    page,
+    projectApi,
+    initial,
+  }: {
+    page: Page;
+    projectApi: ProjectApi;
+    initial: PostApiV1ConversationParticipantComparisonsReadResponse;
+  }) {
+    projectApi.conversationType = "prioritizing";
+    projectApi.comparisonMethod = comparisonMethod;
+    projectApi.allowSignedRead = true;
+    await provisionSignedInDevice(page);
+    const writes: unknown[] = [];
+    await page.route("**/participant/onboarding/status", (route) =>
+      route.fulfill({ json: { status: "ready" } }),
+    );
+    await page.route("**/participant/comparisons/read", (route) =>
+      route.fulfill({
+        json: writes.length
+          ? {
+              ...comparisonBallot([writes.length === 1 ? earlier : revised]),
+              revision: (writes.length === 1 ? "d" : "e").repeat(64),
+              operationConfirmed: true,
+              next: later.set,
+            }
+          : initial,
+      }),
+    );
+    await page.route("**/participant/comparisons/change", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { success: true } });
+    });
+    return writes;
+  }
+
+  test(`${comparisonMethod} allows a quick correction even if the first answer has already saved`, async ({
+    page,
+    projectApi,
+  }) => {
+    const writes = await prepareOpenComparisons({
+      page,
+      projectApi,
+      initial: { ...comparisonBallot([]), next: earlier.set },
+    });
+    await page.clock.install();
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    const first = page.getByRole("radio", {
+      name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
+    });
+    await expect(first).toBeEnabled();
+    await page.clock.pauseAt(
+      new Date(await page.evaluate(() => Date.now() + 1000)),
+    );
+    const saved = page.waitForResponse("**/participant/comparisons/read");
+    await first.click();
+    if (comparisonMethod === "bws")
+      await page.getByRole("radio", { name: /Least: Buses/ }).click();
+    await saved;
+    await page.clock.runFor(600);
+    const replacement = page.getByRole("radio", {
+      name: comparisonMethod === "bws" ? /Most: Gardens/ : /Buses/,
+    });
+    await replacement.click();
+    await expect
+      .poll(() => writes)
+      .toMatchObject([
+        { position: 0, answer: earlier },
+        { position: 0, answer: revised },
+      ]);
+    await page.clock.runFor(500);
+    await expect(replacement).toBeChecked();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.clock.resume();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await page
+      .getByRole("button", { name: en.authoring_previous, exact: true })
+      .click();
+    await expect(replacement).toBeChecked();
+    await first.click();
+    await expect(
+      page.getByRole("dialog", {
+        name: en.participant_comparison_change_title,
+      }),
+    ).toBeVisible();
+    expect(writes).toHaveLength(2);
+  });
+
+  test(`open ${comparisonMethod} asks before changing or withdrawing a saved answer`, async ({
+    page,
+    projectApi,
+  }) => {
+    const writes = await prepareOpenComparisons({
+      page,
+      projectApi,
+      initial: comparisonBallot([earlier, later]),
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    const previous = page.getByRole("button", {
+      name: en.authoring_previous,
+      exact: true,
+    });
+    await previous.click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await previous.click();
+    await expect(page.getByText("Trees", { exact: true })).toBeVisible();
+    const replacement = page.getByRole("radio", {
+      name: comparisonMethod === "bws" ? /Most: Gardens/ : /Buses/,
+    });
+    await replacement.click();
+    const change = page.getByRole("dialog", {
+      name: en.participant_comparison_change_title,
+    });
+    await expect(change).toContainText(
+      en.participant_comparison_discard.replace("{count}", "1"),
+    );
+    await change
+      .getByRole("button", { name: en.project_create_cancel })
+      .click();
+    await expect(replacement).not.toBeChecked();
+    await expect(
+      page.getByRole("radio", { name: /Trees/, checked: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: en.authoring_next, exact: true })
+      .click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await page.getByRole("radio", { checked: true }).first().press("Space");
+    const withdraw = page.getByRole("dialog", {
+      name: en.participant_comparison_withdraw_title,
+    });
+    await expect(withdraw).toBeVisible();
+    expect(writes).toHaveLength(0);
+    await withdraw.getByRole("button", { name: en.auth_confirm }).click();
+    await expect
+      .poll(() => writes)
+      .toMatchObject([{ position: 1, answer: null, discardCount: 0 }]);
+    await expect(withdraw).toBeHidden();
+    await previous.click();
+    await replacement.click();
+    await expect(change).toBeVisible();
+    await expect(change).not.toContainText(
+      en.participant_comparison_discard.replace("{count}", "1"),
+    );
+    await change.getByRole("button", { name: en.auth_confirm }).click();
+    await expect
+      .poll(() => writes.at(1))
+      .toMatchObject({
+        position: 0,
+        answer: revised,
+        discardCount: 0,
+      });
+  });
+
+  test(`closed ${comparisonMethod} withdrawal preserves the next answer after a lost reply`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "prioritizing";
+    projectApi.comparisonMethod = comparisonMethod;
+    projectApi.conversationClosed = true;
+    projectApi.allowSignedRead = true;
+    await provisionSignedInDevice(page);
+    const writes: unknown[] = [];
+    const checks: unknown[] = [];
+    await page.route("**/participant/comparisons/read", (route) => {
+      const answers = [earlier, later].slice(writes.length);
+      return route.fulfill({ json: comparisonBallot(answers) });
+    });
+    await page.route("**/vote/withdraw/status", (route) =>
+      route.fulfill({ json: { available: true, closeEpoch: firstVersion } }),
+    );
+    await page.route("**/vote/withdraw", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.abort("connectionreset");
+    });
+    await page.route("**/vote/withdraw/outcome", (route) => {
+      checks.push(route.request().postDataJSON());
+      return route.fulfill({ json: { withdrawn: checks.length > 1 } });
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    const previous = page.getByRole("button", {
+      name: en.authoring_previous,
+      exact: true,
+    });
+    await previous.click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await previous.click();
+    await expect(page.getByText("Trees", { exact: true })).toBeVisible();
+    const selected = page.getByRole("radio", { checked: true });
+    await expect(selected.first()).toBeEnabled();
+    await expect(
+      page.getByRole("radio", { checked: false }).first(),
+    ).toBeDisabled();
+    await selected.first().press("Space");
+    const dialog = page.getByRole("dialog", {
+      name: en.participant_comparison_withdraw_title,
+    });
+    const confirm = dialog.getByRole("button", { name: en.auth_confirm });
+    await confirm.click();
+    await dialog
+      .getByRole("button", { name: en.project_create_check_again })
+      .click();
+    await expect(dialog).toBeHidden();
+    await expect(selected).toHaveCount(0);
+    await expect(page.getByRole("radio").first()).toBeDisabled();
+    await expect(
+      page.getByRole("group", {
+        name:
+          comparisonMethod === "bws"
+            ? en.participant_comparison_bws_prompt
+            : en.participant_comparison_pairwise_prompt,
+        exact: true,
+      }),
+    ).toBeFocused();
+    await page
+      .getByRole("button", { name: en.authoring_next, exact: true })
+      .click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await expect(selected.first()).toBeEnabled();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      target: { kind: "comparison", position: 0, revision: "a".repeat(64) },
+    });
+    expect(checks).toEqual([writes[0], writes[0]]);
+    await selected.last().click();
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    await expect(selected).toHaveCount(0);
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({
+      target: { kind: "comparison", position: 0, revision: "b".repeat(64) },
+    });
+    expect(checks.at(-1)).toEqual(writes[1]);
+  });
+
   test(`${comparisonMethod} shows attribution and Report only in statement details`, async ({
     page,
     projectApi,

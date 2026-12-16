@@ -1,21 +1,4 @@
 <template>
-  <ClosedVoteWithdrawal
-    v-if="
-      conversationData?.metadata.isClosed === true &&
-      (conversationData.metadata.conversationType === 'polis' ||
-        (conversationData.metadata.conversationType === 'prioritizing' &&
-          conversationData.metadata.prioritizationType === 'comparisons' &&
-          conversationData.metadata.comparisonMethod === 'bws')) &&
-      conversationData.metadata.isFinalizing !== true
-    "
-    :key="conversationData.metadata.conversationSlugId"
-    :conversation-slug-id="conversationData.metadata.conversationSlugId"
-    :method="
-      conversationData.metadata.conversationType === 'polis'
-        ? 'polis'
-        : conversationData.metadata.prioritizationType
-    "
-  />
   <ComparisonVotingTab
     v-if="
       conversationData !== undefined &&
@@ -39,7 +22,6 @@
 </template>
 
 <script setup lang="ts">
-import ClosedVoteWithdrawal from "src/components/post/ClosedVoteWithdrawal.vue";
 import ComparisonVotingTab from "src/components/post/comparison/ComparisonVotingTab.vue";
 import ConversationCommentTab from "src/components/post/ConversationCommentTab.vue";
 import type { OpinionEditRequest } from "src/composables/opinion/types";

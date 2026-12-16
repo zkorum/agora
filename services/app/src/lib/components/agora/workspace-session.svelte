@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     createQuery,
+    matchQuery,
     type QueryFilters,
     skipToken,
     useQueryClient,
@@ -25,6 +26,7 @@
     refreshActiveSession,
   } from "#lib/api/active-session.js";
   import { resetActivityReports } from "#lib/api/activity-report-cache.js";
+  import { isUncertainWrite } from "#lib/api/api-request-error.js";
   import {
     deviceSessionsKey,
     logoutEverywhere,
@@ -90,6 +92,7 @@
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { setupDialogHistory } from "./dialog-history.js";
+  import { showGuestSignInSuccess } from "./guest-sign-in-feedback.js";
   import LiveDeletionDialog from "./live-deletion-dialog.svelte";
   import { createLiveRefresh, provideLiveRefresh } from "./live-refresh.js";
   import {
@@ -158,6 +161,7 @@
   });
   provideLiveRefresh(liveRefresh);
   let initialized = $state(false);
+  let online = $state(true);
   let sessionChanged = $state(false);
   let accountDeletionWorking = $state(false);
   let deletionToCheck = $state<string>();
@@ -218,6 +222,35 @@
   let verifying = $state(false);
   let logoutUnconfirmed = $state(false);
   let pendingLogoutAll = $state<string>();
+  let currentLogoutOwner: string | undefined;
+  let sessionEnded = $state(false);
+  let wasSignedIn = false;
+  onMount(() => {
+    if (!client) return;
+    const { queryKey } = activeSessionOptions({ client });
+    wasSignedIn = queryClient.getQueryData(queryKey)?.kind === "signed-in";
+    // Only a confirmed transition counts. A failed refresh can leave the
+    // previous account cached through multiple focus/reconnect attempts.
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== "updated" ||
+        event.action.type !== "success" ||
+        !matchQuery({ queryKey, exact: true }, event.query)
+      )
+        return;
+      const current = queryClient.getQueryData(queryKey);
+      if (current?.kind === "signed-out") {
+        if (wasSignedIn && !signingOut && !blocked && !accountDeletionWorking)
+          sessionEnded = true;
+      } else sessionEnded = false;
+      wasSignedIn = current?.kind === "signed-in";
+      if (
+        current?.kind === "guest" ||
+        (current?.kind === "signed-in" && current.userId !== currentLogoutOwner)
+      )
+        currentLogoutOwner = undefined;
+    });
+  });
   const requiresReload = $derived(
     sessionChanged || session.error instanceof SessionChangedError,
   );
@@ -283,6 +316,9 @@
   function onDeviceLogout(event: StorageEvent) {
     if (event.key !== deviceLogoutStorageKey || !event.newValue || !client)
       return;
+    wasSignedIn = false;
+    sessionEnded = false;
+    currentLogoutOwner = undefined;
     // Don't reset the identity under a signed deletion check. Its completion
     // must either retire this account or revalidate the session first.
     if (
@@ -725,7 +761,11 @@
             attemptId: pending.attemptId,
           }),
         );
-        if (pendingSignup !== pending || current.userId !== signedInUserId)
+        if (
+          lifetime.signal.aborted ||
+          pendingSignup !== pending ||
+          current.userId !== signedInUserId
+        )
           return;
         if (outcome.kind === "cancelled") {
           pendingSignup = undefined;
@@ -743,6 +783,7 @@
           clearStatementDrafts({ kind: "user", userId: pending.guestUserId });
           pendingSignup = undefined;
           storePendingSignup(undefined);
+          showGuestSignInSuccess(outcome.kind);
           finishAuthentication({
             userId: current.userId,
             returnTo: pending.returnTo,
@@ -881,6 +922,29 @@
     }
   }
 
+  async function confirmLogout({
+    scope,
+    visit,
+  }: {
+    scope: "current" | "all";
+    visit: string;
+  }) {
+    if (
+      lifetime.signal.aborted ||
+      session.data?.kind === "signed-in" ||
+      session.data?.kind === "guest" ||
+      requiresReload
+    )
+      return;
+    wasSignedIn = false;
+    if (scope === "all")
+      showSuccessToast({ id: "logout-all", message: m.sessions_all_done() });
+    else if (currentLogoutOwner)
+      showSuccessToast({ id: "logout-current", message: m.auth_logout_done() });
+    currentLogoutOwner = undefined;
+    await leaveSettingsAfterLogout(visit);
+  }
+
   async function logoutAll({
     operationId,
     userId,
@@ -892,6 +956,7 @@
       return;
     const visit = page.url.href;
     signingOut = true;
+    currentLogoutOwner = undefined;
     cancelLogin();
     pendingSignup = undefined;
     storePendingSignup(undefined);
@@ -915,14 +980,7 @@
       logoutUnconfirmed = false;
       drafts.retireUser();
       await finishLogout(queryClient);
-      if (
-        lifetime.signal.aborted ||
-        session.data?.kind === "signed-in" ||
-        requiresReload
-      )
-        return;
-      showSuccessToast({ id: "logout-all", message: m.sessions_all_done() });
-      await leaveSettingsAfterLogout(visit);
+      await confirmLogout({ scope: "all", visit });
     } catch (error) {
       if (lifetime.signal.aborted) return;
       reportSessionError(error);
@@ -934,10 +992,11 @@
     }
   }
 
-  async function logout() {
+  async function logout(owner: string) {
     if (!client || signingOut || accountDeletionWorking || deletionToCheck)
       return;
     const visit = page.url.href;
+    currentLogoutOwner = owner;
     signingOut = true;
     signIn = undefined;
     pendingSignup = undefined;
@@ -945,9 +1004,10 @@
     try {
       await logoutActiveSession({ client, queryClient });
       drafts.retireUser();
-      await leaveSettingsAfterLogout(visit);
+      await confirmLogout({ scope: "current", visit });
     } catch (cause) {
       reportSessionError(cause);
+      if (!isUncertainWrite(cause)) currentLogoutOwner = undefined;
       // A dropped logout reply may have revoked this session. Hide the old
       // identity until a fresh read, without replaying the logout mutation.
       markLogoutUnconfirmed();
@@ -1011,8 +1071,8 @@
       logoutUnconfirmed = false;
       if (refreshed.kind === "signed-out") {
         notifyDeviceLogout();
-        await leaveSettingsAfterLogout(visit);
-      }
+        await confirmLogout({ scope: "current", visit });
+      } else currentLogoutOwner = undefined;
     } catch (cause) {
       reportSessionError(cause);
     }
@@ -1221,7 +1281,7 @@
         reportError: reportSessionError,
         logout(scope) {
           if (owner !== signedInUserId) return;
-          if (scope === "current") void logout();
+          if (scope === "current") void logout(owner);
           else
             void logoutAll({ operationId: crypto.randomUUID(), userId: owner });
         },
@@ -1294,6 +1354,7 @@
 </script>
 
 <svelte:window
+  bind:online
   onstorage={onDeviceLogout}
   onpagehide={(event: PageTransitionEvent) => {
     if (event.persisted && (userId || session.isFetching))
@@ -1313,6 +1374,46 @@
     retry={resumeSession}
   />
 {/if}
+
+{#snippet workspaceStatus()}
+  {@const ended = sessionEnded && signedOut && !blocked && !signingOut}
+  {#if !online || ended}
+    <div
+      class="
+        flex max-h-1/3 shrink-0 flex-wrap items-center justify-center gap-x-4
+        overflow-auto px-3 py-1 text-sm wrap-anywhere text-ink-dark
+      "
+    >
+      {#if !online}
+        <p role="status" class="flex items-center gap-2 py-1">
+          <span
+            class="icon-[lucide--wifi-off] size-4 shrink-0"
+            aria-hidden="true"
+          ></span>
+          {m.workspace_offline()}
+        </p>
+      {/if}
+      {#if ended}
+        <div class="flex items-center gap-2">
+          <p role="status">{m.auth_session_ended()}</p>
+          <Button
+            variant="quiet"
+            size="icon"
+            aria-label={m.project_workspace_dismiss_notification()}
+            onclick={() => {
+              sessionEnded = false;
+              document
+                .getElementById("main-content")
+                ?.focus({ preventScroll: true });
+            }}
+          >
+            <span class="icon-[lucide--x] size-4" aria-hidden="true"></span>
+          </Button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet status(compact: boolean)}
   <div class="grid gap-1 text-sm text-ink-light">
@@ -1447,6 +1548,7 @@
     {
       deletion,
       historyScope,
+      workspaceStatus,
       sessionUnavailable: initialized && (!client || initialCheckFailed),
       retrySession:
         client && !session.isFetching ? () => void retry() : undefined,
@@ -1477,7 +1579,7 @@
               open: true,
             }).href,
             organizationsHref: organizationsHref(),
-            logout: () => void logout(),
+            logout: account.sessionActions.logout.bind(undefined, "current"),
           }
         : undefined,
       onlogin: canLogin ? (target) => void login(target) : undefined,

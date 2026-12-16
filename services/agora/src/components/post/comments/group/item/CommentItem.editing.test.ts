@@ -87,6 +87,7 @@ it("attaches the exact native card and content refs to an edit request", () => {
     conversationOrganizationName: "",
     votingUtilities: {
       userVotes: [],
+      requestWithdrawal: undefined,
       castVote: () => Promise.resolve(undefined),
     },
     onViewAnalysis: () => {},

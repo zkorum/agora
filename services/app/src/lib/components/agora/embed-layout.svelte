@@ -137,6 +137,7 @@
       </div>
     </ConversationActionMenu>
   </header>
+  {#if !preview}{@render auth.workspaceStatus?.()}{/if}
   {#if typeof auth.accountStatus === "function"}
     {@render auth.accountStatus(false)}
   {:else if !preview && auth.sessionUnavailable}

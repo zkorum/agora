@@ -30,6 +30,7 @@
     compactPage,
     account,
     accountStatus,
+    workspaceStatus,
     projects,
     oncreateproject,
     accountActions,
@@ -514,6 +515,7 @@
         {/if}
       </header>
     </div>
+    {@render workspaceStatus?.()}
     <!-- Keep absolutely positioned descendants, including sr-only form labels,
          inside this scrollport rather than letting them extend the document. -->
     <main

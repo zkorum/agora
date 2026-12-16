@@ -142,13 +142,16 @@ test("logout clears a pending invitation in both tabs and a different account se
     await expect(tab.getByText(pending.email, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /river_reader/u }).click();
   await page.getByRole("menuitem", { name: fr.app_account_logout }).click();
+  await expect(page.getByText(fr.auth_logout_done)).toBeVisible();
   for (const tab of tabs) {
     await expect(
       tab.getByRole("region", { name: fr.auth_login_required }),
     ).toBeVisible();
     await expect(tab.getByText(pending.email)).toHaveCount(0);
+    await expect(tab.getByText(fr.auth_session_ended)).toHaveCount(0);
     await expect(tab).toHaveURL(address);
   }
+  await expect(second.getByText(fr.auth_logout_done)).toHaveCount(0);
   session = {
     kind: "signed-in",
     userId: "347e313a-0a79-4628-b0a2-9053fd1f733f",

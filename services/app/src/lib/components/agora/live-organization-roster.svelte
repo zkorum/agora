@@ -21,6 +21,7 @@
   import Button from "$ui/shared/button.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import type { OrganizationRole } from "../../../../../shared/src/organizationAccess.js";
   import LiveOrganizationRosterActions from "./live-organization-roster-actions.svelte";
@@ -161,8 +162,10 @@
     });
     recheckSelfAccess({ userId, organizationSlugId });
     if (!left) void query.refetch();
-    else if (navigating.type === null)
+    else if (navigating.type === null) {
+      showSuccessToast({ id: "organization-left", message: m.org_left() });
       void goto(organizationsHref(), { replace: true });
+    }
   }
 </script>
 

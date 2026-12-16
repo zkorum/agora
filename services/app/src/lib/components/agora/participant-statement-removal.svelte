@@ -19,6 +19,7 @@
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { getProjectManagementSession } from "./project-management-session.js";
   import type { RemovalReview } from "./statement-removal.js";
@@ -123,6 +124,11 @@
       if (signal.aborted) return;
       uncertain = !confirmed;
       if (confirmed) {
+        const { target } = body;
+        showSuccessToast({
+          id: `statement-${target.kind === "opinion" ? target.opinionSlugId : target.itemSlugId}`,
+          message: m.participant_statement_deleted(),
+        });
         review.removed?.();
         refresh();
         await close();

@@ -1577,6 +1577,7 @@ export async function lockRankingScoringConfig({
     const rows = await db
         .select({
             id: rankingConversationConfigTable.id,
+            rankingMode: rankingConversationConfigTable.rankingMode,
             scoringInputRevision:
                 rankingConversationConfigTable.scoringInputRevision,
         })

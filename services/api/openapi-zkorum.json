@@ -42653,12 +42653,70 @@
                                         "type": "string",
                                         "format": "uuid",
                                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "target": {
+                                        "oneOf": [
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "mapping"
+                                                        ]
+                                                    },
+                                                    "opinionSlugId": {
+                                                        "type": "string",
+                                                        "maxLength": 10
+                                                    }
+                                                },
+                                                "required": [
+                                                    "kind",
+                                                    "opinionSlugId"
+                                                ],
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "comparison"
+                                                        ]
+                                                    },
+                                                    "position": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    },
+                                                    "revision": {
+                                                        "type": "string",
+                                                        "minLength": 64,
+                                                        "maxLength": 64
+                                                    },
+                                                    "operationId": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "kind",
+                                                    "position",
+                                                    "revision",
+                                                    "operationId"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        ]
                                     }
                                 },
                                 "required": [
                                     "conversationSlugId",
                                     "closeEpoch",
-                                    "expectedViewerId"
+                                    "expectedViewerId",
+                                    "target"
                                 ],
                                 "additionalProperties": false
                             }
@@ -42695,49 +42753,136 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "conversationSlugId": {
-                                        "type": "string",
-                                        "maxLength": 10
-                                    },
-                                    "closeEpoch": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                    },
-                                    "expectedViewerId": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                    },
-                                    "qvCommand": {
+                                "oneOf": [
+                                    {
                                         "type": "object",
                                         "properties": {
-                                            "commandId": {
+                                            "conversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
+                                            "closeEpoch": {
                                                 "type": "string",
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             },
-                                            "expectedResponseRevision": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
+                                            "expectedViewerId": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "target": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "mapping"
+                                                                ]
+                                                            },
+                                                            "opinionSlugId": {
+                                                                "type": "string",
+                                                                "maxLength": 10
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "kind",
+                                                            "opinionSlugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "comparison"
+                                                                ]
+                                                            },
+                                                            "position": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "maximum": 9007199254740991
+                                                            },
+                                                            "revision": {
+                                                                "type": "string",
+                                                                "minLength": 64,
+                                                                "maxLength": 64
+                                                            },
+                                                            "operationId": {
+                                                                "type": "string",
+                                                                "format": "uuid",
+                                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "kind",
+                                                            "position",
+                                                            "revision",
+                                                            "operationId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
                                             }
                                         },
                                         "required": [
-                                            "commandId",
-                                            "expectedResponseRevision"
+                                            "conversationSlugId",
+                                            "closeEpoch",
+                                            "expectedViewerId",
+                                            "target"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "conversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
+                                            "closeEpoch": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "expectedViewerId": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "qvCommand": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "commandId": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                    },
+                                                    "expectedResponseRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    }
+                                                },
+                                                "required": [
+                                                    "commandId",
+                                                    "expectedResponseRevision"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "required": [
+                                            "conversationSlugId",
+                                            "closeEpoch",
+                                            "expectedViewerId"
                                         ],
                                         "additionalProperties": false
                                     }
-                                },
-                                "required": [
-                                    "conversationSlugId",
-                                    "closeEpoch",
-                                    "expectedViewerId"
-                                ],
-                                "additionalProperties": false
+                                ]
                             }
                         }
                     }

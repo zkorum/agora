@@ -6346,6 +6346,15 @@ export type PostApiV1VoteWithdrawOutcomeData = {
         conversationSlugId: string;
         closeEpoch: string;
         expectedViewerId: string;
+        target: {
+            kind: 'mapping';
+            opinionSlugId: string;
+        } | {
+            kind: 'comparison';
+            position: number;
+            revision: string;
+            operationId: string;
+        };
     };
     path?: never;
     query?: never;
@@ -6365,6 +6374,19 @@ export type PostApiV1VoteWithdrawOutcomeResponse = PostApiV1VoteWithdrawOutcomeR
 
 export type PostApiV1VoteWithdrawData = {
     body: {
+        conversationSlugId: string;
+        closeEpoch: string;
+        expectedViewerId: string;
+        target: {
+            kind: 'mapping';
+            opinionSlugId: string;
+        } | {
+            kind: 'comparison';
+            position: number;
+            revision: string;
+            operationId: string;
+        };
+    } | {
         conversationSlugId: string;
         closeEpoch: string;
         expectedViewerId: string;

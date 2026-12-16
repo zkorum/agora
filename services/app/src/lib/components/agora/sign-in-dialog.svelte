@@ -42,6 +42,7 @@
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
+  import { showGuestSignInSuccess } from "./guest-sign-in-feedback.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import AccountSetup from "./sign-in-account-setup.svelte";
@@ -666,6 +667,7 @@
         }
         if (result.kind === "merged") restoreDrafts?.(result);
         storePendingSignup(undefined);
+        showGuestSignInSuccess(result.kind);
         onauthenticated({ userId: result.userId });
         onclose();
         return;

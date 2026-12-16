@@ -597,7 +597,10 @@ export async function clearClosedQvBallot({
     tx: PostgresTransaction;
     userId: string;
     conversationId: number;
-    request: z.infer<typeof Dto.closedVoteWithdrawalRequest>;
+    request: Exclude<
+        z.infer<typeof Dto.closedVoteWithdrawalRequest>,
+        { target: unknown }
+    >;
     now: Date;
 }): Promise<boolean> {
     const responses = await buildQvOwnerResponseQuery({

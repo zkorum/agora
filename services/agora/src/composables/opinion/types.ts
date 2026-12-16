@@ -33,6 +33,7 @@ export interface OpinionVoteParams {
 
 export interface OpinionVotingUtilities {
   userVotes: readonly UserVote[];
+  requestWithdrawal: ((vote: UserVote) => void) | undefined;
   castVote: (
     params: OpinionVoteParams
   ) => Promise<CastVoteResponse | undefined>;

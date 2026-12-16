@@ -21,6 +21,7 @@
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import EditorDialog from "./editor-dialog.svelte";
   import {
@@ -116,6 +117,15 @@
     shown = false;
     await refreshAfterRemoval({ cache, userId, target: value });
     if (!current(generation) || navigating.type !== null) return;
+    if (value.kind !== "draft") {
+      showSuccessToast({
+        id: `${value.kind}-deleted`,
+        message:
+          value.kind === "project"
+            ? m.project_deleted()
+            : m.conversation_deleted(),
+      });
+    }
     await goto(
       value.kind === "project"
         ? manageHref()

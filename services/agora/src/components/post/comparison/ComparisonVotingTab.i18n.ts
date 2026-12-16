@@ -10,9 +10,6 @@ export interface ComparisonVotingTabTranslations {
   complete: string;
   completeMessage: string;
   viewMyRanking: string;
-  redoRanking: string;
-  redoConfirmTitle: string;
-  redoConfirmMessage: string;
   noStatements: string;
   needMoreStatements: string;
   savingError: string;
@@ -49,10 +46,6 @@ export const comparisonVotingTabTranslations: Record<
     completeMessage:
       "Your ranking has been saved. View it in the analysis tab.",
     viewMyRanking: "View My Ranking",
-    redoRanking: "Redo ranking",
-    redoConfirmTitle: "Redo ranking?",
-    redoConfirmMessage:
-      "This will reset all your comparisons. You'll start from the beginning.",
     noStatements: "No statements to rank yet.",
     needMoreStatements: "At least 2 statements are needed for ranking.",
     savingError: "Failed to save your ranking. Please try again.",
@@ -89,10 +82,6 @@ export const comparisonVotingTabTranslations: Record<
     completeMessage:
       "Ihre Rangfolge wurde gespeichert. Sehen Sie sie im Reiter Analyse.",
     viewMyRanking: "Meine Rangfolge ansehen",
-    redoRanking: "Rangfolge neu festlegen",
-    redoConfirmTitle: "Rangfolge neu festlegen?",
-    redoConfirmMessage:
-      "Dies setzt alle Ihre Vergleiche zurück. Sie beginnen von Neuem.",
     noStatements: "Noch keine Aussagen zum Rangordnen.",
     needMoreStatements:
       "Für die Rangfolge sind mindestens 2 Aussagen erforderlich.",
@@ -128,10 +117,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "रैंकिंग पूरी हुई!",
     completeMessage: "आपकी रैंकिंग सहेज ली गई है। इसे विश्लेषण टैब में देखें।",
     viewMyRanking: "मेरी रैंकिंग देखें",
-    redoRanking: "रैंकिंग फिर से तय करें",
-    redoConfirmTitle: "रैंकिंग फिर से तय करें?",
-    redoConfirmMessage:
-      "इससे आपकी सभी तुलनाएँ रीसेट हो जाएंगी। आप शुरुआत से शुरू करेंगे।",
     noStatements: "अभी कोई कथन नहीं है जिसे रैंक किया जाए।",
     needMoreStatements: "रैंकिंग के लिए कम से कम 2 कथनों की आवश्यकता है।",
     savingError: "आपकी रैंकिंग सहेजी नहीं जा सकी। कृपया फिर कोशिश करें।",
@@ -162,10 +147,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "اكتمل الترتيب!",
     completeMessage: "تم حفظ ترتيبك. اعرضه في تبويب التحليل.",
     viewMyRanking: "عرض ترتيبي",
-    redoRanking: "إعادة الترتيب",
-    redoConfirmTitle: "إعادة الترتيب؟",
-    redoConfirmMessage:
-      "سيؤدي هذا إلى إعادة تعيين جميع مقارناتك. ستبدأ من البداية.",
     noStatements: "لا توجد عبارات للترتيب بعد.",
     needMoreStatements: "يلزم 2 عبارات على الأقل للترتيب.",
     savingError: "فشل حفظ ترتيبك. يرجى المحاولة مرة أخرى.",
@@ -200,10 +181,6 @@ export const comparisonVotingTabTranslations: Record<
     completeMessage:
       "Su clasificación ha sido guardada. Consúltela en la pestaña de análisis.",
     viewMyRanking: "Ver mi clasificación",
-    redoRanking: "Rehacer clasificación",
-    redoConfirmTitle: "¿Rehacer clasificación?",
-    redoConfirmMessage:
-      "Esto restablecerá todas sus comparaciones. Empezará desde el principio.",
     noStatements: "Aún no hay declaraciones para clasificar.",
     needMoreStatements:
       "Se necesitan al menos 2 declaraciones para la clasificación.",
@@ -239,10 +216,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "رتبه‌بندی کامل شد!",
     completeMessage: "رتبه‌بندی شما ذخیره شد. آن را در تب تحلیل مشاهده کنید.",
     viewMyRanking: "مشاهده رتبه‌بندی من",
-    redoRanking: "انجام مجدد رتبه‌بندی",
-    redoConfirmTitle: "رتبه‌بندی مجدد؟",
-    redoConfirmMessage:
-      "این کار همه مقایسه‌های شما را بازنشانی می‌کند. از ابتدا شروع خواهید کرد.",
     noStatements: "هنوز گزاره‌ای برای رتبه‌بندی وجود ندارد.",
     needMoreStatements: "حداقل ۲ گزاره برای رتبه‌بندی لازم است.",
     savingError: "ذخیره رتبه‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.",
@@ -276,9 +249,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "הדירוג הושלם!",
     completeMessage: "הדירוג שלכם נשמר. צפו בו בלשונית הניתוח.",
     viewMyRanking: "הצגת הדירוג שלי",
-    redoRanking: "דירוג מחדש",
-    redoConfirmTitle: "לדרג מחדש?",
-    redoConfirmMessage: "פעולה זו תאפס את כל ההשוואות. תתחילו מההתחלה.",
     noStatements: "אין עדיין הצהרות לדירוג.",
     needMoreStatements: "נדרשות לפחות 2 הצהרות לדירוג.",
     savingError: "שמירת הדירוג נכשלה. אנא נסו שוב.",
@@ -313,10 +283,6 @@ export const comparisonVotingTabTranslations: Record<
     completeMessage:
       "Votre classement a été enregistré. Consultez-le dans l'onglet analyse.",
     viewMyRanking: "Voir mon classement",
-    redoRanking: "Refaire le classement",
-    redoConfirmTitle: "Refaire le classement ?",
-    redoConfirmMessage:
-      "Cela réinitialisera toutes vos comparaisons. Vous recommencerez depuis le début.",
     noStatements: "Pas encore de propositions à classer.",
     needMoreStatements:
       "Au moins 2 propositions sont nécessaires pour le classement.",
@@ -351,9 +317,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "排名完成！",
     completeMessage: "您的排名已保存。在分析标签中查看。",
     viewMyRanking: "查看我的排名",
-    redoRanking: "重新排名",
-    redoConfirmTitle: "重新排名？",
-    redoConfirmMessage: "这将重置所有比较。您将从头开始。",
     noStatements: "暂无可排名的意见。",
     needMoreStatements: "至少需要2条意见才能排名。",
     savingError: "保存排名失败，请重试。",
@@ -386,9 +349,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "排名完成！",
     completeMessage: "您的排名已儲存。在分析標籤中查看。",
     viewMyRanking: "查看我的排名",
-    redoRanking: "重新排名",
-    redoConfirmTitle: "重新排名？",
-    redoConfirmMessage: "這將重置所有比較。您將從頭開始。",
     noStatements: "暫無可排名的意見。",
     needMoreStatements: "至少需要2條意見才能排名。",
     savingError: "儲存排名失敗，請重試。",
@@ -422,10 +382,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "ランキング完了！",
     completeMessage: "ランキングが保存されました。分析タブで確認できます。",
     viewMyRanking: "マイランキングを見る",
-    redoRanking: "ランキングをやり直す",
-    redoConfirmTitle: "ランキングをやり直しますか？",
-    redoConfirmMessage:
-      "すべての比較がリセットされます。最初からやり直します。",
     noStatements: "まだランク付けする意見がありません。",
     needMoreStatements: "ランク付けには少なくとも2つの意見が必要です。",
     savingError: "ランキングの保存に失敗しました。もう一度お試しください。",
@@ -459,10 +415,6 @@ export const comparisonVotingTabTranslations: Record<
     complete: "Рейтинг аякталды!",
     completeMessage: "Рейтингиңиз сакталды. Аны анализ өтмөгүнөн көрүңүз.",
     viewMyRanking: "Менин рейтингимди көрүү",
-    redoRanking: "Рейтингди кайра жасоо",
-    redoConfirmTitle: "Рейтингди кайра жасоо?",
-    redoConfirmMessage:
-      "Бул бардык салыштырууларыңызды кайра баштайт. Башынан баштайсыз.",
     noStatements: "Рейтинг үчүн билдирүүлөр жок.",
     needMoreStatements: "Рейтинг үчүн кеминде 2 билдирүү керек.",
     savingError: "Рейтингди сактоо ишке ашкан жок. Кайра аракет кылыңыз.",
@@ -497,9 +449,6 @@ export const comparisonVotingTabTranslations: Record<
     completeMessage:
       "Ваш рейтинг сохранён. Просмотрите его во вкладке анализа.",
     viewMyRanking: "Посмотреть мой рейтинг",
-    redoRanking: "Повторить ранжирование",
-    redoConfirmTitle: "Повторить ранжирование?",
-    redoConfirmMessage: "Это сбросит все ваши сравнения. Вы начнёте сначала.",
     noStatements: "Пока нет утверждений для ранжирования.",
     needMoreStatements: "Для ранжирования необходимо минимум 2 утверждения.",
     savingError: "Не удалось сохранить ваш рейтинг. Попробуйте ещё раз.",

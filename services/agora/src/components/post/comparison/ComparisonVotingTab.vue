@@ -66,15 +66,6 @@
         class="view-ranking-btn"
         @click="props.onViewAnalysis()"
       />
-      <q-btn
-        flat
-        no-caps
-        color="primary"
-        :label="t('redoRanking')"
-        :disable="isActionPending || isParticipationDisabled"
-        style="align-self: flex-start"
-        @click="handleRedoRanking"
-      />
     </div>
 
     <!-- Not enough statements -->
@@ -289,7 +280,6 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import { storeToRefs } from "pinia";
-import { useQuasar } from "quasar";
 import AnalysisActionButton from "src/components/post/analysis/common/AnalysisActionButton.vue";
 import VotingSessionToolbar from "src/components/post/voting/VotingSessionToolbar.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
@@ -369,7 +359,6 @@ const candidateSetSize = getComparisonCandidateSetSize("bws");
 const isActive = ref(true);
 const ballot = ref<HTMLElement>();
 
-const $q = useQuasar();
 const { showNotifyMessage } = useNotify();
 const actionGuard = useVotingActionGuard();
 const isActionPending = actionGuard.isPending;
@@ -1221,52 +1210,6 @@ async function handleUndoClick(): Promise<void> {
       return;
     }
     if (isCurrent()) await undoLastVote(isCurrent);
-  });
-}
-
-async function handleRedoRanking(): Promise<void> {
-  await actionGuard.run(async (isCurrent) => {
-    if (isParticipationDisabled.value || instance.value === undefined) return;
-    if (participationStatus.value.status !== "ready") {
-      if (isCurrent()) await openOnboarding();
-      return;
-    }
-    const confirmed = await new Promise<boolean>((resolve) => {
-      $q.dialog({
-        title: t("redoConfirmTitle"),
-        message: t("redoConfirmMessage"),
-        cancel: true,
-        persistent: true,
-      })
-        .onOk(() => resolve(true))
-        .onDismiss(() => resolve(false));
-    });
-    if (!confirmed || !isCurrent() || instance.value === undefined) return;
-    // Snapshot for rollback
-    const context = captureSaveContext({ engine: instance.value, isCurrent });
-
-    cancelTransition();
-    const slugIds = itemList.value.map((item) => item.slugId);
-    instance.value = createComparisonEngine(slugIds);
-
-    // Save empty state, use candidateSets from response
-    try {
-      const result = await saveMutation.mutateAsync({
-        ranking: null,
-        comparisons: [],
-        isComplete: false,
-        context,
-      });
-      if (result.success && isCurrent()) {
-        engineRevision = result.revision;
-        await applySavedCandidates({
-          candidateSets: result.candidateSets,
-          isCurrent,
-        });
-      }
-    } catch {
-      // Rollback and notification are owned by the mutation.
-    }
   });
 }
 </script>

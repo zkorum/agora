@@ -19,6 +19,7 @@
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
@@ -65,6 +66,7 @@
   let receipt = $state.raw<PublishedReceipt>();
   let abandoning = $state(false);
   let pendingRefresh: readonly PublishedContributor[] = [];
+  let saveConfirmed = false;
 
   function close() {
     if (!active() || busy) return;
@@ -106,6 +108,12 @@
     if (pendingRefresh.length) return;
     visit.closeReview();
     visit.requestFocus(visit.available ? "preview" : "settings");
+    if (saveConfirmed) {
+      showSuccessToast({
+        id: "published-activity-saved",
+        message: m.published_mapping_changes_saved(),
+      });
+    }
   }
 
   async function finish() {
@@ -201,6 +209,7 @@
         return;
       }
       receipt = undefined;
+      saveConfirmed = true;
       await finish();
     } catch (error) {
       if (hasHttpStatus(error, [403, 404])) await recheckManagement();

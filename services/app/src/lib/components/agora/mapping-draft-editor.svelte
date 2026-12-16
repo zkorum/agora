@@ -65,6 +65,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
 
   import {
     htmlToCountedText,
@@ -152,6 +153,8 @@
   let operation = $state<DraftSaveOperation>();
   const busy = $derived(operation !== undefined);
   let notice = $state<string>();
+  let copyFailed = $state(false);
+  let copyAttempt = 0;
   let review = $state.raw<ReturnType<typeof compare>>();
   let mounted = true;
   const lifetime = new AbortController();
@@ -239,6 +242,7 @@
     settingsEdits.delete(settingsKey);
     review = undefined;
     notice = undefined;
+    copyFailed = false;
   }
   onDestroy(
     previewVisit.register({
@@ -450,6 +454,8 @@
     review = undefined;
     settingsEdits.delete(settingsKey);
     if (edit?.state === "refused") return;
+    notice = undefined;
+    copyFailed = false;
     if (text) edits().set(draftSlugId, { state: "refused", text });
     else edits().delete(draftSlugId);
   }
@@ -558,12 +564,25 @@
     return true;
   }
 
-  async function copyRefusedText(text: string) {
+  async function copyRefusedText() {
+    const refused = edit;
+    if (refused?.state !== "refused") return;
+    const attempt = ++copyAttempt;
+    const current = () =>
+      mounted && edit === refused && attempt === copyAttempt;
+    copyFailed = false;
+    dismissToast("clipboard-copy");
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(refused.text);
     } catch {
-      notice = m.authoring_action_failed();
+      if (current()) copyFailed = true;
+      return;
     }
+    if (current())
+      showSuccessToast({
+        id: "clipboard-copy",
+        message: m.mapping_draft_text_copied(),
+      });
   }
   function restoreAttempt() {
     if (staged?.state !== "unconfirmed") return;
@@ -1114,13 +1133,13 @@
         {m.conversation_edit_unpublished()}
       </h2>
       <p>{m.mapping_draft_statement_refused()}</p>
-      <p dir="auto" class="wrap-anywhere whitespace-pre-wrap">{edit.text}</p>
-      {#if notice}<p role="status">{notice}</p>{/if}
+      <p dir="auto" class="wrap-anywhere whitespace-pre-wrap select-text"
+        >{edit.text}</p
+      >
+      {#if copyFailed}<p role="alert">{m.mapping_draft_copy_failed()}</p>{/if}
       <div class="flex flex-wrap gap-2">
-        <Button
-          variant="neutral"
-          onclick={() => void copyRefusedText(edit.text)}
-          >{m.moderation_copy_statement()}</Button
+        <Button variant="neutral" onclick={copyRefusedText}
+          >{m.mapping_draft_copy_text()}</Button
         >
         <Button variant="neutral" onclick={discard}
           >{m.editor_discard_changes()}</Button

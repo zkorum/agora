@@ -697,12 +697,15 @@ test("a background session outage keeps the last confirmed account and the curre
   reachable = false;
   await page.clock.fastForward(31_000);
   await context.setOffline(true);
+  await expect(page.getByText(ja.workspace_offline)).toBeVisible();
   const failed = page.waitForResponse(
     (response) =>
       response.url().endsWith("/auth/session") && response.status() === 503,
   );
   await context.setOffline(false);
   await failed;
+  await expect(page.getByText(ja.workspace_offline)).toBeHidden();
+  await expect(page.getByText(ja.auth_session_ended)).toBeHidden();
   await expect(account).toBeVisible();
   await expect(
     sidebar.getByRole("button", { name: ja.auth_retry }),
@@ -712,6 +715,31 @@ test("a background session outage keeps the last confirmed account and the curre
       name: ja.project_create_projects_heading,
     }),
   ).toBeVisible();
+});
+
+test("an expired session explains the change without claiming the user logged out", async ({
+  page,
+}) => {
+  await provisionSignedInDevice(page);
+  await page.goto("/manage");
+  await expect(
+    page.getByRole("button", {
+      name: app_account_menu_for({ name: "town_reader" }),
+    }),
+  ).toBeVisible();
+  await mockSession({ page, session: { kind: "signed-out" } });
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+  const notice = page.getByText(messages.auth_session_ended);
+  await expect(notice).toBeVisible();
+  await expect(page.getByText(messages.auth_logout_done)).toHaveCount(0);
+  await page
+    .getByRole("button", {
+      name: messages.project_workspace_dismiss_notification,
+    })
+    .click();
+  await expect(notice).toBeHidden();
 });
 
 test("a restored page keeps private content hidden until the session is confirmed", async ({
@@ -801,6 +829,7 @@ test("a lost logout reply protects another open tab until a fresh session check"
     .getByRole("menuitem", { name: messages.app_account_logout })
     .click();
   await expect(other.getByText(messages.auth_session_error)).toBeVisible();
+  await expect(page.getByText(messages.auth_logout_done)).toHaveCount(0);
   await expect(project).toBeHidden();
   await mockSession({ page: other, session: { kind: "signed-out" } });
   await other.getByRole("button", { name: messages.auth_retry }).click();
@@ -811,6 +840,12 @@ test("a lost logout reply protects another open tab until a fresh session check"
     }),
   ).toBeVisible();
   await expect(project).toBeHidden();
+  await expect(other.getByText(messages.auth_logout_done)).toHaveCount(0);
+  await expect(other.getByText(messages.auth_session_ended)).toHaveCount(0);
+  await mockSession({ page, session: { kind: "signed-out" } });
+  await page.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(page.getByText(messages.auth_logout_done)).toBeVisible();
+  await expect(page.getByText(messages.auth_session_ended)).toHaveCount(0);
 });
 
 for (const httpStatus of [401, 403]) {

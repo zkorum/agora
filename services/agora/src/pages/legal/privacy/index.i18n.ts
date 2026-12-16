@@ -1261,7 +1261,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Where supported after closing, you may withdraw your entire voting contribution, not individual votes or comparisons. This excludes it from new Live calculations without erasing retained inputs or historical personalization. You cannot vote again until reopening. Withdrawing your activity survey response excludes your votes from new Live calculations. ",
+              "Where supported after closing, you can withdraw individual Mapping votes or comparison answers. QV ballots can only be withdrawn in full. New Live calculations exclude withdrawn inputs without erasing retained data or historical personalization. You cannot vote again until reopening. Withdrawing your activity survey response excludes your votes from new Live calculations. ",
             ],
           },
           {
@@ -2682,7 +2682,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Wo dies nach Abschluss möglich ist, können Sie Ihren gesamten Abstimmungsbeitrag zurückziehen, nicht einzelne Stimmen oder Vergleiche. Damit bleibt er bei neuen Live-Berechnungen unberücksichtigt; aufbewahrte Eingaben und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Wenn Sie Ihre Antworten auf die Umfrage der Aktivität zurückziehen, zählen Ihre Stimmen bei neuen Live-Berechnungen nicht mehr. ",
+              "Wo dies nach Abschluss möglich ist, können Sie einzelne Stimmen zu Aussagen oder einzelne Antworten auf Vergleiche zurückziehen. Bei der quadratischen Abstimmung können Sie nur den gesamten Stimmzettel zurückziehen. Neue Live-Berechnungen berücksichtigen zurückgezogene Eingaben nicht mehr; aufbewahrte Daten und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Wenn Sie Ihre Antworten auf die Umfrage der Aktivität zurückziehen, zählen Ihre Stimmen bei neuen Live-Berechnungen nicht mehr. ",
             ],
           },
           {
@@ -4075,7 +4075,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "जहाँ समापन के बाद सुविधा उपलब्ध है, आप अपना पूरा मतदान योगदान वापस ले सकते हैं, अलग-अलग वोट या तुलनाएँ नहीं। इससे योगदान नई लाइव गणनाओं से बाहर होता है; सुरक्षित इनपुट या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण से अपने उत्तर वापस लेने पर आपके वोट नई लाइव गणनाओं में शामिल नहीं होते। ",
+              "जहाँ समापन के बाद यह सुविधा उपलब्ध है, आप किसी एक कथन पर दिया गया वोट या किसी एक तुलना का उत्तर वापस ले सकते हैं। क्वाड्रेटिक वोटिंग में केवल पूरा मतपत्र वापस लिया जा सकता है। वापस लिए गए इनपुट नई लाइव गणनाओं में शामिल नहीं होते, लेकिन सुरक्षित डेटा या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण से अपने उत्तर वापस लेने पर आपके वोट नई लाइव गणनाओं में शामिल नहीं होते। ",
             ],
           },
           {
@@ -5449,7 +5449,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب مساهمتك التصويتية كاملة، لا أصواتًا أو مقارنات منفردة. تُستبعد بذلك من الحسابات الجديدة للنتائج الحالية دون محو المدخلات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت ردك على استبيان النشاط، فلن تُحتسب أصواتك في الحسابات الحالية الجديدة. ",
+              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب صوتك على مقترح واحد أو إجابتك عن مقارنة واحدة. أما في التصويت التربيعي فلا يمكنك سحب ورقة التصويت إلا كاملةً. تُستبعد المدخلات المسحوبة من الحسابات الجديدة للنتائج الحالية دون محو البيانات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت ردك على استبيان النشاط، فلن تُحتسب أصواتك في الحسابات الحالية الجديدة. ",
             ],
           },
           {
@@ -6873,7 +6873,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Cuando se admita después del cierre, podrá retirar toda su participación en la votación, pero no votos o comparaciones individuales. Se excluirá de los nuevos cálculos con datos actuales sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de la actividad, sus votos se excluirán de los nuevos cálculos con datos actuales. ",
+              "Cuando se admita después del cierre, podrá retirar por separado cada voto sobre una proposición o cada respuesta a una comparación. En la votación cuadrática solo podrá retirar la papeleta completa. Los nuevos cálculos con datos actuales excluirán lo retirado sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de la actividad, sus votos se excluirán de los nuevos cálculos con datos actuales. ",
             ],
           },
           {
@@ -8260,7 +8260,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "در صورت پشتیبانی پس از بسته‌شدن، می‌توانید همهٔ مشارکت رأی‌گیری خود را یکجا پس بگیرید، نه رأی یا مقایسه‌ای جداگانه را. این مشارکت از محاسبات جدید زنده کنار گذاشته می‌شود، بدون آنکه ورودی‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ خود به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان در محاسبات زندهٔ جدید لحاظ نمی‌شوند. ",
+              "اگر این امکان پس از بسته‌شدن فراهم باشد، می‌توانید رأی خود به هر گزاره یا پاسخ خود به هر مقایسه را جداگانه پس بگیرید. در رأی‌گیری درجه‌دوم فقط می‌توانید کل برگهٔ رأی را پس بگیرید. ورودی‌های پس‌گرفته‌شده از محاسبات زندهٔ جدید کنار گذاشته می‌شوند، بدون آنکه داده‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ خود به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان در محاسبات زندهٔ جدید لحاظ نمی‌شوند. ",
             ],
           },
           {
@@ -9697,7 +9697,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Lorsque cette option est disponible après la clôture, vous pouvez retirer tous vos votes ensemble, mais pas un vote ou une comparaison isolés. Ils seront exclus des nouveaux calculs sur les données actuelles sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire de l’activité, vos votes seront exclus des nouveaux calculs sur les données actuelles. ",
+              "Lorsque cette option est disponible après la clôture, vous pouvez retirer séparément chaque vote sur une proposition ou chaque réponse à une comparaison. Pour le vote quadratique, seul le retrait du bulletin entier est possible. Les nouveaux calculs sur les données actuelles excluent les éléments retirés sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire de l’activité, vos votes seront exclus des nouveaux calculs sur les données actuelles. ",
             ],
           },
           {
@@ -11076,7 +11076,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך את מלוא ההשתתפות בהצבעה, אך לא קולות או השוואות בודדים. ההצבעות יוחרגו מחישובים עדכניים חדשים בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, ההצבעות שלכם לא ייכללו בחישובים עדכניים חדשים. ",
+              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך בנפרד כל הצבעה על הצעה או כל תשובה להשוואה. בהצבעה ריבועית ניתן למשוך רק את פתק ההצבעה כולו. הנתונים שמשכתם לא ייכללו בחישובים עדכניים חדשים, בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, ההצבעות שלכם לא ייכללו בחישובים עדכניים חדשים. ",
             ],
           },
           {
@@ -12461,7 +12461,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "対応する対話では、終了後に投票内容のすべてを一括で取り消せます。個別の票や比較だけを取り消すことはできません。最新データによる今後の集計から除外されますが、保持された入力や過去の結果における個人向け表示は消去されません。再開までは再投票できません。この活動のアンケートへの回答を取り下げると、投票も最新データによる今後の集計から除外されます。 ",
+              "この機能に対応している場合、終了後に各意見への投票や各比較への回答を個別に取り消せます。二次投票では投票用紙全体の取り消しのみが可能です。取り消した内容は最新データによる今後の集計から除外されますが、保持されたデータや過去の結果における個人向け表示は消去されません。再開までは再投票できません。この活動のアンケートへの回答を取り下げると、投票も最新データによる今後の集計から除外されます。 ",
             ],
           },
           {
@@ -13872,7 +13872,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Мүмкүнчүлүк каралган учурда талкуу жабылгандан кийин добуш берүүдөгү салымыңызды толугу менен кайтарып ала аласыз, бирок айрым добуштарды же салыштырууларды өзүнчө кайтарып ала албайсыз. Салым учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жообуңузду кайтарып алсаңыз, добуштарыңыз учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт. ",
+              "Мындай мүмкүнчүлүк болсо, талкуу жабылгандан кийин ар бир билдирүүгө берген добушуңузду же ар бир салыштырууга берген жообуңузду өзүнчө кайтарып ала аласыз. Квадраттык добуш берүүдө бюллетенди толугу менен гана кайтарып алууга болот. Кайтарылып алынган маалыматтар учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жообуңузду кайтарып алсаңыз, добуштарыңыз учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт. ",
             ],
           },
           {
@@ -15278,7 +15278,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Если после закрытия доступен отзыв, можно отозвать всё своё участие в голосовании, но не отдельные голоса или сравнения. Оно исключается из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос этого мероприятия, ваши голоса не войдут в новые расчёты по текущим данным. ",
+              "Если после закрытия доступен отзыв, можно отдельно отозвать голос по каждому утверждению или ответ на каждое сравнение. При квадратичном голосовании можно отозвать только весь бюллетень целиком. Отозванные данные исключаются из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос этого мероприятия, ваши голоса не войдут в новые расчёты по текущим данным. ",
             ],
           },
           {
@@ -16624,7 +16624,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支持此功能的讨论中，关闭后可一次性撤回自己的全部投票，但不能单独撤回某一票或某次比较。今后的实时计算将不再计入这些投票，但保留的输入数据和历史个性化显示不会被清除。重新开放前不能再次投票。如果您撤回对本次活动问卷的回答，您的投票将不再计入新的实时计算。 ",
+              "在支持此功能的讨论中，关闭后可单独撤回对某条陈述的投票或对某次比较的回答。二次方投票只能撤回整张选票。今后的实时计算将不再计入已撤回的内容，但保留的数据和历史个性化显示不会被清除。重新开放前不能再次投票。如果您撤回对本次活动问卷的回答，您的投票将不再计入新的实时计算。 ",
             ],
           },
           {
@@ -17973,7 +17973,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支援此功能的討論中，關閉後可一次撤回自己的全部投票，但不能單獨撤回某一票或某次比較。今後的即時計算將不再計入這些投票，但保留的輸入資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。如果您撤回對本次活動問卷的回答，您的投票將不再計入新的即時計算。 ",
+              "在支援此功能的討論中，關閉後可單獨撤回對某則陳述的投票或對某次比較的回答。二次方投票只能撤回整張選票。今後的即時計算將不再計入已撤回的內容，但保留的資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。如果您撤回對本次活動問卷的回答，您的投票將不再計入新的即時計算。 ",
             ],
           },
           {

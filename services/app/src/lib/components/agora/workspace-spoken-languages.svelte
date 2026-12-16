@@ -52,14 +52,13 @@
       (edits.length !== current.data?.length ||
         edits.some((language) => !current.data?.includes(language))),
   );
-  let saving = $state(false);
-  let failed = $state(false);
+  let status = $state<"idle" | "saving" | "saved" | "failed">("idle");
+  const saving = $derived(status === "saving");
 
   async function save() {
     if (!changed || !selection.length || saving) return;
     const languages = [...selection];
-    saving = true;
-    failed = false;
+    status = "saving";
     try {
       await preferences.save({
         languages,
@@ -73,10 +72,9 @@
       if (!active()) return;
       queryClient.setQueryData(key, languages);
       edits = undefined;
+      status = "saved";
     } catch {
-      if (active()) failed = true;
-    } finally {
-      saving = false;
+      if (active()) status = "failed";
     }
   }
 </script>
@@ -93,7 +91,7 @@
     disabled={saving}
     onValueChange={(next: SupportedSpokenLanguageCodes[] | undefined) => {
       edits = next ?? [];
-      failed = false;
+      status = "idle";
     }}
   />
   {#if changed}
@@ -104,7 +102,7 @@
         disabled={saving}
         onclick={() => {
           edits = undefined;
-          failed = false;
+          status = "idle";
         }}>{m.project_create_cancel()}</Button
       >
       <Button
@@ -114,9 +112,18 @@
         onclick={save}>{m.conversation_settings_save()}</Button
       >
     </div>
+  {:else if status === "saved"}
+    <p
+      role="status"
+      class="mt-2 flex items-center gap-2 text-sm text-green-darkest"
+    >
+      <span class="icon-[lucide--check] size-4 shrink-0" aria-hidden="true"
+      ></span>
+      {m.settings_spoken_languages_saved()}
+    </p>
   {/if}
 {/if}
-{#if current.isError || failed}
+{#if current.isError || status === "failed"}
   <p role="alert">{m.auth_request_error()}</p>
   {#if current.isError}<Button
       variant="neutral"

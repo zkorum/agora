@@ -3996,7 +3996,26 @@ export class Dto {
                 .strict(),
         ],
     );
-    static closedVoteWithdrawalRequest =
+    static closedVoteWithdrawalOutcomeRequest =
+        Dto.closedVoteWithdrawalStatusRequest.extend({
+            closeEpoch: z.uuid(),
+            expectedViewerId: z.uuid(),
+            target: z.discriminatedUnion("kind", [
+                z.strictObject({
+                    kind: z.literal("mapping"),
+                    opinionSlugId: zodSlugId,
+                }),
+                z.strictObject({
+                    kind: z.literal("comparison"),
+                    position: z.int().nonnegative(),
+                    revision: z.string().length(64),
+                    operationId: z.uuid(),
+                }),
+            ]),
+        });
+    static closedVoteWithdrawalRequest = z.xor([
+        Dto.closedVoteWithdrawalOutcomeRequest,
+        // Only QV accepts a ballot-wide withdrawal.
         Dto.closedVoteWithdrawalStatusRequest.extend({
             closeEpoch: z.uuid(),
             expectedViewerId: z.uuid(),
@@ -4006,12 +4025,11 @@ export class Dto {
                     expectedResponseRevision: z.int().nonnegative(),
                 })
                 .optional(),
-        });
+        }),
+    ]);
     static closedVoteWithdrawalResponse = z
         .object({ success: z.literal(true) })
         .strict();
-    static closedVoteWithdrawalOutcomeRequest =
-        Dto.closedVoteWithdrawalRequest.omit({ qvCommand: true });
     static closedVoteWithdrawalOutcome = z.strictObject({
         withdrawn: z.boolean(),
     });
