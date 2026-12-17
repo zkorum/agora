@@ -24,15 +24,15 @@ used and when the next portion becomes available. Settings → AI usage shows
 this information. Other facilitators can retry a failed generation without
 seeing a personal allowance failure reason.
 
-**Before enabling paid generation**, apply V0133 and provision the `bedrock`
-row in `ai_budget_policy` on the primary. Choose an operation ceiling, a rolling
-30-day personal allowance and a platform ceiling per UTC calendar month. All
-three use integer millionths of a US dollar; `1_000_000` represents USD 1.
+Flyway V0133.1 seeds the `bedrock` row in `ai_budget_policy` on each database
+unless it already exists. The defaults are USD 2 per operation, USD 5 per user
+over a rolling 30 days and USD 100 platform-wide per UTC calendar month.
+To change the limits, run the following on the primary with amounts in
+integer millionths of a US dollar (`1_000_000` represents USD 1).
 Missing policy or unpriced model/region blocks paid calls. The separate
 `simulated` policy is initialized automatically for local testing.
 
 ```sql
--- psql variables supplied by the operator; no default spending authorization
 INSERT INTO ai_budget_policy (provider, operation_micros, user_micros, platform_micros)
 VALUES ('bedrock', :operation_micros, :user_micros, :platform_micros)
 ON CONFLICT (provider) DO UPDATE SET

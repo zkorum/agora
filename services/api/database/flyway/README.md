@@ -23,6 +23,9 @@ project addresses before retrying. After Flyway, run
 against the same primary. Verify `ranking_item_content.content` has no nulls
 before starting the updated workers and API.
 
+V0133.1 seeds the [Bedrock spending limits](../../AI_GENERATION.md#shared-ai-allowance)
+if missing. Existing limits are preserved. No manual policy insert is needed.
+
 ## Topics and survey free-text retirement
 
 Drain the API and workers that use activity surveys (analysis, scoring, credit
