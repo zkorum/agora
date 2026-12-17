@@ -3,9 +3,119 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createStructuredLogger } from "./logger.js";
-import { normalizeError, structuredEventSchema } from "./observability.js";
+import {
+    normalizeError,
+    normalizeProviderError,
+    structuredEventSchema,
+} from "./observability.js";
+import { createConversationEmailProvider } from "./provider.js";
 
 describe("privacy-safe structured logging", () => {
+    it("keeps SES diagnostics through the provider result without making an ambiguous send retryable", async () => {
+        const lines: string[] = [];
+        const log = createStructuredLogger({
+            environment: "test",
+            workerId: "worker-01",
+            level: "info",
+            destination: {
+                write(line) {
+                    lines.push(line);
+                },
+            },
+        });
+        const provider = createConversationEmailProvider({
+            region: "eu-west-1",
+            fromAddress: "private@example.invalid",
+            configurationSetName: "private-set",
+            requestTimeoutMs: 1000,
+            sendCommand: () =>
+                Promise.reject(
+                    Object.assign(
+                        new Error(
+                            "private is not authorized to perform: ses:SendEmail on resource: arn:aws:ses:eu-west-1:123456789012:configuration-set/private-set",
+                        ),
+                        {
+                            name: "AccessDeniedException",
+                            $metadata: {
+                                httpStatusCode: 403,
+                                attempts: 1,
+                                requestId: "private-token",
+                            },
+                        },
+                    ),
+                ),
+        });
+        const result = await provider.send({
+            to: "private@example.invalid",
+            senderName: "private",
+            subject: "private",
+            text: "private",
+            html: "private",
+            replyToName: "private",
+            replyToEmail: "private@example.invalid",
+            tags: {},
+            unsubscribeUrl: undefined,
+        });
+        await provider.close?.();
+        if (result.kind !== "unknown")
+            throw new Error("Unexpected retry decision");
+        log.warn({
+            event: "recipient_provider_outcome",
+            outcome: result.kind,
+            attemptId: "591e8500-cb31-4ae5-b904-6e9203f82604",
+            recipientKind: "participant",
+            provider: "ses",
+            durationMs: 2,
+            error: normalizeProviderError({
+                code: result.code,
+                outcome: result.kind,
+                exception: result.exception,
+            }),
+        });
+        const record: unknown = JSON.parse(lines.at(0) ?? "{}");
+        expect(record).toMatchObject({
+            error: {
+                category: "ambiguous",
+                diagnostics: {
+                    kind: "exception",
+                    error: {
+                        category: "authorization",
+                        operation: "SendEmail",
+                        deniedAction: "ses:SendEmail",
+                        deniedResource: "configuration-set",
+                        contentMode: "simple",
+                        statusCode: 403,
+                    },
+                },
+            },
+        });
+        expect(lines.join("") + JSON.stringify(result)).not.toMatch(
+            /private|123456789012|arn:aws/,
+        );
+    });
+    it("recognizes the shared explicit replica-routing message", () => {
+        const lines: string[] = [];
+        const log = createStructuredLogger({
+            environment: "test",
+            workerId: "worker-01",
+            level: "info",
+            destination: {
+                write(line) {
+                    lines.push(line);
+                },
+            },
+        });
+        log.info(
+            "Connected to read replica - explicit reads use replica, writes use primary",
+        );
+        expect(lines).toHaveLength(1);
+        const parsed: unknown = JSON.parse(lines.at(0) ?? "{}");
+        expect(parsed).toMatchObject({
+            event: "dependency_status",
+            operation: "route_reads",
+            role: "read_replica",
+        });
+    });
     it("projects late-position event variants and removes unrelated child context", () => {
         const lines: string[] = [];
         const log = createStructuredLogger({

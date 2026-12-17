@@ -1,22 +1,28 @@
 import { log } from "@/app.js";
+import { createHash } from "node:crypto";
 import {
+    accountDeletionReceiptTable,
+    accountPurgeTaskTable,
+    conversationExportRequestTable as exportRequest,
     userTable,
+    deviceTable,
     zkPassportTable,
-    eventTicketTable,
     phoneTable,
     emailTable,
-    opinionTable,
-    conversationTable,
 } from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import { revokeAllSessionsWithinTransaction } from "./authSession.js";
 import { httpErrors } from "@fastify/sensible";
 import { MAX_LENGTH_USERNAME } from "@/shared/shared.js";
-import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
+import { lockAccountConversations } from "@/shared-backend/accountContributions.js";
 import { cancelPendingOpinionTranslationWorkForUser } from "@/shared-backend/contentTranslationWork.js";
-import { queueOpinionRedactedEvent } from "./realtimeEventOutbox.js";
+import { excludeAccountFromLiveInputs } from "./accountLiveInputs.js";
+import { removeAccountOrganizationMemberships } from "./accountOrganizationLifecycle.js";
+import type { Dto } from "@/shared/types/dto.js";
+import type { z } from "zod";
 
 interface CheckUserNameExistProps {
     db: PostgresJsDatabase;
@@ -595,7 +601,14 @@ export async function submitUsernameChange({
     if (isInUse) {
         throw httpErrors.badRequest("The requested username is already in use");
     }
+    await updateAccountUsername({ db, userId, username });
+}
 
+async function updateAccountUsername({
+    db,
+    userId,
+    username,
+}: SubmitUsernameChangeProps) {
     const userTableResponse = await db
         .update(userTable)
         .set({
@@ -611,60 +624,220 @@ export async function submitUsernameChange({
     }
 }
 
+export async function changeSettingsUsername({
+    db,
+    userId,
+    username,
+    expectedUsername,
+}: SubmitUsernameChangeProps & { expectedUsername: string }): Promise<{
+    outcome: "saved" | "changed" | "taken";
+}> {
+    try {
+        return await getPrimaryDatabase(db).transaction(async (tx) => {
+            const accounts = await tx
+                .select({ username: userTable.username })
+                .from(userTable)
+                .where(
+                    and(
+                        eq(userTable.id, userId),
+                        eq(userTable.isDeleted, false),
+                        isNull(userTable.authRestrictedAt),
+                    ),
+                )
+                .for("no key update");
+            const account = accounts.at(0);
+            if (!account) throw httpErrors.forbidden();
+            if (account.username === username) return { outcome: "saved" };
+            if (account.username !== expectedUsername)
+                return { outcome: "changed" };
+            await updateAccountUsername({ db: tx, username, userId });
+            return { outcome: "saved" };
+        });
+    } catch (error) {
+        const cause = error instanceof Error ? error.cause : undefined;
+        if (
+            cause &&
+            typeof cause === "object" &&
+            "constraint_name" in cause &&
+            cause.constraint_name === "user_username_unique"
+        ) {
+            return { outcome: "taken" };
+        }
+        throw error;
+    }
+}
+
 interface DeleteAccountProps {
     db: PostgresJsDatabase;
     userId: string;
+    // Guest sign-in transfers its proving key and has its own outcome.
+    didWrite?: string;
+    replay?: { acceptedAt: Date; journalEntryId: string };
 }
 
-interface ConversationSourceChanges {
-    slugId: string;
-    inputsChanged: boolean;
-    opinions: Parameters<typeof queueOpinionRedactedEvent>[0]["opinions"];
+function deletionDeviceDigest(didWrite: string) {
+    return createHash("sha256")
+        .update("account-deletion:")
+        .update(didWrite)
+        .digest("hex");
 }
 
-export async function deleteUserAccount({ db, userId }: DeleteAccountProps) {
-    // TODO: 1. confirmation should be requested upon account deletion request (phone number or ZKP)
-    // delay should be given for people to recover their account - so data should not be set to be deleted immediately even though it should immediately not show on the client anymore
-    // 2. conversation deletion should not necessarily delete other people's opinion
-    // 3. opinion deletion should not necessarily delete other people's replies
-    await db.transaction(async (tx) => {
-        const now = nowZeroMs();
-        const updatedUserTableResponse = await tx
-            .update(userTable)
-            .set({
-                isDeleted: true,
-                deletedAt: now,
-                updatedAt: now,
-            })
+export async function readAccountDeletionOutcome({
+    db,
+    didWrite,
+}: {
+    db: PostgresJsDatabase;
+    didWrite: string;
+}): Promise<{ kind: "deleted" | "active" | "unconfirmed" }> {
+    const primary = getPrimaryDatabase(db);
+    const accounts = await primary
+        .select({
+            isDeleted: userTable.isDeleted,
+            reason: userTable.deletionReason,
+            requestedAt: userTable.deletionRequestedAt,
+        })
+        .from(deviceTable)
+        .innerJoin(userTable, eq(userTable.id, deviceTable.userId))
+        .where(eq(deviceTable.didWrite, didWrite));
+    const account = accounts.at(0);
+    if (account && !account.isDeleted) return { kind: "active" };
+    if (account) {
+        return account.reason === "account_deletion" &&
+            account.requestedAt !== null
+            ? { kind: "deleted" }
+            : { kind: "unconfirmed" };
+    }
+    const receipt = accountDeletionReceiptTable;
+    const confirmations = await primary
+        .select({ expiresAt: receipt.expiresAt })
+        .from(receipt)
+        .where(
+            and(
+                eq(receipt.deviceDigest, deletionDeviceDigest(didWrite)),
+                gt(
+                    receipt.expiresAt,
+                    sql`clock_timestamp() AT TIME ZONE 'UTC'`,
+                ),
+            ),
+        );
+    return { kind: confirmations.length > 0 ? "deleted" : "unconfirmed" };
+}
+
+export async function deleteUserAccount({
+    db,
+    userId,
+    didWrite,
+    replay,
+}: DeleteAccountProps): Promise<z.infer<typeof Dto.deleteUserAccountResponse>> {
+    return await getPrimaryDatabase(db).transaction(async (tx) => {
+        const activeUsers = await tx
+            .select({ id: userTable.id })
+            .from(userTable)
             .where(
                 and(eq(userTable.id, userId), eq(userTable.isDeleted, false)),
             )
-            .returning({ id: userTable.id });
+            .for("no key update");
+        // Repeated requests preserve the original deletion time and input generation.
+        if (activeUsers.length === 0) return { success: true };
+        if (didWrite !== undefined) {
+            const devices = await tx
+                .select({ id: deviceTable.userId })
+                .from(deviceTable)
+                .where(
+                    and(
+                        eq(deviceTable.didWrite, didWrite),
+                        eq(deviceTable.userId, userId),
+                    ),
+                )
+                .for("update");
+            if (devices.length === 0)
+                throw httpErrors.unauthorized("Device changed");
+        }
+        // Account/source triggers acquire AI/scoring fences. Conversation locks
+        // must precede that mutation, matching statement edits and vote persistence.
+        await lockAccountConversations({ db: tx, userId });
+        const memberships = await removeAccountOrganizationMemberships({
+            db: tx,
+            userId,
+        });
+        if (!memberships.success) return memberships;
+        const now = replay?.acceptedAt ?? memberships.now;
+        await tx
+            .update(userTable)
+            .set({
+                isDeleted: true,
+                contributionRevision: sql`${userTable.contributionRevision} + 1`,
+                deletedAt: now,
+                deletionReason: "account_deletion",
+                deletionRequestedAt: now,
+                updatedAt: now,
+            })
+            .where(eq(userTable.id, userId));
 
-        // Repeated requests must not restart recovery time or enqueue the same
-        // input change twice. Credential/session changes commit with this row.
-        if (updatedUserTableResponse.length === 0) return;
+        await tx.insert(accountPurgeTaskTable).values({
+            userId,
+            journalEntryId: replay?.journalEntryId,
+        });
+        // The export worker fences capture and publication on a live request.
+        // Keep its requester until any claimed generation has drained.
+        await tx
+            .update(exportRequest)
+            .set({ deletedAt: now, updatedAt: now })
+            .where(
+                and(
+                    eq(exportRequest.userId, userId),
+                    eq(exportRequest.status, "processing"),
+                    isNull(exportRequest.deletedAt),
+                ),
+            );
+        if (didWrite !== undefined) {
+            // Bound confirmation to the signing key for the cleanup horizon.
+            await tx.insert(accountDeletionReceiptTable).values({
+                deviceDigest: deletionDeviceDigest(didWrite),
+                createdAt: now,
+                expiresAt: new Date(now.getTime() + 15 * 86400_000),
+            });
+        }
 
         // Update denormalized isDeleted flag in credential tables
         await tx
             .update(zkPassportTable)
-            .set({ isDeleted: true, updatedAt: now })
-            .where(eq(zkPassportTable.userId, userId));
-
-        await tx
-            .update(eventTicketTable)
-            .set({ isDeleted: true, updatedAt: now })
-            .where(eq(eventTicketTable.userId, userId));
+            .set({
+                isDeleted: true,
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(zkPassportTable.userId, userId),
+                    eq(zkPassportTable.isDeleted, false),
+                ),
+            );
 
         await tx
             .update(phoneTable)
-            .set({ isDeleted: true, updatedAt: now })
-            .where(eq(phoneTable.userId, userId));
+            .set({
+                isDeleted: true,
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(phoneTable.userId, userId),
+                    eq(phoneTable.isDeleted, false),
+                ),
+            );
 
         await tx
             .update(emailTable)
-            .set({ isDeleted: true, updatedAt: now })
-            .where(eq(emailTable.userId, userId));
+            .set({
+                isDeleted: true,
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(emailTable.userId, userId),
+                    eq(emailTable.isDeleted, false),
+                ),
+            );
 
         await cancelPendingOpinionTranslationWorkForUser({
             db: tx,
@@ -672,62 +845,17 @@ export async function deleteUserAccount({ db, userId }: DeleteAccountProps) {
             now,
         });
 
-        // Account hiding affects personal statement columns and attribution,
-        // not retained votes or project/organization-owned conversations.
-        const userOpinions = await tx
-            .select({
-                conversationId: opinionTable.conversationId,
-                conversationSlugId: conversationTable.slugId,
-                slugId: opinionTable.slugId,
-                isSeed: opinionTable.isSeed,
-                currentContentId: opinionTable.currentContentId,
-            })
-            .from(opinionTable)
-            .innerJoin(
-                conversationTable,
-                eq(conversationTable.id, opinionTable.conversationId),
-            )
-            .where(eq(opinionTable.authorId, userId))
-            .orderBy(opinionTable.conversationId, opinionTable.id);
-        const changesByConversation = new Map<
-            number,
-            ConversationSourceChanges
-        >();
-        for (const opinion of userOpinions) {
-            const changes: ConversationSourceChanges =
-                changesByConversation.get(opinion.conversationId) ?? {
-                    slugId: opinion.conversationSlugId,
-                    inputsChanged: false,
-                    opinions: [],
-                };
-            changes.opinions.push({
-                opinionSlugId: opinion.slugId,
-                action: opinion.isSeed ? "unlink_author" : "redact",
-            });
-            changes.inputsChanged ||=
-                !opinion.isSeed && opinion.currentContentId !== null;
-            changesByConversation.set(opinion.conversationId, changes);
-        }
-        for (const [conversationId, changes] of changesByConversation) {
-            await queueOpinionRedactedEvent({
-                db: tx,
-                conversationSlugId: changes.slugId,
-                opinions: changes.opinions,
-            });
-            if (changes.inputsChanged) {
-                await scheduleConversationAnalysisRefresh({
-                    db: tx,
-                    conversationId,
-                    log,
-                });
-            }
-        }
-
+        await excludeAccountFromLiveInputs({
+            db: tx,
+            userId,
+            hiddenAt: now,
+        });
         await revokeAllSessionsWithinTransaction({
             db: tx,
             userId,
             now,
             reason: "account_deleted",
         });
+        return { success: true };
     });
 }

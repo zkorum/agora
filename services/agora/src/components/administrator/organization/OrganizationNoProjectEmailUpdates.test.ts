@@ -102,8 +102,8 @@ describe("OrganizationNoProjectEmailUpdates", () => {
     expect(getToggle(container).disabled).toBe(true);
     expect(api.updateNoProjectEmailUpdates).toHaveBeenCalledWith({
       organizationSlug: "agora-org",
+      action: "set_default",
       defaultEnabled: true,
-      contact: initialConfiguration.contact,
     });
 
     write.resolve({
@@ -143,6 +143,7 @@ function mountComponent(): HTMLElement {
     organizationSlug: "agora-org",
     organizationName: "Agora",
   });
+  app.component("QSpinnerDots", defineComponent(() => () => null));
   app.component(
     "QInput",
     defineComponent(() => () => h("input"))

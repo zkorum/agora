@@ -1,0 +1,862 @@
+import { expect, type Page, test } from "@playwright/test";
+import { z } from "zod";
+
+import * as m from "#lib/paraglide/messages.js";
+import {
+  finalizeSurveyEdit,
+  projectSurveySchema,
+  type ProjectSurvey,
+} from "../../shared/src/projectSurvey.js";
+import messages from "../messages/en.json" with { type: "json" };
+import type {
+  PostApiV1ProjectManagementSettingsGetResponse,
+  PostApiV1ProjectManagementSettingsSaveData,
+} from "../src/lib/api/generated/types.gen.js";
+import {
+  expectBearerToken,
+  provisionSignedInDevice,
+} from "./scenarios/workspace-session.js";
+
+const projectSlugId = "qB-lWum";
+const projectPath = `/manage/project/${projectSlugId}`;
+const projectTitle = "Neighbourhood garden";
+const languageSettings = {
+  dynamicTranslationEnabled: false,
+  targetLanguageCodes: [],
+};
+const initialToken = "0".repeat(64);
+async function setupProject(page: Page) {
+  await provisionSignedInDevice(page);
+  let settings: PostApiV1ProjectManagementSettingsGetResponse = {
+    preModerationEnabled: false,
+    projectSlugId,
+    projectTitle,
+    body: "",
+    editToken: initialToken,
+    participationMode: "guest",
+    emailUpdatesEnabled: false,
+    languageSettings,
+    surveyRevision: 0,
+    surveyQuestionSlugIds: {},
+  };
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({
+      json: {
+        projects: [
+          {
+            title: projectTitle,
+            projectSlugId,
+            access: "managing",
+            directoryVisibility: "unlisted",
+            managingOrganizationNames: [],
+            managementOrganizationSlugIds: ["test-organization-slug"],
+            conversationCount: 0,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({
+      json: {
+        title: settings.projectTitle,
+        access: "managing",
+        conversations: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title: settings.projectTitle,
+        draftCount: 0,
+        publishedCount: 0,
+        conversations: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/settings/get", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({ projectSlugId });
+    return route.fulfill({ json: settings });
+  });
+  return (patch: Partial<PostApiV1ProjectManagementSettingsGetResponse>) => {
+    settings = { ...settings, ...patch };
+    return settings;
+  };
+}
+
+function projectSave(page: Page) {
+  return page.getByRole("button", {
+    name: messages.project_survey_outer_save,
+    exact: true,
+  });
+}
+
+async function stageSettings(page: Page) {
+  await page
+    .getByRole("dialog", {
+      name: messages.project_detail_settings,
+      exact: true,
+    })
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  await expect(page).toHaveURL(projectPath);
+}
+
+test("one save recovers staged project details and defaults after a lost reply and restores focus", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const stagedBody = "Bring a neighbour to the next meeting.";
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    update({
+      preModerationEnabled: true,
+      participationMode: "account_required",
+      body: `<p>${stagedBody}</p>`,
+      editToken: "1".repeat(64),
+    });
+    return route.abort("connectionreset");
+  });
+
+  await page.goto(projectPath);
+  const name = { name: messages.project_detail_settings, exact: true };
+  const opener = page.getByRole("link", name);
+  await opener.press("Enter");
+  await expect(page).toHaveURL(`${projectPath}/settings`);
+  const dialog = page.getByRole("dialog", name);
+  const body = dialog.getByRole("textbox", {
+    name: messages.project_create_body,
+    exact: true,
+  });
+  await body.fill(stagedBody);
+  const defaults = dialog.getByRole("region", {
+    name: messages.project_detail_participation,
+  });
+  await defaults
+    .getByRole("combobox", { name: messages.project_create_authentication })
+    .click();
+  await page
+    .getByRole("option", { name: messages.project_create_account, exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: messages.moderation_section, exact: true })
+    .click();
+  const approval = dialog
+    .getByRole("region", { name: messages.moderation_section })
+    .getByRole("switch", { name: messages.pre_moderation_heading });
+  await expect(approval).toBeInViewport();
+  await expect(approval).not.toBeChecked();
+  await expect(approval).toHaveAccessibleDescription(
+    messages.pre_moderation_off_hint,
+  );
+  await approval.press("Space");
+  await expect(approval).toHaveAccessibleDescription(
+    messages.pre_moderation_on_hint,
+  );
+  await dialog
+    .getByRole("link", { name: messages.email_update_create })
+    .click();
+  await page
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+  await expect(body).toHaveText(stagedBody);
+  await stageSettings(page);
+  await expect(opener).toBeFocused();
+  await expect(page.getByText(stagedBody)).toBeVisible();
+  await opener.press("Enter");
+  await expect(body).toHaveText(stagedBody);
+  await expect(approval).toBeChecked();
+  await expect(
+    defaults.getByRole("combobox", {
+      name: messages.project_create_authentication,
+    }),
+  ).toContainText(messages.project_create_account);
+  await stageSettings(page);
+  expect(writes).toEqual([]);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.getByText(stagedBody)).toBeVisible();
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: initialToken,
+      content: { projectTitle, body: `<p>${stagedBody}</p>` },
+      defaults: {
+        preModerationEnabled: true,
+        participationMode: "account_required",
+        languageSettings,
+      },
+    },
+  ] satisfies PostApiV1ProjectManagementSettingsSaveData["body"][]);
+});
+
+test("long project descriptions can be read and followed without opening the editor", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const url = "https://example.org/garden";
+  update({
+    body: `<p>Read the <strong>${url}</strong> plan.</p><p>${"Plant trees near schools. ".repeat(20)}</p>`,
+  });
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const link = main.getByRole("link", { name: url });
+  await expect(link).toHaveAttribute("href", url);
+  await link.click({ trial: true });
+  await main.getByRole("button", { name: messages.common_see_more }).click();
+  await main.getByRole("button", { name: messages.common_see_less }).click();
+  await expect(page).toHaveURL(projectPath);
+  await main
+    .getByRole("link", {
+      name: m.project_summary_edit({ field: messages.project_create_body }),
+    })
+    .click({ position: { x: 10, y: 12 } });
+  await expect(
+    page.getByRole("textbox", { name: messages.project_create_body }),
+  ).toBeFocused();
+});
+
+test("mobile settings Back preserves drafts across survey privacy and Close exits the flow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 680 });
+  await setupProject(page);
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const name = dialog.getByRole("textbox", {
+    name: messages.project_create_name,
+    exact: true,
+  });
+  await name.fill("Garden draft");
+  const add = button(messages.survey_add);
+  await add.click();
+  const question = dialog.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  await question.fill("Which garden?");
+  await button(messages.authoring_preview).scrollIntoViewIfNeeded();
+  const heading = dialog.getByRole("heading", {
+    name: messages.project_survey_heading,
+  });
+  await expect(heading).not.toBeInViewport();
+  await expect(button(messages.project_detail_settings)).toBeInViewport();
+  await button(messages.project_survey_heading).click();
+  await expect(heading).toBeInViewport();
+  const privacy = dialog.getByRole("checkbox", {
+    name: m.project_survey_privacy_label({ maxHiddenResponses: "4" }),
+  });
+  await privacy.uncheck();
+  await privacy.click();
+  await expect(dialog).toHaveAccessibleName(
+    messages.project_survey_privacy_confirm_title,
+  );
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.goBack();
+  await expect(privacy).toBeFocused();
+  await expect(question).toHaveValue("Which garden?");
+  await page.goForward();
+  await button(messages.project_survey_heading).click();
+  await expect(privacy).toBeFocused();
+  await page.goBack();
+  await page
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+  await expect(question).toHaveValue("Which garden?");
+  await button(messages.project_detail_settings).click();
+  await button(messages.editor_discard_changes).click();
+  await expect(add).toBeFocused();
+  await expect(name).toHaveValue("Garden draft");
+  await add.click();
+  await privacy.uncheck();
+  await privacy.click();
+  await button(messages.workspace_dialog_close).click();
+  await button(messages.editor_discard_changes).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(projectPath);
+});
+
+test("Discard resets the survey and project defaults together across settings visits", async ({
+  page,
+}) => {
+  await setupProject(page);
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/**save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400 });
+  });
+  await page.goto(projectPath);
+  const add = page.getByRole("button", { name: messages.survey_add });
+  await add.click();
+  const survey = page.getByRole("dialog");
+  await survey
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  await survey
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  const access = page.getByRole("link", {
+    name: m.project_summary_edit({
+      field: messages.project_create_authentication,
+    }),
+  });
+  await access.click();
+  const mode = page.getByRole("combobox", {
+    name: messages.project_create_authentication,
+  });
+  await expect(mode).toBeFocused();
+  await mode.click();
+  await page
+    .getByRole("option", { name: messages.project_create_account, exact: true })
+    .click();
+  await stageSettings(page);
+  await expect(access).toBeFocused();
+  await expect(access).toHaveText(messages.project_create_account);
+  await expect(
+    page.getByRole("button", {
+      name: new RegExp(messages.survey_edit_questions),
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: messages.editor_discard_changes, exact: true })
+    .click();
+  await expect(add).toBeVisible();
+  await expect(access).toHaveText(messages.project_create_guest);
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("email updates require a public contact even if the contact has no name", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  update({
+    contact: { email: "public@example.org" },
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  });
+  await page.goto(`${projectPath}/settings`);
+  const email = page.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await expect(email).toHaveAttribute("autocomplete", "off");
+  await email.clear();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveValue("");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+});
+
+test("settings preserve unrelated changes and recheck a choice if the save loses a race", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const email = "garden@example.org";
+  update({ contact: { email, firstName: "Ada" } });
+  const writes: unknown[] = [];
+  const body = "<p>Other editor's description</p>";
+  const firstToken = "1".repeat(64);
+  const nextToken = "2".repeat(64);
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) {
+      update({ editToken: nextToken, projectTitle: "Changed again" });
+      return route.fulfill({ status: 409, json: {} });
+    }
+    return route.fulfill({
+      json: update({ projectTitle: "My garden", editToken: "3".repeat(64) }),
+    });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const title = page.getByRole("textbox", {
+    name: messages.project_create_name,
+  });
+  const firstName = page.getByRole("textbox", {
+    name: messages.project_create_contact_first_name,
+  });
+  const save = projectSave(page);
+  const settings = page.getByRole("link", {
+    name: messages.project_detail_settings,
+    exact: true,
+  });
+  await title.fill("My garden");
+  await firstName.fill("Grace");
+  await stageSettings(page);
+  update({
+    editToken: firstToken,
+    projectTitle: "Their garden",
+    body,
+    contact: { email, firstName: "Jo" },
+  });
+  await save.click();
+  const review = page.getByRole("dialog", {
+    name: messages.editor_conflict_title,
+  });
+  const apply = review.getByRole("button", {
+    name: messages.editor_conflict_apply,
+  });
+  const mine = review.getByRole("radio", {
+    name: messages.editor_conflict_mine,
+  });
+  await expect(review.getByRole("group")).toHaveCount(2);
+  await expect(review.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(review.getByText(projectTitle)).toBeVisible();
+  await mine.first().check();
+  await expect(apply).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(save).toBeFocused();
+  await settings.click();
+  await expect(title).toHaveValue("My garden");
+  await expect(firstName).toHaveValue("Grace");
+  await stageSettings(page);
+  await save.click();
+  await expect(review.getByRole("group")).toHaveCount(2);
+  await expect(review.getByRole("radio", { checked: true })).toHaveCount(0);
+  await mine.first().check();
+  await review
+    .getByRole("radio", { name: messages.editor_conflict_current })
+    .last()
+    .check();
+  await apply.click();
+  await settings.click();
+  await expect(firstName).toHaveValue("Jo");
+  await stageSettings(page);
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect(review.getByText("Changed again")).toBeVisible();
+  await expect(mine).not.toBeChecked();
+  await mine.check();
+  await apply.click();
+  await expect(save).toBeFocused();
+  expect(writes).toHaveLength(1);
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(writes).toEqual(
+    [firstToken, nextToken].map((editToken) => ({
+      projectSlugId,
+      editToken,
+      content: { projectTitle: "My garden", body },
+    })),
+  );
+});
+
+test("a participation conflict preserves staged project details and the latest saved languages and moderation", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const writes: unknown[] = [];
+  const currentToken = "a".repeat(64);
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: update({
+        projectTitle: "Still staged",
+        participationMode: "account_required",
+        editToken: "b".repeat(64),
+      }),
+    });
+  });
+  const languages = {
+    dynamicTranslationEnabled: true,
+    targetLanguageCodes: ["de"],
+  } satisfies PostApiV1ProjectManagementSettingsGetResponse["languageSettings"];
+  await page.goto(`${projectPath}/settings`);
+  const title = page.getByRole("textbox", {
+    name: messages.project_create_name,
+  });
+  await title.fill("Still staged");
+  const defaults = page.getByRole("region", {
+    name: messages.project_detail_participation,
+  });
+  await defaults
+    .getByRole("combobox", { name: messages.project_create_authentication })
+    .click();
+  await page
+    .getByRole("option", { name: messages.project_create_account, exact: true })
+    .click();
+  await stageSettings(page);
+  update({
+    editToken: currentToken,
+    participationMode: "email_verification",
+    languageSettings: languages,
+    preModerationEnabled: true,
+  });
+  const save = projectSave(page);
+  await save.click();
+  const review = page.getByRole("dialog", {
+    name: messages.editor_conflict_title,
+  });
+  await expect(review.getByRole("group")).toHaveCount(1);
+  await expect(review.getByText(messages.project_create_email)).toBeVisible();
+  await expect(review.getByRole("radio", { checked: true })).toHaveCount(0);
+  await review
+    .getByRole("radio", { name: messages.editor_conflict_mine })
+    .check();
+  await review
+    .getByRole("button", { name: messages.editor_conflict_apply })
+    .click();
+  await expect(save).toBeFocused();
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Still staged" }),
+  ).toBeVisible();
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: currentToken,
+      content: { projectTitle: "Still staged", body: "" },
+      defaults: {
+        participationMode: "account_required",
+        languageSettings: languages,
+      },
+    },
+  ]);
+});
+
+async function openSurvey(page: Page) {
+  const update = await setupProject(page);
+  const writes: ProjectSurvey[] = [];
+  let confirmedSurvey: ProjectSurvey | undefined;
+  const saveSchema = z.object({
+    surveyEdit: z.object({ survey: projectSurveySchema }),
+  });
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    const request = route.request();
+    expectBearerToken(request);
+    const body: unknown = request.postDataJSON();
+    const {
+      surveyEdit: { survey },
+    } = saveSchema.parse(body);
+    expect(body).toEqual({
+      projectSlugId,
+      editToken: initialToken,
+      surveyEdit: { expectedRevision: writes.length, survey },
+    });
+    writes.push(survey);
+    confirmedSurvey = finalizeSurveyEdit({ survey, confirmedSurvey });
+    const settings = update({
+      survey: confirmedSurvey,
+      surveyRevision: writes.length,
+      surveyQuestionSlugIds: Object.fromEntries(
+        survey.questions.map((q) => [q.id, "projQues"]),
+      ),
+    });
+    return route.fulfill({ json: settings });
+  });
+  await page.goto(projectPath);
+  await page.getByRole("button", { name: messages.survey_add }).click();
+  const save = projectSave(page);
+  return {
+    writes,
+    save,
+    commit: async (button = save) => {
+      const count = writes.length;
+      await button.click();
+      await expect.poll(() => writes.length).toBe(count + 1);
+      await expect(save).toHaveCount(0);
+    },
+  };
+}
+
+test("a saved project survey reopens in participant preview after refresh", async ({
+  page,
+}) => {
+  const { commit, writes } = await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  const protection = dialog.getByRole("checkbox", {
+    name: m.project_survey_privacy_label({ maxHiddenResponses: "4" }),
+  });
+  await expect(protection).toBeChecked();
+  await protection.click();
+  await expect(protection).not.toBeChecked();
+  await protection.click();
+  await page
+    .getByRole("button", {
+      name: messages.project_survey_privacy_enable,
+      exact: true,
+    })
+    .click();
+  await expect(protection).toBeChecked();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await commit();
+  await page.reload();
+  await page
+    .getByRole("button", { name: messages.authoring_preview, exact: true })
+    .click();
+  const answer = dialog.getByRole("radio", { name: "18–24" });
+  const explanation = page.getByText(
+    messages.project_survey_privacy_participant,
+    { exact: true },
+  );
+  const shield = dialog.getByRole("button", {
+    name: messages.survey_response_privacy,
+  });
+  await expect(explanation).toBeHidden();
+  await shield.press("Enter");
+  await expect(explanation).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(shield).toBeFocused();
+  await answer.check();
+  await dialog.getByRole("button", { name: messages.selector_clear }).click();
+  await expect(answer).not.toBeChecked();
+  await answer.check();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_finish_preview })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("button", { name: messages.authoring_preview, exact: true })
+    .click();
+  await expect(answer).not.toBeChecked();
+});
+
+test("the project survey shows errors on submit and focuses the first invalid field", async ({
+  page,
+}) => {
+  const { commit } = await openSurvey(page);
+  const editor = page.getByRole("dialog");
+  const create = editor.getByRole("button", {
+    name: messages.project_survey_apply,
+  });
+  const prompt = editor.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  const option = (number: string) =>
+    editor.getByRole("textbox", {
+      name: m.project_survey_option({ number }),
+      exact: true,
+    });
+  const maximum = editor.getByRole("spinbutton", {
+    name: messages.project_survey_limit_max,
+  });
+  await expect(prompt).not.toHaveAttribute("aria-invalid", "true");
+  await create.click();
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveAccessibleDescription(
+    messages.survey_question_text_required,
+  );
+  await prompt.fill("Where should we plant trees?");
+  await option("1").fill("High Street");
+  await option("2").fill(" high street ");
+  await expect(option("2")).toHaveAccessibleDescription(
+    messages.survey_option_duplicate,
+  );
+  await option("2").fill("Riverside");
+  await editor
+    .getByRole("button", { name: messages.project_survey_add_option })
+    .click();
+  await expect(option("3")).toBeFocused();
+  await expect(option("3")).not.toHaveAttribute("aria-invalid", "true");
+  await editor
+    .getByRole("button", { name: messages.authoring_preview })
+    .click();
+  await expect(option("3")).toBeFocused();
+  await expect(option("3")).toHaveAccessibleDescription(
+    messages.survey_option_text_required,
+  );
+  await editor
+    .getByRole("button", {
+      name: m.project_survey_remove_option({ number: "3" }),
+    })
+    .click();
+
+  await maximum.fill("3");
+  await create.click();
+  await expect(maximum).toBeFocused();
+  await expect(maximum).toHaveAccessibleDescription(
+    new RegExp(RegExp.escape(messages.project_survey_limits_invalid)),
+  );
+  await maximum.fill("");
+  await create.click();
+  await expect(editor).toHaveCount(0);
+  await commit();
+
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  const apply = editor.getByRole("button", {
+    name: messages.project_survey_apply,
+    exact: true,
+  });
+  await maximum.press("-");
+  await apply.click();
+  await expect(maximum).toBeFocused();
+  await editor
+    .getByRole("button", { name: messages.survey_remove, exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(maximum).toHaveAttribute("aria-invalid", "true");
+  await maximum.press("Backspace");
+  await expect(maximum).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("project survey wording corrections save directly; invalidated answers require confirmation", async ({
+  page,
+}) => {
+  const { commit, writes, save } = await openSurvey(page);
+  const editor = page.getByRole("dialog");
+  await editor
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  await editor
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  await expect(editor).toHaveCount(0);
+  await commit();
+  const edit = page.getByRole("button", {
+    name: new RegExp(messages.survey_edit_questions),
+  });
+  await edit.click();
+  const prompt = editor.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  const apply = editor.getByRole("button", {
+    name: messages.project_survey_apply,
+    exact: true,
+  });
+  await prompt.fill("Which age range are you in?");
+  await apply.click();
+  await expect(editor).toHaveCount(0);
+  await commit();
+  await edit.click();
+  await expect(prompt).toHaveValue("Which age range are you in?");
+  await prompt.fill("What is the age range of your oldest child?");
+  const invalidate = editor.getByRole("checkbox", {
+    name: messages.survey_invalidate_question,
+  });
+  await expect(invalidate).not.toBeChecked();
+  await expect(
+    editor.getByRole("checkbox", { name: messages.survey_invalidate_option }),
+  ).toHaveCount(0);
+  for (const action of [messages.authoring_preview, messages.survey_remove]) {
+    const opener = editor.getByRole("button", { name: action, exact: true });
+    await opener.click();
+    if (action === messages.authoring_preview) {
+      await expect(editor).toHaveAccessibleName(action);
+      await page.goBack();
+      await expect(opener).toBeFocused();
+      await page.goForward();
+      await expect(editor).toHaveAccessibleName(action);
+    }
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect(prompt).toHaveValue(
+      "What is the age range of your oldest child?",
+    );
+  }
+  await invalidate.check();
+  await apply.click();
+  await save.click();
+  const review = page.getByRole("dialog", {
+    name: messages.project_survey_review_confirm_title,
+  });
+  await expect(
+    review.getByText(messages.project_survey_review_confirm_description),
+  ).toBeVisible();
+  await review
+    .getByRole("button", { name: messages.project_survey_back, exact: true })
+    .click();
+  await edit.click();
+  await expect(invalidate).toBeChecked();
+  await expect(prompt).toHaveValue(
+    "What is the age range of your oldest child?",
+  );
+  await apply.click();
+  expect(writes).toHaveLength(2);
+  await save.click();
+  await commit(
+    review.getByRole("button", {
+      name: messages.project_survey_review_confirm_save,
+      exact: true,
+    }),
+  );
+  expect(writes[2]).toMatchObject({
+    questions: [{ promptSemanticVersion: 2 }],
+  });
+  await page.reload();
+  await edit.click();
+  await expect(prompt).toHaveValue(
+    "What is the age range of your oldest child?",
+  );
+  await expect(invalidate).toHaveCount(0);
+});
+
+test("the project survey automatically switches from inline choices to search at nine options", async ({
+  page,
+}) => {
+  await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const customQuestion = dialog.getByRole("group", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  const required = customQuestion.getByRole("checkbox", {
+    name: messages.survey_participant_answer_required,
+  });
+  await required.check();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  await expect(required).toBeChecked();
+  await customQuestion
+    .getByRole("button", {
+      name: m.project_survey_remove_question({ number: "1" }),
+    })
+    .click();
+  const preview = dialog.getByRole("button", {
+    name: messages.authoring_preview,
+    exact: true,
+  });
+  await preview.click();
+  await expect(dialog.getByRole("radio")).toHaveCount(8);
+  await dialog
+    .getByRole("button", { name: messages.project_survey_finish_preview })
+    .click();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_add_option })
+    .click();
+  await dialog
+    .getByRole("textbox", { name: m.project_survey_option({ number: "9" }) })
+    .fill("Not listed");
+  await required.check();
+  await preview.click();
+  const search = dialog.getByRole("combobox");
+  await dialog
+    .getByRole("button", { name: messages.project_survey_finish_preview })
+    .click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveAccessibleDescription(
+    messages.project_survey_choose_one,
+  );
+  await search.fill("listed");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: "Not listed" }).click();
+  await expect(search).toHaveValue("Not listed");
+});

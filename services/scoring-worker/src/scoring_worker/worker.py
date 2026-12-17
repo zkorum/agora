@@ -3,7 +3,7 @@
 Batch architecture:
     1. ZPOPMIN batch (filter out backed-off conversations)
     2. Acquire PostgreSQL advisory locks per conversation
-    3. Batch SELECT scoring inputs from primary
+    3. Capture scoring inputs and persist private prepared evidence on primary
     4. Parallel Solidago via ThreadPoolExecutor (no DB during scoring)
     5. Recheck inputs, then persist scores and immutable stats snapshots
 
@@ -23,40 +23,45 @@ import signal
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import valkey as valkey_lib
 from pydantic import ValidationError
-from sqlalchemy import create_engine, text
+from sqlalchemy import make_url, text
 
+from scoring_worker.closing import record_failed_live_result, refresh_pending_closing_results
 from scoring_worker.config import Settings
 from scoring_worker.db import (
-    ComparisonRow,
     PublicationCallback,
     ScoredEntity,
     ScoringPublication,
     UserScoreEntry,
     acquire_conversation_locks,
-    fetch_processable_scoring_conversation_ids,
-    fetch_scoring_inputs,
     persist_scoring_batch,
+    prepare_scoring_inputs,
     reconcile_unscored_conversations,
 )
-from scoring_worker.observations import comparison_rows_to_maxdiff_observations
+from scoring_worker.generated_diagnostics import configure_logging, error_summary
+from scoring_worker.observations import build_participant_counts
+from scoring_worker.postgres_engine import create_scoring_engine
 from scoring_worker.scoring import (
     ConversationScoringOutput,
-    score_comparisons,
+    score_comparison_observations,
     warmup,
 )
 from scoring_worker.telemetry import emit_performance_event
 from scoring_worker.valkey_client import (
     DirtyConversation,
     mark_dirty,
+    queue_depth,
     zpopmin_batch,
 )
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
+
+    from scoring_worker.prepared_inputs import PreparedConversationInputs
 
 logging.basicConfig(
     level=logging.INFO,
@@ -74,40 +79,20 @@ def _handle_signal(signum: int, frame: object) -> None:
     _running = False
 
 
-def build_participant_counts(
-    comparisons: list[ComparisonRow],
-    *,
-    entity_ids: list[str],
-) -> dict[str, int]:
-    """Count distinct users per entity from comparisons."""
-    user_entities: dict[str, set[int]] = {}
-    observations = comparison_rows_to_maxdiff_observations(
-        entity_ids=entity_ids,
-        comparisons=comparisons,
-    )
-    for observation in observations:
-        for slug_id in observation.candidate_set:
-            if slug_id not in user_entities:
-                user_entities[slug_id] = set()
-            user_entities[slug_id].add(observation.user_id)
-    return {sid: len(users) for sid, users in user_entities.items()}
-
-
 def _score_one(
     *,
-    entity_ids: list[str],
-    comparisons: list[ComparisonRow],
-    participant_count: int,
+    inputs: PreparedConversationInputs,
     performance_enabled: bool = False,
     conversation_slug_id: str | None = None,
     batch_id: str | None = None,
-    input_revision: int | None = None,
 ) -> ConversationScoringOutput | None:
     """Score a single conversation (called in thread pool)."""
     started = time.perf_counter()
     outcome = "failure"
     try:
-        result = score_comparisons(entity_ids=entity_ids, comparisons=comparisons)
+        result = score_comparison_observations(
+            entity_ids=inputs.entity_ids, observations=inputs.observations, recipe=inputs.recipe
+        )
         outcome = "success" if result is not None else "skip"
         return result
     finally:
@@ -120,10 +105,10 @@ def _score_one(
                 duration_ms=(time.perf_counter() - started) * 1000,
                 metadata={
                     "batchId": batch_id,
-                    "inputRevision": input_revision,
-                    "itemCount": len(entity_ids),
-                    "comparisonCount": len(comparisons),
-                    "participantCount": participant_count,
+                    "inputRevision": inputs.revision,
+                    "itemCount": len(inputs.entity_ids),
+                    "comparisonCount": len(inputs.tasks),
+                    "participantCount": len(inputs.participants),
                 },
             )
 
@@ -205,8 +190,8 @@ def _connect_to_valkey_with_retry(settings: Settings) -> valkey_lib.Valkey | Non
             return vk
         except Exception as error:
             log.warning(
-                "[Worker] Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "[Worker] Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 settings.valkey_retry_interval_seconds,
             )
             time.sleep(settings.valkey_retry_interval_seconds)
@@ -223,10 +208,6 @@ def _sleep_before_retry(seconds: float) -> None:
         time.sleep(min(0.5, remaining))
 
 
-def _postgres_dsn(connection_string: str) -> str:
-    return connection_string.replace("postgres://", "postgresql+psycopg://", 1)
-
-
 def _create_engine_with_retry(
     *,
     connection_string: str,
@@ -236,13 +217,7 @@ def _create_engine_with_retry(
     while _running:
         engine: Engine | None = None
         try:
-            engine = create_engine(
-                _postgres_dsn(connection_string),
-                pool_pre_ping=True,
-                pool_size=3,
-                max_overflow=0,
-                hide_parameters=True,
-            )
+            engine = create_scoring_engine(make_url(connection_string))
             with engine.connect() as connection:
                 connection.execute(text("select 1"))
             log.info("[Worker] PostgreSQL %s connection verified", role)
@@ -251,9 +226,9 @@ def _create_engine_with_retry(
             if engine is not None:
                 engine.dispose()
             log.warning(
-                "[Worker] PostgreSQL %s unavailable errorType=%s; retrying in %.1fs",
+                "[Worker] PostgreSQL %s unavailable %s; retrying in %.1fs",
                 role,
-                type(error).__name__,
+                error_summary(error),
                 retry_interval_seconds,
             )
             _sleep_before_retry(retry_interval_seconds)
@@ -262,11 +237,7 @@ def _create_engine_with_retry(
 
 def _run_worker_once() -> None:
     settings = Settings()
-    logging.basicConfig(
-        level=getattr(logging, settings.resolved_log_level),
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        force=True,
-    )
+    configure_logging(settings.resolved_log_level)
     emit_performance_event(
         enabled=True,
         action="logging_configured",
@@ -298,29 +269,43 @@ def _run_worker_once() -> None:
         log.info("[Worker] Shutdown complete")
         return
 
-    primary_engine = _create_engine_with_retry(
-        connection_string=settings.connection_string,
-        role="primary",
-        retry_interval_seconds=settings.valkey_retry_interval_seconds,
-    )
-    if primary_engine is None:
-        vk.close()
-        log.info("[Worker] Shutdown complete")
-        return
+    with ExitStack() as resources:
+        resources.callback(vk.close)
+        primary_engine = _create_engine_with_retry(
+            connection_string=settings.connection_string,
+            role="primary",
+            retry_interval_seconds=settings.valkey_retry_interval_seconds,
+        )
+        if primary_engine is not None:
+            resources.callback(primary_engine.dispose)
+            log.info("[Worker] PostgreSQL connected (pool_pre_ping=True)")
+            _run_loop(settings=settings, vk=vk, primary_engine=primary_engine)
+    log.info("[Worker] Shutdown complete")
 
-    log.info("[Worker] PostgreSQL connected (pool_pre_ping=True)")
 
+def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engine) -> None:
     warmup()
 
     # Per-conversation backoff: conv_id -> monotonic time when retry is allowed
     backoff_until: dict[int, float] = {}
 
     last_reconcile = time.monotonic() - settings.reconcile_interval_seconds
+    next_sample = 0.0
+    backlogged = False
     log.info("[Worker] Ready")
 
     while _running:
         # Periodic DB reconciliation
         now = time.monotonic()
+        if now >= next_sample:
+            next_sample = now + 60
+            try:
+                depth = queue_depth(vk)
+                if depth or backlogged:
+                    log.info("event=scoring_backlog queue_depth=%d", depth)
+                backlogged = depth > 0
+            except Exception as error:
+                log.warning("Scoring backlog sample failed %s", error_summary(error))
         if now - last_reconcile >= settings.reconcile_interval_seconds:
             try:
                 unscored = reconcile_unscored_conversations(primary_engine)
@@ -335,8 +320,8 @@ def _run_worker_once() -> None:
                         "[Worker] Reconciliation: %d conversations",
                         len(unscored),
                     )
-            except Exception:
-                log.exception("[Worker] Reconciliation failed")
+            except Exception as error:
+                log.error("[Worker] Reconciliation failed %s", error_summary(error))
             last_reconcile = now
 
         # Clean up old backoff entries (> 60s)
@@ -418,31 +403,17 @@ def _run_worker_once() -> None:
             raise
 
         try:
-            # Step 2: Capture one coherent MVCC snapshot, then release it.
-            processable_ids = fetch_processable_scoring_conversation_ids(
-                processing_connection, conversation_ids=conv_ids
-            )
-            to_process = [item for item in to_process if item.conversation_id in processable_ids]
-            conv_ids = [item.conversation_id for item in to_process]
-            if not to_process:
-                continue
-            inputs = fetch_scoring_inputs(
+            # Step 2: Capture one MVCC snapshot, release it and persist private
+            # prepared evidence without taking lifecycle/config write locks.
+            refresh_pending_closing_results(processing_connection, conversation_ids=conv_ids)
+            inputs = prepare_scoring_inputs(
                 processing_connection,
                 conversation_ids=conv_ids,
             )
-            scoring_input_revisions = inputs.revisions
-            ranking_items = inputs.ranking_items
-            active_items = {
-                conversation_id: [
-                    item.slug_id
-                    for item in items
-                    if item.lifecycle_status.value in {"active", "in_progress"}
-                ]
-                for conversation_id, items in ranking_items.items()
-            }
-            comparisons_result = inputs.comparisons
-            comparisons = comparisons_result.comparisons
-            user_idx_to_result_id = comparisons_result.user_idx_to_result_id
+            to_process = [item for item in to_process if item.conversation_id in inputs]
+            if not to_process:
+                continue
+            scoring_input_revisions = {cid: prepared.revision for cid, prepared in inputs.items()}
             input_fetch_ms = (time.perf_counter() - batch_started) * 1000
 
             # Separate: conversations with enough data vs those to clear
@@ -450,8 +421,8 @@ def _run_worker_once() -> None:
             to_clear: set[int] = set()
             for item in to_process:
                 cid = item.conversation_id
-                items = active_items.get(cid, [])
-                comps = comparisons.get(cid, [])
+                items = inputs[cid].entity_ids
+                comps = inputs[cid].tasks
                 if len(items) < 2 or not comps:
                     to_clear.add(cid)
                     log.info(
@@ -474,15 +445,10 @@ def _run_worker_once() -> None:
                     future_to_item = {
                         pool.submit(
                             _score_one,
-                            entity_ids=active_items[item.conversation_id],
-                            comparisons=comparisons[item.conversation_id],
-                            participant_count=len(
-                                user_idx_to_result_id.get(item.conversation_id, {})
-                            ),
+                            inputs=inputs[item.conversation_id],
                             performance_enabled=settings.performance_enabled,
                             conversation_slug_id=item.slug_id,
                             batch_id=batch_id,
-                            input_revision=scoring_input_revisions.get(item.conversation_id),
                         ): item
                         for item in to_score
                     }
@@ -493,8 +459,7 @@ def _run_worker_once() -> None:
                             output = future.result()
                             if output is not None:
                                 pc = build_participant_counts(
-                                    comparisons[item.conversation_id],
-                                    entity_ids=active_items[item.conversation_id],
+                                    inputs[item.conversation_id].observations
                                 )
                                 scored = [
                                     ScoredEntity(
@@ -516,15 +481,13 @@ def _run_worker_once() -> None:
                                 )
 
                                 # Map per-user scores to DB entries
-                                idx_map = user_idx_to_result_id.get(item.conversation_id, {})
+                                participants = inputs[item.conversation_id].participants
                                 for user_idx, user_results in output.user_scores.items():
-                                    result_id = idx_map.get(user_idx)
-                                    if result_id is None:
-                                        continue
+                                    result_id = participants[user_idx].response_id
                                     for r in user_results:
                                         all_user_score_entries.append(
                                             UserScoreEntry(
-                                                maxdiff_result_id=result_id,
+                                                comparison_response_id=result_id,
                                                 entity_slug_id=r.entity_id,
                                                 score=r.score,
                                                 display_score=r.display_score,
@@ -534,10 +497,26 @@ def _run_worker_once() -> None:
                                         )
                             else:
                                 to_clear.add(item.conversation_id)
-                        except Exception:
-                            log.exception(
-                                "[Worker] %s: Solidago failed",
-                                item.slug_id,
+                        except Exception as error:
+                            if isinstance(
+                                error, (ValueError, ArithmeticError)
+                            ) and record_failed_live_result(
+                                processing_connection,
+                                conversation_id=item.conversation_id,
+                                revision=inputs[item.conversation_id].revision,
+                            ):
+                                log.warning(
+                                    "[Worker] Live scoring failure recorded conversation_id=%d %s",
+                                    item.conversation_id,
+                                    error_summary(error),
+                                )
+                                continue
+                            log.error(
+                                "[Worker] Solidago failed conversation_id=%d "
+                                "backoff_seconds=%.1f %s",
+                                item.conversation_id,
+                                settings.backoff_seconds,
+                                error_summary(error),
                             )
                             failed_items.append(item)
 
@@ -609,21 +588,20 @@ def _run_worker_once() -> None:
                 backoff_until[item.conversation_id] = time.monotonic() + settings.backoff_seconds
                 mark_dirty(vk, member=item.member, weight=item.weight)
 
-        except Exception:
+        except Exception as error:
             # Entire batch failed (likely DB connection issue)
-            log.exception("[Worker] Batch failed, re-adding all")
+            # PostgreSQL exception details can contain private input rows even
+            # when SQLAlchemy hides bind parameters. Keep the diagnostic content-free.
+            log.error("[Worker] Batch failed, re-adding all %s", error_summary(error))
             for item in to_process:
                 mark_dirty(vk, member=item.member, weight=item.weight)
             time.sleep(5)
         finally:
             release_conversation_locks()
 
-    primary_engine.dispose()
-    vk.close()
-    log.info("[Worker] Shutdown complete")
-
 
 def main() -> None:
+    configure_logging()
     while _running:
         try:
             _run_worker_once()
@@ -631,10 +609,11 @@ def main() -> None:
         except ValidationError:
             log.error("[Worker] Invalid configuration errorType=ValidationError")
             raise SystemExit(1) from None
-        except Exception:
-            log.exception(
-                "[Worker] Worker crashed; restarting in %.1fs",
+        except Exception as error:
+            log.error(
+                "[Worker] Worker crashed; restarting in %.1fs %s",
                 STARTUP_RETRY_INTERVAL_SECONDS,
+                error_summary(error),
             )
             _sleep_before_retry(STARTUP_RETRY_INTERVAL_SECONDS)
 

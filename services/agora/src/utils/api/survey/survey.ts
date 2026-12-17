@@ -12,13 +12,14 @@ import {
   type SurveyConfigDeleteResponse,
   type SurveyConfigUpdateResponse,
   type SurveyFormFetchResponse,
+  type SurveyResponseWithdrawRequest,
   type SurveyResponseWithdrawResponse,
   type SurveyResultsAggregatedResponse,
   type SurveyStatusCheckResponse,
 } from "src/shared/types/dto";
 import type {
   AnalysisView,
-  SurveyAnswerClientSubmission,
+  SurveyAnswerSubmission,
   SurveyConfig,
 } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
@@ -124,15 +125,13 @@ export function useBackendSurveyApi() {
     expectedQuestionSemanticVersion,
     knownSurveyRevision,
     answer,
-    skipEmailUpdateConsent,
     isCurrent,
   }: {
     conversationSlugId: string;
     questionSlugId: string;
     expectedQuestionSemanticVersion: number;
     knownSurveyRevision: number;
-    answer: SurveyAnswerClientSubmission | null;
-    skipEmailUpdateConsent: boolean;
+    answer: SurveyAnswerSubmission | null;
     isCurrent: () => boolean;
   }): Promise<
     | AxiosSuccessResponse<SurveyAnswerSaveResponse>
@@ -146,7 +145,6 @@ export function useBackendSurveyApi() {
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
         answer,
-        skipEmailUpdateConsent,
       };
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyAnswerSavePost(params);
@@ -174,11 +172,13 @@ export function useBackendSurveyApi() {
 
   async function withdrawSurveyResponse({
     conversationSlugId,
-    skipEmailUpdateConsent,
+    projectId,
+    expectedForm,
     isCurrent,
   }: {
     conversationSlugId: string;
-    skipEmailUpdateConsent: boolean;
+    projectId?: number | undefined;
+    expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>;
     isCurrent: () => boolean;
   }): Promise<
     | AxiosSuccessResponse<SurveyResponseWithdrawResponse>
@@ -186,7 +186,31 @@ export function useBackendSurveyApi() {
     | { status: "cancelled" }
   > {
     try {
-      const params = { conversationSlugId, skipEmailUpdateConsent };
+      const params = {
+        conversationSlugId,
+        expectedForm,
+      };
+      if (projectId !== undefined) {
+        const request = { projectId, activity: params };
+        const { url, options } =
+          await DefaultApiAxiosParamCreator().apiV1ProjectSurveyResponseWithdrawPost(
+            request
+          );
+        const encodedUcan = await buildEncodedUcan(url, options);
+        if (!isCurrent()) return { status: "cancelled" };
+        const response = await DefaultApiFactory(
+          undefined,
+          undefined,
+          api
+        ).apiV1ProjectSurveyResponseWithdrawPost(
+          request,
+          createRawAxiosRequestConfig({ encodedUcan })
+        );
+        return {
+          status: "success",
+          data: Dto.surveyResponseWithdrawResponse.parse(response.data),
+        };
+      }
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyResponseWithdrawPost(
           params
@@ -281,33 +305,23 @@ export function useBackendSurveyApi() {
     conversationSlugId: string;
     analysisView?: AnalysisView;
     checkpointViewSnapshotId?: number;
-  }): Promise<
-    AxiosSuccessResponse<SurveyResultsAggregatedResponse> | AxiosErrorResponse
-  > {
-    try {
-      const params = Dto.surveyResultsAggregatedRequest.parse({
-        conversationSlugId,
-        analysisView,
-        checkpointViewSnapshotId,
-      } satisfies z.input<typeof Dto.surveyResultsAggregatedRequest>);
-      const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1SurveyResultsAggregatedPost(
-          params
-        );
-      const config = await createOptionalAuthConfig({ url, options });
-      const response = await DefaultApiFactory(
-        undefined,
-        undefined,
-        api
-      ).apiV1SurveyResultsAggregatedPost(params, config);
-
-      return {
-        status: "success",
-        data: Dto.surveyResultsAggregatedResponse.parse(response.data),
-      };
-    } catch (error) {
-      return createAxiosErrorResponse(error);
-    }
+  }): Promise<SurveyResultsAggregatedResponse> {
+    const params = Dto.surveyResultsAggregatedRequest.parse({
+      conversationSlugId,
+      analysisView,
+      checkpointViewSnapshotId,
+    } satisfies z.input<typeof Dto.surveyResultsAggregatedRequest>);
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1SurveyResultsAggregatedPost(
+        params
+      );
+    const config = await createOptionalAuthConfig({ url, options });
+    const response = await DefaultApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1SurveyResultsAggregatedPost(params, config);
+    return Dto.surveyResultsAggregatedResponse.parse(response.data);
   }
 
   async function fetchSurveyCompletionCounts({

@@ -11,11 +11,16 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 import bleach
 from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import aliased
 
 from content_translation_worker.events import (
     ContentTranslationEventData,
     build_content_translation_event_data,
     build_project_content_translation_event_data,
+)
+from content_translation_worker.gathering_sources import (
+    fetch_gathering_field_source,
+    fetch_gathering_response_source,
 )
 from content_translation_worker.generated_models import (
     AnalysisSnapshotOpinion,
@@ -23,9 +28,12 @@ from content_translation_worker.generated_models import (
     ContentTranslationWork,
     ContentTranslationWorkStatus,
     Conversation,
+    ConversationAnalysisClose,
     ConversationContent,
     ConversationContentTranslation,
     ConversationViewSnapshot,
+    GatheringAnswerTranslation,
+    GatheringFieldTranslation,
     LanguageDetectionProvider,
     Opinion,
     OpinionContent,
@@ -36,12 +44,20 @@ from content_translation_worker.generated_models import (
     ProjectContent,
     ProjectContentTranslation,
     ProjectContentTranslationSourceKind,
+    QvCalculation,
+    QvCalculationState,
+    QvInputItem,
+    QvInputSnapshot,
+    RankingConversationStatsCheckpoint,
+    RankingConversationStatsItem,
+    RankingConversationStatsSnapshot,
     RankingItem,
     RankingItemContent,
     RankingItemContentTranslation,
     RealtimeEventOutbox,
     RealtimeEventOutboxTopic,
     SpokenLanguageCode,
+    SurveyConfig,
     SurveyQuestion,
     SurveyQuestionContent,
     SurveyQuestionContentTranslation,
@@ -55,11 +71,19 @@ from content_translation_worker.models import (
     ContentRevision,
     ConversationSource,
     ConversationTranslationBundle,
+    GatheringFieldRevision,
+    GatheringFieldSource,
+    GatheringFieldTranslationBundle,
+    GatheringResponseSource,
+    GatheringResponseTranslationBundle,
     OpinionSource,
     OpinionTranslationBundle,
     PreparedContentTranslation,
     ProcessWorkResult,
     ProjectSource,
+    ProjectSurveyQuestionRevision,
+    ProjectSurveyQuestionSource,
+    ProjectSurveyTranslationBundle,
     ProjectTranslationBundle,
     RankingItemSource,
     RankingItemTranslationBundle,
@@ -68,6 +92,16 @@ from content_translation_worker.models import (
     SurveyRevision,
     SurveyTranslationBundle,
 )
+from content_translation_worker.project_survey import (
+    fetch_project_survey_question,
+    has_project_survey_translation,
+    persist_project_survey_translation,
+)
+from content_translation_worker.target_policy import (
+    conversation_translation_targets,
+    project_target_allowed,
+)
+from content_translation_worker.translation import ContentTranslationProviderError
 from content_translation_worker.work_policy import (
     retry_delays_seconds,
     translation_target_languages,
@@ -80,6 +114,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
     from sqlalchemy.sql.elements import ColumnElement
 
+    from content_translation_worker.generated_models import DisplayLanguageCode
     from content_translation_worker.models import (
         SourceRevision,
         TranslationBundle,
@@ -93,8 +128,11 @@ SUPPORTED_SOURCE_KINDS = {
     ContentTranslationSourceKind.conversation,
     ContentTranslationSourceKind.opinion,
     ContentTranslationSourceKind.project,
+    ContentTranslationSourceKind.project_survey_question,
     ContentTranslationSourceKind.ranking_item,
     ContentTranslationSourceKind.survey_question,
+    ContentTranslationSourceKind.gathering_field,
+    ContentTranslationSourceKind.gathering_response,
 }
 ALLOWED_TRANSLATED_HTML_TAGS = frozenset(
     {"b", "strong", "i", "em", "strike", "s", "u", "p", "br", "ul", "ol", "li"}
@@ -104,17 +142,23 @@ NUMERIC_CHARACTER_REFERENCE_PATTERN = re.compile(
 )
 BIDI_CHARACTER_REFERENCE_PATTERN = re.compile(r"&(?:lrm|rlm);", flags=re.IGNORECASE)
 BASIC_HTML_ENTITY_PATTERN = re.compile(
-    r"&#(?:(?P<decimal>\d+)|[xX](?P<hexadecimal>[\da-fA-F]+));?"
-    r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
+    NUMERIC_CHARACTER_REFERENCE_PATTERN.pattern + r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
     flags=re.IGNORECASE,
 )
-BIDI_CONTROL_CODE_POINTS = {
-    0x061C,
-    0x200E,
-    0x200F,
-    *range(0x202A, 0x202F),
-    *range(0x2066, 0x206A),
-}
+NON_DISPLAY_CONTROLS = dict.fromkeys(
+    [
+        *range(0x09),
+        0x0B,
+        0x0C,
+        *range(0x0E, 0x20),
+        *range(0x7F, 0xA0),
+        0x061C,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    ]
+)
 
 
 def create_lease_token() -> uuid.UUID:
@@ -122,17 +166,7 @@ def create_lease_token() -> uuid.UUID:
 
 
 def remove_non_display_control_characters(value: str) -> str:
-    without_literal_controls = "".join(
-        character
-        for character in value
-        if not (
-            ord(character) <= 0x08
-            or 0x0B <= ord(character) <= 0x0C
-            or 0x0E <= ord(character) <= 0x1F
-            or 0x7F <= ord(character) <= 0x9F
-            or ord(character) in BIDI_CONTROL_CODE_POINTS
-        )
-    )
+    without_literal_controls = value.translate(NON_DISPLAY_CONTROLS)
 
     def remove_encoded_control(match: re.Match[str]) -> str:
         decimal = match.group("decimal")
@@ -144,15 +178,7 @@ def remove_non_display_control_characters(value: str) -> str:
         if len(normalized_code_point) > 4:
             return match.group(0)
         code_point = int(normalized_code_point, 10 if decimal is not None else 16)
-        if (
-            code_point <= 0x08
-            or 0x0B <= code_point <= 0x0C
-            or 0x0E <= code_point <= 0x1F
-            or 0x7F <= code_point <= 0x9F
-            or code_point in BIDI_CONTROL_CODE_POINTS
-        ):
-            return ""
-        return match.group(0)
+        return "" if code_point in NON_DISPLAY_CONTROLS else match.group(0)
 
     return NUMERIC_CHARACTER_REFERENCE_PATTERN.sub(
         remove_encoded_control,
@@ -160,11 +186,13 @@ def remove_non_display_control_characters(value: str) -> str:
     )
 
 
-def sanitize_translated_html(value: str) -> str:
+def sanitize_translated_html(
+    value: str, *, allowed_tags: frozenset[str] = ALLOWED_TRANSLATED_HTML_TAGS
+) -> str:
     return remove_non_display_control_characters(
         bleach.clean(
             remove_non_display_control_characters(value),
-            tags=ALLOWED_TRANSLATED_HTML_TAGS,
+            tags=allowed_tags,
             attributes={},
             strip=True,
         )
@@ -205,21 +233,14 @@ def _decode_basic_html_entities(value: str) -> str:
     return BASIC_HTML_ENTITY_PATTERN.sub(decode_entity, value)
 
 
+def _counted_text_boundaries(value: str) -> str:
+    value = re.sub(r"</(?:p|li|div|h[1-6])>", "\n", value, flags=re.IGNORECASE)
+    return re.sub(r"<br\s*/?>", "\n", value, flags=re.IGNORECASE)
+
+
 def convert_html_to_counted_text(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
     plain_text = bleach.clean(
-        text_with_newlines,
+        _counted_text_boundaries(value),
         tags=frozenset(),
         attributes={},
         strip=True,
@@ -228,20 +249,7 @@ def convert_html_to_counted_text(value: str) -> str:
 
 
 def convert_html_to_counted_text_fallback(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = re.sub(r"<[^>]*>", "", text_with_newlines)
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
+    plain_text = re.sub(r"<[^>]*(?:>|$)", "", _counted_text_boundaries(value))
     return _normalize_counted_text(_decode_basic_html_entities(plain_text))
 
 
@@ -252,7 +260,6 @@ def html_to_counted_text(value: str) -> str:
         log.warning(
             "HTML-to-text conversion failed; using best-effort text (HTML length: %d)",
             len(value),
-            exc_info=True,
         )
         return convert_html_to_counted_text_fallback(value)
 
@@ -268,37 +275,22 @@ class TranslationSourceMetadata:
 GOOGLE_TRANSLATE_LANGUAGE_ALIASES = {
     "iw": "he",
     "tl": "fil",
-    "zh": "zh-Hans",
-    "zh-CN": "zh-Hans",
-    "zh-cn": "zh-Hans",
-    "zh-SG": "zh-Hans",
-    "zh-sg": "zh-Hans",
-    "zh-HK": "zh-Hant",
-    "zh-hk": "zh-Hant",
-    "zh-MO": "zh-Hant",
-    "zh-mo": "zh-Hant",
-    "zh-TW": "zh-Hant",
-    "zh-tw": "zh-Hant",
 }
 
 
 def _normalize_google_translate_source_language_code(
     raw_language_code: str,
 ) -> SpokenLanguageCode | None:
-    trimmed_code = raw_language_code.strip().replace("_", "-")
-    if trimmed_code == "":
-        return None
-    normalized_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(
-        trimmed_code,
-        GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(trimmed_code.lower(), trimmed_code),
-    )
-    try:
-        return SpokenLanguageCode(normalized_code)
-    except ValueError:
-        pass
-
-    primary_code = normalized_code.split("-", maxsplit=1)[0]
-    primary_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(primary_code, primary_code)
+    parts = raw_language_code.strip().lower().replace("_", "-").split("-")
+    primary_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(parts[0], parts[0])
+    if primary_code == "zh":
+        # As in shared-backend/translate.ts, explicit script takes precedence
+        # over region (including zh-Hans-HK and zh-Hant-CN).
+        if len(parts) > 1 and parts[1] in {"hant", "tw", "hk", "mo"}:
+            return SpokenLanguageCode.zh_hant
+        return SpokenLanguageCode.zh_hans
+    if parts[:2] == ["mni", "mtei"]:
+        return SpokenLanguageCode.mni_mtei
     try:
         return SpokenLanguageCode(primary_code)
     except ValueError:
@@ -432,13 +424,20 @@ class LostContentTranslationWorkLeaseError(RuntimeError):
     pass
 
 
-def recover_expired_leases(session: Session) -> int:
-    recovered_ids = session.scalars(
-        update(ContentTranslationWork)
+def recover_expired_leases(session: Session, *, limit: int | None = None) -> int:
+    expired_ids = (
+        select(ContentTranslationWork.id)
         .where(
             ContentTranslationWork.status == ContentTranslationWorkStatus.running,
-            ContentTranslationWork.lease_expires_at < func.clock_timestamp(),
+            ContentTranslationWork.lease_expires_at <= func.statement_timestamp(),
         )
+        .order_by(ContentTranslationWork.lease_expires_at, ContentTranslationWork.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    recovered_ids = session.scalars(
+        update(ContentTranslationWork)
+        .where(ContentTranslationWork.id.in_(expired_ids))
         .values(
             status=ContentTranslationWorkStatus.pending,
             lease_owner=None,
@@ -486,7 +485,14 @@ def retry_failed_eager_work(
                     or_(
                         ContentTranslationWork.last_error_code.is_(None),
                         ContentTranslationWork.last_error_code.not_in(
-                            ["missing_source", "ineligible_source"]
+                            [
+                                "missing_source",
+                                "ineligible_source",
+                                "non_retryable_provider",
+                                "InvalidArgument",
+                                "BadRequest",
+                                "SimulatedNonRetryableContentTranslationProviderError",
+                            ]
                         ),
                     ),
                     ContentTranslationWork.failed_at.is_not(None),
@@ -514,6 +520,7 @@ def retry_failed_eager_work(
             lease_expires_at=None,
             last_error_code=None,
             last_error_message=None,
+            failed_at=None,
             updated_at=func.now(),
         )
         .returning(ContentTranslationWork.id)
@@ -522,6 +529,34 @@ def retry_failed_eager_work(
 
 
 def _source_revision_for_work_row(row: ContentTranslationWork) -> SourceRevision | None:
+    if row.source_kind == ContentTranslationSourceKind.project_survey_question:
+        if (
+            row.project_id is None
+            or row.project_survey_revision is None
+            or row.project_survey_question_id is None
+            or row.conversation_id is not None
+        ):
+            return None
+        return ProjectSurveyQuestionRevision(
+            project_id=row.project_id,
+            revision=row.project_survey_revision,
+            question_id=row.project_survey_question_id,
+        )
+    if row.source_kind == ContentTranslationSourceKind.gathering_field:
+        return (
+            None
+            if row.gathering_field_id is None
+            else GatheringFieldRevision(content_id=row.gathering_field_id)
+        )
+    if row.source_kind == ContentTranslationSourceKind.gathering_response:
+        return (
+            None
+            if row.gathering_response_content_id is None
+            else ContentRevision(
+                kind=ContentTranslationSourceKind.gathering_response,
+                content_id=row.gathering_response_content_id,
+            )
+        )
     if row.source_kind == ContentTranslationSourceKind.project:
         if row.project_content_id is None:
             return None
@@ -561,31 +596,20 @@ def claim_content_translation_work(
     work_ids: list[int] | None,
     candidate_limit: int,
     lease_ttl_seconds: int,
+    priority_rank: int | None = None,
 ) -> ClaimedContentTranslationWork | None:
+    # Claim obsolete revisions too: preparation must settle them as terminal
+    # failures instead of leaving permanently pending rows in the FIFO index.
     conditions = [
         ContentTranslationWork.status == ContentTranslationWorkStatus.pending,
         ContentTranslationWork.source_kind.in_(SUPPORTED_SOURCE_KINDS),
-        or_(
-            and_(
-                ContentTranslationWork.source_kind == ContentTranslationSourceKind.project,
-                ContentTranslationWork.project_content_id.is_not(None),
-            ),
-            and_(
-                ContentTranslationWork.source_kind != ContentTranslationSourceKind.project,
-                ContentTranslationWork.conversation_id.is_not(None),
-                Conversation.current_content_id.is_not(None),
-                or_(
-                    ContentTranslationWork.source_kind != ContentTranslationSourceKind.conversation,
-                    Conversation.current_content_id
-                    == ContentTranslationWork.conversation_content_id,
-                ),
-            ),
-        ),
     ]
     if work_ids is not None:
         if not work_ids:
             return None
         conditions.append(ContentTranslationWork.id.in_(work_ids))
+    if priority_rank is not None:
+        conditions.append(ContentTranslationWork.priority_rank == priority_rank)
 
     rows = session.execute(
         select(ContentTranslationWork, Conversation.slug_id)
@@ -611,7 +635,13 @@ def claim_content_translation_work(
         # This lock covers only the short claim transaction. Durable row leases
         # coordinate execution after commit, including requests for either script.
         if len(targets) > 1:
-            source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
+            if isinstance(source_revision, ProjectSurveyQuestionRevision):
+                source_key = (
+                    f"{source_revision.kind.value}:{source_revision.project_id}:"
+                    f"{source_revision.revision}:{source_revision.question_id}"
+                )
+            else:
+                source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
             if isinstance(source_revision, SurveyRevision):
                 source_key += ":" + ",".join(
                     str(content_id) for content_id in source_revision.option_content_ids
@@ -636,11 +666,16 @@ def claim_content_translation_work(
                     conversation_id=row.conversation_id,
                     source_kind=row.source_kind,
                     project_content_id=row.project_content_id,
+                    project_id=row.project_id,
+                    project_survey_revision=row.project_survey_revision,
+                    project_survey_question_id=row.project_survey_question_id,
                     conversation_content_id=row.conversation_content_id,
                     opinion_content_id=row.opinion_content_id,
                     survey_question_content_id=row.survey_question_content_id,
                     survey_question_option_content_ids=row.survey_question_option_content_ids,
                     ranking_item_content_id=row.ranking_item_content_id,
+                    gathering_field_id=row.gathering_field_id,
+                    gathering_response_content_id=row.gathering_response_content_id,
                     display_language_code=target,
                     priority_rank=row.priority_rank,
                     status=ContentTranslationWorkStatus.pending,
@@ -666,7 +701,10 @@ def claim_content_translation_work(
             member.status == ContentTranslationWorkStatus.running for member in group
         ):
             continue
-        if not any(member.status == ContentTranslationWorkStatus.pending for member in group):
+        pending = [
+            member for member in group if member.status == ContentTranslationWorkStatus.pending
+        ]
+        if not pending:
             continue
         lease_token = create_lease_token()
         next_attempt_count = max(member.attempt_count for member in group) + 1
@@ -675,7 +713,12 @@ def claim_content_translation_work(
             .where(ContentTranslationWork.id.in_([member.id for member in group]))
             .values(
                 status=ContentTranslationWorkStatus.running,
+                priority_rank=min(member.priority_rank for member in pending),
                 attempt_count=next_attempt_count,
+                completed_at=None,
+                failed_at=None,
+                last_error_code=None,
+                last_error_message=None,
                 lease_owner=worker_id,
                 lease_token=lease_token,
                 lease_expires_at=func.clock_timestamp() + timedelta(seconds=lease_ttl_seconds),
@@ -693,6 +736,14 @@ def claim_content_translation_work(
 
 
 def _work_source_condition(revision: SourceRevision) -> ColumnElement[bool]:
+    if isinstance(revision, ProjectSurveyQuestionRevision):
+        return and_(
+            ContentTranslationWork.project_id == revision.project_id,
+            ContentTranslationWork.project_survey_revision == revision.revision,
+            ContentTranslationWork.project_survey_question_id == revision.question_id,
+        )
+    if isinstance(revision, GatheringFieldRevision):
+        return ContentTranslationWork.gathering_field_id == revision.content_id
     if isinstance(revision, SurveyRevision):
         return and_(
             ContentTranslationWork.survey_question_content_id == revision.content_id,
@@ -704,6 +755,9 @@ def _work_source_condition(revision: SourceRevision) -> ColumnElement[bool]:
         ContentTranslationSourceKind.conversation: ContentTranslationWork.conversation_content_id,
         ContentTranslationSourceKind.opinion: ContentTranslationWork.opinion_content_id,
         ContentTranslationSourceKind.ranking_item: ContentTranslationWork.ranking_item_content_id,
+        ContentTranslationSourceKind.gathering_response: (
+            ContentTranslationWork.gathering_response_content_id
+        ),
     }
     return columns[revision.kind] == revision.content_id
 
@@ -713,8 +767,11 @@ def prepare_claimed_work(
     *,
     claim: ClaimedContentTranslationWork,
 ) -> PreparedContentTranslation | ProcessWorkResult:
-    lock_active_claim(session, claim=claim)
-    if claim.source_kind == ContentTranslationSourceKind.opinion:
+    source = _fetch_source_for_active_claim(session, claim=claim)
+    if (
+        isinstance(claim.source_revision, ContentRevision)
+        and claim.source_kind == ContentTranslationSourceKind.opinion
+    ):
         eligibility = _get_opinion_source_eligibility(
             session,
             opinion_content_id=claim.source_revision.content_id,
@@ -722,25 +779,88 @@ def prepare_claimed_work(
         if eligibility == "hidden" or eligibility == "deleted_author":
             _mark_ineligible_source(session, claim=claim, reason=eligibility)
             return ProcessWorkResult(work_id=claim.id, status="ineligible_source")
-    source = _fetch_claim_source(session, claim=claim)
     if source is None:
         _mark_missing_source(session, claim=claim)
         return ProcessWorkResult(work_id=claim.id, status="missing_source")
-    if all(
+    targets = translation_target_languages(claim.display_language_code)
+    # Another target can promote a detected source while this job is pending.
+    # Never skip a mixed-language survey or the other half of a script pair.
+    already_in_target_language = (
+        len(targets) == 1
+        and isinstance(
+            source, (ProjectSource, ConversationSource, OpinionSource, RankingItemSource)
+        )
+        and source.source_language_code == claim.display_language_code.value
+    )
+    if already_in_target_language or all(
         _has_fresh_translation(
             session, claim=replace(claim, display_language_code=target), source=source
         )
-        for target in translation_target_languages(claim.display_language_code)
+        for target in targets
     ):
         _mark_completed(session, claim=claim)
         return ProcessWorkResult(work_id=claim.id, status="completed")
     return PreparedContentTranslation(claim=claim, source=source)
 
 
+def _fetch_source_for_active_claim(
+    session: Session,
+    *,
+    claim: ClaimedContentTranslationWork,
+) -> TranslationSource | None:
+    # Producers acquire source lifecycle locks before work rows. Reverse ordering
+    # here would deadlock language-setting edits against publication or failure handling.
+    if claim.source_kind in {
+        ContentTranslationSourceKind.conversation,
+        ContentTranslationSourceKind.opinion,
+        ContentTranslationSourceKind.survey_question,
+    }:
+        session.scalar(
+            select(Conversation.id)
+            .where(Conversation.slug_id == claim.conversation_slug_id)
+            .with_for_update(read=True)
+        )
+    source = _fetch_claim_source(session, claim=claim)
+    lock_active_claim(session, claim=claim)
+    if source is None:
+        return None
+    # Either configured Chinese script admits the shared execution group.
+    targets = translation_target_languages(claim.display_language_code)
+    if isinstance(source, (ProjectSource, ProjectSurveyQuestionSource)):
+        project_id = (
+            source.project_id if isinstance(source, ProjectSource) else source.key.project_id
+        )
+        if not project_target_allowed(
+            session,
+            project_id=project_id,
+            targets=targets,
+            survey=isinstance(source, ProjectSurveyQuestionSource),
+        ):
+            return None
+    elif source.conversation_slug_id != claim.conversation_slug_id or not (
+        conversation_translation_targets(
+            session, conversation_slug_id=source.conversation_slug_id
+        ).intersection(targets)
+    ):
+        return None
+    return source
+
+
 def _fetch_claim_source(
     session: Session, *, claim: ClaimedContentTranslationWork
 ) -> TranslationSource | None:
     revision = claim.source_revision
+    if isinstance(revision, ProjectSurveyQuestionRevision):
+        return fetch_project_survey_question(session, key=revision)
+    if (
+        isinstance(revision, GatheringFieldRevision)
+        or revision.kind == ContentTranslationSourceKind.gathering_response
+    ):
+        return (
+            fetch_gathering_field_source(session, field_id=revision.content_id)
+            if isinstance(revision, GatheringFieldRevision)
+            else fetch_gathering_response_source(session, content_id=revision.content_id)
+        )
     if isinstance(revision, SurveyRevision):
         return _fetch_survey_question_source(
             session,
@@ -755,12 +875,36 @@ def _fetch_claim_source(
         case ContentTranslationSourceKind.opinion:
             return _fetch_opinion_source(session, opinion_content_id=revision.content_id)
         case ContentTranslationSourceKind.ranking_item:
-            return _fetch_ranking_item_source(session, ranking_item_content_id=revision.content_id)
+            return fetch_ranking_item_source(session, ranking_item_content_id=revision.content_id)
 
 
 def _has_fresh_translation(
     session: Session, *, claim: ClaimedContentTranslationWork, source: TranslationSource
 ) -> bool:
+    if isinstance(source, ProjectSurveyQuestionSource):
+        return has_project_survey_translation(
+            session, key=source.key, language=claim.display_language_code
+        )
+    if isinstance(source, GatheringFieldSource):
+        return (
+            session.scalar(
+                select(GatheringFieldTranslation.field_id).where(
+                    GatheringFieldTranslation.field_id == source.content_id,
+                    GatheringFieldTranslation.display_language_code == claim.display_language_code,
+                )
+            )
+            is not None
+        )
+    if isinstance(source, GatheringResponseSource):
+        translated_fields = set(
+            session.scalars(
+                select(GatheringAnswerTranslation.field_id).where(
+                    GatheringAnswerTranslation.content_id == source.content_id,
+                    GatheringAnswerTranslation.display_language_code == claim.display_language_code,
+                )
+            )
+        )
+        return translated_fields == {answer.field_id for answer in source.answers}
     if isinstance(source, ProjectSource):
         return _has_fresh_project_translation(session, claim=claim, source=source)
     if isinstance(source, ConversationSource):
@@ -772,6 +916,32 @@ def _has_fresh_translation(
     return _has_fresh_survey_question_translation(session, claim=claim, source=source)
 
 
+class GatheringAnswerTranslationValues(TypedDict):
+    content_id: int
+    field_id: uuid.UUID
+    display_language_code: DisplayLanguageCode
+    translated_value: str
+    source_language_code: SpokenLanguageCode | None
+
+
+def _requeue_changed_source(
+    session: Session, *, claim: ClaimedContentTranslationWork
+) -> ProcessWorkResult:
+    _update_claimed_work(
+        session,
+        claim=claim,
+        values={
+            "status": ContentTranslationWorkStatus.pending,
+            "lease_owner": None,
+            "lease_token": None,
+            "lease_expires_at": None,
+            "attempt_count": 0,
+            "updated_at": func.now(),
+        },
+    )
+    return ProcessWorkResult(work_id=claim.id, status="source_changed")
+
+
 def publish_translation_bundle(
     session: Session, *, claim: ClaimedContentTranslationWork, bundle: TranslationBundle
 ) -> ProcessWorkResult:
@@ -779,26 +949,57 @@ def publish_translation_bundle(
     if isinstance(prepared, ProcessWorkResult):
         return prepared
     if prepared.source != bundle.source:
-        _update_claimed_work(
-            session,
-            claim=claim,
-            values={
-                "status": ContentTranslationWorkStatus.pending,
-                "lease_owner": None,
-                "lease_token": None,
-                "lease_expires_at": None,
-                "updated_at": func.now(),
-            },
-        )
-        return ProcessWorkResult(work_id=claim.id, status="source_changed")
+        return _requeue_changed_source(session, claim=claim)
     if isinstance(bundle, ConversationTranslationBundle):
         _persist_conversation_translation(session, bundle=bundle)
     elif isinstance(bundle, ProjectTranslationBundle):
         _persist_project_translation(session, bundle=bundle)
+    elif isinstance(bundle, ProjectSurveyTranslationBundle):
+        persist_project_survey_translation(session, bundle=bundle)
     elif isinstance(bundle, OpinionTranslationBundle):
         _persist_opinion_translation(session, bundle=bundle)
     elif isinstance(bundle, RankingItemTranslationBundle):
         _persist_ranking_item_translation(session, bundle=bundle)
+    elif isinstance(bundle, GatheringFieldTranslationBundle):
+        for translation in bundle.translations:
+            language = translation.result.source_raw_language_code
+            session.execute(
+                pg_insert(GatheringFieldTranslation)
+                .values(
+                    field_id=bundle.source.content_id,
+                    display_language_code=translation.display_language_code,
+                    translated_label=remove_non_display_control_characters(
+                        translation.result.translated_text
+                    ),
+                    source_language_code=None
+                    if language is None
+                    else _normalize_google_translate_source_language_code(language),
+                )
+                .on_conflict_do_nothing()
+            )
+    elif isinstance(bundle, GatheringResponseTranslationBundle):
+        # No response identities or status events are emitted onto public conversation topics.
+        rows: list[GatheringAnswerTranslationValues] = []
+        for translation in bundle.translations:
+            for answer in translation.answers:
+                language = answer.result.source_raw_language_code
+                rows.append(
+                    {
+                        "content_id": bundle.source.content_id,
+                        "field_id": answer.field_id,
+                        "display_language_code": translation.language,
+                        "translated_value": remove_non_display_control_characters(
+                            answer.result.translated_text
+                        ),
+                        "source_language_code": None
+                        if language is None
+                        else _normalize_google_translate_source_language_code(language),
+                    }
+                )
+        if rows:
+            session.execute(
+                pg_insert(GatheringAnswerTranslation).values(rows).on_conflict_do_nothing()
+            )
     else:
         _persist_survey_translation(session, bundle=bundle)
     _mark_completed(session, claim=claim)
@@ -806,16 +1007,29 @@ def publish_translation_bundle(
 
 
 def fail_claimed_work(
-    session: Session, *, claim: ClaimedContentTranslationWork, error_type: str
+    session: Session,
+    *,
+    claim: ClaimedContentTranslationWork,
+    error_type: str,
+    prepared_source: TranslationSource | None,
 ) -> ProcessWorkResult:
-    lock_active_claim(session, claim=claim)
-    source = _fetch_claim_source(session, claim=claim)
+    if prepared_source is None:
+        # Repeating a failed source query here can strand the lease in a loop.
+        # There is no verified source for which we can emit a public event.
+        lock_active_claim(session, claim=claim)
+    else:
+        current = prepare_claimed_work(session, claim=claim)
+        if isinstance(current, ProcessWorkResult):
+            return current
+        if current.source != prepared_source:
+            return _requeue_changed_source(session, claim=claim)
     _mark_failed(
         session,
         claim=claim,
         error_code=error_type,
         error_message="Translation attempt failed; see worker phase and error type in logs",
     )
+    source = prepared_source
     if source is not None:
         for target in translation_target_languages(claim.display_language_code):
             if isinstance(source, ProjectSource):
@@ -834,6 +1048,11 @@ def fail_claimed_work(
                 _insert_ranking_item_translation_event(
                     session, source=source, target_language_code=target.value, status="failed"
                 )
+            elif isinstance(
+                source, (GatheringFieldSource, GatheringResponseSource, ProjectSurveyQuestionSource)
+            ):
+                # These reads recover through authorized polling, not public SSE.
+                continue
             else:
                 _insert_survey_question_translation_event(
                     session, source=source, target_language_code=target.value, status="failed"
@@ -881,6 +1100,16 @@ def _fetch_project_source(
     *,
     project_content_id: int,
 ) -> ProjectSource | None:
+    # Match project edits' parent-before-content lock order and start the
+    # source query after any wait, so a replacement revision is visible.
+    parent = session.scalar(
+        select(Project.id)
+        .join(ProjectContent, ProjectContent.project_id == Project.id)
+        .where(ProjectContent.id == project_content_id)
+        .with_for_update(read=True, of=Project)
+    )
+    if parent is None:
+        return None
     row = session.execute(
         select(
             Project.id.label("project_id"),
@@ -899,10 +1128,16 @@ def _fetch_project_source(
         .where(
             and_(
                 ProjectContent.id == project_content_id,
+                Project.id == parent,
                 Project.current_content_id == ProjectContent.id,
+                Project.deleted_at.is_(None),
+                ProjectContent.deleted_at.is_(None),
             )
         )
         .limit(1)
+        # A project edit can change the text in place. Serialize the final
+        # source comparison and publish with that edit, before locking work.
+        .with_for_update(read=True, of=ProjectContent)
     ).one_or_none()
     if row is None:
         return None
@@ -981,15 +1216,17 @@ def _fetch_opinion_source(
         )
         .select_from(OpinionContent)
         .join(Opinion, Opinion.id == OpinionContent.opinion_id)
-        .join(User, User.id == Opinion.author_id)
+        .outerjoin(User, User.id == Opinion.author_id)
         .join(Conversation, Conversation.id == Opinion.conversation_id)
         .where(
             and_(
                 OpinionContent.id == opinion_content_id,
                 Opinion.current_content_id.is_not(None),
+                Opinion.deleted_at.is_(None),
+                Opinion.account_hidden_at.is_(None),
                 Conversation.current_content_id.is_not(None),
                 Conversation.is_importing.is_(False),
-                User.is_deleted.is_(False),
+                or_(Opinion.is_seed.is_(True), User.is_deleted.is_(False)),
                 ~select(OpinionModeration.id)
                 .where(
                     and_(
@@ -1020,6 +1257,9 @@ def _fetch_opinion_source(
             )
         )
         .limit(1)
+        # Serialize source promotion across target languages. FOR NO KEY
+        # UPDATE still permits foreign-key checks by concurrent producers.
+        .with_for_update(of=OpinionContent, key_share=True)
     ).one_or_none()
     if row is None:
         return None
@@ -1043,6 +1283,9 @@ def _get_opinion_source_eligibility(
 ) -> OpinionSourceEligibility:
     row = session.execute(
         select(
+            Opinion.is_seed,
+            Opinion.deleted_at,
+            Opinion.account_hidden_at,
             User.is_deleted,
             select(OpinionModeration.id)
             .where(
@@ -1057,13 +1300,17 @@ def _get_opinion_source_eligibility(
         )
         .select_from(OpinionContent)
         .join(Opinion, Opinion.id == OpinionContent.opinion_id)
-        .join(User, User.id == Opinion.author_id)
+        .outerjoin(User, User.id == Opinion.author_id)
         .where(OpinionContent.id == opinion_content_id)
         .limit(1)
     ).one_or_none()
     if row is None:
         return "missing"
-    if row.is_deleted:
+    if (
+        row.deleted_at is not None
+        or row.account_hidden_at is not None
+        or (not row.is_seed and row.is_deleted is not False)
+    ):
         return "deleted_author"
     if row.is_hidden:
         return "hidden"
@@ -1090,11 +1337,13 @@ def _fetch_survey_question_source(
             SurveyQuestion.id.label("question_id"),
         )
         .join(SurveyQuestion, SurveyQuestion.id == SurveyQuestionContent.survey_question_id)
+        .join(SurveyConfig, SurveyConfig.id == SurveyQuestion.survey_config_id)
         .join(Conversation, Conversation.id == SurveyQuestion.conversation_id)
         .where(
             and_(
                 SurveyQuestionContent.id == survey_question_content_id,
                 SurveyQuestion.current_content_id == SurveyQuestionContent.id,
+                SurveyConfig.deleted_at.is_(None),
             )
         )
         .limit(1)
@@ -1148,20 +1397,136 @@ def _fetch_survey_question_source(
     )
 
 
-def _fetch_ranking_item_source(
+def fetch_ranking_item_source(
     session: Session,
     *,
     ranking_item_content_id: int,
 ) -> RankingItemSource | None:
+    observed = session.execute(
+        select(RankingItem.author_id, RankingItem.conversation_id, RankingItem.is_seed)
+        .join(RankingItemContent, RankingItemContent.ranking_item_id == RankingItem.id)
+        .where(RankingItemContent.id == ranking_item_content_id)
+    ).one_or_none()
+    if observed is None:
+        return None
+    if not observed.is_seed:
+        if observed.author_id is None:
+            return None
+        account = session.scalar(
+            select(User.id)
+            .where(User.id == observed.author_id, User.is_deleted.is_(False))
+            .with_for_update(read=True)
+        )
+        if account is None:
+            return None
+    parent = session.scalar(
+        select(Conversation.id)
+        .where(Conversation.id == observed.conversation_id)
+        .with_for_update(read=True)
+    )
+    if parent is None:
+        return None
+    # Check accepted historical references in a new statement after any lifecycle-lock wait.
+    baseline = aliased(RankingConversationStatsSnapshot)
+    first_snapshot = (
+        select(baseline.id)
+        .where(baseline.conversation_id == Conversation.id, baseline.deleted_at.is_(None))
+        .order_by(baseline.created_at, baseline.id)
+        .limit(1)
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
+    comparison_revision = (
+        select(RankingConversationStatsItem.id)
+        .join(
+            RankingConversationStatsSnapshot,
+            RankingConversationStatsSnapshot.id == RankingConversationStatsItem.stats_snapshot_id,
+        )
+        .where(
+            RankingConversationStatsItem.ranking_item_content_id == RankingItemContent.id,
+            RankingConversationStatsSnapshot.conversation_id == Conversation.id,
+            RankingConversationStatsItem.deleted_at.is_(None),
+            RankingConversationStatsSnapshot.deleted_at.is_(None),
+            or_(
+                RankingConversationStatsSnapshot.id == first_snapshot,
+                select(RankingConversationStatsCheckpoint.id)
+                .where(
+                    RankingConversationStatsCheckpoint.stats_snapshot_id
+                    == RankingConversationStatsSnapshot.id
+                )
+                .exists(),
+            ),
+        )
+        .correlate(RankingItemContent, Conversation)
+        .exists()
+    )
+    close = ConversationAnalysisClose
+    requested = aliased(QvCalculation)
+    qv_revision = (
+        select(QvInputItem.item_slug_id)
+        .select_from(QvCalculationState)
+        .join(
+            requested,
+            and_(
+                requested.conversation_id == QvCalculationState.conversation_id,
+                requested.generation == QvCalculationState.generation,
+            ),
+        )
+        .outerjoin(
+            close,
+            and_(
+                close.conversation_id == QvCalculationState.conversation_id,
+                close.close_epoch == Conversation.vote_buffer_epoch,
+                close.source_revision == Conversation.closing_target_revision,
+                close.finalized_at == Conversation.closed_finalized_at,
+                Conversation.vote_buffer_drained.is_(True),
+            ),
+        )
+        .join(
+            QvCalculation,
+            and_(
+                QvCalculation.conversation_id == QvCalculationState.conversation_id,
+                or_(
+                    QvCalculation.generation
+                    == func.coalesce(close.served_result_revision, close.source_revision),
+                    and_(
+                        close.id.is_(None),
+                        QvCalculation.id == QvCalculationState.current_calculation_id,
+                        or_(
+                            QvCalculation.id == requested.id,
+                            and_(
+                                requested.status != "ready",
+                                QvCalculation.generation < requested.generation,
+                                QvCalculation.generation == Conversation.closing_target_revision,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        .join(QvInputSnapshot, QvInputSnapshot.id == QvCalculation.input_snapshot_id)
+        .join(QvInputItem, QvInputItem.snapshot_id == QvInputSnapshot.id)
+        .where(
+            QvCalculationState.conversation_id == Conversation.id,
+            QvCalculation.status == "ready",
+            Conversation.is_closed.is_(True),
+            Conversation.closed_finalized_at.is_not(None),
+            QvInputItem.item_slug_id == RankingItem.slug_id,
+            QvInputItem.source_version == RankingItemContent.public_id,
+            QvInputItem.title == RankingItemContent.title,
+            QvInputItem.body.is_not_distinct_from(RankingItemContent.body),
+            or_(QvInputItem.content.is_(None), QvInputItem.content == RankingItemContent.content),
+        )
+        .correlate(Conversation, RankingItem, RankingItemContent)
+        .exists()
+    )
     row = session.execute(
         select(
             Conversation.slug_id.label("conversation_slug_id"),
             RankingItem.slug_id.label("item_slug_id"),
             RankingItemContent.id,
             RankingItemContent.public_id,
-            RankingItemContent.title,
-            RankingItemContent.body,
-            RankingItemContent.body_plain_text,
+            RankingItemContent.content,
             RankingItemContent.source_language_code,
             RankingItemContent.source_raw_language_code,
             RankingItemContent.source_language_provider,
@@ -1169,24 +1534,44 @@ def _fetch_ranking_item_source(
         )
         .join(RankingItem, RankingItem.id == RankingItemContent.ranking_item_id)
         .join(Conversation, Conversation.id == RankingItem.conversation_id)
+        .outerjoin(User, User.id == RankingItem.author_id)
         .where(
             and_(
                 RankingItemContent.id == ranking_item_content_id,
-                RankingItem.current_content_id == RankingItemContent.id,
+                RankingItem.conversation_id == observed.conversation_id,
+                select(Project.id)
+                .where(Project.id == Conversation.project_id, Project.deleted_at.is_(None))
+                .exists(),
+                RankingItem.author_id.is_not_distinct_from(observed.author_id),
+                RankingItem.is_seed == observed.is_seed,
+                RankingItem.current_content_id.is_not(None),
+                or_(
+                    RankingItem.current_content_id == RankingItemContent.id,
+                    comparison_revision,
+                    qv_revision,
+                ),
+                RankingItem.deleted_at.is_(None),
+                RankingItem.account_hidden_at.is_(None),
+                RankingItem.moderation.is_(None),
+                or_(RankingItem.is_seed.is_(True), User.is_deleted.is_(False)),
+                Conversation.current_content_id.is_not(None),
+                Conversation.deleted_at.is_(None),
+                Conversation.is_importing.is_(False),
             )
         )
         .limit(1)
+        .with_for_update(of=RankingItemContent, key_share=True)
     ).one_or_none()
     if row is None:
         return None
+    if row.content is None:
+        raise ValueError("Ranking item version is missing its backfilled document")
     return RankingItemSource(
         conversation_slug_id=row.conversation_slug_id,
         item_slug_id=row.item_slug_id,
         content_id=row.id,
         public_id=row.public_id,
-        title=row.title,
-        body_html=row.body,
-        body_plain_text=row.body_plain_text,
+        content=row.content,
         source_language_code=row.source_language_code,
         source_raw_language_code=row.source_raw_language_code,
         source_language_provider=row.source_language_provider,
@@ -1560,20 +1945,16 @@ def _persist_ranking_item_translation(
     source = bundle.source
     source_decision = bundle.source_decision
     for translated in bundle.translations:
-        display_language_code = translated.language
-        title_result = translated.title
-        translated_title = sanitize_translated_html(title_result.translated_text)
-        body_result = translated.body
-        translated_body_html = (
-            sanitize_translated_html(body_result.translated_text)
-            if body_result is not None
-            else None
+        display_language_code = translated.display_language_code
+        # Backfilled documents use a div to separate the bold lead from a bare-text body.
+        content = sanitize_translated_html(
+            translated.result.translated_text, allowed_tags=ALLOWED_TRANSLATED_HTML_TAGS | {"div"}
         )
-        translated_body_plain_text = (
-            html_to_counted_text(translated_body_html) if translated_body_html is not None else None
-        )
+        plain_text = html_to_counted_text(content)
+        if not plain_text.strip():
+            raise ContentTranslationProviderError("Provider returned an empty item document")
         source_metadata = build_translation_source_metadata_from_results(
-            [title_result, *([] if body_result is None else [body_result])],
+            [translated.result],
             use_google_detected_source=source_decision.use_google_detected_source,
             fallback_source_language_code=source.source_language_code,
             fallback_source_raw_language_code=source.source_raw_language_code,
@@ -1588,9 +1969,9 @@ def _persist_ranking_item_translation(
         stmt = pg_insert(RankingItemContentTranslation).values(
             ranking_item_content_id=source.content_id,
             display_language_code=display_language_code,
-            translated_title=translated_title,
-            translated_body_html=translated_body_html,
-            translated_body_plain_text=translated_body_plain_text,
+            translated_content=content,
+            translated_content_plain_text=plain_text,
+            translated_title=content,  # Legacy display projection during the coordinated cutover.
             source_language_code=source_metadata.source_language_code,
             source_raw_language_code=source_metadata.source_raw_language_code,
             source_language_provider=source_metadata.source_language_provider,
@@ -1605,9 +1986,11 @@ def _persist_ranking_item_translation(
                     RankingItemContentTranslation.display_language_code,
                 ],
                 set_={
-                    "translated_title": translated_title,
-                    "translated_body_html": translated_body_html,
-                    "translated_body_plain_text": translated_body_plain_text,
+                    "translated_content": stmt.excluded.translated_content,
+                    "translated_content_plain_text": stmt.excluded.translated_content_plain_text,
+                    "translated_title": stmt.excluded.translated_title,
+                    "translated_body_html": None,
+                    "translated_body_plain_text": None,
                     "source_language_code": source_metadata.source_language_code,
                     "source_raw_language_code": source_metadata.source_raw_language_code,
                     "source_language_provider": source_metadata.source_language_provider,
@@ -1875,24 +2258,33 @@ def _mark_failed(
     error_code: str,
     error_message: str,
 ) -> None:
-    _update_claimed_work(
-        session,
-        claim=claim,
-        values={
-            "status": ContentTranslationWorkStatus.failed,
-            "lease_owner": None,
-            "lease_token": None,
-            "lease_expires_at": None,
-            "failed_at": func.now(),
-            "last_error_code": error_code[:100],
-            "last_error_message": error_message,
-            "updated_at": func.now(),
-        },
-    )
+    # A reader can promote either script while generation is in progress.
+    # Both rows must then follow the interactive (explicit retry) policy.
+    values: ClaimedWorkUpdate = {
+        "status": ContentTranslationWorkStatus.failed,
+        "lease_owner": None,
+        "lease_token": None,
+        "lease_expires_at": None,
+        "failed_at": func.now(),
+        "last_error_code": error_code[:100],
+        "last_error_message": error_message,
+        "updated_at": func.now(),
+    }
+    if len(claim.work_ids) > 1:
+        priority = session.scalar(
+            select(func.min(ContentTranslationWork.priority_rank)).where(
+                ContentTranslationWork.id.in_(claim.work_ids)
+            )
+        )
+        if priority is not None:
+            values["priority_rank"] = priority
+    _update_claimed_work(session, claim=claim, values=values)
 
 
 class ClaimedWorkUpdate(TypedDict, total=False):
     status: ContentTranslationWorkStatus
+    priority_rank: int
+    attempt_count: int
     lease_owner: str | None
     lease_token: uuid.UUID | None
     lease_expires_at: datetime | ColumnElement[datetime] | None
@@ -1915,7 +2307,9 @@ def _update_claimed_work(
             .where(
                 and_(
                     ContentTranslationWork.id.in_(claim.work_ids),
+                    ContentTranslationWork.status == ContentTranslationWorkStatus.running,
                     ContentTranslationWork.lease_token == claim.lease_token,
+                    ContentTranslationWork.lease_expires_at > func.clock_timestamp(),
                 )
             )
             .values(**values)

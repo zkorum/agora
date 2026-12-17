@@ -29,7 +29,6 @@ function buildSurveyAggregateRows({
 const surveyConfig: ActiveSurveyConfigRecord = {
     id: 1,
     currentRevision: 1,
-    isOptional: false,
     questions: [
         {
             id: 11,
@@ -52,35 +51,14 @@ const surveyConfig: ActiveSurveyConfigRecord = {
                     slugId: "optYes01",
                     displayOrder: 0,
                     optionText: "Yes",
-                    allowsText: false,
                 },
                 {
                     id: 102,
                     slugId: "optNo001",
                     displayOrder: 1,
                     optionText: "No",
-                    allowsText: false,
                 },
             ],
-        },
-        {
-            id: 12,
-            slugId: "qText001",
-            questionType: "free_text",
-            choiceDisplay: "auto",
-            currentSemanticVersion: 1,
-            displayOrder: 1,
-            isRequired: false,
-            isPublicAggregateSuppressionEnabled: false,
-            questionText: "Anything else?",
-            constraints: {
-                type: "free_text",
-                inputMode: "rich_text",
-                minPlainTextLength: 0,
-                maxPlainTextLength: 280,
-                maxHtmlLength: 840,
-            },
-            options: [],
         },
     ],
 };
@@ -133,8 +111,6 @@ function createCompleteMonoChoiceState({
             {
                 answerId: responseId * 10 + 1,
                 answeredQuestionSemanticVersion: 1,
-                textValueHtml: null,
-                textValuePlainText: null,
                 optionSlugIds: [optionSlugId],
             },
         ],
@@ -225,14 +201,10 @@ describe("buildSurveyAggregateRows", () => {
     it("keeps public aggregate counts when question suppression is disabled", () => {
         const nonSuppressingSurveyConfig: ActiveSurveyConfigRecord = {
             ...surveyConfig,
-            questions: surveyConfig.questions.map((question) =>
-                question.questionType === "choice"
-                    ? {
-                          ...question,
-                          isPublicAggregateSuppressionEnabled: false,
-                      }
-                    : question,
-            ),
+            questions: surveyConfig.questions.map((question) => ({
+                ...question,
+                isPublicAggregateSuppressionEnabled: false,
+            })),
         };
         const context: SurveyResultsContext = {
             activeSurveyConfig: nonSuppressingSurveyConfig,
@@ -392,8 +364,6 @@ describe("buildSurveyCompletionCounts", () => {
                             {
                                 answerId: 21,
                                 answeredQuestionSemanticVersion: 0,
-                                textValueHtml: null,
-                                textValuePlainText: null,
                                 optionSlugIds: ["optYes01"],
                             },
                         ],

@@ -1,4 +1,4 @@
-import { pushSchema } from "drizzle-kit/api";
+import { pushSchema } from "drizzle-kit/api-postgres";
 import { eq, isNull, sql } from "drizzle-orm";
 import { drizzle as drizzleNodePostgres } from "drizzle-orm/node-postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
@@ -19,7 +19,6 @@ import {
 } from "vitest";
 import * as schema from "@/shared-backend/schema.js";
 import {
-    organizationMembershipAllProjectCapabilityTable,
     organizationMembershipTable,
     organizationTable,
     projectContentTable,
@@ -138,11 +137,14 @@ describe("project document representation lifecycle", () => {
             onnotice: () => undefined,
         });
         clients.push(client);
-        db = drizzle(client);
+        db = drizzle({ client });
         const pool = new Pool(connection);
         try {
             // Test-only schema in a disposable container; no migration files.
-            const setup = await pushSchema(schema, drizzleNodePostgres(pool));
+            const setup = await pushSchema(
+                schema,
+                drizzleNodePostgres({ client: pool }),
+            );
             await setup.apply();
         } finally {
             await pool.end();
@@ -182,7 +184,9 @@ describe("project document representation lifecycle", () => {
                 expiresAt: new Date("2099-01-01"),
             }),
         );
-        await db.insert(userTable).values({ id: ownerId, username: "owner" });
+        await db
+            .insert(userTable)
+            .values({ id: ownerId, username: "owner", isSiteOrgAdmin: true });
         const project = first(
             await db
                 .insert(projectTable)
@@ -522,16 +526,10 @@ describe("project document representation lifecycle", () => {
                 .values({
                     userId: ownerId,
                     organizationId: organization.id,
+                    role: "admin",
                 })
                 .returning(),
         );
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values({
-                organizationMembershipId: membership.id,
-                capability: "project_update",
-                grantedByUserId: ownerId,
-            });
         await db
             .insert(projectOrganizationOwnershipTable)
             .values({ projectId, organizationId: organization.id });
@@ -568,8 +566,9 @@ describe("project document representation lifecycle", () => {
         expect(participant.url).toContain("/participant/representations/");
         expect(participant.url).not.toBe(owner.url);
         await db
-            .update(organizationMembershipAllProjectCapabilityTable)
-            .set({ deletedAt: new Date(), revokedByUserId: ownerId });
+            .update(organizationMembershipTable)
+            .set({ role: "moderator" })
+            .where(eq(organizationMembershipTable.id, membership.id));
         mocks.sign.mockClear();
         await expect(
             accessProjectDocument({
@@ -614,6 +613,7 @@ describe("project document representation lifecycle", () => {
         const { document } = await upload();
         await deleteProjectDocument({
             db,
+            userId: ownerId,
             projectSlug: metadata.projectSlug,
             documentId: document.documentId,
         });
@@ -662,7 +662,7 @@ describe("project document representation lifecycle", () => {
         await db
             .update(projectDocumentFileTable)
             .set({ deletedAt: new Date() });
-        const replica = drizzle(client);
+        const replica = drizzle({ client });
         const replicaRead = vi
             .spyOn(replica, "select")
             .mockImplementation(() => {
@@ -819,6 +819,7 @@ describe("project document representation lifecycle", () => {
                 if (contentEncoding === "br") {
                     await deleteProjectDocument({
                         db,
+                        userId: ownerId,
                         projectSlug: metadata.projectSlug,
                         documentId: document.documentId,
                     });
@@ -1196,6 +1197,7 @@ describe("project document representation lifecycle", () => {
                 );
                 await deleteProjectDocument({
                     db,
+                    userId: ownerId,
                     projectSlug: metadata.projectSlug,
                     documentId: document.publicId,
                 });
@@ -1208,6 +1210,23 @@ describe("project document representation lifecycle", () => {
             first(await db.select().from(projectDocumentFileTable))
                 .objectDeletedAt,
         ).not.toBeNull();
+    });
+
+    it("discards the pending PDF if the uploader loses access during storage", async () => {
+        mocks.upload.mockImplementation(
+            async ({ s3Key, buffer, contentEncoding }) => {
+                objects.set(s3Key, { buffer, encoding: contentEncoding });
+                await db
+                    .update(userTable)
+                    .set({ isSiteOrgAdmin: false })
+                    .where(eq(userTable.id, ownerId));
+            },
+        );
+        await expect(uploadPdf()).rejects.toMatchObject({ statusCode: 403 });
+        const document = first(await db.select().from(projectDocumentTable));
+        expect(document.publishedAt).toBeNull();
+        expect(document.deletedAt).not.toBeNull();
+        expect(objects.size).toBe(0);
     });
 
     it("does not publish a PDF after its upload deadline expires", async () => {

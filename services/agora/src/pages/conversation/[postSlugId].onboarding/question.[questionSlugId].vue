@@ -34,7 +34,7 @@
         <div class="survey-progress">{{ progressLabel }}</div>
       </template>
 
-      <template #body>
+      <template #body="{ navigationElement }">
         <div class="survey-card">
           <div class="survey-card__prompt-row">
             <h1 class="survey-card__prompt">{{ displayedQuestionText }}</h1>
@@ -91,16 +91,15 @@
           </div>
 
           <SurveyChoiceInput
-            v-if="question.questionType === 'choice'"
             :choice-display="question.choiceDisplay"
             :is-multiple-selection="!isSingleSelectionQuestion"
             :is-required="isQuestionRequired"
             :options="choiceOptions"
-            :option-text-values="optionTextValues"
             :selected-single-option-slug-id="selectedSingleOptionSlugId"
             :selected-multi-option-slug-ids="selectedMultiOptionSlugIds"
             :select-option-label="t('selectOptionLabel')"
             :max-selections="question.constraints.maxSelections"
+            :popup-bottom-boundary="navigationElement"
             density="compact"
             @update:selected-single-option-slug-id="
               selectedSingleOptionSlugId = $event
@@ -108,41 +107,7 @@
             @update:selected-multi-option-slug-ids="
               selectedMultiOptionSlugIds = $event
             "
-            @update:option-text-values="optionTextValues = $event"
           />
-
-          <div v-else class="survey-card__editor">
-            <ZKDigitsInput
-              v-if="isIntegerQuestion"
-              v-model="textValueHtml"
-              :label="displayedQuestionText"
-              :placeholder="t('writeAnswerPlaceholder')"
-              :error="isFreeTextInvalid"
-              :hide-bottom-space="true"
-            />
-
-            <Editor
-              v-else
-              v-model="textValueHtml"
-              v-model:plain-text="textValuePlain"
-              :placeholder="t('writeAnswerPlaceholder')"
-              min-height="8rem"
-              :show-toolbar="true"
-              :single-line="false"
-              :disabled="false"
-              :max-length="freeTextMaxLength"
-              :show-character-count="false"
-            />
-
-            <div
-              class="survey-card__help-text"
-              :class="{
-                'survey-card__help-text--invalid': isFreeTextInvalid,
-              }"
-            >
-              {{ freeTextHelpText }}
-            </div>
-          </div>
         </div>
       </template>
     </StepperLayout>
@@ -151,14 +116,11 @@
 
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
-import { storeToRefs } from "pinia";
-import Editor from "src/components/editor/Editor.vue";
 import StepperLayout from "src/components/onboarding/layouts/StepperLayout.vue";
 import SurveyChoiceInput from "src/components/survey/SurveyChoiceInput.vue";
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
-import ZKDigitsInput from "src/components/ui-library/ZKDigitsInput.vue";
 import { useConversationOnboardingCompletion } from "src/composables/conversation/useConversationOnboardingCompletion";
 import { useConversationOnboardingExit } from "src/composables/conversation/useConversationOnboardingExit";
 import { useConversationOnboardingRoute } from "src/composables/conversation/useConversationOnboardingRoute";
@@ -170,7 +132,6 @@ import type {
   ConversationParticipationRejection,
   SurveyAnswerSaveResponse,
 } from "src/shared/types/dto";
-import { useLanguageStore } from "src/stores/language";
 import {
   type SurveyFormData,
   useSurveyAnswerSaveMutation,
@@ -178,14 +139,8 @@ import {
 import { useGoBackButtonHandler } from "src/utils/nav/goBackButton";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { getSingleRouteParam } from "src/utils/router/params";
-import {
-  getSurveyFreeTextCharacterCount,
-  isSurveyAnswerSubmittable,
-} from "src/utils/survey/answer";
-import {
-  isIntegerFreeTextQuestion,
-  isSingleSelectionChoiceQuestion,
-} from "src/utils/survey/config";
+import { isSurveyAnswerSubmittable } from "src/utils/survey/answer";
+import { isSingleSelectionChoiceQuestion } from "src/utils/survey/config";
 import {
   getConversationOnboardingStepPath,
   getConversationPath,
@@ -195,7 +150,6 @@ import {
   getConversationSurveyQuestionPath,
   getConversationSurveySummaryPath,
 } from "src/utils/survey/navigation";
-import { surveyTemplateTextTranslations } from "src/utils/survey/templates.i18n";
 import { getConversationLanguageSettingSourceLanguageCode } from "src/utils/translation/contentTranslation";
 import { useSurveyQuestionDisplayContent } from "src/utils/translation/useSurveyQuestionDisplayContent";
 import type { DismissalController } from "src/utils/ui/dismissalController";
@@ -235,7 +189,6 @@ const { safeNavigateBack } = useGoBackButtonHandler();
 const { showNotifyMessage } = useNotify();
 const { exitToConversation } = useConversationOnboardingExit();
 const { completeOnboarding } = useConversationOnboardingCompletion();
-const { displayLanguage } = storeToRefs(useLanguageStore());
 const { t } = useComponentI18n<ConversationSurveyQuestionTranslations>(
   conversationSurveyQuestionTranslations
 );
@@ -294,12 +247,10 @@ const originalQuestionContent = computed(() => {
   return {
     questionText: currentQuestion?.questionText ?? "",
     options:
-      currentQuestion?.questionType === "choice"
-        ? currentQuestion.options.map((option) => ({
-            optionSlugId: option.optionSlugId,
-            optionText: option.optionText,
-          }))
-        : [],
+      currentQuestion?.options.map((option) => ({
+        optionSlugId: option.optionSlugId,
+        optionText: option.optionText,
+      })) ?? [],
   };
 });
 const {
@@ -314,12 +265,8 @@ const {
   displayContent: computed(() => question.value?.displayContent),
 });
 
-const isSurveyOptional = computed(() => {
-  return surveyForm.value?.surveyGate.isOptional === true;
-});
-
 const isQuestionRequired = computed(() => {
-  return question.value?.isRequired === true && !isSurveyOptional.value;
+  return question.value?.isRequired === true;
 });
 
 const previousQuestionSlugId = computed(() => {
@@ -342,9 +289,6 @@ const viewerScope = useViewerQueryScope();
 const {
   selectedSingleOptionSlugId,
   selectedMultiOptionSlugIds,
-  optionTextValues,
-  textValueHtml,
-  textValuePlain,
   draftAnswer,
   hasDraftChanged,
   isDraftReady,
@@ -355,10 +299,7 @@ const {
 
 const choiceOptions = computed(() => {
   const currentQuestion = question.value;
-  if (
-    currentQuestion === undefined ||
-    currentQuestion.questionType !== "choice"
-  ) {
+  if (currentQuestion === undefined) {
     return [];
   }
 
@@ -371,30 +312,12 @@ const choiceOptions = computed(() => {
   return currentQuestion.options.map((option) => ({
     label: displayedTextBySlugId.get(option.optionSlugId) ?? option.optionText,
     value: option.optionSlugId,
-    allowsText: option.allowsText === true,
   }));
 });
 
 const displayedQuestionText = computed(
   () => displayedQuestionContent.value.questionText
 );
-
-const isIntegerQuestion = computed(() => {
-  const currentQuestion = question.value;
-  if (currentQuestion === undefined) {
-    return false;
-  }
-
-  return isIntegerFreeTextQuestion({ question: currentQuestion });
-});
-
-const templateTexts = computed(() => {
-  const currentLocale = displayLanguage.value;
-  return (
-    surveyTemplateTextTranslations[currentLocale] ??
-    surveyTemplateTextTranslations.en
-  );
-});
 
 const shouldSaveSkipOnContinue = computed(() => {
   const currentQuestion = question.value;
@@ -451,50 +374,40 @@ const questionDescription = computed(() => {
   if (currentQuestion === undefined) {
     return "";
   }
-  if (currentQuestion.questionType === "choice") {
-    if (isSingleSelectionChoiceQuestion({ question: currentQuestion })) {
-      return isQuestionRequired.value
-        ? t("chooseOneOptionDescription")
-        : t("chooseZeroOrOneOptionDescription");
-    }
+  if (isSingleSelectionChoiceQuestion({ question: currentQuestion })) {
+    return isQuestionRequired.value
+      ? t("chooseOneOptionDescription")
+      : t("chooseZeroOrOneOptionDescription");
+  }
 
-    if (!isQuestionRequired.value) {
-      if (currentQuestion.constraints.maxSelections !== undefined) {
-        return t("optionalMultiChoiceBetweenDescription", {
-          min: currentQuestion.constraints.minSelections,
-          max: currentQuestion.constraints.maxSelections,
-        });
-      }
-
-      return t("optionalMultiChoiceAtLeastDescription", {
-        min: currentQuestion.constraints.minSelections,
-      });
-    }
-
+  if (!isQuestionRequired.value) {
     if (currentQuestion.constraints.maxSelections !== undefined) {
-      return t("multiChoiceBetweenDescription", {
+      return t("optionalMultiChoiceBetweenDescription", {
         min: currentQuestion.constraints.minSelections,
         max: currentQuestion.constraints.maxSelections,
       });
     }
 
-    return t("multiChoiceAtLeastDescription", {
+    return t("optionalMultiChoiceAtLeastDescription", {
       min: currentQuestion.constraints.minSelections,
     });
   }
-  if (currentQuestion.questionType === "free_text") {
-    return "";
+
+  if (currentQuestion.constraints.maxSelections !== undefined) {
+    return t("multiChoiceBetweenDescription", {
+      min: currentQuestion.constraints.minSelections,
+      max: currentQuestion.constraints.maxSelections,
+    });
   }
 
-  return "";
+  return t("multiChoiceAtLeastDescription", {
+    min: currentQuestion.constraints.minSelections,
+  });
 });
 
 const showPublicAggregateSuppressionNotice = computed(() => {
   const currentQuestion = question.value;
-  if (
-    currentQuestion === undefined ||
-    currentQuestion.questionType !== "choice"
-  ) {
+  if (currentQuestion === undefined) {
     return false;
   }
 
@@ -508,110 +421,6 @@ const isSingleSelectionQuestion = computed(() => {
   }
 
   return isSingleSelectionChoiceQuestion({ question: currentQuestion });
-});
-
-const freeTextMaxLength = computed(() => {
-  if (
-    question.value?.questionType === "free_text" &&
-    question.value.constraints.type === "free_text" &&
-    question.value.constraints.inputMode !== "integer"
-  ) {
-    return question.value.constraints.maxPlainTextLength;
-  }
-
-  return undefined;
-});
-
-const freeTextCharacterCount = computed(() => {
-  if (question.value?.questionType !== "free_text" || isIntegerQuestion.value) {
-    return 0;
-  }
-
-  return getSurveyFreeTextCharacterCount({
-    textValuePlainText: textValuePlain.value,
-  });
-});
-
-const freeTextMinimumLength = computed(() => {
-  if (
-    question.value?.questionType === "free_text" &&
-    question.value.constraints.type === "free_text" &&
-    question.value.constraints.inputMode !== "integer"
-  ) {
-    return Math.max(question.value.constraints.minPlainTextLength ?? 0, 1);
-  }
-
-  return 0;
-});
-
-const isFreeTextInvalid = computed(() => {
-  if (question.value?.questionType !== "free_text") {
-    return false;
-  }
-
-  if (
-    question.value.constraints.type === "free_text" &&
-    question.value.constraints.inputMode === "integer"
-  ) {
-    if (textValueHtml.value.length === 0) {
-      return false;
-    }
-
-    if (!/^\d+$/.test(textValueHtml.value)) {
-      return true;
-    }
-
-    const parsedValue = Number(textValueHtml.value);
-    if (!Number.isSafeInteger(parsedValue)) {
-      return true;
-    }
-
-    return (
-      parsedValue < question.value.constraints.minValue ||
-      (question.value.constraints.maxValue !== undefined &&
-        parsedValue > question.value.constraints.maxValue)
-    );
-  }
-
-  if (freeTextCharacterCount.value > (freeTextMaxLength.value ?? Infinity)) {
-    return true;
-  }
-
-  return (
-    freeTextCharacterCount.value > 0 &&
-    freeTextCharacterCount.value < freeTextMinimumLength.value
-  );
-});
-
-const freeTextHelpText = computed(() => {
-  const currentQuestion = question.value;
-
-  if (
-    currentQuestion === undefined ||
-    currentQuestion.questionType !== "free_text" ||
-    currentQuestion.constraints.type !== "free_text"
-  ) {
-    return "";
-  }
-
-  if (currentQuestion.constraints.inputMode === "integer") {
-    if (currentQuestion.constraints.maxValue !== undefined) {
-      return templateTexts.value.integerHelpBetween
-        .replace("{min}", String(currentQuestion.constraints.minValue))
-        .replace("{max}", String(currentQuestion.constraints.maxValue));
-    }
-
-    return templateTexts.value.integerHelpAtLeast.replace(
-      "{min}",
-      String(currentQuestion.constraints.minValue)
-    );
-  }
-
-  return t("freeTextHelp", {
-    count: freeTextCharacterCount.value,
-    max: currentQuestion.constraints.maxPlainTextLength,
-    min: freeTextMinimumLength.value,
-  });
 });
 
 watch(
@@ -873,20 +682,5 @@ async function handleContinue(): Promise<void> {
   color: #6b7280;
   font-size: 0.8rem;
   line-height: 1.35;
-}
-
-.survey-card__editor {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.survey-card__help-text {
-  color: #6b7280;
-  font-size: 0.875rem;
-}
-
-.survey-card__help-text--invalid {
-  color: $negative;
 }
 </style>

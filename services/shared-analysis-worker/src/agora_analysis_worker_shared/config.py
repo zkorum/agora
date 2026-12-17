@@ -1,4 +1,5 @@
 import logging
+from importlib.util import find_spec
 from typing import ClassVar, Literal, Self
 
 from pydantic import AliasChoices, AnyUrl, Field, TypeAdapter, field_validator, model_validator
@@ -288,6 +289,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_lease_heartbeat_interval(self) -> Self:
+        if self.agora_dev_mode and find_spec("agora_analysis_worker_shared._development") is None:
+            raise ValueError("Development mode is unavailable in the release worker")
         if self.heartbeat_interval_seconds >= self.lease_ttl_seconds:
             msg = "HEARTBEAT_INTERVAL_SECONDS must be shorter than LEASE_TTL_SECONDS"
             raise ValueError(msg)

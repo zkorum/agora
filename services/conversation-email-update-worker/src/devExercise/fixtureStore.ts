@@ -1,4 +1,5 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationContentTable,
@@ -18,7 +19,6 @@ import {
     emailTable,
     opinionContentTable,
     opinionTable,
-    organizationMembershipAllProjectCapabilityTable,
     organizationMembershipTable,
     projectOrganizationOwnershipTable,
     projectTable,
@@ -664,26 +664,11 @@ async function allowedOwnerUserIds({
                 isNull(organizationMembershipTable.deletedAt),
             ),
         )
-        .innerJoin(
-            organizationMembershipAllProjectCapabilityTable,
-            and(
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.organizationMembershipId,
-                    organizationMembershipTable.id,
-                ),
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.capability,
-                    "conversation_email_update",
-                ),
-                isNull(
-                    organizationMembershipAllProjectCapabilityTable.deletedAt,
-                ),
-            ),
-        )
         .where(
             and(
                 eq(projectOrganizationOwnershipTable.projectId, projectId),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
+                inArray(organizationMembershipTable.role, organizationRolesWithCapability("conversation_email_update")),
             ),
         );
     return new Set(rows.map((row) => row.userId));
@@ -854,16 +839,18 @@ async function observeDatabase({
     });
     const outsideFixtureRecipientUserIds = [
         ...new Set([
-            ...recipients.flatMap((recipient) =>
-                recipient.kind === "participant"
-                    ? participantIds.has(recipient.userId)
-                        ? []
-                        : [recipient.userId]
-                    : ownerIds.has(recipient.userId)
-                      ? []
-                      : [recipient.userId],
-            ),
+            ...recipients.flatMap((recipient) => {
+                if (recipient.userId === null) {
+                    throw new Error(
+                        "Cannot verify a detached exercise recipient",
+                    );
+                }
+                const allowed =
+                    recipient.kind === "participant" ? participantIds : ownerIds;
+                return allowed.has(recipient.userId) ? [] : [recipient.userId];
+            }),
             ...tests.flatMap((test) =>
+                test.requestedByUserId === null ||
                 ownerIds.has(test.requestedByUserId)
                     ? []
                     : [test.requestedByUserId],
@@ -904,7 +891,7 @@ async function observeDatabase({
             .map((recipient) => String(recipient.id)),
         participantUserIds: recipients
             .filter((recipient) => recipient.kind === "participant")
-            .map((recipient) => recipient.userId),
+            .flatMap((recipient) => recipient.userId ?? []),
         outsideFixtureRecipientUserIds,
         recipientConversationCount: scopeCountRows.at(0)?.value ?? 0,
         deliveryAttemptIds: attempts.map((attempt) => String(attempt.id)),
@@ -1518,7 +1505,8 @@ async function deleteOwnedUpdateArtifacts({
             );
             const attempts = await tx
                 .select({
-                    publicId: conversationEmailUpdateDeliveryAttemptTable.publicId,
+                    publicId:
+                        conversationEmailUpdateDeliveryAttemptTable.publicId,
                 })
                 .from(conversationEmailUpdateDeliveryAttemptTable)
                 .where(

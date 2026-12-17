@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
+
+from pydantic import BaseModel, Field
 
 from content_translation_worker.generated_models import ContentTranslationSourceKind
 
 if TYPE_CHECKING:
-    import uuid
-
     from content_translation_worker.generated_models import (
         DisplayLanguageCode,
         LanguageDetectionProvider,
@@ -25,6 +26,7 @@ class ContentRevision:
         ContentTranslationSourceKind.conversation,
         ContentTranslationSourceKind.opinion,
         ContentTranslationSourceKind.ranking_item,
+        ContentTranslationSourceKind.gathering_response,
     ]
     content_id: int
 
@@ -39,7 +41,27 @@ class SurveyRevision:
     )
 
 
-type SourceRevision = ContentRevision | SurveyRevision
+@dataclass(frozen=True)
+class ProjectSurveyQuestionRevision:
+    project_id: int
+    revision: int
+    question_id: uuid.UUID
+    kind: Literal[ContentTranslationSourceKind.project_survey_question] = field(
+        default=ContentTranslationSourceKind.project_survey_question, init=False
+    )
+
+
+@dataclass(frozen=True)
+class GatheringFieldRevision:
+    content_id: uuid.UUID
+    kind: Literal[ContentTranslationSourceKind.gathering_field] = field(
+        default=ContentTranslationSourceKind.gathering_field, init=False
+    )
+
+
+type SourceRevision = (
+    ContentRevision | SurveyRevision | ProjectSurveyQuestionRevision | GatheringFieldRevision
+)
 
 
 @dataclass(frozen=True)
@@ -135,9 +157,7 @@ class RankingItemSource:
     item_slug_id: str
     content_id: int
     public_id: uuid.UUID
-    title: str
-    body_html: str | None
-    body_plain_text: str | None
+    content: str
     source_language_code: str | None
     source_raw_language_code: str | None
     source_language_provider: LanguageDetectionProvider | None
@@ -159,8 +179,50 @@ class ProjectSource:
     source_language_confidence: float | None
 
 
+class ProjectSurveyOption(BaseModel, frozen=True):
+    id: uuid.UUID
+    label: str = Field(pattern=r"\S")
+
+
+@dataclass(frozen=True)
+class ProjectSurveyQuestionSource:
+    key: ProjectSurveyQuestionRevision
+    source_version: uuid.UUID
+    prompt: str
+    options: tuple[ProjectSurveyOption, ...]
+
+
+@dataclass(frozen=True)
+class GatheringFieldSource:
+    conversation_slug_id: str
+    content_id: uuid.UUID
+    text: str
+
+
+@dataclass(frozen=True)
+class GatheringAnswerSource:
+    field_id: uuid.UUID
+    value: str
+
+
+@dataclass(frozen=True)
+class GatheringResponseSource:
+    conversation_slug_id: str
+    response_slug_id: str
+    content_id: int
+    public_id: uuid.UUID
+    answers: tuple[GatheringAnswerSource, ...]
+
+
 type TranslationSource = (
-    ConversationSource | ProjectSource | OpinionSource | RankingItemSource | SurveyQuestionSource
+    ConversationSource
+    | ProjectSource
+    | ProjectSurveyQuestionSource
+    | OpinionSource
+    | RankingItemSource
+    | SurveyQuestionSource
+    | GatheringFieldSource
+    | GatheringResponseSource
 )
 
 
@@ -211,6 +273,19 @@ class ProjectTranslationBundle:
 
 
 @dataclass(frozen=True)
+class ProjectSurveyTranslation:
+    language: DisplayLanguageCode
+    prompt: str
+    options: tuple[ProjectSurveyOption, ...]
+
+
+@dataclass(frozen=True)
+class ProjectSurveyTranslationBundle:
+    source: ProjectSurveyQuestionSource
+    translations: tuple[ProjectSurveyTranslation, ...]
+
+
+@dataclass(frozen=True)
 class OpinionTranslationBundle:
     source: OpinionSource
     translations: tuple[LocalizedTranslationResult, ...]
@@ -220,7 +295,7 @@ class OpinionTranslationBundle:
 @dataclass(frozen=True)
 class RankingItemTranslationBundle:
     source: RankingItemSource
-    translations: tuple[TitleBodyTranslation, ...]
+    translations: tuple[LocalizedTranslationResult, ...]
     source_decision: TranslationSourceDecision
 
 
@@ -230,10 +305,37 @@ class SurveyTranslationBundle:
     translations: tuple[SurveyTranslation, ...]
 
 
+@dataclass(frozen=True)
+class GatheringFieldTranslationBundle:
+    source: GatheringFieldSource
+    translations: tuple[LocalizedTranslationResult, ...]
+
+
+@dataclass(frozen=True)
+class GatheringAnswerTranslation:
+    field_id: uuid.UUID
+    result: ContentTranslationResult
+
+
+@dataclass(frozen=True)
+class GatheringResponseTranslation:
+    language: DisplayLanguageCode
+    answers: tuple[GatheringAnswerTranslation, ...]
+
+
+@dataclass(frozen=True)
+class GatheringResponseTranslationBundle:
+    source: GatheringResponseSource
+    translations: tuple[GatheringResponseTranslation, ...]
+
+
 type TranslationBundle = (
     ConversationTranslationBundle
     | ProjectTranslationBundle
+    | ProjectSurveyTranslationBundle
     | OpinionTranslationBundle
     | RankingItemTranslationBundle
     | SurveyTranslationBundle
+    | GatheringFieldTranslationBundle
+    | GatheringResponseTranslationBundle
 )

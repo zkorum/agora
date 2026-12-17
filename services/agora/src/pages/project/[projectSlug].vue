@@ -28,12 +28,13 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery } from "@tanstack/vue-query";
+import { hashKey, useQuery } from "@tanstack/vue-query";
 import { storeToRefs } from "pinia";
 import {
   type ProjectPageTranslations,
   translateProjectPageText,
 } from "src/components/project/projectPageI18n";
+import { getProjectActivityIdentity } from "src/components/project/projectPageTypes";
 import ProjectPageView from "src/components/project/ProjectPageView.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
@@ -47,7 +48,7 @@ import { useLanguageStore } from "src/stores/language";
 import { useBackendProjectPageApi } from "src/utils/api/projectPage";
 import { getSingleRouteParam } from "src/utils/router/params";
 import { useNotify } from "src/utils/ui/notify";
-import { computed, ref, watch } from "vue";
+import { computed, onActivated, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 const activityPageSize = 12;
@@ -70,6 +71,7 @@ const isProjectRootRoute = computed(
   () => route.name === "/project/[projectSlug]"
 );
 const activities = ref<ProjectPageActivity[]>([]);
+let activityScope: string | undefined;
 const nextActivityCursor = ref<ProjectPageActivityCursor | undefined>();
 const activePaginationRequestId = ref<number | undefined>();
 let latestPaginationRequestId = 0;
@@ -96,14 +98,15 @@ const projectPageQueryKey = computed(() => [
 
 const projectPageQuery = useQuery({
   queryKey: projectPageQueryKey,
-  queryFn: async () =>
-    await fetchProjectPage({
+  queryFn: async () => {
+    return await fetchProjectPage({
       request: {
         projectSlug: projectSlug.value,
         activityLimit: activityPageSize,
       },
       authenticated: isGuestOrLoggedIn.value,
-    }),
+    });
+  },
   enabled: computed(
     () =>
       isProjectRootRoute.value &&
@@ -113,21 +116,50 @@ const projectPageQuery = useQuery({
   retry: false,
 });
 const projectPageData = computed(() => projectPageQuery.data.value);
+onActivated(() => {
+  if (isProjectRootRoute.value && projectPageData.value !== undefined)
+    void projectPageQuery.refetch();
+});
 
 watch(
   projectPageData,
   (data) => {
     if (data === undefined) {
+      activityScope = undefined;
+      activities.value = [];
+      nextActivityCursor.value = undefined;
+      latestPaginationRequestId += 1;
+      activePaginationRequestId.value = undefined;
       return;
     }
-    activities.value = data.activities;
-    nextActivityCursor.value = data.nextActivityCursor;
+    const scope = hashKey(projectPageQueryKey.value);
+    const sameFirstPage =
+      activityScope === scope &&
+      data.activities.length > 0 &&
+      data.activities.every((activity, index) => {
+        const previous = activities.value[index];
+        return (
+          previous !== undefined &&
+          getProjectActivityIdentity(activity) ===
+            getProjectActivityIdentity(previous)
+        );
+      });
+    const keepPagination =
+      sameFirstPage && activities.value.length > data.activities.length;
+    activities.value = [
+      ...data.activities,
+      ...(keepPagination ? activities.value.slice(data.activities.length) : []),
+    ];
+    if (!keepPagination) nextActivityCursor.value = data.nextActivityCursor;
+    activityScope = scope;
   },
   { immediate: true }
 );
 watch([projectSlug, displayLanguage, isGuestOrLoggedIn, userId], () => {
   latestPaginationRequestId += 1;
   activePaginationRequestId.value = undefined;
+  if (activityScope !== hashKey(projectPageQueryKey.value))
+    activities.value = [];
 });
 
 async function loadMoreActivities(): Promise<void> {
@@ -151,6 +183,13 @@ async function loadMoreActivities(): Promise<void> {
   };
   latestPaginationRequestId = requestIdentity.requestId;
   activePaginationRequestId.value = requestIdentity.requestId;
+  const isCurrentPage = () =>
+    requestIdentity.requestId === latestPaginationRequestId &&
+    requestIdentity.projectSlug === projectSlug.value &&
+    requestIdentity.languageCode === displayLanguage.value &&
+    requestIdentity.authenticated === isGuestOrLoggedIn.value &&
+    requestIdentity.userId === userId.value &&
+    cursor === nextActivityCursor.value;
   try {
     const response = await fetchProjectPageActivities({
       request: {
@@ -160,27 +199,11 @@ async function loadMoreActivities(): Promise<void> {
       },
       authenticated: requestIdentity.authenticated,
     });
-    if (
-      requestIdentity.projectSlug !== projectSlug.value ||
-      requestIdentity.languageCode !== displayLanguage.value ||
-      requestIdentity.authenticated !== isGuestOrLoggedIn.value ||
-      requestIdentity.userId !== userId.value ||
-      requestIdentity.cursor !== nextActivityCursor.value
-    ) {
-      return;
-    }
+    if (!isCurrentPage()) return;
     activities.value = [...activities.value, ...response.activities];
     nextActivityCursor.value = response.nextActivityCursor;
   } catch {
-    if (
-      requestIdentity.projectSlug !== projectSlug.value ||
-      requestIdentity.languageCode !== displayLanguage.value ||
-      requestIdentity.authenticated !== isGuestOrLoggedIn.value ||
-      requestIdentity.userId !== userId.value ||
-      requestIdentity.cursor !== nextActivityCursor.value
-    ) {
-      return;
-    }
+    if (!isCurrentPage()) return;
     showNotifyMessage({
       message: t("activitiesLoadFailed"),
       actionLabel: t("retryAction"),

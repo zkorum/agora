@@ -28,10 +28,8 @@ export interface AdministratorOrganizationTranslations {
   websiteUrlError: string;
   createButton: string;
   saveButton: string;
-  deleteButton: string;
-  confirmDeleteButton: string;
+  openOrganizations: string;
   cancelButton: string;
-  deleteConfirmMessage: string;
   addMemberTitle: string;
   membershipDescription: string;
   usernameLabel: string;
@@ -69,7 +67,7 @@ const en: AdministratorOrganizationTranslations = {
   saveSlugButton: "Save slug",
   slugWarningTitle: "Change public link?",
   slugWarningDescription:
-    "Changing this slug can break links that were already visited or shared. Only continue if you are sure.",
+    "Another organization can claim the old slug, so existing links may break or lead elsewhere. This change won’t affect your organization’s public handle on the new site.",
   confirmSlugChangeButton: "Change slug",
   languageLabel: "Display language",
   defaultLanguageLabel: "Use this language as the default public profile",
@@ -85,10 +83,8 @@ const en: AdministratorOrganizationTranslations = {
     "Website URL must use HTTPS and cannot contain embedded credentials.",
   createButton: "Create organization",
   saveButton: "Save changes",
-  deleteButton: "Delete organization",
-  confirmDeleteButton: "Confirm delete",
+  openOrganizations: "Open organizations",
   cancelButton: "Cancel",
-  deleteConfirmMessage: "This will delete this organization.",
   addMemberTitle: "Memberships",
   membershipDescription: "Add one username to the selected organization.",
   usernameLabel: "Username",
@@ -109,7 +105,8 @@ const en: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "Changing this slug can break public links that were already visited or shared.",
   deleteDangerTitle: "Delete this organization",
-  deleteDangerDescription: "Delete this organization.",
+  deleteDangerDescription:
+    "Select this organization and open Settings to review what will be deleted before you confirm.",
 };
 
 const ar: AdministratorOrganizationTranslations = {
@@ -129,7 +126,7 @@ const ar: AdministratorOrganizationTranslations = {
   saveSlugButton: "حفظ المعرّف المختصر",
   slugWarningTitle: "هل تريد تغيير الرابط العام؟",
   slugWarningDescription:
-    "قد يؤدي تغيير هذا المعرّف المختصر إلى تعطيل الروابط التي تمت زيارتها أو مشاركتها بالفعل. لا تتابع إلا إذا كنت متأكدًا.",
+    "يمكن لمنظمة أخرى استخدام المعرّف السابق، وقد تتعطل الروابط الحالية أو تفتح صفحة أخرى. لن يتغير معرّف منظمتك العام على الموقع الجديد.",
   confirmSlugChangeButton: "تغيير المعرّف المختصر",
   languageLabel: "لغة العرض",
   defaultLanguageLabel: "استخدام هذه اللغة للملف التعريفي العام الافتراضي",
@@ -146,10 +143,8 @@ const ar: AdministratorOrganizationTranslations = {
     "يجب أن يستخدم عنوان URL للموقع الإلكتروني HTTPS وألا يحتوي على بيانات اعتماد مضمنة.",
   createButton: "إنشاء منظمة",
   saveButton: "حفظ التغييرات",
-  deleteButton: "حذف المنظمة",
-  confirmDeleteButton: "تأكيد الحذف",
+  openOrganizations: "فتح المنظمات",
   cancelButton: "إلغاء",
-  deleteConfirmMessage: "سيؤدي هذا إلى حذف هذه المنظمة.",
   addMemberTitle: "العضويات",
   membershipDescription: "أضف اسم مستخدم واحدًا إلى المنظمة المحددة.",
   usernameLabel: "اسم المستخدم",
@@ -170,7 +165,8 @@ const ar: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "قد يؤدي تغيير هذا المعرّف المختصر إلى تعطيل الروابط العامة التي تمت زيارتها أو مشاركتها بالفعل.",
   deleteDangerTitle: "حذف هذه المنظمة",
-  deleteDangerDescription: "احذف هذه المنظمة.",
+  deleteDangerDescription:
+    "اختر هذه المنظمة وافتح الإعدادات لمراجعة ما سيُحذف قبل التأكيد.",
 };
 
 const es: AdministratorOrganizationTranslations = {
@@ -190,7 +186,7 @@ const es: AdministratorOrganizationTranslations = {
   saveSlugButton: "Guardar slug",
   slugWarningTitle: "¿Cambiar el enlace público?",
   slugWarningDescription:
-    "Cambiar este slug puede inutilizar enlaces que ya se hayan visitado o compartido. Continúe solo si está seguro.",
+    "Otra organización podrá usar el slug anterior. Los enlaces existentes podrían dejar de funcionar o llevar a otra página. El identificador público de tu organización en el nuevo sitio no cambiará.",
   confirmSlugChangeButton: "Cambiar slug",
   languageLabel: "Idioma de visualización",
   defaultLanguageLabel:
@@ -208,10 +204,8 @@ const es: AdministratorOrganizationTranslations = {
     "La URL del sitio web debe usar HTTPS y no puede contener credenciales incrustadas.",
   createButton: "Crear organización",
   saveButton: "Guardar cambios",
-  deleteButton: "Eliminar organización",
-  confirmDeleteButton: "Confirmar eliminación",
+  openOrganizations: "Abrir organizaciones",
   cancelButton: "Cancelar",
-  deleteConfirmMessage: "Esto eliminará esta organización.",
   addMemberTitle: "Membresías",
   membershipDescription:
     "Añada un nombre de usuario a la organización seleccionada.",
@@ -233,7 +227,8 @@ const es: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "Cambiar este slug puede inutilizar enlaces públicos que ya se hayan visitado o compartido.",
   deleteDangerTitle: "Eliminar esta organización",
-  deleteDangerDescription: "Elimine esta organización.",
+  deleteDangerDescription:
+    "Selecciona esta organización y abre la configuración para revisar qué se eliminará antes de confirmar.",
 };
 
 const fa: AdministratorOrganizationTranslations = {
@@ -253,7 +248,7 @@ const fa: AdministratorOrganizationTranslations = {
   saveSlugButton: "ذخیره نامک",
   slugWarningTitle: "پیوند عمومی تغییر کند؟",
   slugWarningDescription:
-    "تغییر این نامک ممکن است پیوندهایی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد. فقط در صورت اطمینان ادامه دهید.",
+    "سازمان دیگری می‌تواند نامک قبلی را بگیرد. ممکن است پیوندهای موجود از کار بیفتند یا صفحهٔ دیگری را باز کنند. شناسهٔ عمومی سازمان در سایت جدید تغییر نمی‌کند.",
   confirmSlugChangeButton: "تغییر نامک",
   languageLabel: "زبان نمایش",
   defaultLanguageLabel: "استفاده از این زبان برای نمایه عمومی پیش‌فرض",
@@ -270,10 +265,8 @@ const fa: AdministratorOrganizationTranslations = {
     "نشانی وب‌سایت باید از HTTPS استفاده کند و نمی‌تواند شامل اطلاعات ورود تعبیه‌شده باشد.",
   createButton: "ایجاد سازمان",
   saveButton: "ذخیره تغییرات",
-  deleteButton: "حذف سازمان",
-  confirmDeleteButton: "تأیید حذف",
+  openOrganizations: "مشاهدهٔ سازمان‌ها",
   cancelButton: "لغو",
-  deleteConfirmMessage: "این کار این سازمان را حذف می‌کند.",
   addMemberTitle: "عضویت‌ها",
   membershipDescription: "یک نام کاربری به سازمان انتخاب‌شده اضافه کنید.",
   usernameLabel: "نام کاربری",
@@ -294,7 +287,8 @@ const fa: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "تغییر این نامک ممکن است پیوندهای عمومی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد.",
   deleteDangerTitle: "حذف این سازمان",
-  deleteDangerDescription: "این سازمان را حذف کنید.",
+  deleteDangerDescription:
+    "این سازمان را انتخاب کنید و در تنظیمات، پیش از تأیید بررسی کنید چه چیزهایی حذف می‌شوند.",
 };
 
 const fr: AdministratorOrganizationTranslations = {
@@ -314,7 +308,7 @@ const fr: AdministratorOrganizationTranslations = {
   saveSlugButton: "Enregistrer le slug",
   slugWarningTitle: "Modifier le lien public ?",
   slugWarningDescription:
-    "La modification de ce slug peut rompre des liens déjà consultés ou partagés. Ne continuez que si vous êtes sûr.",
+    "Une autre organisation pourra reprendre cet ancien slug. Les liens existants risquent de ne plus fonctionner ou de mener ailleurs. L’identifiant public de votre organisation sur le nouveau site restera le même.",
   confirmSlugChangeButton: "Modifier le slug",
   languageLabel: "Langue d’affichage",
   defaultLanguageLabel:
@@ -332,10 +326,8 @@ const fr: AdministratorOrganizationTranslations = {
     "L’URL du site web doit utiliser HTTPS et ne peut pas contenir d’identifiants intégrés.",
   createButton: "Créer une organisation",
   saveButton: "Enregistrer les modifications",
-  deleteButton: "Supprimer l’organisation",
-  confirmDeleteButton: "Confirmer la suppression",
+  openOrganizations: "Voir les organisations",
   cancelButton: "Annuler",
-  deleteConfirmMessage: "Cette action supprimera cette organisation.",
   addMemberTitle: "Adhésions",
   membershipDescription:
     "Ajoutez un nom d’utilisateur à l’organisation sélectionnée.",
@@ -357,7 +349,8 @@ const fr: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "La modification de ce slug peut rompre des liens publics déjà consultés ou partagés.",
   deleteDangerTitle: "Supprimer cette organisation",
-  deleteDangerDescription: "Supprimez cette organisation.",
+  deleteDangerDescription:
+    "Sélectionnez cette organisation et ouvrez les paramètres pour vérifier ce qui sera supprimé avant de confirmer.",
 };
 
 const he: AdministratorOrganizationTranslations = {
@@ -377,7 +370,7 @@ const he: AdministratorOrganizationTranslations = {
   saveSlugButton: "שמירת מזהה ה-URL",
   slugWarningTitle: "לשנות את הקישור הציבורי?",
   slugWarningDescription:
-    "שינוי מזהה ה-URL הזה עלול לשבור קישורים שכבר נפתחו או שותפו. יש להמשיך רק אם השינוי ודאי.",
+    "ארגון אחר יוכל להשתמש במזהה הכתובת הקודם. קישורים קיימים עלולים להפסיק לפעול או להוביל למקום אחר. המזהה הציבורי של הארגון באתר החדש לא ישתנה.",
   confirmSlugChangeButton: "שינוי מזהה ה-URL",
   languageLabel: "שפת תצוגה",
   defaultLanguageLabel: "שימוש בשפה זו לפרופיל הציבורי המוגדר כברירת מחדל",
@@ -393,10 +386,8 @@ const he: AdministratorOrganizationTranslations = {
     "כתובת האתר חייבת להשתמש ב-HTTPS ואינה יכולה להכיל פרטי התחברות מוטמעים.",
   createButton: "יצירת ארגון",
   saveButton: "שמירת השינויים",
-  deleteButton: "מחיקת הארגון",
-  confirmDeleteButton: "אישור המחיקה",
+  openOrganizations: "פתיחת רשימת הארגונים",
   cancelButton: "ביטול",
-  deleteConfirmMessage: "פעולה זו תמחק את הארגון.",
   addMemberTitle: "חברויות",
   membershipDescription: "יש להוסיף שם משתמש אחד לארגון שנבחר.",
   usernameLabel: "שם משתמש",
@@ -417,7 +408,8 @@ const he: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "שינוי מזהה ה-URL הזה עלול לשבור קישורים ציבוריים שכבר נפתחו או שותפו.",
   deleteDangerTitle: "מחיקת הארגון הזה",
-  deleteDangerDescription: "יש למחוק את הארגון הזה.",
+  deleteDangerDescription:
+    "בחרו בארגון הזה ופתחו את ההגדרות כדי לבדוק מה יימחק לפני האישור.",
 };
 
 const ja: AdministratorOrganizationTranslations = {
@@ -437,7 +429,7 @@ const ja: AdministratorOrganizationTranslations = {
   saveSlugButton: "スラッグを保存",
   slugWarningTitle: "公開リンクを変更しますか？",
   slugWarningDescription:
-    "このスラッグを変更すると、すでにアクセスまたは共有されたリンクが機能しなくなる可能性があります。確実な場合にのみ続行してください。",
+    "別の団体が以前のスラッグを取得できます。既存のリンクが使えなくなったり、別のページが開いたりする場合があります。新サイトの団体の公開ハンドルは変わりません。",
   confirmSlugChangeButton: "スラッグを変更",
   languageLabel: "表示言語",
   defaultLanguageLabel: "この言語をデフォルトの公開プロフィールに使用する",
@@ -454,10 +446,8 @@ const ja: AdministratorOrganizationTranslations = {
     "ウェブサイトURLには HTTPS を使用し、認証情報を埋め込まないでください。",
   createButton: "組織を作成",
   saveButton: "変更を保存",
-  deleteButton: "組織を削除",
-  confirmDeleteButton: "削除を確定",
+  openOrganizations: "組織一覧を開く",
   cancelButton: "キャンセル",
-  deleteConfirmMessage: "この組織が削除されます。",
   addMemberTitle: "メンバーシップ",
   membershipDescription: "選択した組織にユーザー名を1件追加します。",
   usernameLabel: "ユーザー名",
@@ -478,7 +468,8 @@ const ja: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "このスラッグを変更すると、すでにアクセスまたは共有された公開リンクが機能しなくなる可能性があります。",
   deleteDangerTitle: "この組織を削除",
-  deleteDangerDescription: "この組織を削除します。",
+  deleteDangerDescription:
+    "この組織を選択し、設定で削除される内容を確認してから削除を確定してください。",
 };
 
 const ky: AdministratorOrganizationTranslations = {
@@ -498,7 +489,7 @@ const ky: AdministratorOrganizationTranslations = {
   saveSlugButton: "Слагды сактоо",
   slugWarningTitle: "Жалпыга ачык шилтемени өзгөртөсүзбү?",
   slugWarningDescription:
-    "Бул слагды өзгөртүү мурда ачылган же бөлүшүлгөн шилтемелерди иштен чыгарышы мүмкүн. Ишенсеңиз гана улантыңыз.",
+    "Эски слагды башка уюм ала алат. Мурдагы шилтемелер иштебей калышы же башка баракты ачышы мүмкүн. Жаңы сайттагы уюмуңуздун ачык идентификатору өзгөрбөйт.",
   confirmSlugChangeButton: "Слагды өзгөртүү",
   languageLabel: "Көрсөтүү тили",
   defaultLanguageLabel:
@@ -516,10 +507,8 @@ const ky: AdministratorOrganizationTranslations = {
     "Вебсайттын URL дареги HTTPS колдонушу керек жана камтылган кирүү дайындарын камтыбашы керек.",
   createButton: "Уюм түзүү",
   saveButton: "Өзгөртүүлөрдү сактоо",
-  deleteButton: "Уюмду өчүрүү",
-  confirmDeleteButton: "Өчүрүүнү ырастоо",
+  openOrganizations: "Уюмдарды ачуу",
   cancelButton: "Жокко чыгаруу",
-  deleteConfirmMessage: "Бул аракет бул уюмду өчүрөт.",
   addMemberTitle: "Мүчөлүктөр",
   membershipDescription: "Тандалган уюмга бир колдонуучунун атын кошуңуз.",
   usernameLabel: "Колдонуучунун аты",
@@ -540,7 +529,8 @@ const ky: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "Бул слагды өзгөртүү мурда ачылган же бөлүшүлгөн жалпыга ачык шилтемелерди иштен чыгарышы мүмкүн.",
   deleteDangerTitle: "Бул уюмду өчүрүү",
-  deleteDangerDescription: "Бул уюмду өчүрүү.",
+  deleteDangerDescription:
+    "Бул уюмду тандап, жөндөөлөрдү ачыңыз. Ырастоодон мурун эмнелер өчүрүлөрүн текшериңиз.",
 };
 
 const ru: AdministratorOrganizationTranslations = {
@@ -560,7 +550,7 @@ const ru: AdministratorOrganizationTranslations = {
   saveSlugButton: "Сохранить слаг",
   slugWarningTitle: "Изменить общедоступную ссылку?",
   slugWarningDescription:
-    "Изменение этого слага может нарушить работу ссылок, по которым уже переходили или которыми делились. Продолжайте, только если вы уверены.",
+    "Другая организация сможет занять прежний слаг. Старые ссылки могут перестать работать или вести на другую страницу. Публичный идентификатор организации на новом сайте не изменится.",
   confirmSlugChangeButton: "Изменить слаг",
   languageLabel: "Язык отображения",
   defaultLanguageLabel:
@@ -578,10 +568,8 @@ const ru: AdministratorOrganizationTranslations = {
     "URL-адрес сайта должен использовать HTTPS и не может содержать встроенные учетные данные.",
   createButton: "Создать организацию",
   saveButton: "Сохранить изменения",
-  deleteButton: "Удалить организацию",
-  confirmDeleteButton: "Подтвердить удаление",
+  openOrganizations: "Открыть организации",
   cancelButton: "Отмена",
-  deleteConfirmMessage: "Организация будет удалена.",
   addMemberTitle: "Членство",
   membershipDescription:
     "Добавьте одно имя пользователя в выбранную организацию.",
@@ -603,7 +591,8 @@ const ru: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "Изменение этого слага может нарушить работу общедоступных ссылок, по которым уже переходили или которыми делились.",
   deleteDangerTitle: "Удалить эту организацию",
-  deleteDangerDescription: "Удалить эту организацию.",
+  deleteDangerDescription:
+    "Выберите эту организацию и откройте настройки. Перед подтверждением проверьте, что будет удалено.",
 };
 
 const zhHans: AdministratorOrganizationTranslations = {
@@ -623,7 +612,7 @@ const zhHans: AdministratorOrganizationTranslations = {
   saveSlugButton: "保存 URL 标识符",
   slugWarningTitle: "要更改公开链接吗？",
   slugWarningDescription:
-    "更改此 URL 标识符可能会导致已访问或已分享的链接失效。请确认无误后再继续。",
+    "其他组织可以使用原网址标识符。现有链接可能会失效或打开其他页面。组织在新网站上的公开标识不会改变。",
   confirmSlugChangeButton: "更改 URL 标识符",
   languageLabel: "显示语言",
   defaultLanguageLabel: "将此语言用于默认公开资料",
@@ -638,10 +627,8 @@ const zhHans: AdministratorOrganizationTranslations = {
   websiteUrlError: "网站 URL 必须使用 HTTPS，且不能包含嵌入的凭据。",
   createButton: "创建组织",
   saveButton: "保存更改",
-  deleteButton: "删除组织",
-  confirmDeleteButton: "确认删除",
+  openOrganizations: "打开组织列表",
   cancelButton: "取消",
-  deleteConfirmMessage: "此操作将删除该组织。",
   addMemberTitle: "成员关系",
   membershipDescription: "向所选组织添加一个用户名。",
   usernameLabel: "用户名",
@@ -661,7 +648,7 @@ const zhHans: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "更改此 URL 标识符可能会导致已访问或已分享的公开链接失效。",
   deleteDangerTitle: "删除此组织",
-  deleteDangerDescription: "删除此组织。",
+  deleteDangerDescription: "选择此组织并打开设置，在确认前查看将被删除的内容。",
 };
 
 const zhHant: AdministratorOrganizationTranslations = {
@@ -681,7 +668,7 @@ const zhHant: AdministratorOrganizationTranslations = {
   saveSlugButton: "儲存 URL 識別字",
   slugWarningTitle: "要變更公開連結嗎？",
   slugWarningDescription:
-    "變更此 URL 識別字可能會使已造訪或分享的連結失效。請確認無誤後再繼續。",
+    "其他組織可以使用原本的網址識別字。現有連結可能會失效或開啟其他頁面。組織在新網站上的公開識別名稱不會改變。",
   confirmSlugChangeButton: "變更 URL 識別字",
   languageLabel: "顯示語言",
   defaultLanguageLabel: "將此語言用於預設公開資料",
@@ -696,10 +683,8 @@ const zhHant: AdministratorOrganizationTranslations = {
   websiteUrlError: "網站 URL 必須使用 HTTPS，且不可包含內嵌的憑證。",
   createButton: "建立組織",
   saveButton: "儲存變更",
-  deleteButton: "刪除組織",
-  confirmDeleteButton: "確認刪除",
+  openOrganizations: "開啟組織清單",
   cancelButton: "取消",
-  deleteConfirmMessage: "此操作將刪除這個組織。",
   addMemberTitle: "成員資格",
   membershipDescription: "將一個使用者名稱新增至所選組織。",
   usernameLabel: "使用者名稱",
@@ -719,7 +704,7 @@ const zhHant: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "變更此 URL 識別字可能會使已造訪或分享的公開連結失效。",
   deleteDangerTitle: "刪除這個組織",
-  deleteDangerDescription: "刪除這個組織。",
+  deleteDangerDescription: "選取這個組織並開啟設定，在確認前查看將刪除的內容。",
 };
 
 export const administratorOrganizationTranslations: Record<
@@ -744,7 +729,7 @@ export const administratorOrganizationTranslations: Record<
     saveSlugButton: "Slug speichern",
     slugWarningTitle: "Öffentlichen Link ändern?",
     slugWarningDescription:
-      "Die Änderung dieses Slugs kann Links, die bereits besucht oder geteilt wurden, ungültig machen. Fahren Sie nur fort, wenn Sie sich sicher sind.",
+      "Eine andere Organisation kann den bisherigen Slug übernehmen. Bestehende Links funktionieren dann möglicherweise nicht mehr oder führen zu einer anderen Seite. Die öffentliche Kennung der Organisation auf der neuen Website bleibt gleich.",
     confirmSlugChangeButton: "Slug ändern",
     languageLabel: "Anzeigesprache",
     defaultLanguageLabel:
@@ -762,10 +747,8 @@ export const administratorOrganizationTranslations: Record<
       "Die Website-URL muss HTTPS verwenden und darf keine eingebetteten Anmeldeinformationen enthalten.",
     createButton: "Organisation erstellen",
     saveButton: "Änderungen speichern",
-    deleteButton: "Organisation löschen",
-    confirmDeleteButton: "Löschen bestätigen",
+    openOrganizations: "Organisationen öffnen",
     cancelButton: "Abbrechen",
-    deleteConfirmMessage: "Dies wird diese Organisation löschen.",
     addMemberTitle: "Teilnehmende",
     membershipDescription:
       "Fügen Sie einen Benutzernamen zu der ausgewählten Organisation hinzu.",
@@ -788,7 +771,8 @@ export const administratorOrganizationTranslations: Record<
     changeSlugDangerDescription:
       "Die Änderung dieses Slugs kann öffentliche Links, die bereits besucht oder geteilt wurden, ungültig machen.",
     deleteDangerTitle: "Diese Organisation löschen",
-    deleteDangerDescription: "Diese Organisation löschen.",
+    deleteDangerDescription:
+      "Wählen Sie diese Organisation aus und prüfen Sie in den Einstellungen, was gelöscht wird, bevor Sie bestätigen.",
   },
   hi: {
     administrator: "संगठन",
@@ -807,7 +791,7 @@ export const administratorOrganizationTranslations: Record<
     saveSlugButton: "स्लग सहेजें",
     slugWarningTitle: "सार्वजनिक लिंक बदलें?",
     slugWarningDescription:
-      "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए लिंक टूट सकते हैं। केवल तभी आगे बढ़ें जब आप निश्चित हों।",
+      "कोई दूसरा संगठन पुराना स्लग ले सकता है। मौजूदा लिंक काम करना बंद कर सकते हैं या कोई दूसरा पेज खोल सकते हैं। नई साइट पर संगठन का सार्वजनिक हैंडल नहीं बदलेगा।",
     confirmSlugChangeButton: "स्लग बदलें",
     languageLabel: "इंटरफ़ेस की भाषा",
     defaultLanguageLabel:
@@ -825,10 +809,8 @@ export const administratorOrganizationTranslations: Record<
       "वेबसाइट URL में HTTPS का उपयोग होना चाहिए और इसमें एम्बेडेड क्रेडेंशियल नहीं होने चाहिए।",
     createButton: "संगठन बनाएँ",
     saveButton: "परिवर्तन सहेजें",
-    deleteButton: "संगठन हटाएं",
-    confirmDeleteButton: "हटाने की पुष्टि करें",
+    openOrganizations: "संगठन खोलें",
     cancelButton: "रद्द करें",
-    deleteConfirmMessage: "इससे यह संगठन डिलीट हो जाएगा।",
     addMemberTitle: "सदस्यताएँ",
     membershipDescription: "चयनित संगठन में एक उपयोगकर्ता नाम जोड़ें।",
     usernameLabel: "उपयोगकर्ता नाम",
@@ -849,7 +831,8 @@ export const administratorOrganizationTranslations: Record<
     changeSlugDangerDescription:
       "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए सार्वजनिक लिंक टूट सकते हैं।",
     deleteDangerTitle: "इस संगठन को हटाएं",
-    deleteDangerDescription: "इस संगठन को हटाएं।",
+    deleteDangerDescription:
+      "यह संगठन चुनें और सेटिंग खोलें। पुष्टि करने से पहले जाँचें कि क्या हटाया जाएगा।",
   },
   ar,
   es,

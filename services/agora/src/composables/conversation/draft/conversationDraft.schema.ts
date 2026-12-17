@@ -10,13 +10,13 @@ import { uid } from "quasar";
 import { MAX_LENGTH_CONVERSATION_TITLE } from "src/shared/shared";
 import {
   zodConversationMultilingualSetting,
-  zodEventSlug,
   zodExternalSourceConfig,
   zodParticipationMode,
   zodPolisVotingPresentation,
   zodPreferredOpinionGroupCount,
   zodProjectSlug,
-  zodRankingMode,
+  zodRankingConversationTypeConfig,
+  zodSupportedParticipantStatements,
   zodSurveyConfig,
 } from "src/shared/types/zod";
 import { isValidPolisUrl } from "src/shared/utils/polis";
@@ -110,20 +110,47 @@ const zodConversationDraftBase = z.object({
   isPrivate: z.boolean(),
   participationMode: zodParticipationMode.default("account_required"),
 
-  // Event ticket verification
-  requiresEventTicket: zodEventSlug.optional(),
-
   // AI labeling
   aiLabelingEnabled: z.boolean().default(true),
 
   // Facilitator analysis preference
   preferredOpinionGroupCount: zodPreferredOpinionGroupCount.default(null),
 
-  // External source (GitHub integration for MaxDiff)
+  // External source (GitHub integration for comparisons).
   externalSourceConfig: zodExternalSourceConfig.nullable().default(null),
 
   // Survey configuration
-  surveyConfig: zodSurveyConfig.nullable().default(null),
+  // A retired question must not invalidate the entire locally saved draft.
+  surveyConfig: z.preprocess((value) => {
+    const stored = z
+      .object({ questions: z.array(z.unknown()) })
+      .passthrough()
+      .safeParse(value);
+    if (!stored.success) return value;
+    const questions = stored.data.questions.flatMap((question) => {
+      if (typeof question !== "object" || question === null) return [question];
+      if ("questionType" in question && question.questionType === "free_text")
+        return [];
+      if (!("options" in question) || !Array.isArray(question.options))
+        return [question];
+      return [
+        {
+          ...question,
+          options: question.options.map((option: unknown) => {
+            if (
+              typeof option !== "object" ||
+              option === null ||
+              !("allowsText" in option)
+            )
+              return option;
+            const { allowsText: _retired, ...choice } = option;
+            return choice;
+          }),
+        },
+      ];
+    });
+    return questions.length === 0 ? null : { ...stored.data, questions };
+  }, zodSurveyConfig.nullable().default(null)),
 
   // Import settings
   importSettings: zodConversationImportSettings,
@@ -139,11 +166,13 @@ export const zodSerializableConversationDraft = z.preprocess(
       return val;
     }
     const normalizedLegacyConversationType =
-      "conversationType" in val && val.conversationType === "maxdiff"
+      "conversationType" in val &&
+      (val.conversationType === "maxdiff" || val.conversationType === "ranking")
         ? {
             ...val,
-            conversationType: "ranking",
-            rankingMode: "bws",
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
+            comparisonMethod: "rankingMode" in val ? val.rankingMode : "bws",
           }
         : val;
     if (
@@ -172,12 +201,21 @@ export const zodSerializableConversationDraft = z.preprocess(
   z.discriminatedUnion("conversationType", [
     zodConversationDraftBase.extend({
       conversationType: z.literal("polis"),
+      participantStatements: zodSupportedParticipantStatements.default({
+        supported: true,
+        enabled: true,
+      }),
       votingPresentation: zodPolisVotingPresentation.default("list"),
     }),
-    zodConversationDraftBase.extend({
-      conversationType: z.literal("ranking"),
-      rankingMode: zodRankingMode,
-    }),
+    zodConversationDraftBase
+      .extend(zodRankingConversationTypeConfig.shape)
+      .extend({
+        comparisonMethod: z.literal("bws"),
+        participantStatements: zodSupportedParticipantStatements.default({
+          supported: true,
+          enabled: false,
+        }),
+      }),
   ])
 );
 

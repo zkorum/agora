@@ -5,6 +5,7 @@ export default defineConfig({
     build: {
         lib: {
             entry: {
+                participation: resolve(__dirname, "src/participation.ts"),
                 "scenario1-single-conversation": resolve(
                     __dirname,
                     "src/scenario1-single-conversation.ts",

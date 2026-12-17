@@ -4,7 +4,7 @@
     :label="checkboxLabel"
     :description="undefined"
     :required="false"
-    :disabled="false"
+    :disabled="disabled"
   >
     <template #description>
       <strong class="email-guarantee">{{ t("emailGuarantee") }}</strong>
@@ -25,6 +25,7 @@ import {
 import type { ConversationUpdateScopeSummary } from "./conversationUpdateTypes";
 
 const props = defineProps<{
+  disabled: boolean;
   scopeKind: ConversationUpdateScopeSummary["kind"];
 }>();
 

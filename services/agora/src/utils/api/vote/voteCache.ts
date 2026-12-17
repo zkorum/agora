@@ -130,6 +130,13 @@ export function applyOptimisticVote({
         cache,
         mapOpinion: (opinion) => {
           if (opinion.opinionSlugId !== params.opinionSlugId) return opinion;
+          // All zeros can mean the breakdown is private. Keep the vote
+          // selected without inventing a public tally from that vote alone.
+          if (
+            opinion.numAgrees + opinion.numDisagrees + opinion.numPasses ===
+            0
+          )
+            return opinion;
           const previous = countsOf(opinion);
           const next = changeVoteCounts({ counts: previous, before, after });
           counts.push({ before: previous, after: next });

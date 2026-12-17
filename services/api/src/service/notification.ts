@@ -8,14 +8,23 @@ import {
     notificationExportTable,
     notificationImportTable,
     opinionContentTable,
+    opinionModerationTable,
     opinionTable,
     notificationTable,
     organizationMembershipTable,
+    organizationTable,
+    projectContentTable,
     projectOrganizationOwnershipTable,
+    projectTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
-import type { FetchNotificationsResponse } from "@/shared/types/dto.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
+import type { Dto, FetchNotificationsResponse } from "@/shared/types/dto.js";
+import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import type { z } from "zod";
 import type {
     ExportRouteTarget,
     ImportRouteTarget,
@@ -26,6 +35,7 @@ import {
     and,
     desc,
     eq,
+    exists,
     inArray,
     isNotNull,
     isNull,
@@ -33,10 +43,12 @@ import {
     ne,
     notExists,
     or,
+    sql,
     type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
+import { readDecisionTargets } from "./notificationDecision.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { generateRandomSlugId } from "@/crypto.js";
@@ -190,6 +202,85 @@ export async function getNotifications({
     userId,
     lastSlugId,
 }: GetNotificationsProps): Promise<FetchNotificationsResponse> {
+    const { notifications } = await readNotificationPage({
+        db,
+        userId,
+        lastSlugId,
+        requireReadableOpinion: false,
+    });
+    return notifications;
+}
+
+export async function getInbox({
+    db,
+    userId,
+    lastSlugId,
+}: GetNotificationsProps): Promise<z.infer<typeof Dto.fetchInboxResponse>> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const { notifications, pageRows, nextCursor } =
+                await readNotificationPage({
+                    db: tx,
+                    userId,
+                    lastSlugId,
+                    requireReadableOpinion: true,
+                });
+            type InboxRow = z.infer<
+                typeof Dto.fetchInboxResponse
+            >["notificationList"][number];
+            const projected = new Map(
+                notifications.notificationList.map((item) => [
+                    item.slugId,
+                    item,
+                ]),
+            );
+            const decisions = await readDecisionTargets({
+                tx,
+                userId,
+                notificationSlugIds: pageRows
+                    .filter((row) => row.type === "contribution_decision")
+                    .map((row) => row.slugId),
+            });
+            const notificationList = pageRows.flatMap((row): InboxRow[] => {
+                if (row.type === "contribution_decision")
+                    return [
+                        {
+                            type: row.type,
+                            slugId: row.slugId,
+                            createdAt: row.createdAt.toISOString(),
+                            isRead: row.isRead,
+                            target: decisions.get(row.slugId)?.target,
+                        },
+                    ];
+                const item = projected.get(row.slugId);
+                if (item) return [item];
+                if (row.type !== "new_opinion" && row.type !== "opinion_vote")
+                    return [];
+                return [
+                    {
+                        type: "opinion_unavailable",
+                        slugId: row.slugId,
+                        createdAt: row.createdAt.toISOString(),
+                        isRead: row.isRead,
+                    },
+                ];
+            });
+            return {
+                notificationList,
+                stickyNotificationList: notifications.stickyNotificationList,
+                nextCursor,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+}
+
+async function readNotificationPage({
+    db,
+    userId,
+    lastSlugId,
+    requireReadableOpinion,
+}: GetNotificationsProps & { requireReadableOpinion: boolean }) {
     const notificationItemList: RegularNotificationItem[] = [];
 
     const stickyNotificationList: SecurityAddEmailNotification[] = [];
@@ -261,29 +352,50 @@ export async function getNotifications({
         .select({
             id: notificationTable.id,
             slugId: notificationTable.slugId,
+            type: notificationTable.notificationType,
+            createdAt: notificationTable.createdAt,
+            isRead: notificationTable.isRead,
         })
         .from(notificationTable)
         .where(
             and(
                 eq(notificationTable.userId, userId),
                 ne(notificationTable.notificationType, "security_add_email"),
+                // Filter before LIMIT so Svelte-only events cannot crowd
+                // legacy notifications off a Vue page. Compare as text so the
+                // legacy reader also works before the enum migration.
+                requireReadableOpinion
+                    ? undefined
+                    : ne(
+                          sql`${notificationTable.notificationType}::text`,
+                          "contribution_decision",
+                      ),
                 cursorFilter,
             ),
         )
         .orderBy(desc(notificationTable.createdAt), desc(notificationTable.id))
-        .limit(fetchLimit);
+        .limit(requireReadableOpinion ? fetchLimit + 1 : fetchLimit);
+    const pageRows = pageNotificationRows.slice(0, fetchLimit);
+    const nextCursor =
+        pageNotificationRows.length > fetchLimit
+            ? pageRows.at(-1)?.slugId
+            : undefined;
 
-    if (pageNotificationRows.length === 0) {
+    if (pageRows.length === 0) {
         return {
-            numNewNotifications,
-            notificationList: [],
-            stickyNotificationList,
+            pageRows,
+            nextCursor,
+            notifications: {
+                numNewNotifications,
+                notificationList: notificationItemList,
+                stickyNotificationList,
+            },
         };
     }
 
-    const pageNotificationIds = pageNotificationRows.map((row) => row.id);
+    const pageNotificationIds = pageRows.map((row) => row.id);
     const notificationOrderBySlugId = new Map(
-        pageNotificationRows.map((row, index) => [row.slugId, index]),
+        pageRows.map((row, index) => [row.slugId, index]),
     );
 
     const orderByClause = desc(notificationTable.createdAt);
@@ -296,6 +408,58 @@ export async function getNotifications({
             typeFilter,
         );
     }
+
+    const readableOpinion = requireReadableOpinion
+        ? and(
+              eq(opinionTable.conversationId, conversationTable.id),
+              eq(conversationTable.conversationType, "polis"),
+              isNull(conversationTable.deletedAt),
+              currentOpinionSourceCondition(),
+              exists(
+                  db
+                      .select({ id: projectTable.id })
+                      .from(projectTable)
+                      .innerJoin(
+                          projectContentTable,
+                          and(
+                              eq(
+                                  projectContentTable.id,
+                                  projectTable.currentContentId,
+                              ),
+                              eq(
+                                  projectContentTable.projectId,
+                                  projectTable.id,
+                              ),
+                              isNull(projectContentTable.deletedAt),
+                          ),
+                      )
+                      .where(
+                          and(
+                              eq(projectTable.id, conversationTable.projectId),
+                              isNull(projectTable.deletedAt),
+                          ),
+                      ),
+              ),
+              notExists(
+                  db
+                      .select({ id: opinionModerationTable.id })
+                      .from(opinionModerationTable)
+                      .where(
+                          and(
+                              eq(
+                                  opinionModerationTable.opinionId,
+                                  opinionTable.id,
+                              ),
+                              eq(
+                                  opinionModerationTable.moderationAction,
+                                  "hide",
+                              ),
+                              isNull(opinionModerationTable.deletedAt),
+                          ),
+                      ),
+              ),
+          )
+        : undefined;
 
     {
         const notificationTableResponse = await db
@@ -333,7 +497,12 @@ export async function getNotifications({
             )
             .leftJoin(
                 userTable,
-                eq(userTable.id, notificationNewOpinionTable.authorId),
+                eq(
+                    userTable.id,
+                    requireReadableOpinion
+                        ? opinionTable.authorId
+                        : notificationNewOpinionTable.authorId,
+                ),
             )
             .where(
                 and(
@@ -342,6 +511,7 @@ export async function getNotifications({
                     ),
                     eq(conversationTable.isImporting, false),
                     isNotNull(conversationTable.currentContentId),
+                    readableOpinion,
                 ),
             )
             .orderBy(orderByClause)
@@ -416,6 +586,7 @@ export async function getNotifications({
                     notificationOpinionVoteTable.conversationId,
                 ),
             )
+            .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
             .where(
                 and(
                     buildWhereClause(
@@ -423,6 +594,7 @@ export async function getNotifications({
                     ),
                     eq(conversationTable.isImporting, false),
                     isNotNull(conversationTable.currentContentId),
+                    readableOpinion,
                 ),
             )
             .orderBy(orderByClause)
@@ -705,53 +877,42 @@ export async function getNotifications({
     );
 
     return {
-        numNewNotifications: numNewNotifications,
-        notificationList: notificationItemList,
-        stickyNotificationList,
+        pageRows,
+        nextCursor,
+        notifications: {
+            numNewNotifications,
+            notificationList: notificationItemList,
+            stickyNotificationList,
+        },
     };
 }
 
-interface GetNotificationRecipientsProps {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    excludeUserIds?: string[];
-}
-
-interface NotificationRecipients {
-    recipientUserIds: string[];
-    conversationAuthorId: string;
-    organizationId: number | null;
-}
-
-export async function getNotificationRecipients({
+export async function getProjectNotificationRecipientIds({
     db,
     conversationId,
-    excludeUserIds,
-}: GetNotificationRecipientsProps): Promise<NotificationRecipients> {
-    const conversationResult = await db
-        .select({
-            projectId: conversationTable.projectId,
-        })
+    excludeUserId,
+}: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+    excludeUserId?: string;
+}): Promise<string[]> {
+    const recipients = await getPrimaryDatabase(db)
+        .selectDistinct({ userId: organizationMembershipTable.userId })
         .from(conversationTable)
-        .where(eq(conversationTable.id, conversationId))
-        .limit(1);
-
-    if (conversationResult.length === 0) {
-        return {
-            recipientUserIds: [],
-            conversationAuthorId: "",
-            organizationId: null,
-        };
-    }
-
-    const { projectId } = conversationResult[0];
-    const recipientSet = new Set<string>();
-    const orgMembers = await db
-        .select({
-            userId: organizationMembershipTable.userId,
-            organizationId: organizationMembershipTable.organizationId,
-        })
-        .from(projectOrganizationOwnershipTable)
+        .innerJoin(
+            projectOrganizationOwnershipTable,
+            eq(
+                projectOrganizationOwnershipTable.projectId,
+                conversationTable.projectId,
+            ),
+        )
+        .innerJoin(
+            organizationTable,
+            eq(
+                organizationTable.id,
+                projectOrganizationOwnershipTable.organizationId,
+            ),
+        )
         .innerJoin(
             organizationMembershipTable,
             and(
@@ -762,35 +923,26 @@ export async function getNotificationRecipients({
                 isNull(organizationMembershipTable.deletedAt),
             ),
         )
+        .innerJoin(
+            userTable,
+            eq(userTable.id, organizationMembershipTable.userId),
+        )
         .where(
             and(
-                eq(projectOrganizationOwnershipTable.projectId, projectId),
+                eq(conversationTable.id, conversationId),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
+                isNull(organizationTable.deletedAt),
+                eq(userTable.isDeleted, false),
+                excludeUserId === undefined
+                    ? undefined
+                    : ne(userTable.id, excludeUserId),
             ),
         );
-
-    for (const member of orgMembers) {
-        recipientSet.add(member.userId);
-    }
-
-    const firstOrganizationId = orgMembers.at(0)?.organizationId ?? null;
-    const firstRecipientId = orgMembers.at(0)?.userId ?? "";
-
-    if (excludeUserIds) {
-        for (const id of excludeUserIds) {
-            recipientSet.delete(id);
-        }
-    }
-
-    return {
-        recipientUserIds: Array.from(recipientSet),
-        conversationAuthorId: firstRecipientId,
-        organizationId: firstOrganizationId,
-    };
+    return recipients.map(({ userId }) => userId);
 }
 
 interface CreateVoteNotificationsProps {
-    db: PostgresJsDatabase;
+    db: PostgresTransaction;
     recipientUserIds: string[];
     opinionId: number;
     conversationId: number;
@@ -799,63 +951,73 @@ interface CreateVoteNotificationsProps {
     opinionContent: string;
     numVotes: number;
     isSeed: boolean;
-    realtimeSSEManager?: RealtimeSSEManager;
 }
 
-interface InsertNewVoteNotificationProps {
-    db: PostgresJsDatabase;
+export interface VoteNotificationDelivery {
     userId: string;
-    opinionId: number;
-    conversationId: number;
-    notification: Extract<NotificationContent, { type: "opinion_vote" }>;
-    realtimeSSEManager?: RealtimeSSEManager;
+    notification: RegularNotificationItem;
 }
 
-async function createVoteNotification({
+export type StatementVoteMilestone = {
+    opinionId: number;
+    opinionSlugId: string;
+    contentId: number;
+    numVotes: number;
+} & (
+    | { isSeed: true; addedVoterIds: ReadonlySet<string> }
+    | { isSeed: false; authorId: string }
+);
+
+export async function createStatementVoteMilestoneNotifications({
     db,
-    userId,
-    opinionId,
+    milestones,
     conversationId,
-    notification,
-    realtimeSSEManager,
-}: InsertNewVoteNotificationProps): Promise<void> {
-    const notificationSlugId = generateRandomSlugId();
-    const notificationItem = await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            const notificationTableResponse = await tx
-                .insert(notificationTable)
-                .values({
-                    slugId: notificationSlugId,
-                    userId: userId,
-                    notificationType: "opinion_vote",
-                })
-                .returning({
-                    notificationId: notificationTable.id,
-                    createdAt: notificationTable.createdAt,
-                    isRead: notificationTable.isRead,
-                });
-
-            const insertedNotification = notificationTableResponse[0];
-
-            await tx.insert(notificationOpinionVoteTable).values({
-                notificationId: insertedNotification.notificationId,
-                opinionId: opinionId,
-                conversationId: conversationId,
-                numVotes: notification.numVotes,
-                isSeed: notification.isSeed,
-            });
-
-            return buildNotification({
-                content: notification,
-                record: {
-                    slugId: notificationSlugId,
-                    createdAt: insertedNotification.createdAt,
-                    isRead: insertedNotification.isRead,
-                },
-            });
-        },
-    );
-    realtimeSSEManager?.broadcastToUser(userId, notificationItem);
+    conversationSlugId,
+}: {
+    db: PostgresTransaction;
+    milestones: readonly StatementVoteMilestone[];
+    conversationId: number;
+    conversationSlugId: string;
+}): Promise<VoteNotificationDelivery[]> {
+    if (milestones.length === 0) return [];
+    const contents = await db
+        .select({
+            id: opinionContentTable.id,
+            body: opinionContentTable.content,
+        })
+        .from(opinionContentTable)
+        .where(
+            inArray(
+                opinionContentTable.id,
+                milestones.map(({ contentId }) => contentId),
+            ),
+        );
+    const bodies = new Map(contents.map(({ id, body }) => [id, body]));
+    const projectRecipients = milestones.some((milestone) => milestone.isSeed)
+        ? await getProjectNotificationRecipientIds({ db, conversationId })
+        : [];
+    const deliveries: VoteNotificationDelivery[] = [];
+    for (const milestone of milestones) {
+        const body = bodies.get(milestone.contentId);
+        if (body === undefined)
+            throw new Error("Missing content for statement vote milestone");
+        const recipientUserIds = milestone.isSeed
+            ? projectRecipients.filter((id) => !milestone.addedVoterIds.has(id))
+            : [milestone.authorId];
+        const batch = await createVoteNotifications({
+            db,
+            recipientUserIds,
+            opinionId: milestone.opinionId,
+            conversationId,
+            conversationSlugId,
+            opinionSlugId: milestone.opinionSlugId,
+            opinionContent: body,
+            numVotes: milestone.numVotes,
+            isSeed: milestone.isSeed,
+        });
+        for (const delivery of batch) deliveries.push(delivery);
+    }
+    return deliveries;
 }
 
 export async function createVoteNotifications({
@@ -868,9 +1030,9 @@ export async function createVoteNotifications({
     opinionContent,
     numVotes,
     isSeed,
-    realtimeSSEManager,
-}: CreateVoteNotificationsProps): Promise<void> {
-    const notification: InsertNewVoteNotificationProps["notification"] = {
+}: CreateVoteNotificationsProps): Promise<VoteNotificationDelivery[]> {
+    if (recipientUserIds.length === 0) return [];
+    const notification: NotificationContent = {
         type: "opinion_vote",
         message: useCommonPost().createCompactHtmlBody(opinionContent),
         routeTarget: {
@@ -882,23 +1044,48 @@ export async function createVoteNotifications({
         isSeed,
     };
 
-    for (const userId of recipientUserIds) {
-        try {
-            await createVoteNotification({
-                db,
-                userId,
+    const deliveries: VoteNotificationDelivery[] = [];
+    // Bound SQL parameters independently of organization membership size.
+    const batchSize = 1000;
+    for (let start = 0; start < recipientUserIds.length; start += batchSize) {
+        const records = await db
+            .insert(notificationTable)
+            .values(
+                recipientUserIds
+                    .slice(start, start + batchSize)
+                    .map((userId) => ({
+                        userId,
+                        slugId: generateRandomSlugId(),
+                        notificationType: notification.type,
+                    })),
+            )
+            .returning({
+                id: notificationTable.id,
+                userId: notificationTable.userId,
+                slugId: notificationTable.slugId,
+                createdAt: notificationTable.createdAt,
+                isRead: notificationTable.isRead,
+            });
+        await db.insert(notificationOpinionVoteTable).values(
+            records.map(({ id }) => ({
+                notificationId: id,
                 opinionId,
                 conversationId,
-                notification,
-                realtimeSSEManager,
+                numVotes,
+                isSeed,
+            })),
+        );
+        for (const record of records) {
+            deliveries.push({
+                userId: record.userId,
+                notification: buildNotification({
+                    content: notification,
+                    record,
+                }),
             });
-        } catch (error) {
-            log.error(
-                error,
-                `Failed to create vote notification for user ${userId}`,
-            );
         }
     }
+    return deliveries;
 }
 
 interface CreateOpinionNotificationForUserProps {

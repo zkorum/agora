@@ -1,3 +1,4 @@
+.local/
 .svelte-kit/
 build/
 node_modules/
@@ -5,6 +6,8 @@ dist/
 static/
 test-results/
 playwright-report/
+storybook-static/
+src/lib/api/generated/
 pnpm-lock.yaml
 project.inlang/*
 !project.inlang/settings.json

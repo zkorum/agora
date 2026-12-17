@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
+import { createSimulatedSeedSuggestionSource } from "../runtimeProviders.js";
 import type { FastifyBaseLogger } from "fastify";
 import { logApiError } from "@/logging/privacy.js";
 import { htmlToCountedText } from "@/shared/richText.js";
@@ -16,16 +16,16 @@ import {
     type BedrockConverse,
     createBedrockSeedSuggestionSource,
     type SeedSuggestionFailureReason,
-    type SeedSuggestionModelResult,
     type SeedSuggestionSource,
 } from "./seedSuggestionModel.js";
 import {
     DEFAULT_SEED_SUGGESTION_SYSTEM_PROMPT,
     selectUsableSeedStatements,
     selectUsableSeedTip,
-    type SeedSuggestionModelInput,
 } from "./seedSuggestionPrompt.js";
 import type { SeedSuggestionSourceName } from "./seedSuggestionSourceName.js";
+
+export { createSimulatedSeedSuggestionSource };
 
 export type GenerateSeedSuggestionsFailureReason =
     | SeedSuggestionFailureReason
@@ -71,74 +71,6 @@ function readDescription(html: string | undefined): DescriptionResult {
     return { success: true, plainText };
 }
 
-// Keywords a reviewer puts in the conversation title to see each state of the page
-// without calling a model. Only the simulated source reads them.
-const SIMULATE_NOT_CONFIDENT = "simulate:not-confident";
-const SIMULATE_FAILURE = "simulate:failure";
-const SIMULATE_SLOW = "simulate:slow";
-const SIMULATED_SLOW_DELAY_MS = 5000;
-
-interface CreateSimulatedSeedSuggestionSourceParams {
-    slowDelayMs?: number;
-}
-
-export function createSimulatedSeedSuggestionSource({
-    slowDelayMs = SIMULATED_SLOW_DELAY_MS,
-}: CreateSimulatedSeedSuggestionSourceParams = {}): SeedSuggestionSource {
-    const generate = async ({
-        conversationTitle,
-        existingStatements,
-        targetCount,
-        signal,
-    }: SeedSuggestionModelInput): Promise<SeedSuggestionModelResult> => {
-        if (signal?.aborted) return { success: false, reason: "cancelled" };
-        const title = conversationTitle.toLowerCase();
-        if (title.includes(SIMULATE_FAILURE)) {
-            return {
-                success: false,
-                reason: "model_failure",
-            };
-        }
-        if (title.includes(SIMULATE_NOT_CONFIDENT)) {
-            return {
-                success: true,
-                answer: {
-                    confidence: false,
-                    userFeedback:
-                        "Simulated tip: say who this question is for and what you would like participants to propose.",
-                    statements: [],
-                },
-            };
-        }
-        if (title.includes(SIMULATE_SLOW)) {
-            try {
-                await sleep(slowDelayMs, undefined, { signal });
-            } catch (error) {
-                if (signal?.aborted)
-                    return { success: false, reason: "cancelled" };
-                throw error;
-            }
-        }
-        // Numbered after what is already on the page, so pressing the button again
-        // returns statements that differ from the previous ones.
-        const firstNumber = existingStatements.length + 1;
-        return {
-            success: true,
-            answer: {
-                confidence: true,
-                userFeedback: "",
-                statements: Array.from(
-                    { length: targetCount },
-                    (_, index) =>
-                        `Simulated suggestion ${String(firstNumber + index)}: a placeholder statement to agree or disagree with.`,
-                ),
-            },
-        };
-    };
-
-    return { name: "simulated", generate };
-}
-
 export type SeedSuggestionSettings =
     | { source: "simulated" }
     | {
@@ -172,12 +104,14 @@ export function createSeedSuggestionSource(
 }
 
 interface GenerateSeedSuggestionsParams {
+    generationId?: string;
     source: SeedSuggestionSource;
     request: GenerateSeedSuggestionsRequest;
     signal?: AbortSignal;
 }
 
 export async function generateSeedSuggestions({
+    generationId = randomUUID(),
     source,
     request,
     signal,
@@ -202,7 +136,6 @@ export async function generateSeedSuggestions({
         return result;
     }
 
-    const generationId = randomUUID();
     const { answer } = result;
     if (!answer.confidence) {
         const tip = selectUsableSeedTip(answer.userFeedback);
@@ -244,8 +177,7 @@ export async function generateSeedSuggestions({
 }
 
 /**
- * Usage of AI suggestions is recorded as marked lines in the API log, not in the
- * database: how often they are requested, and how many are taken as statements.
+ * Acceptance analytics are independent of the provider spending ledger.
  * No conversation or suggestion text is logged.
  */
 export const SEED_SUGGESTION_EVENT_MARKER = "AGORA_AI_SUGGESTION_EVENT";

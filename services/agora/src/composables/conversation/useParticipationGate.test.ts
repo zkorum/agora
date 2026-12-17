@@ -1,18 +1,16 @@
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { CanceledError } from "axios";
 import { createPinia } from "pinia";
-import { useTicketVerificationFlow } from "src/composables/zupass/useTicketVerificationFlow";
-import type { useZupassVerification } from "src/composables/zupass/useZupassVerification";
 import type {
   ConversationOnboardingPreferenceSaveRequest,
   ConversationOnboardingPreferenceSaveResponse,
   ConversationParticipationStatus,
 } from "src/shared/types/dto";
-import type { EventSlug } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
 import type { useBackendAuthApi } from "src/utils/api/auth";
 import {
+  emailUpdateStatusFixture,
   participationRejectionFixture,
   savedSurveyFixture,
 } from "src/utils/api/participation/participationTestFixtures";
@@ -35,15 +33,13 @@ const mocks = vi.hoisted(() => ({
       }) => Promise<{ data: unknown }>
     >(),
   sign: vi.fn<() => Promise<string>>(),
+  readConsent: vi.fn<() => Promise<{ data: unknown }>>(),
   navigate: vi.fn<() => Promise<void>>(),
   notify: vi.fn(),
   saveSurvey:
     vi.fn<ReturnType<typeof useBackendSurveyApi>["saveSurveyAnswer"]>(),
   ensureAuth: vi.fn<() => Promise<void>>(),
   updateAuth: vi.fn<ReturnType<typeof useBackendAuthApi>["updateAuthState"]>(),
-  proof:
-    vi.fn<ReturnType<typeof useZupassVerification>["requestTicketProof"]>(),
-  verifyTicket: vi.fn<() => Promise<{ data: unknown }>>(),
   savePreference:
     vi.fn<
       (
@@ -59,9 +55,9 @@ const route = {
 
 vi.mock("src/api", () => ({
   DefaultApiAxiosParamCreator: () => ({
-    apiV1ConversationOnboardingTicketVerifyPost: () =>
+    apiV1ConversationParticipantOnboardingConsentReadPost: () =>
       Promise.resolve({
-        url: "/api/v1/conversation/onboarding/ticket/verify",
+        url: "/api/v1/conversation/participant/onboarding/consent/read",
         options: { method: "POST" },
       }),
     apiV1ConversationOnboardingPreferenceSavePost: () =>
@@ -76,7 +72,7 @@ vi.mock("src/api", () => ({
       }),
   }),
   DefaultApiFactory: () => ({
-    apiV1ConversationOnboardingTicketVerifyPost: mocks.verifyTicket,
+    apiV1ConversationParticipantOnboardingConsentReadPost: mocks.readConsent,
     apiV1ConversationOnboardingPreferenceSavePost: mocks.savePreference,
     apiV1ConversationParticipationStatusPost: async (
       request: { conversationSlugId: string; skipEmailUpdateConsent?: boolean },
@@ -102,13 +98,6 @@ vi.mock("src/utils/api/auth", () => ({
     updateAuthState: mocks.updateAuth,
   }),
 }));
-vi.mock("src/composables/zupass/useZupassVerification", () => ({
-  useZupassVerification: () => ({
-    requestTicketProof: mocks.proof,
-    setOnIframeReady: () => {},
-    isVerifying: ref(false),
-  }),
-}));
 vi.mock("src/utils/ui/notify", () => ({
   useNotify: () => ({ showNotifyMessage: mocks.notify }),
 }));
@@ -127,23 +116,6 @@ vi.mock("src/stores/language", async () => {
 vi.mock("src/composables/conversation/useSurveyNavigation", () => ({
   useSurveyNavigation: () => ({ navigateToSurveyRoot: mocks.navigate }),
 }));
-vi.mock("src/stores/user", async () => {
-  const { defineStore } = await import("pinia");
-  return {
-    useUserStore: defineStore("test-user", () => {
-      const verifiedEventTickets = ref(new Set<EventSlug>());
-      return {
-        verifiedEventTickets,
-        addVerifiedTicket: (eventSlug: EventSlug) => {
-          verifiedEventTickets.value.add(eventSlug);
-        },
-        clearTicketState: () => {},
-        setTicketVerifying: () => {},
-        setTicketError: () => {},
-      };
-    }),
-  };
-});
 vi.mock("vue-router", () => ({ useRoute: () => route }));
 
 import { useParticipationGate } from "./useParticipationGate";
@@ -154,7 +126,6 @@ beforeEach(() => {
   mocks.sign.mockResolvedValue("signed-request");
   mocks.navigate.mockResolvedValue(undefined);
   mocks.ensureAuth.mockResolvedValue(undefined);
-  mocks.proof.mockResolvedValue({ success: true, proof: {} });
   route.name = "/project/[projectSlug]/conversation/[postSlugId]/analysis";
 });
 afterEach(() => {
@@ -167,13 +138,11 @@ function mountGate({
   initialized = true,
   withSurveySave = false,
   withPreferenceSave = false,
-  withTicketVerification = false,
 }: {
   count?: number;
   initialized?: boolean;
   withSurveySave?: boolean;
   withPreferenceSave?: boolean;
-  withTicketVerification?: boolean;
 } = {}) {
   const pinia = createPinia();
   const auth = useAuthenticationStore(pinia);
@@ -182,7 +151,6 @@ function mountGate({
   const gates: Array<ReturnType<typeof useParticipationGate>> = [];
   let saveSurvey: ReturnType<typeof useSurveyAnswerSaveMutation> | undefined;
   let preference: ReturnType<typeof useSaveOnboardingPreference> | undefined;
-  let ticket: ReturnType<typeof useTicketVerificationFlow> | undefined;
   const app: App = createApp(
     defineComponent(() => {
       for (let index = 0; index < count; index++)
@@ -192,7 +160,6 @@ function mountGate({
           conversationSlugId: "example",
         });
       if (withPreferenceSave) preference = useSaveOnboardingPreference();
-      if (withTicketVerification) ticket = useTicketVerificationFlow();
       return () => null;
     })
   );
@@ -212,7 +179,6 @@ function mountGate({
     queryClient,
     saveSurvey,
     preference,
-    ticket,
     onboarding: useConversationOnboardingStore(pinia),
   };
 }
@@ -262,65 +228,6 @@ describe("preloaded backend participation status", () => {
     expect(mocks.navigate).toHaveBeenCalledOnce();
     expect(mocks.notify).not.toHaveBeenCalled();
   });
-  it.each([false, true])(
-    "uses the ticket transaction's snapshot despite replica lag and an account transition (merge=%s)",
-    async (accountMerged) => {
-      mocks.getStatus.mockResolvedValue({
-        data: participationRejectionFixture("event_ticket_required")
-          .participationStatus,
-      });
-      const { gate, auth, ticket } = mountGate({
-        initialized: false,
-        withTicketVerification: true,
-      });
-      if (ticket === undefined)
-        throw new Error("Ticket verification was not mounted");
-      if (accountMerged)
-        auth.setLoginStatus({
-          isKnown: true,
-          userId: "old-guest",
-          isRegistered: false,
-          isLoggedIn: false,
-        });
-      auth.isAuthInitialized = true;
-      await vi.waitFor(() =>
-        expect(gate.participationStatus.value.status).toBe(
-          "onboarding_required"
-        )
-      );
-      mocks.updateAuth.mockImplementation(({ partialLoginStatus }) => {
-        if (partialLoginStatus.isKnown !== true)
-          throw new Error("Expected a verified identity");
-        auth.setLoginStatus({
-          isKnown: true,
-          userId: partialLoginStatus.userId,
-          isRegistered: accountMerged,
-          isLoggedIn: accountMerged,
-        });
-        return Promise.resolve({
-          authStateChanged: true,
-          needsCacheRefresh: false,
-        });
-      });
-      mocks.verifyTicket.mockResolvedValue({
-        data: {
-          success: true,
-          accountMerged,
-          userId: "verified-user",
-          participationStatus: { status: "ready" },
-        },
-      });
-      const result = await ticket.verifyTicket({
-        eventSlug: "devconnect-2025",
-        conversationSlugId: "example",
-      });
-      expect(result.success).toBe(true);
-      expect(auth.userId).toBe("verified-user");
-      expect(gate.participationStatus.value).toEqual({ status: "ready" });
-      expect(mocks.getStatus).toHaveBeenCalledOnce();
-      expect(mocks.verifyTicket).toHaveBeenCalledOnce();
-    }
-  );
   it("carries the saved snapshot into a newly created guest's cache without another status HTTP request", async () => {
     const { gate, auth, saveSurvey, queryClient } = mountGate({
       withSurveySave: true,
@@ -508,7 +415,6 @@ describe("preloaded backend participation status", () => {
         success: true,
         surveyGate: {
           hasSurvey: true,
-          isOptional: false,
           canParticipate: true,
           status: "complete_valid",
         },
@@ -576,7 +482,6 @@ describe("preloaded backend participation status", () => {
         success: true,
         surveyGate: {
           hasSurvey: true,
-          isOptional: false,
           canParticipate: true,
           status: "complete_valid",
         },
@@ -644,7 +549,7 @@ describe("preloaded backend participation status", () => {
     "account_required",
     "strong_verification_required",
     "email_verification_required",
-    "event_ticket_required",
+    "email_update_choice_required",
   ] as const)(
     "records a %s rejection and cancels a stale ready read before opening",
     async (reason) => {
@@ -714,25 +619,45 @@ describe("preloaded backend participation status", () => {
     expect(mocks.getStatus).toHaveBeenCalledOnce();
   });
 
-  it("keeps a skipped optional consent scoped to the conversation and account", async () => {
-    const { gate, auth, onboarding } = mountGate();
-    await vi.waitFor(() =>
-      expect(gate.participationStatus.value.status).toBe("ready")
-    );
-    onboarding.startResumeEntry({ conversationSlugId: "example" });
-    onboarding.markEmailUpdateConsentSkipped();
-    onboarding.clearForConversation({ conversationSlugId: "example" });
-    await vi.waitFor(() => expect(mocks.getStatus).toHaveBeenCalledTimes(2));
-    expect(mocks.getStatus.mock.calls[1]?.[0].skipEmailUpdateConsent).toBe(
-      true
-    );
-    expect(onboarding.hasSkippedEmailUpdateConsent("another")).toBe(false);
-    auth.setLoginStatus({ isKnown: true, userId: "other", isLoggedIn: true });
-    await vi.waitFor(() => expect(mocks.getStatus).toHaveBeenCalledTimes(3));
-    expect(mocks.getStatus.mock.calls[2]?.[0].skipEmailUpdateConsent).toBe(
-      false
-    );
-  });
+  it.each([
+    { state: "disabled", scope: "project", confirmed: true },
+    { state: "enabled", scope: "project", confirmed: false },
+    { state: "disabled", scope: "conversation", confirmed: false },
+  ])(
+    "checks a lost opt-out reply against $scope/$state without resending",
+    async ({ state, scope, confirmed }) => {
+      mocks.getStatus.mockResolvedValueOnce({ data: emailUpdateStatusFixture });
+      const { preference, gate } = mountGate({ withPreferenceSave: true });
+      if (!preference) throw new Error("Missing preference writer");
+      await vi.waitFor(() =>
+        expect(gate.participationStatus.value).toEqual(emailUpdateStatusFixture)
+      );
+      const survey =
+        participationRejectionFixture("survey_required").participationStatus;
+      mocks.getStatus.mockResolvedValue({ data: survey });
+      mocks.savePreference.mockRejectedValue(new Error("lost reply"));
+      mocks.readConsent.mockResolvedValue({ data: { state, scope } });
+      const pending = preference.savePreference({
+        operation: "set_project_preference",
+        projectSlug: "project",
+        conversationSlugId: "example",
+        enabled: false,
+      });
+      if (confirmed) {
+        await expect(pending).resolves.toBe("confirmed");
+        await vi.waitFor(() =>
+          expect(gate.participationStatus.value).toEqual(survey)
+        );
+      } else {
+        await expect(pending).resolves.toBe("not_saved");
+        expect(gate.participationStatus.value).toEqual(
+          emailUpdateStatusFixture
+        );
+      }
+      expect(mocks.savePreference).toHaveBeenCalledOnce();
+      expect(mocks.readConsent).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(["conversation_closed", "conversation_locked"] as const)(
     "does not open onboarding for %s",

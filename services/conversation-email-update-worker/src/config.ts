@@ -1,8 +1,14 @@
 import "dotenv/config";
 import { hostname } from "node:os";
 import { z } from "zod";
-import type { SharedConfigSchema } from "@/shared-backend/config.js";
-import { databaseResourceConfigSchema } from "@/shared-backend/databaseResources.js";
+import {
+    emailSiteOrigin,
+    historicalEmailSiteOrigin,
+} from "@/shared-backend/email/linkOrigin.js";
+import {
+    databaseConfigSchema,
+    sharedConfigSchema,
+} from "@/shared-backend/config.js";
 
 const environmentBoolean = (defaultValue: boolean) =>
     z
@@ -12,22 +18,9 @@ const environmentBoolean = (defaultValue: boolean) =>
 
 const environmentSchema = z
     .object({
-        ...databaseResourceConfigSchema.shape,
-        NODE_ENV: z
-            .enum(["development", "staging", "production", "test"])
-            .default("development"),
+        ...databaseConfigSchema.shape,
+        QUEUE_VALKEY_URL: sharedConfigSchema.shape.QUEUE_VALKEY_URL,
         AGORA_DEV_MODE: environmentBoolean(false),
-        CONNECTION_STRING: z.string().optional(),
-        CONNECTION_STRING_READ: z.string().optional(),
-        AWS_SECRET_ID: z.string().optional(),
-        AWS_SECRET_REGION: z.string().optional(),
-        DB_HOST: z.string().optional(),
-        DB_PORT: z.coerce.number().int().nonnegative().default(5432),
-        DB_NAME: z.string().default("agora"),
-        AWS_SECRET_ID_READ: z.string().optional(),
-        AWS_SECRET_REGION_READ: z.string().optional(),
-        DB_HOST_READ: z.string().optional(),
-        DB_PORT_READ: z.coerce.number().int().nonnegative().default(5433),
         CONVERSATION_EMAIL_UPDATES_ENABLED: environmentBoolean(false),
         CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: environmentBoolean(true),
         CONVERSATION_EMAIL_UPDATE_SES_REGION: z
@@ -104,7 +97,11 @@ const environmentSchema = z
             .min(1_000)
             .max(120_000)
             .default(20_000),
-        CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: z.url().optional(),
+        CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: emailSiteOrigin.optional(),
+        CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL:
+            emailSiteOrigin.optional(),
+        CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL:
+            historicalEmailSiteOrigin.optional(),
         CONVERSATION_EMAIL_UPDATE_WORKER_LOG_LEVEL: z
             .enum(["fatal", "error", "warn", "info", "debug", "trace"])
             .optional(),
@@ -112,6 +109,14 @@ const environmentSchema = z
     .superRefine((value, ctx) => {
         const simulatedProvider =
             value.CONVERSATION_EMAIL_UPDATE_PROVIDER === "simulated";
+        const deployed =
+            value.NODE_ENV === "production" || value.NODE_ENV === "staging";
+        if (deployed && value.AGORA_DEV_MODE)
+            ctx.addIssue({
+                code: "custom",
+                path: ["AGORA_DEV_MODE"],
+                message: "Development mode cannot run on staging or production",
+            });
         if (
             value.CONVERSATION_EMAIL_UPDATE_SIMULATOR_ENABLED &&
             (value.NODE_ENV !== "development" || !value.AGORA_DEV_MODE)
@@ -155,6 +160,12 @@ const environmentSchema = z
             ],
         ];
         if (!simulatedProvider) {
+            if (!deployed)
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CONVERSATION_EMAIL_UPDATE_PROVIDER"],
+                    message: "SES delivery requires staging or production",
+                });
             required.push(
                 [
                     "CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS",
@@ -175,16 +186,29 @@ const environmentSchema = z
                 });
             }
         }
-        if (
-            value.CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL !== undefined &&
-            new URL(value.CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL).protocol !==
-                "https:"
-        ) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL"],
-                message: "Conversation Email Updates require an HTTPS site URL",
-            });
+        for (const key of [
+            "CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL",
+            "CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL",
+        ] as const) {
+            const site = value[key];
+            // Only the development simulator can render links for the local web clients.
+            const localPreview =
+                simulatedProvider &&
+                (site === "http://localhost:5173" ||
+                    site === "http://localhost:3200" ||
+                    /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(site ?? ""));
+            if (
+                site !== undefined &&
+                !localPreview &&
+                URL.parse(site)?.protocol !== "https:"
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: [key],
+                    message:
+                        "Conversation Email Updates require an HTTPS site URL",
+                });
+            }
         }
         if (
             value.CONVERSATION_EMAIL_UPDATE_REQUEST_TIMEOUT_MS >=
@@ -207,27 +231,8 @@ export function parseConversationEmailWorkerEnvironment(
 
 const environment = parseConversationEmailWorkerEnvironment(process.env);
 
-export const databaseConfig = {
-    NODE_ENV: environment.NODE_ENV,
-    CONNECTION_STRING: environment.CONNECTION_STRING,
-    CONNECTION_STRING_READ: environment.CONNECTION_STRING_READ,
-    AWS_SECRET_ID: environment.AWS_SECRET_ID,
-    AWS_SECRET_REGION: environment.AWS_SECRET_REGION,
-    DB_HOST: environment.DB_HOST,
-    DB_PORT: environment.DB_PORT,
-    DB_NAME: environment.DB_NAME,
-    DB_POOL_MAX: environment.DB_POOL_MAX,
-    DB_STATEMENT_TIMEOUT_MS: environment.DB_STATEMENT_TIMEOUT_MS,
-    DB_LOCK_TIMEOUT_MS: environment.DB_LOCK_TIMEOUT_MS,
-    DB_IDLE_TRANSACTION_TIMEOUT_MS: environment.DB_IDLE_TRANSACTION_TIMEOUT_MS,
-    AWS_SECRET_ID_READ: environment.AWS_SECRET_ID_READ,
-    AWS_SECRET_REGION_READ: environment.AWS_SECRET_REGION_READ,
-    DB_HOST_READ: environment.DB_HOST_READ,
-    DB_PORT_READ: environment.DB_PORT_READ,
-    GOOGLE_CLOUD_TRANSLATION_LOCATION: "us-central1",
-    GOOGLE_CLOUD_TRANSLATION_ENDPOINT: "translate.googleapis.com",
-    QUEUE_VALKEY_URL: undefined,
-} satisfies SharedConfigSchema;
+export const databaseConfig = databaseConfigSchema.parse(environment);
+export const queueValkeyUrl = environment.QUEUE_VALKEY_URL;
 
 export interface ConversationEmailWorkerConfig {
     enabled: boolean;
@@ -252,6 +257,8 @@ export interface ConversationEmailWorkerConfig {
     leaseSeconds: number;
     requestTimeoutMs: number;
     siteBaseUrl: string | undefined;
+    managementSiteBaseUrl?: string;
+    previousSiteBaseUrl?: string;
 }
 
 export const workerConfig: ConversationEmailWorkerConfig = {
@@ -277,6 +284,10 @@ export const workerConfig: ConversationEmailWorkerConfig = {
     leaseSeconds: environment.CONVERSATION_EMAIL_UPDATE_WORKER_LEASE_SECONDS,
     requestTimeoutMs: environment.CONVERSATION_EMAIL_UPDATE_REQUEST_TIMEOUT_MS,
     siteBaseUrl: environment.CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL,
+    managementSiteBaseUrl:
+        environment.CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL,
+    previousSiteBaseUrl:
+        environment.CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL,
 };
 
 export const runtimeConfig = {

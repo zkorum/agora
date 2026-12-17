@@ -1,15 +1,23 @@
+import { isAxiosError } from "axios";
 import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
+import { throwIfAborted } from "src/shared/browser/abort";
 import type {
   ConversationContentFetchRequest,
   ProjectContentFetchRequest,
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
+import { TURNSTILE_CHALLENGE_REQUIRED } from "src/shared/types/turnstile";
+import { useAuthenticationStore } from "src/stores/authentication";
+import { useLanguageStore } from "src/stores/language";
 import type { z } from "zod";
 
 import { api } from "../client";
 import { useCommonApi } from "../common";
+import { translationChallenge } from "./translationChallenge";
 
-export type RequestContentTranslationParams = z.infer<typeof Dto.contentTranslationRequest>;
+export type RequestContentTranslationParams = z.infer<
+  typeof Dto.contentTranslationRequest
+>;
 export type ContentTranslationResponse = z.infer<
   typeof Dto.contentTranslationResponse
 >;
@@ -20,61 +28,130 @@ export type ProjectContentFetchResponse = z.infer<
   typeof Dto.projectContentFetchResponse
 >;
 
+// Query errors are cached. Never retain the signed Axios config or its
+// single-use Turnstile header, even when verification fails.
+function translationFailure(error: unknown) {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  return Object.assign(new Error("Translation request failed"), {
+    status,
+    uncertain: isAxiosError(error) && (status === undefined || status >= 500),
+  });
+}
+
 export function useBackendContentTranslationApi() {
   const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
+  const auth = useAuthenticationStore();
+  const language = useLanguageStore();
+  const endpoints = DefaultApiFactory(undefined, undefined, api);
+
+  async function verified<T>({
+    send,
+    signal,
+  }: {
+    send: (token?: string) => Promise<T>;
+    signal?: AbortSignal;
+  }): Promise<T> {
+    const userId = auth.userId;
+    const locale = language.displayLanguage;
+    try {
+      return await send();
+    } catch (error) {
+      if (
+        !signal ||
+        signal.aborted ||
+        userId !== auth.userId ||
+        locale !== language.displayLanguage ||
+        !isAxiosError(error) ||
+        error.response?.status !== TURNSTILE_CHALLENGE_REQUIRED
+      )
+        throw translationFailure(error);
+      const token = await translationChallenge(signal);
+      throwIfAborted(signal);
+      if (userId !== auth.userId || locale !== language.displayLanguage)
+        throw translationFailure(error);
+      try {
+        return await send(token);
+      } catch (failure) {
+        throw translationFailure(failure);
+      }
+    }
+  }
 
   async function requestContentTranslation(
-    params: RequestContentTranslationParams
+    params: RequestContentTranslationParams,
+    signal?: AbortSignal
   ): Promise<ContentTranslationResponse> {
     const parsedParams = Dto.contentTranslationRequest.parse(params);
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ContentTranslationRequestPost(
         parsedParams
       );
-    const encodedUcan = await buildEncodedUcan(url, options);
-    const response = await DefaultApiFactory(
-      undefined,
-      undefined,
-      api
-    ).apiV1ContentTranslationRequestPost(
-      parsedParams,
-      createRawAxiosRequestConfig({ encodedUcan })
-    );
+    const response = await verified({
+      signal,
+      send: async (token) => {
+        const encodedUcan = await buildEncodedUcan(url, options);
+        return await endpoints.apiV1ContentTranslationRequestPost(
+          parsedParams,
+          token,
+          createRawAxiosRequestConfig({ encodedUcan, signal })
+        );
+      },
+    });
 
     return Dto.contentTranslationResponse.parse(response.data);
   }
 
   async function fetchConversationContent(
-    params: ConversationContentFetchRequest
+    params: ConversationContentFetchRequest,
+    signal?: AbortSignal
   ): Promise<ConversationContentFetchResponse> {
     const parsedParams = Dto.conversationContentFetchRequest.parse(params);
-    const url = "/api/v1/conversation/content/fetch";
-    const options = { method: "POST" };
-    const encodedUcan = await buildEncodedUcan(url, options);
-    const response = await api.post<unknown>(
-      url,
-      parsedParams,
-      createRawAxiosRequestConfig({ encodedUcan })
-    );
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1ConversationContentFetchPost(
+        parsedParams
+      );
+    const response = await verified({
+      signal,
+      send: async (token) => {
+        const encodedUcan = await buildEncodedUcan(url, options);
+        return await endpoints.apiV1ConversationContentFetchPost(
+          parsedParams,
+          token,
+          createRawAxiosRequestConfig({ encodedUcan, signal })
+        );
+      },
+    });
 
     return Dto.conversationContentFetchResponse.parse(response.data);
   }
 
   async function fetchProjectContent(
-    params: ProjectContentFetchRequest
+    params: ProjectContentFetchRequest,
+    signal?: AbortSignal
   ): Promise<ProjectContentFetchResponse> {
     const parsedParams = Dto.projectContentFetchRequest.parse(params);
-    const url = "/api/v1/project/content/fetch";
-    const options = { method: "POST" };
-    const encodedUcan = await buildEncodedUcan(url, options);
-    const response = await api.post<unknown>(
-      url,
-      parsedParams,
-      createRawAxiosRequestConfig({ encodedUcan })
-    );
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1ProjectContentFetchPost(
+        parsedParams
+      );
+    const response = await verified({
+      signal,
+      send: async (token) => {
+        const encodedUcan = await buildEncodedUcan(url, options);
+        return await endpoints.apiV1ProjectContentFetchPost(
+          parsedParams,
+          token,
+          createRawAxiosRequestConfig({ encodedUcan, signal })
+        );
+      },
+    });
 
     return Dto.projectContentFetchResponse.parse(response.data);
   }
 
-  return { requestContentTranslation, fetchConversationContent, fetchProjectContent };
+  return {
+    requestContentTranslation,
+    fetchConversationContent,
+    fetchProjectContent,
+  };
 }

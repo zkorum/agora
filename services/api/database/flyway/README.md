@@ -1,13 +1,56 @@
-# Post-Migration Scripts
+# Flyway migrations
 
-Scripts in this directory are **not** executed by `pnpm db:migrate`. This directory is outside the flyway mount path (`database/flyway/`), so flyway never sees these files. Note: flyway scans subdirectories recursively, so a subdirectory _inside_ `database/flyway/` would NOT be safe.
+`pnpm db:migrate` mounts this directory at `/flyway/sql`. Flyway executes
+versioned migrations in numeric order, including the fractional `V0120` and `V0125` phases.
+Keep required `.sql.conf` sidecars beside their scripts.
 
-## Naming convention
+Use PostgreSQL session locks (`FLYWAY_POSTGRESQL_TRANSACTIONAL_LOCK=false`,
+set by [`pnpm db:migrate`](../../package.json)) for concurrent index builds.
+Deferred SQL belongs in
+[`../post_migration/`](../post_migration/), outside Flyway's recursive scan.
 
-Use sub-version numbers tied to the related migration series (e.g., `V0037.3` for a cleanup related to V0037).
+A database on released `V0118.2` upgrades in normal order. Sites still on
+`V0118.1` apply `V0118.2` before the branch migrations. A development
+database that already applied branch-only drafts has a different Flyway history:
+use a fresh disposable database, or reconcile that history separately before
+upgrading a database you need to keep.
 
-## Usage
+For upgrades from V0118.2, drain exports and stop writers before migrating.
+[V0127](V0127__reconcile_project_addresses.sql) expects `project_public_slug`
+to be empty. If it contains reservations, reconcile them against the original
+project addresses before retrying. After Flyway, run
+[`pnpm backfill:prioritization-item-content --apply`](../../src/cli/backfillPrioritizationItemContent.ts)
+against the same primary. Verify `ranking_item_content.content` has no nulls
+before starting the updated workers and API.
 
-1. Write deferred migration scripts here using the standard `V####__name.sql` naming
-2. When ready to apply, move the file to `database/flyway/`
-3. Run `pnpm db:migrate`
+## Topics and survey free-text retirement
+
+Drain the API and workers that use activity surveys (analysis, scoring, credit
+voting, translation, exports, and deletion) before applying V0123.2–V0124.
+Deploy the updated workers and API together, and publish the matching frontend
+build. The migration is irreversible: take and verify a recovery backup before
+the cutover, and do not serve restored data until the retirement has been reapplied.
+
+Mixed activity surveys retain their choice questions, option IDs, selections,
+and order. Text-only activity surveys stop gating participation. The most
+recent configuration ID still versions the combined participant form; frozen
+choice reports and rankings also retain the identifiers they need. Project surveys
+already accepted only choices. Drafts lose retired questions and write-in
+settings without losing their other content.
+
+The migration marks tracked owner export objects for activities with survey
+history for removal. A previously exported write-in may already have
+been cleared from the database, so the cleanup cannot identify individual
+affected files from current answers. Owners can request a new choice-only
+export. Verify that export object cleanup drains after restart. Previously
+issued download links can work until expiry or object removal; downloaded
+files cannot be recalled.
+
+V0118.2 artifacts have no `conversation_export_object` row. The new API
+cannot sign them, and the cleanup queue cannot discover them through that
+table. Before cutover, inventory both `exports/conversations/native/` and
+`exports/conversations/v2/`, verify private access and actual bucket expiration
+(including noncurrent versions) against `EXPORT_CONVOS_EXPIRY_DAYS`, and
+verify expiry of outstanding signed links. Resolve missing lifecycle coverage
+before relying on expiration. Check replacement downloads after cutover;
+recent completed requests still count toward `EXPORT_CONVOS_COOLDOWN_SECONDS`.

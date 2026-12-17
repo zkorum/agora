@@ -1,4 +1,3 @@
-import { resetZupassModuleState } from "src/composables/zupass/useZupassVerification";
 import type { DeviceLoginStatus } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
@@ -7,12 +6,8 @@ import { useNewOpinionDraftsStore } from "src/stores/newOpinionDrafts";
 import { useNotificationStore } from "src/stores/notification";
 import { emailVerificationStore } from "src/stores/onboarding/email";
 import { phoneVerificationStore } from "src/stores/onboarding/phone";
-import { useTopicStore } from "src/stores/topic";
 import { useUserStore } from "src/stores/user";
-import {
-  deleteDid,
-  deleteDidIfCurrent,
-} from "src/utils/crypto/ucan/operation";
+import { deleteDid, deleteDidIfCurrent } from "src/utils/crypto/ucan/operation";
 import { queryClient } from "src/utils/query/client";
 
 interface ResetLocalAuthStateParams {
@@ -41,7 +36,6 @@ export function clearAccountScopedState(): void {
   const { resetDraft } = useNewPostDraftsStore();
   const { clearOpinionDrafts } = useNewOpinionDraftsStore();
   const { clearNotificationData } = useNotificationStore();
-  const { clearTopicsData } = useTopicStore();
   const { reset: resetEmailVerification } = emailVerificationStore();
   const { reset: resetPhoneVerification } = phoneVerificationStore();
 
@@ -50,10 +44,8 @@ export function clearAccountScopedState(): void {
   clearOpinionDrafts();
   clearProfileData();
   clearNotificationData();
-  clearTopicsData();
   resetEmailVerification();
   resetPhoneVerification();
-  resetZupassModuleState();
 }
 
 export async function resetLocalAuthState({

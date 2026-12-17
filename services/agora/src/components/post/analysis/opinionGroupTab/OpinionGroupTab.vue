@@ -8,6 +8,12 @@
         >
           <template #action-button>
             <AnalysisActionButton
+              v-if="currentTab !== 'Groups'"
+              type="viewMore"
+              @action-click="emit('switchToGroups')"
+            />
+            <AnalysisActionButton
+              v-else
               type="learnMore"
               @action-click="showClusterInformation = true"
             />
@@ -16,7 +22,7 @@
       </template>
 
       <template #body>
-        <p v-if="!compactMode" class="groups-subtitle">
+        <p v-if="currentTab !== 'Summary'" class="groups-subtitle">
           {{ groupsSubtitle }}
         </p>
         <EmptyStateMessage
@@ -67,6 +73,7 @@
           >
             <GroupConsensusSummary
               :summary="currentAiSummary"
+              :show-learn-more="currentTab === 'Groups'"
               :title="undefined"
               summary-state="available"
             />
@@ -77,6 +84,7 @@
           >
             <GroupConsensusSummary
               :summary="t('groupAiPendingNotice')"
+              :show-learn-more="currentTab === 'Groups'"
               :title="undefined"
               summary-state="pending"
             />
@@ -144,21 +152,18 @@ import {
 
 type ClusterItem = NonNullable<PolisClusters[PolisKey]>;
 
-const props = withDefaults(
-  defineProps<{
-    conversationSlugId: string;
-    conversationAuthorUsername: string;
-    conversationOrganizationName: string;
-    clusters: Partial<PolisClusters>;
-    totalParticipantCount: number;
-    aiLabelingEnabled: boolean;
-    compactMode?: boolean;
-    conversationScrollContext: ConversationScrollContext;
-  }>(),
-  {
-    compactMode: false,
-  }
-);
+const props = defineProps<{
+  conversationSlugId: string;
+  conversationAuthorUsername: string;
+  conversationOrganizationName: string;
+  clusters: Partial<PolisClusters>;
+  totalParticipantCount: number;
+  aiLabelingEnabled: boolean;
+  currentTab: "Summary" | "Groups" | "Me";
+  conversationScrollContext: ConversationScrollContext;
+}>();
+
+const emit = defineEmits<{ switchToGroups: [] }>();
 
 const { t } = useComponentI18n<OpinionGroupTabTranslations>(
   opinionGroupTabTranslations
@@ -201,7 +206,7 @@ const currentClusterTab = ref<PolisKey>(
 );
 
 const showGroupControls = computed(
-  () => !props.compactMode && clusterList.value.length > 1
+  () => props.currentTab !== "Summary" && clusterList.value.length > 1
 );
 
 const showInlineScopeSelector = computed(

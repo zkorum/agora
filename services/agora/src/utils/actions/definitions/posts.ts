@@ -13,14 +13,12 @@ import type { ContentAction, ContentActionContext } from "../core/types";
  */
 interface PostActionTranslations {
   report: string;
-  muteUser: string;
-  delete: string;
+  reviewDeletion: string;
   edit: string;
   share: string;
   moderationHistory: string;
   embedLink: string;
   moderate: string;
-  userReports: string;
   exportConversation: string;
   openInAgora: string;
   syncGitHub: string;
@@ -34,12 +32,10 @@ interface PostActionTranslations {
 export function getPostActions({
   conversationCapabilities,
   reportPostCallback,
-  openUserReportsCallback,
-  muteUserCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
-  deletePostCallback,
+  reviewDeletionCallback,
   editConversationCallback,
   exportConversationCallback,
   openInAgoraCallback,
@@ -53,12 +49,10 @@ export function getPostActions({
 }: {
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
-  deletePostCallback: () => void | Promise<void>;
+  reviewDeletionCallback: () => void;
   editConversationCallback: () => void | Promise<void>;
   exportConversationCallback: () => void | Promise<void>;
   openInAgoraCallback: (() => void | Promise<void>) | null;
@@ -89,7 +83,7 @@ export function getPostActions({
           icon: "mdi-play-circle",
           handler: openConversationCallback,
           isVisible: (context: ContentActionContext) =>
-            conversationCapabilities.canEdit && !context.isEmbeddedMode,
+            conversationCapabilities.canReopen && !context.isEmbeddedMode,
         }
       : {
           id: "closeConversation",
@@ -97,7 +91,7 @@ export function getPostActions({
           icon: "mdi-stop-circle",
           handler: closeConversationCallback,
           isVisible: (context: ContentActionContext) =>
-            conversationCapabilities.canEdit && !context.isEmbeddedMode,
+            conversationCapabilities.canClose && !context.isEmbeddedMode,
         }
   );
 
@@ -169,35 +163,19 @@ export function getPostActions({
         context.isSiteModerator && !context.isEmbeddedMode,
     },
     {
-      id: "userReports",
-      label: translations.userReports,
-      icon: "mdi-account-alert",
-      handler: openUserReportsCallback,
-      isVisible: (context: ContentActionContext) =>
-        context.isSiteModerator && !context.isEmbeddedMode,
-    },
-    {
       id: "report",
       label: translations.report,
-      icon: "mdi-flag",
+      icon: "mdi-flag-outline",
       handler: reportPostCallback,
       isVisible: () => true,
     },
     {
-      id: "muteUser",
-      label: translations.muteUser,
-      icon: "mdi-account-off",
-      variant: "warning",
-      handler: muteUserCallback,
-      isVisible: (context: ContentActionContext) =>
-        !context.isOwner && context.isLoggedIn && !context.isEmbeddedMode,
-    },
-    {
-      id: "delete",
-      label: translations.delete,
+      id: "reviewConversationDeletion",
+      label: translations.reviewDeletion,
       icon: "mdi-delete",
+      trailingIcon: "mdi-open-in-new",
       variant: "destructive",
-      handler: deletePostCallback,
+      handler: reviewDeletionCallback,
       isVisible: (context: ContentActionContext) =>
         conversationCapabilities.canDelete && !context.isEmbeddedMode,
     }
@@ -213,12 +191,10 @@ export function getAvailablePostActions({
   context,
   conversationCapabilities,
   reportPostCallback,
-  openUserReportsCallback,
-  muteUserCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
-  deletePostCallback,
+  reviewDeletionCallback,
   editConversationCallback,
   exportConversationCallback,
   openInAgoraCallback,
@@ -233,12 +209,10 @@ export function getAvailablePostActions({
   context: ContentActionContext;
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
-  deletePostCallback: () => void | Promise<void>;
+  reviewDeletionCallback: () => void;
   editConversationCallback: () => void | Promise<void>;
   exportConversationCallback: () => void | Promise<void>;
   openInAgoraCallback: (() => void | Promise<void>) | null;
@@ -253,12 +227,10 @@ export function getAvailablePostActions({
   const allActions = getPostActions({
     conversationCapabilities,
     reportPostCallback,
-    openUserReportsCallback,
-    muteUserCallback,
     moderatePostCallback,
     moderationHistoryCallback,
     copyEmbedLinkCallback,
-    deletePostCallback,
+    reviewDeletionCallback,
     editConversationCallback,
     exportConversationCallback,
     openInAgoraCallback,

@@ -9,9 +9,10 @@
 
 import type {
   ConversationMultilingualSetting,
+  ConversationStatementSettings,
   ConversationTypeConfig,
-  EventSlug,
   ExternalSourceConfig,
+  ParticipantStatements,
   ParticipationMode,
   PreferredOpinionGroupCount,
   SurveyConfig,
@@ -78,17 +79,13 @@ export interface ConversationDraftBase {
   /** Controls the participation mode for this conversation (applies to both public and private conversations) */
   participationMode: ParticipationMode;
 
-  // Event Ticket Verification
-  /** If set, requires users to verify ownership of the specified event ticket. If undefined, no verification required. */
-  requiresEventTicket?: EventSlug;
-
   // AI labeling
   aiLabelingEnabled: boolean;
 
   // Facilitator analysis preference
   preferredOpinionGroupCount: PreferredOpinionGroupCount;
 
-  // External Source (GitHub integration for MaxDiff)
+  // External source (GitHub integration for comparisons).
   externalSourceConfig: ExternalSourceConfig | null;
 
   // Survey configuration
@@ -98,7 +95,8 @@ export interface ConversationDraftBase {
   importSettings: ConversationImportSettings;
 }
 
-export type ConversationDraft = ConversationDraftBase & ConversationTypeConfig;
+export type ConversationDraft = ConversationDraftBase &
+  ConversationStatementSettings;
 
 /**
  * Type for conversation import method
@@ -173,6 +171,7 @@ export interface ValidationResult {
  * Form state data structure (for loading/exporting draft data)
  */
 export interface ConversationFormState {
+  participantStatements: ParticipantStatements;
   conversationTypeConfig: ConversationTypeConfig;
   // Basic content
   title: string;
@@ -184,7 +183,6 @@ export interface ConversationFormState {
   // Privacy settings
   isPrivate: boolean;
   participationMode: ParticipationMode;
-  requiresEventTicket?: EventSlug;
   aiLabelingEnabled: boolean;
   preferredOpinionGroupCount: PreferredOpinionGroupCount;
 

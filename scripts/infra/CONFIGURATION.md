@@ -1,127 +1,161 @@
-# Production Configuration Guide
+# Production configuration
 
-## Infrastructure Sizing (Single Variable Configuration)
+Keep the live stack in a stable directory outside the Git checkout. The `app`
+service is legacy Vue. SvelteKit publishes from `main` on Netlify.
 
-All services auto-calculate their resource needs from a single `TOTAL_VCPUS` environment variable.
+## Host directory
 
-### How to Configure:
+Install the [Compose template](docker-compose-production.yml) as `docker-compose.yml`
+and [update-agora.sh](update-agora.sh) from the same reviewed revision. The helper
+also accepts `docker-compose-production.yml`, but refuses to choose between both
+names. Keep the same directory and Compose project name: relative bind mounts
+and the `agora-assets` volume depend on them.
 
-**1. Set `TOTAL_VCPUS` in `docker-compose-production.yml`:**
+To stage just these two files, run this from the host directory with `repo` set
+to the checkout path and `revision` to the reviewed Git commit:
 
-```yaml
-services:
-  polis-server:
-    environment:
-      TOTAL_VCPUS: "2"  # ← Change this based on your instance
-
-  math-updater:
-    environment:
-      TOTAL_VCPUS: "2"  # ← Keep in sync with polis-server
+```sh
+candidate=$(mktemp -d ./release.XXXXXXXX)
+git -C "$repo" archive "$revision" scripts/infra/docker-compose-production.yml scripts/infra/update-agora.sh |
+  tar -x -C "$candidate" --strip-components=2
+docker compose --project-directory "$PWD" --env-file .env \
+  -f "$candidate/docker-compose-production.yml" config --quiet
 ```
 
-**2. Auto-calculated values:**
+Use `.env.migrated` instead of `.env` when validating a draft. Include
+`--env-file image-tags.env` after the main file if using saved pins. Compare
+service settings, ports and mounts privately before installing the two files.
+Keep backups of the prior files private: older Compose files may contain secrets.
 
-| Instance Type | vCPUs | Polis Workers | Math Concurrency | Batch Size | Notes |
-|---------------|-------|---------------|------------------|------------|-------|
-| t3.medium     | 2     | 2             | 3                | 6          | +1 buffer request |
-| t3.large      | 2     | 2             | 3                | 6          | +1 buffer request |
-| t3.xlarge     | 4     | 4             | 5                | 10         | +1 buffer request |
-| t3.2xlarge    | 8     | 8             | 10               | 20         | +2 buffer requests |
+Keep these host resources separate from the checkout:
 
-### What Gets Auto-Configured:
+- `.env` (mode `0600`), `image-tags.env`, Google credentials, the invitation
+  control directory and the verificator configuration mounted at `/config`.
+- `vhosts/`, `certbot/conf/` (including private keys), `certbot/www/`, and
+  the certificate renewal schedule. The repository's [Nginx example](vhosts/nginx.conf)
+  is for **staging**. Never replace production `vhosts/` with that directory.
+- The private Netlify hook and any host backup or maintenance jobs.
 
-**Python-Bridge (Polis Service):**
-- `GUNICORN_WORKERS = TOTAL_VCPUS`
-- Uses all vCPUs for CPU-intensive PCA/clustering calculations
-- **Why match vCPUs?** CPU-bound work performs best with 1 worker per vCPU
-  - More workers = context switching overhead (slower)
-  - Fewer workers = wasted CPU capacity
-- Backlog queue (2048 slots) handles overflow requests
+## Production Nginx
 
-**Math-Updater:**
-- `MATH_UPDATER_JOB_CONCURRENCY = TOTAL_VCPUS + buffer`
-  - Sends slightly more requests than available workers
-  - **Why the buffer?** Eliminates idle time between requests
-    - Without buffer: Worker finishes → gap → next request starts (wasted time)
-    - With buffer: Worker finishes → queued request starts immediately (max throughput)
-  - Buffer size: 1-2 requests (capped to prevent long queue waits)
-  - Formula: `workers + min(2, ceil(workers × 0.25))`
-  - Example (2 vCPUs): 2 workers + 1 buffer = 3 concurrent requests
-- `MATH_UPDATER_BATCH_SIZE = CONCURRENCY × 2`
-  - Fetches ahead to keep pipeline full (always have work ready)
-  - Example (2 vCPUs): concurrency 3 → batch 6 jobs
-- Database pool = `BATCH_SIZE + 5` (automatically sized for pg-boss operations)
+Check the mounted configuration with `docker exec agora_nginx nginx -t` before
+reloading. This checks syntax and referenced files, not routing. Verify that:
 
-**Efficiency Gain:** Buffer adds ~5-10% throughput vs exact worker matching
+- The canonical HTTPS host serves `/api/` through `api:8080` without stripping
+  the path or redirecting POSTs. This includes SNS webhooks, one-click unsubscribe
+  and managed media. Keep the existing Vue and verificator routes.
+- `/api/v1/realtime/stream` supports long-lived, unbuffered responses. The
+  [document upload limit](../../services/api/STORAGE.md#project-document-storage)
+  and CSV imports need sufficient request body size.
+- The trusted proxy overwrites client-supplied forwarding headers with the
+  verified client address. Access logs exclude token-bearing email links.
+- The ACME challenge path serves the Certbot webroot. After certificate renewal,
+  test and reload Nginx so it serves the new certificate.
 
----
+See the [production logging runbook](OBSERVABILITY.md) for the Docker daemon's
+CloudWatch permissions, rollout checks, incident queries and recommended alarms.
 
-## How It Works (Visual)
+See [database migrations](../../services/api/database/flyway/README.md) and
+[manual releases](../../README.md#manual-releases).
 
-**For t3.medium (2 vCPUs):**
+## Validate the example
 
-```
-┌─────────────────────────────────────────────────────────┐
-│ Python-Bridge (Polis) - 2 workers                      │
-├─────────────────────────────────────────────────────────┤
-│ Worker 1: [Processing math calculation... ~60s]        │
-│ Worker 2: [Processing math calculation... ~60s]        │
-│ Backlog:  [1 request waiting] ← The "+1 buffer"        │
-│                                                         │
-│ Result: Zero idle time - queued request starts         │
-│         immediately when a worker finishes              │
-└─────────────────────────────────────────────────────────┘
-                    ▲
-                    │ Sends 3 concurrent requests
-                    │ (2 process now, 1 queued)
-                    │
-┌─────────────────────────────────────────────────────────┐
-│ Math-Updater: Concurrency = 3                          │
-│ Batch Size = 6 (fetches 6 jobs, processes 3 at a time) │
-└─────────────────────────────────────────────────────────┘
+From `scripts/infra/` in a clean shell, use Docker Compose 2.23.1 or later:
+
+```sh
+docker compose --env-file compose.env.example -f docker-compose-production.yml config --quiet
 ```
 
-**Why not send more?**
-- 10 concurrent on 2 workers = 8 requests waiting in queue
-- Long wait times, potential timeouts (240s limit, calculations take 50-85s)
+[compose.env.example](compose.env.example) supplies synthetic inputs for this
+check only. Shell variables override the file. `config --quiet` validates the
+Compose model without starting services or printing credentials. It does not
+test database connectivity, mounted files, cloud permissions or readiness.
+On the host, `./update-agora.sh check` validates and lists services and images.
 
-**Why not send fewer?**
-- Exact match (2 concurrent) = gap between worker finishing and next request
-- Idle time = wasted capacity (~5-10% slower throughput)
+## Shared settings
 
----
+Use the [example](compose.env.example) as a list of inputs. Set `CONNECTION_STRING`
+once for the API and workers. They share the PostgreSQL login but open independent
+connections. Services that support a reader use `CONNECTION_STRING_READ` when
+provided and otherwise use the primary. Queue consumers share `QUEUE_VALKEY_URL`.
+Compose only passes the settings listed for each service.
 
-### Overriding Auto-Calculation (Advanced):
+Set `GOOGLE_SERVICE_ACCOUNT_FILE` to the existing host JSON file shared read-only by
+the API, import worker, math updater and both translation workers. Content
+translation uses the file's `project_id` unless `GOOGLE_CLOUD_PROJECT_ID` is
+set. Omit the override rather than leaving it empty.
+Omit `IMAGES_SERVICE_BASE_URL` when using full S3 URLs and managed uploads.
+Preserve unrelated entries in a shared `.env`.
+For [invitations](../../services/api/ORGANIZATION_INVITATION_DELIVERY.md), supply
+`ORGANIZATION_INVITATION_SES_ACCOUNT_ID` and the existing control directory.
+Compose derives the sender role ARN and Updates topic ARN from this account
+unless overridden. Generate the invitation suppression
+and organization deletion signing keys separately with `openssl rand -hex 32`.
+Preserve them on subsequent releases.
 
-If you need custom values, set these explicitly:
+Unvalued environment keys pass through when supplied, otherwise the application
+defaults apply. To keep seed suggestions and Conversation Email Updates active:
 
-```yaml
-polis-server:
-  environment:
-    TOTAL_VCPUS: "4"
-    GUNICORN_WORKERS: "3"  # Override: use only 3 workers instead of 4
-
-math-updater:
-  environment:
-    TOTAL_VCPUS: "4"
-    MATH_UPDATER_JOB_CONCURRENCY: "3"  # Match polis workers
-    MATH_UPDATER_BATCH_SIZE: "15"      # Custom batch size
+```dotenv
+AI_SUGGESTIONS_ENABLED=true
+CONVERSATION_EMAIL_UPDATES_ENABLED=true
+CONVERSATION_EMAIL_UPDATES_KILL_SWITCH=false
 ```
 
----
+## Image versions
 
-## Missing Services in docker-compose-production.yml
+Set `RELEASE_TAG` in `.env` for the first release. Use a common version for
+all Agora images, with individual overrides only for compatible releases.
+The helper saves selections in `image-tags.env`, loaded after `.env`.
+Keep tag overrides out of the shell and `.env`. For direct Compose commands
+after saving versions, include `--env-file .env --env-file image-tags.env`.
 
-Note: The production compose file doesn't include PostgreSQL. Ensure you have:
-- PostgreSQL running separately (RDS, managed instance, or separate compose)
-- `CONNECTION_STRING` pointing to your database
+```sh
+./update-agora.sh set all v2.0.0             # select release and clear individual pins
+./update-agora.sh set math-updater v2.0.1    # optional per-service override
+./update-agora.sh check
+./update-agora.sh pull                       # download only
+# Complete any required database work here.
+./update-agora.sh apply                      # start from local images only
+```
 
----
+`pull` and `apply` also accept one or more service names. For an immediate
+single-service update, use `./update-agora.sh service export-worker v2.0.2`.
+`./update-agora.sh set export-worker --reset` clears its override without
+starting anything. Each API-image process has its own tag override. Updating
+`api` alone leaves both workers on their selected versions. Use `frontend`
+separately for Netlify.
 
-## Deployment Checklist
+## Match the host to the release
 
-1. ✅ Set `TOTAL_VCPUS` to match your instance type
-2. ✅ All services have `restart: unless-stopped` (now fixed)
-3. ✅ Update `CONNECTION_STRING` with real credentials
-4. ✅ Update `TWILIO_*` credentials for SMS verification
-5. ✅ Configure AWS CloudWatch logging (already set up)
+| Setting | What to verify |
+|---|---|
+| Images | Publish `agora-api` once for the API, invitation sender and Gathering → Mapping worker. Keep them together for schema or shared-code changes. |
+| `CONNECTION_STRING` | Point the API and worker writer settings at the same PostgreSQL primary. Use UTC sessions. PostgreSQL and Valkey run outside this stack. |
+| `CONNECTION_STRING_READ` | Optional replica for eligible reads. Without it, reads use the primary. The example supplies the writer URL to prefixed worker settings that reject empty URLs. |
+| `QUEUE_VALKEY_URL` | Use the same queue instance for the API, queue consumers and the Email Updates worker. The latter uses recent visits when deciding which unlisted activity links a subscriber may see. |
+| Storage | Use separate private buckets for [exports](../../services/export-worker/README.md), [documents and managed images](../../services/api/STORAGE.md). Apply export expiry to both `exports/conversations/native/` and `exports/conversations/v2/`, including noncurrent versions. |
+| Web origins | Match both sites' API origin, signing audience, CORS and Turnstile settings. Check the invitation acceptance origin and forward [one-click unsubscribe POSTs](../../services/app/netlify.toml) without redirects. |
+| Delivery | Keep the API and Email Updates worker's enabled flag, kill switch, link origins and SES configuration set aligned. Verify the invitation sender's role, control directory, separate SES configuration set and SNS topic. |
+
+Supply real credentials, signing material, provider settings, logging destinations
+and mounted files through the protected deployment configuration. The example
+uses YAML anchors for shared values; changing a shell variable only affects
+fields that reference it. Preserve existing authentication peppers.
+
+Set `GATHERING_TO_POLIS_ENABLED=false` on `organization-invitation-email-worker`.
+It loads the API configuration, whose default enables generation and requires
+Turnstile in production. The sender does not handle generation requests.
+Configure the API's [generation switch](../../services/api/AI_GENERATION.md#gathering--mapping-seed-suggestions) independently.
+
+## Worker capacity and maintenance
+
+Size each worker against measurements on representative data. The
+[math updater](../../services/math-updater/README.md) runs opinion-group analysis
+directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY`,
+`MATH_UPDATER_DB_CLAIM_BATCH_SIZE` and `MATH_UPDATER_DB_WRITE_BATCH_SIZE`
+against CPU, memory, queue delay and database load. Budget connections across
+all API and worker instances, including readers.
+
+See [worker image builds](../../README.md#building-worker-images) and the
+[deletion worker](../../services/deletion-worker/README.md) for cleanup jobs.

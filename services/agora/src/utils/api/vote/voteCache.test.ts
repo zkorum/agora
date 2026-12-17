@@ -19,10 +19,10 @@ const opinion: DisplayedOpinionItem = {
   sourceLanguageCode: "en",
   createdAt: new Date(),
   updatedAt: new Date(),
-  numParticipants: 0,
+  numParticipants: 1,
   numAgrees: 0,
   numDisagrees: 0,
-  numPasses: 0,
+  numPasses: 1,
   isSeed: false,
   moderation: { status: "unmoderated" },
   displayContent: {
@@ -60,6 +60,23 @@ function opinionCache(items: DisplayedOpinionItem[]): OpinionCache {
 }
 
 describe("statement-scoped vote rollback", () => {
+  it("selects a vote without fabricating a breakdown when results are unavailable", () => {
+    const queryClient = new QueryClient();
+    const key = ["comments", "conversation", "new", "viewer", "en", ["en"]];
+    const hidden = opinionCache([{ ...opinion, numPasses: 0 }]);
+    queryClient.setQueryData(key, hidden);
+    applyOptimisticVote({
+      queryClient,
+      votesKey: viewerVotesKey,
+      params: { opinionSlugId: "first", voteAction: "agree" },
+    });
+    expect(queryClient.getQueryData(viewerVotesKey)).toEqual([
+      { opinionSlugId: "first", votingAction: "agree" },
+    ]);
+    expect(queryClient.getQueryData(key)).toEqual(hidden);
+    queryClient.clear();
+  });
+
   it("does not recreate discarded viewer data when rolling back a cancellation", () => {
     const queryClient = new QueryClient();
     applyOptimisticVote({

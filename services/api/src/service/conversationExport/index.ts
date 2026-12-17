@@ -1,9 +1,10 @@
+export { requestConversationExport } from "./core.js";
+export { getConversationExportHistory } from "./history.js";
 export {
-    requestConversationExport,
-    getConversationExportHistory,
     deleteConversationExport,
     deleteAllConversationExports,
-} from "./core.js";
+    startExportCleanup,
+} from "./lifecycle.js";
 
 export { getExportReadinessForConversation } from "./readiness.js";
 export { getConversationExportStatus } from "./status.js";

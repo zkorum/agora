@@ -1,32 +1,27 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
-import { htmlToCountedText, validateRichTextInput } from "../richText.js";
-import { normalizeUserRichTextHtml } from "../richTextHtml.js";
+import { htmlToCountedText, normalizeRichTextInput } from "../richText.js";
 import { getDuplicateSeedOpinionIndexes } from "../seedOpinions.js";
-import { validateRichTextHtmlByteCount } from "../shared.js";
 import type { SeedOpinionValidationFailure } from "../types/dto.js";
 
 export function validateSeedOpinionAdditions({
     opinions,
     existingOpinions,
+    mode,
 }: {
     opinions: readonly string[];
     existingOpinions: readonly string[];
+    mode: "ranking_item" | "opinion";
 }): SeedOpinionValidationFailure[] {
-    const results = opinions.map((htmlString) => {
-        const htmlSize = validateRichTextHtmlByteCount({
-            htmlString,
-            mode: "opinion",
-        });
-        if (!htmlSize.success) return htmlSize;
-        return validateRichTextInput({
-            htmlString: normalizeUserRichTextHtml(htmlString),
-            mode: "opinion",
-        });
-    });
+    if (opinions.length === 0) return [];
+    const results = opinions.map((html) =>
+        normalizeRichTextInput({ html, mode }),
+    );
     const duplicateIndexes = new Set(
         getDuplicateSeedOpinionIndexes({
             opinions: results.flatMap((result, index) =>
-                result.success ? [{ index, plainText: result.plainText }] : [],
+                result.success
+                    ? [{ index, plainText: result.content.plainText }]
+                    : [],
             ),
             existingOpinions: existingOpinions.map(htmlToCountedText),
         }),
@@ -40,10 +35,8 @@ export function validateSeedOpinionAdditions({
                 count: result.count,
                 limit: result.limit,
             });
-        } else {
-            if (duplicateIndexes.has(index)) {
-                failures.push({ index, reason: "duplicate" });
-            }
+        } else if (duplicateIndexes.has(index)) {
+            failures.push({ index, reason: "duplicate" });
         }
     }
     return failures;

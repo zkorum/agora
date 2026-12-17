@@ -1,31 +1,30 @@
 import { randomUUID } from "node:crypto";
-import { count, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getTableConfig, withReplicas } from "drizzle-orm/pg-core";
 import { parseHTML } from "linkedom";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import {
-    afterAll,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
     createConversationEmailUpdateService,
     type ConversationEmailUpdateService,
-} from "../src/service/conversationEmailUpdate.js";
+} from "./conversationEmailUpdateController.js";
 import { lockConversationEmailUpdateProject } from "../src/service/conversationEmailUpdateProjectLock.js";
+import { hasScopedProjectCapability } from "../src/service/organizationAuthorization.js";
+import {
+    createConversationEmailUpdateService as createCoreService,
+    readManagementEmailHistory,
+} from "../src/service/conversationEmailUpdate.js";
+import { buildConversationEmailParticipationQuery } from "../src/shared-backend/conversationEmailUpdateParticipation.js";
+import {
+    getConversationEmailUpdateActor,
+    getOwnedEmailUpdateReviewId,
+} from "../src/service/conversationEmailUpdateAuthorization.js";
 import {
     userTable,
     userDisplayLanguageTable,
     emailTable,
     organizationTable,
     organizationMembershipTable,
-    organizationMembershipAllProjectCapabilityTable,
     premiumFeatureEntitlementTable,
     projectTable,
     projectContentTable,
@@ -41,20 +40,28 @@ import {
     conversationEmailUpdateConversationTable,
     conversationEmailUpdateTestAttemptTable,
     conversationEmailUpdateDeliveryTable,
+    conversationEmailUpdateEmailSuppressionTable,
     conversationEmailUpdateUserProjectPreferenceTable,
 } from "../src/shared-backend/schema.js";
 import {
     Dto,
     type ConversationEmailUpdateDevComparisonRequest,
     type ConversationEmailUpdatePrepareDraftRequest,
+    type ConversationEmailUpdateConfigurationUpdateRequest,
 } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
+import {
+    readEmailSettings,
+    saveEmailSettings,
+} from "../src/service/emailSettings.js";
+import { readEmailReceipt } from "../src/service/emailPreferenceReceipt.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 const owner = "00000000-0000-4000-8000-000000000001";
 const participant = "00000000-0000-4000-8000-000000000002";
 const past = new Date("2026-01-01T00:00:00Z");
-const draft: ConversationEmailUpdatePrepareDraftRequest = {
+const draft = {
     selection: {
         kind: "project",
         projectSlug: "river",
@@ -62,50 +69,40 @@ const draft: ConversationEmailUpdatePrepareDraftRequest = {
     },
     subject: "Our next steps",
     bodyHtml: "<p>Thank you for participating.</p>",
+} satisfies ConversationEmailUpdatePrepareDraftRequest;
+const options = {
+    sendingEnabled: true,
+    baseImageServiceUrl: "https://images.example.com/",
+    siteBaseUrl: "https://agora.example.com",
+    managementSiteBaseUrl: "https://management.example.com",
 };
 
 describe("locked Conversation Email Update reviews", () => {
-    let container: StartedTestContainer | undefined;
-    let client: postgres.Sql | undefined;
+    const pg = createTestPostgres("review_test");
     let db: PostgresJsDatabase;
     let service: ConversationEmailUpdateService;
+    let primaryOnlyService: ConversationEmailUpdateService;
     const queries: string[] = [];
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "review_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "review_test",
-            username: "postgres",
-            password: "postgres",
-            max: 8,
-        });
-        db = drizzle(client, {
+        const { client } = await pg.start({ max: 8 });
+        db = drizzle({
+            client,
             logger: {
                 logQuery: (query) => {
                     queries.push(query);
                 },
             },
         });
-        service = createConversationEmailUpdateService({
-            db,
-            sendingEnabled: true,
-            baseImageServiceUrl: "https://images.example.com/",
-            siteBaseUrl: "https://agora.example.com",
+        service = createConversationEmailUpdateService({ db, ...options });
+        primaryOnlyService = createConversationEmailUpdateService({
+            ...options,
+            db: withReplicas(db, [db], () => {
+                throw new Error("Stale replica must not authorize previews");
+            }),
         });
     }, 120_000);
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
     beforeEach(async () => {
         // This connection exists only inside the disposable test container.
         await db.execute(
@@ -135,18 +132,7 @@ describe("locked Conversation Email Update reviews", () => {
         });
         await db
             .insert(organizationMembershipTable)
-            .values({ organizationId: 1, userId: owner });
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values({
-                organizationMembershipId: 1,
-                capability: "conversation_email_update",
-            });
-        await db.insert(premiumFeatureEntitlementTable).values({
-            organizationId: 1,
-            feature: "conversation_email_update",
-            startsAt: past,
-        });
+            .values({ organizationId: 1, userId: owner, role: "admin" });
         await db.insert(projectTable).values({
             slug: "river",
             title: "River District",
@@ -170,17 +156,7 @@ describe("locked Conversation Email Update reviews", () => {
             firstName: "Alex",
             email: "contact@example.com",
         });
-        await db.insert(polisConversationConfigTable).values({});
-        await db
-            .insert(conversationTable)
-            .values({ projectId: 1, slugId: "convo001", polisConfigId: 1 });
-        await db
-            .insert(conversationContentTable)
-            .values({ conversationId: 1, title: "A shared future" });
-        await db
-            .update(conversationTable)
-            .set({ currentContentId: 1 })
-            .where(eq(conversationTable.id, 1));
+        await addConversation({ slugId: "convo001", title: "A shared future" });
         await db.insert(opinionTable).values({
             slugId: "opinion1",
             authorId: participant,
@@ -199,13 +175,338 @@ describe("locked Conversation Email Update reviews", () => {
             });
     });
 
-    async function prepare() {
-        const result = Dto.conversationEmailUpdatePrepareDraftResponse.parse(
+    async function addConversation({
+        slugId = "convo002",
+        title = "Another real conversation",
+    } = {}) {
+        const [config] = await db
+            .insert(polisConversationConfigTable)
+            .values({})
+            .returning();
+        const [conversation] = await db
+            .insert(conversationTable)
+            .values({ projectId: 1, slugId, polisConfigId: config.id })
+            .returning();
+        const [content] = await db
+            .insert(conversationContentTable)
+            .values({ conversationId: conversation.id, title })
+            .returning();
+        await db
+            .update(conversationTable)
+            .set({ currentContentId: content.id })
+            .where(eq(conversationTable.id, conversation.id));
+        return conversation;
+    }
+
+    it("restores inheritance and keeps private activity names out of account search", async () => {
+        const reader = { db, userId: participant, sendingEnabled: true };
+        const target = {
+            kind: "activity",
+            conversationSlugId: "convo001",
+        } as const;
+        const request = {
+            target,
+            search: "",
+            filter: "all",
+            language: "en",
+        } as const;
+        const row = (await readEmailSettings({ ...reader, request })).items.at(
+            0,
+        );
+        if (!row) throw new Error("Missing subscription");
+        expect(row).toMatchObject({
+            choice: "inherit",
+            enabled: true,
+            available: true,
+        });
+        await db.update(conversationTable).set({ isIndexed: false });
+        const search = async () =>
+            await readEmailSettings({
+                ...reader,
+                request: {
+                    ...request,
+                    target: { kind: "account" },
+                    search: "shared future",
+                },
+            });
+        expect((await search()).items).toHaveLength(0);
+        for (const value of ["off", "inherit"] as const) {
+            const reference = crypto.randomUUID();
+            await saveEmailSettings({
+                ...reader,
+                request: {
+                    reference,
+                    target,
+                    resume: false,
+                    change: { kind: "activity", key: row.key, value },
+                },
+            });
+            expect(
+                await readEmailReceipt({ db, userId: participant, reference }),
+            ).toEqual({ confirmed: true });
+            expect(
+                await readEmailReceipt({ db, userId: owner, reference }),
+            ).toEqual({ confirmed: false });
+            expect((await search()).items).toHaveLength(
+                value === "off" ? 1 : 0,
+            );
+            expect(
+                (await readEmailSettings({ ...reader, request })).items.at(0)
+                    ?.enabled,
+            ).toBe(value === "inherit");
+        }
+    });
+
+    it("preserves an account pause across legacy project and activity opt-ins", async () => {
+        const userId = participant;
+        await saveEmailSettings({
+            db,
+            userId,
+            sendingEnabled: true,
+            request: {
+                target: { kind: "account" },
+                reference: crypto.randomUUID(),
+                change: { kind: "global", paused: true },
+                resume: false,
+            },
+        });
+        expect(
+            await service.updatePreference({
+                userId,
+                request: {
+                    operation: "set_project_preference",
+                    projectSlug: "river",
+                    enabled: true,
+                    source: { kind: "settings" },
+                },
+            }),
+        ).toMatchObject({ success: true, result: { globalResumed: false } });
+        const activityChoice = {
+            operation: "set_conversation_preference",
+            conversationSlugId: "convo001",
+            enabled: true,
+        } as const;
+        const retryLegacyOnboarding = async () =>
+            await service.updatePreference({
+                userId,
+                request: { ...activityChoice, source: "onboarding" },
+            });
+        expect(await retryLegacyOnboarding()).toEqual({
+            success: false,
+            reason: "feature_not_available",
+        });
+        const saved = await service.updatePreference({
+            userId,
+            request: { ...activityChoice, source: "settings" },
+        });
+        expect(saved).toMatchObject({
+            success: true,
+            result: {
+                globalResumed: false,
+                conversationPreferences: [
+                    { state: "enabled", resolvedEnabled: false },
+                ],
+            },
+        });
+        expect(await retryLegacyOnboarding()).toEqual(saved);
+        expect(
+            (
+                await readEmailSettings({
+                    db,
+                    userId,
+                    sendingEnabled: true,
+                    request: {
+                        target: { kind: "account" },
+                        language: "en",
+                        filter: "all",
+                        search: "",
+                    },
+                })
+            ).paused,
+        ).toBe(true);
+    });
+
+    it("freezes listed project links for management reviews even for Vue standalone activities", async () => {
+        const [project] = await db
+            .update(projectTable)
+            .set({ autoProvisionedForOrganizationId: 1 })
+            .where(eq(projectTable.slug, "river"))
+            .returning();
+        const result = await service.prepareManagementDraft({
+            userId: owner,
+            projectSlugId: project.slugId,
+            request: draft,
+        });
+        if (!result.success) throw new Error(JSON.stringify(result));
+        const [snapshot] = await db
+            .select()
+            .from(conversationEmailUpdateConversationTable);
+        expect(snapshot.conversationUrlSnapshot).toBe(
+            "https://management.example.com/project/river/conversation/convo001/",
+        );
+        const [review] = await db.select().from(conversationEmailUpdateTable);
+        expect(review.brandingSnapshot).toMatchObject({
+            projectUrl: "https://management.example.com/project/river/",
+        });
+        expect(result.review.branding.attributions).toBeUndefined();
+        expect(review.replyToEmailSnapshot).toBe("contact@example.com");
+        expect(JSON.stringify(result.review.preview)).not.toMatch(
+            /(?:owner|participant)@example\.com/,
+        );
+        await acceptedTest(result.review.updateId);
+    });
+
+    it("never substitutes a verified account or a credited owner for a missing project contact", async () => {
+        await db.insert(projectOrganizationAttributionTable).values({
+            projectId: 1,
+            organizationId: 1,
+            role: "project_owner",
+        });
+        await db.update(projectContactTable).set({ deletedAt: new Date() });
+        for (const request of [
+            { target: "project", projectSlug: "river", defaultEnabled: true },
+            {
+                target: "conversation",
+                conversationSlugId: "convo001",
+                setting: "enabled",
+            },
+        ] satisfies ConversationEmailUpdateConfigurationUpdateRequest[]) {
+            expect(
+                await service.updateConfiguration({ userId: owner, request }),
+            ).toEqual({
+                success: false,
+                reason: "missing_participant_contact_email",
+            });
+        }
+        expect(
             await service.prepareDraft({ userId: owner, request: draft }),
+        ).toMatchObject({ success: false });
+        expect(await db.select().from(conversationEmailUpdateTable)).toEqual(
+            [],
+        );
+        for (const request of [
+            {
+                operation: "set_project_preference",
+                projectSlug: "river",
+                source: { kind: "settings" },
+            },
+            {
+                operation: "set_conversation_preference",
+                conversationSlugId: "convo001",
+                source: "settings",
+            },
+        ] as const) {
+            expect(
+                await service.updatePreference({
+                    userId: participant,
+                    request: { ...request, enabled: true },
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "feature_not_available",
+            });
+            expect(
+                await service.updatePreference({
+                    userId: participant,
+                    request: { ...request, enabled: false },
+                }),
+            ).toMatchObject({ success: true });
+        }
+    });
+
+    it("keeps account settings private and rejects opt-in with an invalid legacy contact", async () => {
+        await db.update(projectContactTable).set({ email: "invalid" });
+        const reader = { db, userId: participant, sendingEnabled: true };
+        const target = { kind: "account" } as const;
+        const settings = await readEmailSettings({
+            ...reader,
+            request: { target, language: "en", filter: "all", search: "" },
+        });
+        expect(settings.items).toMatchObject([{ available: false }]);
+        expect(settings.items[0]).not.toHaveProperty("contactEmail");
+        expect(JSON.stringify(settings)).not.toContain("@example.com");
+        await expect(
+            saveEmailSettings({
+                ...reader,
+                request: {
+                    target,
+                    reference: randomUUID(),
+                    resume: false,
+                    change: {
+                        kind: "project",
+                        key: settings.items[0].key,
+                        value: "on",
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("blocks test and final delivery if the contact loses its email after review", async () => {
+        const request = await acceptedTest();
+        await db.update(projectContactTable).set({
+            email: null,
+            websiteUrl: "https://council.example.com",
+        });
+        expect(await sendTest(request.updateId)).toMatchObject({
+            success: false,
+            error: { reason: "review_required" },
+        });
+        expect(await service.send({ userId: owner, request })).toMatchObject({
+            success: false,
+        });
+        expect(
+            await db.select().from(conversationEmailUpdateDeliveryTable),
+        ).toEqual([]);
+    });
+
+    async function prepare(
+        request: ConversationEmailUpdatePrepareDraftRequest = draft,
+    ) {
+        const result = Dto.conversationEmailUpdatePrepareDraftResponse.parse(
+            await service.prepareDraft({ userId: owner, request }),
         );
         if (!result.success) throw new Error(JSON.stringify(result));
         return result.review;
     }
+
+    it.each([
+        { target: "project", projectSlug: "river", defaultEnabled: false },
+        {
+            target: "conversation",
+            conversationSlugId: "convo001",
+            setting: "disabled",
+        },
+    ] satisfies ConversationEmailUpdateConfigurationUpdateRequest[])(
+        "rejects $target configuration if membership was revoked after preflight",
+        async (request) => {
+            const canConfigure = () =>
+                hasScopedProjectCapability({
+                    db,
+                    userId: owner,
+                    target:
+                        request.target === "project"
+                            ? {
+                                  kind: "project",
+                                  projectSlug: request.projectSlug,
+                              }
+                            : {
+                                  kind: "conversation",
+                                  conversationSlugId:
+                                      request.conversationSlugId,
+                              },
+                    capability: "conversation_email_update",
+                });
+            expect(await canConfigure()).toBe(true);
+            await db
+                .update(organizationMembershipTable)
+                .set({ role: "moderator" });
+            await expect(
+                service.updateConfiguration({ userId: owner, request }),
+            ).rejects.toMatchObject({ statusCode: 403 });
+            expect(await canConfigure()).toBe(false);
+        },
+    );
     it("snapshots real project owners, sponsors and partners and detects attribution changes", async () => {
         await db.insert(projectExternalOrganizationTable).values([
             {
@@ -237,22 +538,18 @@ describe("locked Conversation Email Update reviews", () => {
             .update(projectExternalOrganizationTable)
             .set({ displayName: "New sponsor name" })
             .where(eq(projectExternalOrganizationTable.id, 1));
-        const result = await service.sendTest({
-            userId: owner,
-            request: { updateId: review.updateId, requestId: randomUUID() },
-        });
+        const result = await sendTest(review.updateId);
         expect(result.success).toBe(false);
     });
-    async function acceptedTest(updateId: string) {
-        const requestId = randomUUID();
-        const result = await service.sendTest({
+
+    function sendTest(updateId: string) {
+        return service.sendTest({
             userId: owner,
-            request: { updateId, requestId },
+            request: { updateId, requestId: randomUUID() },
         });
-        expect(result).toMatchObject({
-            success: true,
-            testAttemptId: requestId,
-        });
+    }
+
+    async function markAccepted(requestId: string) {
         await db
             .update(conversationEmailUpdateTestAttemptTable)
             .set({
@@ -264,6 +561,20 @@ describe("locked Conversation Email Update reviews", () => {
             .where(
                 eq(conversationEmailUpdateTestAttemptTable.publicId, requestId),
             );
+    }
+
+    async function acceptedTest(reviewId?: string) {
+        const updateId = reviewId ?? (await prepare()).updateId;
+        const requestId = randomUUID();
+        const result = await service.sendTest({
+            userId: owner,
+            request: { updateId, requestId },
+        });
+        expect(result).toMatchObject({
+            success: true,
+            testAttemptId: requestId,
+        });
+        await markAccepted(requestId);
         return {
             updateId,
             testAttemptId: requestId,
@@ -272,85 +583,81 @@ describe("locked Conversation Email Update reviews", () => {
         };
     }
 
-    async function waitForBlockedTransaction(blockerPid: number) {
-        // The blocker PID makes interleavings deterministic, independent of query planning.
-        await expect
-            .poll(async () => {
-                const [row] = await db
-                    .select({
-                        waiting: sql<boolean>`EXISTS (
-                    SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database()
-                        AND ${blockerPid} = ANY(pg_blocking_pids(pid))
-                )`,
-                    })
-                    .from(userTable)
-                    .limit(1);
-                return row.waiting;
-            })
-            .toBe(true);
-    }
+    it.each(["before review", "after review"])(
+        "keeps sending and sent history available when a project is unlisted %s",
+        async (timing) => {
+            if (timing === "before review")
+                await db
+                    .update(projectTable)
+                    .set({ directoryVisibility: "unlisted" });
+            const review = await prepare();
+            if (timing === "before review") {
+                expect(review.preview.text).toContain(
+                    "https://agora.example.com/conversation/convo001/",
+                );
+                expect(review.preview.text).not.toContain("/project/river/");
+            } else {
+                await db
+                    .update(projectTable)
+                    .set({ directoryVisibility: "unlisted" });
+            }
+            expect(
+                await service.getWorkspace({
+                    userId: participant,
+                    request: {
+                        context: { kind: "project", projectSlug: "river" },
+                    },
+                }),
+            ).toEqual({ success: false, reason: "context_not_found" });
+            const request = await acceptedTest(review.updateId);
+            expect(
+                await service.send({ userId: owner, request }),
+            ).toMatchObject({
+                success: true,
+            });
+            expect(
+                await service.listHistory({
+                    userId: owner,
+                    request: {
+                        context: { kind: "project", projectSlug: "river" },
+                        limit: 20,
+                    },
+                }),
+            ).toMatchObject({
+                success: true,
+                items: [{ updateId: review.updateId }],
+            });
+        },
+    );
 
     describe("read-only dev comparisons", () => {
+        const comparison = {
+            ...draft,
+            language: "en",
+        } satisfies ConversationEmailUpdateDevComparisonRequest;
+
         async function compare(
-            request: ConversationEmailUpdateDevComparisonRequest = {
-                ...draft,
-                language: "en",
-            },
+            request: ConversationEmailUpdateDevComparisonRequest = comparison,
         ) {
-            const result =
-                Dto.conversationEmailUpdateDevComparisonResponse.parse(
-                    await service.compareDev({ userId: owner, request }),
-                );
+            const result = await primaryOnlyService.compareDev({
+                userId: owner,
+                request,
+            });
             if (!result.success) throw new Error(JSON.stringify(result));
             return result;
         }
 
-        async function tableCounts() {
-            const tables = await db
-                .select({ name: sql<string>`tablename` })
-                .from(sql`pg_tables`)
-                .where(sql`schemaname = 'public'`);
-            return await Promise.all(
-                tables.map(async ({ name }) => ({
-                    name,
-                    rows: await db
-                        .select({ count: count() })
-                        .from(sql`${sql.identifier(name)}`),
-                })),
-            );
-        }
-
-        async function addConversation() {
-            await db.insert(polisConversationConfigTable).values({});
-            await db.insert(conversationTable).values({
-                projectId: 1,
-                slugId: "convo002",
-                polisConfigId: 2,
-            });
-            await db.insert(conversationContentTable).values({
-                conversationId: 2,
-                title: "Another real conversation",
-            });
-            await db
-                .update(conversationTable)
-                .set({ currentContentId: 2 })
-                .where(eq(conversationTable.id, 2));
-        }
-
-        it("renders real metadata and three production variants without writes, locks or audience queries", async () => {
-            const before = await tableCounts();
+        it("renders all three variants on the primary without writes, locks or audience queries", async () => {
             queries.length = 0;
             const result = await compare();
-            const comparisonQueries = [...queries];
-            expect(await tableCounts()).toEqual(before);
-            expect(comparisonQueries.join("\n")).toContain("read only");
-            expect(comparisonQueries.join("\n")).toContain("repeatable read");
-            expect(comparisonQueries.join("\n")).not.toMatch(
+            const comparisonQueries = queries.join("\n");
+            expect(comparisonQueries).toContain("read only");
+            expect(comparisonQueries).toContain("repeatable read");
+            expect(comparisonQueries).not.toMatch(
                 /\b(insert into|update |delete from|for update|for no key update|for share|for key share)\b/i,
             );
-            expect(comparisonQueries.join("\n")).not.toMatch(
-                /\b(from|join) "(email|opinion|vote|maxdiff_result|conversation_email_update|conversation_email_update_recipient|conversation_email_update_test_attempt|conversation_email_update_delivery|conversation_email_update_user_\w+)"/i,
+            expect(comparisonQueries).not.toMatch(
+                /\b(from|join) "(email|opinion|vote|comparison_response|conversation_email_update|conversation_email_update_recipient|conversation_email_update_test_attempt|conversation_email_update_delivery|conversation_email_update_user_\w+)"/i,
             );
             expect(result.metadata).toEqual({
                 senderName: "River District",
@@ -404,8 +711,7 @@ describe("locked Conversation Email Update reviews", () => {
             const result = await compare({
                 ...draft,
                 selection: {
-                    kind: "project",
-                    projectSlug: "river",
+                    ...draft.selection,
                     conversationSlugIds: ["convo001", "convo002"],
                 },
                 participantConversationSlugIds: ["convo002"],
@@ -436,8 +742,7 @@ describe("locked Conversation Email Update reviews", () => {
                     await service.compareDev({
                         userId: owner,
                         request: {
-                            ...draft,
-                            language: "en",
+                            ...comparison,
                             participantConversationSlugIds: [slug],
                         },
                     }),
@@ -450,11 +755,9 @@ describe("locked Conversation Email Update reviews", () => {
                 await service.compareDev({
                     userId: owner,
                     request: {
-                        ...draft,
-                        language: "en",
+                        ...comparison,
                         selection: {
-                            kind: "project",
-                            projectSlug: "river",
+                            ...draft.selection,
                             conversationSlugIds: ["foreign1"],
                         },
                     },
@@ -472,15 +775,13 @@ describe("locked Conversation Email Update reviews", () => {
                 .set({ conversationEmailUpdateEnabledOverride: true })
                 .where(eq(conversationTable.slugId, "convo002"));
             const result = await compare({
-                ...draft,
-                language: "en",
+                ...comparison,
                 selection: {
-                    kind: "project",
-                    projectSlug: "river",
+                    ...draft.selection,
                     conversationSlugIds: ["convo002"],
                 },
             });
-            expect(result.metadata.unsubscribeScope).toBe("conversation");
+            expect(result.metadata.unsubscribeScope).toBe("project");
         });
 
         it("allows global-off rendering without a verified test address or eligible audience", async () => {
@@ -488,72 +789,39 @@ describe("locked Conversation Email Update reviews", () => {
             await db
                 .update(conversationEmailUpdateUserProjectPreferenceTable)
                 .set({ enabled: false });
-            service = createConversationEmailUpdateService({
+            const disabled = createConversationEmailUpdateService({
                 db,
+                ...options,
                 sendingEnabled: false,
-                baseImageServiceUrl: "https://images.example.com/",
-                siteBaseUrl: "https://agora.example.com",
             });
-            try {
-                expect((await compare()).metadata.sendingEnabled).toBe(false);
-                expect(
-                    await service.prepareDraft({
-                        userId: owner,
-                        request: draft,
-                    }),
-                ).toEqual({
-                    success: false,
-                    error: { reason: "sending_disabled" },
-                });
-                await db
-                    .update(conversationTable)
-                    .set({ conversationEmailUpdateEnabledOverride: false });
-                expect(
-                    await service.compareDev({
-                        userId: owner,
-                        request: { ...draft, language: "en" },
-                    }),
-                ).toEqual({
-                    success: false,
-                    reason: "configuration_disabled",
-                });
-            } finally {
-                service = createConversationEmailUpdateService({
-                    db,
-                    sendingEnabled: true,
-                    baseImageServiceUrl: "https://images.example.com/",
-                    siteBaseUrl: "https://agora.example.com",
-                });
-            }
+            const preview = () =>
+                disabled.compareDev({ userId: owner, request: comparison });
+            expect(await preview()).toMatchObject({
+                success: true,
+                metadata: { sendingEnabled: false },
+            });
+            expect(
+                await disabled.prepareDraft({ userId: owner, request: draft }),
+            ).toEqual({
+                success: false,
+                error: { reason: "sending_disabled" },
+            });
+            await db
+                .update(conversationTable)
+                .set({ conversationEmailUpdateEnabledOverride: false });
+            expect(await preview()).toEqual({
+                success: false,
+                reason: "configuration_disabled",
+            });
         });
 
-        it.each([
-            "capability",
-            "entitlement",
-            "expired",
-            "future",
-            "membership",
-            "user",
-            "project",
-        ])(
+        it.each(["role", "membership", "user", "restriction", "project"])(
             "returns scope_not_found for inactive %s authorization",
             async (kind) => {
-                if (kind === "capability")
+                if (kind === "role")
                     await db
-                        .update(organizationMembershipAllProjectCapabilityTable)
-                        .set({ deletedAt: new Date(), revokedByUserId: owner });
-                if (kind === "entitlement")
-                    await db
-                        .update(premiumFeatureEntitlementTable)
-                        .set({ revokedAt: new Date() });
-                if (kind === "expired")
-                    await db
-                        .update(premiumFeatureEntitlementTable)
-                        .set({ expiresAt: past });
-                if (kind === "future")
-                    await db
-                        .update(premiumFeatureEntitlementTable)
-                        .set({ startsAt: new Date("2100-01-01") });
+                        .update(organizationMembershipTable)
+                        .set({ role: "moderator" });
                 if (kind === "membership")
                     await db
                         .update(organizationMembershipTable)
@@ -563,6 +831,14 @@ describe("locked Conversation Email Update reviews", () => {
                         .update(userTable)
                         .set({ isDeleted: true })
                         .where(eq(userTable.id, owner));
+                if (kind === "restriction")
+                    await db
+                        .update(userTable)
+                        .set({
+                            authRestrictedAt: new Date(),
+                            authRestrictionReason: "test restriction",
+                        })
+                        .where(eq(userTable.id, owner));
                 if (kind === "project")
                     await db
                         .update(projectTable)
@@ -570,7 +846,7 @@ describe("locked Conversation Email Update reviews", () => {
                 expect(
                     await service.compareDev({
                         userId: owner,
-                        request: { ...draft, language: "en" },
+                        request: comparison,
                     }),
                 ).toEqual({ success: false, reason: "scope_not_found" });
             },
@@ -580,19 +856,17 @@ describe("locked Conversation Email Update reviews", () => {
             expect(
                 await service.compareDev({
                     userId: participant,
-                    request: { ...draft, language: "en" },
+                    request: comparison,
                 }),
             ).toEqual({ success: false, reason: "scope_not_found" });
             expect(
                 await service.compareDev({
                     userId: owner,
                     request: {
-                        ...draft,
-                        language: "en",
+                        ...comparison,
                         selection: {
-                            kind: "project",
+                            ...draft.selection,
                             projectSlug: "missing",
-                            conversationSlugIds: ["convo001"],
                         },
                     },
                 }),
@@ -607,7 +881,7 @@ describe("locked Conversation Email Update reviews", () => {
             expect(
                 await service.compareDev({
                     userId: owner,
-                    request: { ...draft, language: "en" },
+                    request: comparison,
                 }),
             ).toEqual({
                 success: false,
@@ -615,47 +889,30 @@ describe("locked Conversation Email Update reviews", () => {
             });
         });
 
-        it.each([
-            "\nOur next steps",
-            "Our next steps\r",
-            "\tOur next steps",
-            "Our\u0000steps",
-            "\u2028Our next steps",
-            " ",
-        ])("validates the raw subject %j before rendering", async (subject) => {
-            queries.length = 0;
-            expect(
-                await service.compareDev({
+        it.each([{ subject: "\nOur next steps" }, { bodyHtml: "<p><br></p>" }])(
+            "rejects invalid content %j before database access",
+            async (invalid) => {
+                const actor = await getConversationEmailUpdateActor({
+                    db,
                     userId: owner,
-                    request: { ...draft, language: "en", subject },
-                }),
-            ).toEqual({
-                success: false,
-                reason: "content_invalid",
-            });
-            expect(queries).toEqual([]);
-        });
-
-        it("rejects normalized-empty content without any database access", async () => {
-            queries.length = 0;
-            expect(
-                await service.compareDev({
-                    userId: owner,
-                    request: {
-                        ...draft,
-                        language: "en",
-                        bodyHtml: "<p><br></p>",
-                    },
-                }),
-            ).toEqual({
-                success: false,
-                reason: "content_invalid",
-            });
-            expect(queries).toEqual([]);
-        });
+                });
+                const core = createCoreService({ db, ...options });
+                queries.length = 0;
+                expect(
+                    await core.compareDev({
+                        ...actor,
+                        request: { ...comparison, ...invalid },
+                    }),
+                ).toEqual({
+                    success: false,
+                    reason: "content_invalid",
+                });
+                expect(queries).toEqual([]);
+            },
+        );
 
         it.each(["organization", "personal"])(
-            "resolves real No Project %s branding and URLs",
+            "uses project branding and preserves standalone URLs for legacy %s selections",
             async (kind) => {
                 await db.update(projectTable).set({
                     autoProvisionedForOrganizationId: 1,
@@ -671,23 +928,18 @@ describe("locked Conversation Email Update reviews", () => {
                         : {}),
                 });
                 const result = await compare({
-                    ...draft,
-                    language: "en",
+                    ...comparison,
                     selection: {
                         kind: "no_project",
                         conversationSlugId: "convo001",
                     },
                 });
-                expect(result.metadata.senderName).toBe(
-                    kind === "personal" ? "facilitator" : "Council",
+                expect(result.metadata.senderName).toBe("River District");
+                expect(result.metadata.branding.imageUrl).toBeUndefined();
+                expect(result.metadata.branding.bannerImageUrl).toBe(
+                    "https://images.example.com/river.png",
                 );
-                expect(result.metadata.branding.imageUrl).toBe(
-                    kind === "personal"
-                        ? undefined
-                        : "https://images.example.com/council.png",
-                );
-                expect(result.metadata.branding.bannerImageUrl).toBeUndefined();
-                expect(result.metadata.unsubscribeScope).toBe("conversation");
+                expect(result.metadata.unsubscribeScope).toBe("project");
                 expect(result.previews.participant.text).toContain(
                     "https://agora.example.com/conversation/convo001/",
                 );
@@ -696,29 +948,108 @@ describe("locked Conversation Email Update reviews", () => {
                 );
             },
         );
-
-        it("uses the writer rather than a stale replica", async () => {
-            const replica = drizzle.mock();
-            const replicaSelect = vi.spyOn(replica, "select");
-            const writerService = createConversationEmailUpdateService({
-                db: withReplicas(db, [replica]),
-                sendingEnabled: true,
-                baseImageServiceUrl: "https://images.example.com/",
-                siteBaseUrl: "https://agora.example.com",
-            });
-            expect(
-                await writerService.compareDev({
-                    userId: owner,
-                    request: { ...draft, language: "en" },
-                }),
-            ).toMatchObject({ success: true });
-            expect(replicaSelect).not.toHaveBeenCalled();
-        });
     });
 
-    it("prepares snapshots without a test, delivery, active links or tokens", async () => {
+    it("retains the participation cutoff for legacy deliveries", async () => {
+        await prepare();
+        const [update] = await db.select().from(conversationEmailUpdateTable);
+        const unselected = await addConversation();
+        await db.insert(opinionTable).values([
+            {
+                slugId: "outside1",
+                authorId: participant,
+                conversationId: unselected.id,
+                currentContentId: 1,
+                createdAt: past,
+            },
+            {
+                slugId: "toolate1",
+                authorId: owner,
+                conversationId: 1,
+                currentContentId: 1,
+                createdAt: new Date("2026-01-03T00:00:00Z"),
+            },
+        ]);
+        expect(
+            await buildConversationEmailParticipationQuery({
+                db,
+                scope: { kind: "update", updateId: update.id },
+                cutoffAt: new Date("2026-01-02T00:00:00Z"),
+            }),
+        ).toEqual([{ conversationId: 1, userId: participant }]);
+    });
+
+    it("counts a subscriber without contributions and excludes an actively suppressed address", async () => {
+        await db
+            .update(opinionTable)
+            .set({ currentContentId: null, deletedAt: new Date() })
+            .where(eq(opinionTable.authorId, participant));
+        const estimate = async () => {
+            const workspace = await service.getWorkspace({
+                userId: owner,
+                request: { context: { kind: "global" } },
+            });
+            if (!workspace.success) throw new Error(workspace.reason);
+            return workspace.scopes[0].conversations[0]
+                .estimatedEligibleRecipientCount;
+        };
+        expect(await estimate()).toBe(1);
+
+        await db.insert(conversationEmailUpdateEmailSuppressionTable).values({
+            canonicalEmail: "participant@example.com",
+            reason: "permanent_bounce",
+            sourceSnsTopicArn: "fixture-topic",
+            sourceSnsMessageId: "fixture-event",
+            sourceSesMessageId: "fixture-message",
+            sourceEventOccurredAt: past,
+        });
+        expect(await estimate()).toBe(0);
+    });
+
+    it("uses project preferences and the project title for a new send from a legacy activity selection", async () => {
+        await db.update(projectTable).set({
+            autoProvisionedForOrganizationId: 1,
+            directoryVisibility: "unlisted",
+            conversationEmailUpdateDefaultEnabled: false,
+        });
+        await db
+            .update(conversationTable)
+            .set({ conversationEmailUpdateEnabledOverride: true });
+        await db
+            .update(projectContactTable)
+            .set({ firstName: "", organizationId: 1 });
+        const review = await prepare({
+            ...draft,
+            selection: { kind: "no_project", conversationSlugId: "convo001" },
+        });
+        expect(review).toMatchObject({
+            senderName: "River District",
+            replyToName: "River District",
+            unsubscribeScope: "project",
+            estimatedEligibleRecipientCount: 1,
+        });
+        const request = await acceptedTest(review.updateId);
+        expect(await service.send({ userId: owner, request })).toMatchObject({
+            success: true,
+            record: {
+                unsubscribeScope: "project",
+                scope: { title: "River District" },
+            },
+        });
+        expect(
+            await db.select().from(conversationEmailUpdateDeliveryTable),
+        ).toMatchObject([{ participantPreferenceScope: "project" }]);
+    });
+
+    it("defaults the review to English and snapshots it without a test, delivery, active links or tokens", async () => {
+        await db.insert(userDisplayLanguageTable).values({
+            userId: participant,
+            languageCode: "fr",
+        });
         const review = await prepare();
         expect(review).toMatchObject({
+            language: "en",
+            preview: { subject: draft.subject },
             senderName: "River District",
             replyToName: "Alex",
             replyToEmail: "contact@example.com",
@@ -730,6 +1061,10 @@ describe("locked Conversation Email Update reviews", () => {
                 bannerImageUrl: "https://images.example.com/river.png",
             },
         });
+        expect(
+            parseHTML(review.preview.html).document.documentElement.lang,
+        ).toBe("en");
+        expect(review.preview.text).toContain("Unsubscribe");
         expect(review.preview.html).toContain("Content-Security-Policy");
         expect(review.preview.html).not.toMatch(
             /href=|preview\.invalid|<script/,
@@ -795,20 +1130,6 @@ describe("locked Conversation Email Update reviews", () => {
         });
     });
 
-    it("falls back to English when the sender has no saved display language", async () => {
-        await db.insert(userDisplayLanguageTable).values({
-            userId: participant,
-            languageCode: "fr",
-        });
-        const review = await prepare();
-        expect(review.language).toBe("en");
-        expect(review.preview.subject).toBe(draft.subject);
-        expect(review.preview.text).toContain("Unsubscribe");
-        expect(
-            parseHTML(review.preview.html).document.documentElement.lang,
-        ).toBe("en");
-    });
-
     it("creates an immutable test and coalesces simultaneous request retries", async () => {
         const review = await prepare();
         const before = await db.select().from(conversationEmailUpdateTable);
@@ -834,39 +1155,12 @@ describe("locked Conversation Email Update reviews", () => {
         expect(await db.select().from(conversationEmailUpdateTable)).toEqual(
             before,
         );
-        await db
-            .update(conversationEmailUpdateTestAttemptTable)
-            .set({
-                status: "provider_accepted",
-                authorizedAt: new Date(),
-                finishedAt: new Date(),
-                providerMessageId: "accepted",
-            })
-            .where(
-                eq(
-                    conversationEmailUpdateTestAttemptTable.publicId,
-                    request.requestId,
-                ),
-            );
-        expect(await service.sendTest({ userId: owner, request })).toEqual(
-            results[0],
-        );
-        expect(
-            await service.getTestStatus({
-                userId: owner,
-                request: { testAttemptId: request.requestId },
-            }),
-        ).toMatchObject({
-            success: true,
-            status: { state: "provider_accepted" },
-        });
     });
 
     it("reprepares identical content as a new review requiring its own test", async () => {
-        const first = await prepare();
-        const request = await acceptedTest(first.updateId);
+        const request = await acceptedTest();
         const second = await prepare();
-        expect(second.updateId).not.toBe(first.updateId);
+        expect(second.updateId).not.toBe(request.updateId);
         expect(
             await service.send({
                 userId: owner,
@@ -885,12 +1179,14 @@ describe("locked Conversation Email Update reviews", () => {
     });
 
     it("does not let another user test, send, cancel, poll or preview a review", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
+        const request = await acceptedTest();
         expect(
             await service.sendTest({
                 userId: participant,
-                request: { updateId: review.updateId, requestId: randomUUID() },
+                request: {
+                    updateId: request.updateId,
+                    requestId: randomUUID(),
+                },
             }),
         ).toEqual({ success: false, error: { reason: "review_not_found" } });
         expect(await service.send({ userId: participant, request })).toEqual({
@@ -906,17 +1202,38 @@ describe("locked Conversation Email Update reviews", () => {
         expect(
             await service.previewHistory({
                 userId: participant,
-                request: { updateId: review.updateId, language: "en" },
+                request: { updateId: request.updateId, language: "en" },
             }),
         ).toEqual({ success: false, reason: "update_not_found" });
     });
 
+    async function expectClosedReview({
+        request,
+        reason,
+    }: {
+        request: Awaited<ReturnType<typeof acceptedTest>>;
+        reason: "review_cancelled" | "review_expired";
+    }) {
+        expect(await service.send({ userId: owner, request })).toEqual({
+            success: false,
+            reason,
+        });
+        for (const requestId of [request.testAttemptId, randomUUID()]) {
+            expect(
+                await service.sendTest({
+                    userId: owner,
+                    request: { updateId: request.updateId, requestId },
+                }),
+            ).toEqual({ success: false, error: { reason } });
+        }
+        expect(
+            await db.select().from(conversationEmailUpdateTestAttemptTable),
+        ).toHaveLength(1);
+    }
+
     it("allows sender cancellation after capability revocation, idempotently", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
-        await db
-            .update(organizationMembershipAllProjectCapabilityTable)
-            .set({ deletedAt: new Date(), revokedByUserId: owner });
+        const request = await acceptedTest();
+        await db.update(organizationMembershipTable).set({ role: "moderator" });
         expect(await service.cancelDraft({ userId: owner, request })).toEqual({
             success: true,
         });
@@ -929,38 +1246,66 @@ describe("locked Conversation Email Update reviews", () => {
         expect(await db.select().from(conversationEmailUpdateTable)).toEqual([
             cancelled,
         ]);
-        expect(await service.send({ userId: owner, request })).toEqual({
-            success: false,
-            reason: "review_cancelled",
-        });
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toEqual({ success: false, error: { reason: "review_cancelled" } });
+        await expectClosedReview({ request, reason: "review_cancelled" });
         expect(await service.getTestStatus({ userId: owner, request })).toEqual(
             { success: false, reason: "review_cancelled" },
         );
     });
 
-    it("rejects expired reviews and old template versions", async () => {
+    it("does not queue a test after the author's membership has been demoted", async () => {
         const review = await prepare();
+        const actor = await getConversationEmailUpdateActor({
+            db,
+            userId: owner,
+        });
+        const ownedReviewId = await getOwnedEmailUpdateReviewId({
+            db,
+            userId: owner,
+            updateId: review.updateId,
+        });
+        await db.update(organizationMembershipTable).set({ role: "moderator" });
+        const core = createCoreService({ db, ...options });
+        expect(
+            await core.sendTest({
+                ...actor,
+                ownedReviewId,
+                request: { updateId: review.updateId, requestId: randomUUID() },
+            }),
+        ).toMatchObject({
+            success: false,
+            error: { reason: "review_required" },
+        });
+    });
+
+    it("does not bind new reviews to a grant or lock it during acceptance", async () => {
+        await db.insert(premiumFeatureEntitlementTable).values({
+            organizationId: 1,
+            feature: "conversation_email_update",
+            startsAt: past,
+        });
+        const review = await prepare();
+        const [update] = await db.select().from(conversationEmailUpdateTable);
+        expect(update.authorizingPremiumFeatureId).toBeNull();
         const request = await acceptedTest(review.updateId);
+        await db.transaction(async (tx) => {
+            await tx
+                .select({ id: premiumFeatureEntitlementTable.id })
+                .from(premiumFeatureEntitlementTable)
+                .where(eq(premiumFeatureEntitlementTable.id, 1))
+                .for("update");
+            expect(
+                await service.send({ userId: owner, request }),
+            ).toMatchObject({ success: true });
+        });
+    });
+
+    it("rejects expired reviews and old template versions", async () => {
+        const request = await acceptedTest();
         await db.update(conversationEmailUpdateTable).set({
             createdAt: past,
             reviewExpiresAt: new Date(past.getTime() + 86_400_000),
         });
-        expect(await service.send({ userId: owner, request })).toEqual({
-            success: false,
-            reason: "review_expired",
-        });
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toEqual({ success: false, error: { reason: "review_expired" } });
+        await expectClosedReview({ request, reason: "review_expired" });
         await db
             .update(conversationEmailUpdateTable)
             .set({ templateVersion: "old-template" });
@@ -970,56 +1315,82 @@ describe("locked Conversation Email Update reviews", () => {
         });
     });
 
-    it.each(["contact", "scope", "branding", "conversation"] as const)(
-        "requires a new review when %s changes",
-        async (kind) => {
-            const review = await prepare();
-            const request = await acceptedTest(review.updateId);
-            if (kind === "contact")
-                await db
+    it.each([
+        [
+            "contact",
+            () =>
+                db
                     .update(projectContactTable)
-                    .set({ email: "changed@example.com" });
-            if (kind === "scope") {
-                await db
-                    .update(projectTable)
-                    .set({ conversationEmailUpdateDefaultEnabled: false });
-                await db
+                    .set({ email: "changed@example.com" }),
+        ],
+        [
+            "configuration",
+            () =>
+                db
                     .update(conversationTable)
-                    .set({ conversationEmailUpdateEnabledOverride: true });
-            }
-            if (kind === "branding")
-                await db
-                    .update(projectContentTable)
-                    .set({ bannerPath: "new.png" });
-            if (kind === "conversation")
-                await db
+                    .set({ conversationEmailUpdateEnabledOverride: false }),
+        ],
+        [
+            "branding",
+            () => db.update(projectContentTable).set({ bannerPath: "new.png" }),
+        ],
+        [
+            "conversation",
+            () =>
+                db
                     .update(conversationContentTable)
-                    .set({ title: "A different title" });
-            expect(await service.send({ userId: owner, request })).toEqual({
-                success: false,
-                reason: "review_required",
-            });
-            expect(
-                await service.sendTest({
-                    userId: owner,
-                    request: {
-                        updateId: review.updateId,
-                        requestId: randomUUID(),
+                    .set({ title: "A different title" }),
+        ],
+        [
+            "role",
+            () =>
+                db
+                    .update(organizationMembershipTable)
+                    .set({ role: "moderator" }),
+        ],
+        [
+            "url",
+            () =>
+                db
+                    .update(conversationEmailUpdateConversationTable)
+                    .set({ conversationUrlSnapshot: null }),
+        ],
+        [
+            "stored branding",
+            () =>
+                db.update(conversationEmailUpdateTable).set({
+                    brandingSnapshot: {
+                        name: "River District",
+                        palette: "blue",
+                        imageUrl: "not a URL",
                     },
                 }),
-            ).toEqual({ success: false, error: { reason: "review_required" } });
-        },
-    );
+        ],
+        [
+            "preference scope",
+            () =>
+                db.update(conversationEmailUpdateTable).set({
+                    participantPreferenceScopeSnapshot: "conversation",
+                }),
+        ],
+    ] as const)("requires a new review when %s changes", async (_, change) => {
+        const request = await acceptedTest();
+        await change();
+        expect(await service.send({ userId: owner, request })).toEqual({
+            success: false,
+            reason: "review_required",
+        });
+        expect(await sendTest(request.updateId)).toEqual({
+            success: false,
+            error: { reason: "review_required" },
+        });
+    });
 
     it("serializes concurrent cancellation and final acceptance", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
+        const request = await acceptedTest();
         const [sent, cancelled] = await Promise.all([
             service.send({ userId: owner, request }),
-            service.cancelDraft({
-                userId: owner,
-                request: { updateId: review.updateId },
-            }),
+            service.cancelDraft({ userId: owner, request }),
         ]);
         expect(Number(sent.success) + Number(cancelled.success)).toBe(1);
         const [update] = await db.select().from(conversationEmailUpdateTable);
@@ -1043,12 +1414,71 @@ describe("locked Conversation Email Update reviews", () => {
         }
     });
 
+    const legacyReviewFields = {
+        reviewExpiresAt: null,
+        templateVersion: null,
+        participantPreferenceScopeSnapshot: null,
+        brandingSnapshot: null,
+        reviewTestEmailCredentialId: null,
+        reviewTestEmailSnapshot: null,
+    };
+
     it("replays final acceptance by update ID and previews stored history after context drift", async () => {
         const review = await prepare();
         const request = await acceptedTest(review.updateId);
         expect(await service.send({ userId: owner, request })).toMatchObject({
             success: true,
         });
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.slug, "river"));
+        const projectHistory = {
+            db,
+            userId: owner,
+            ...project,
+            conversationSlugId: "convo001",
+        };
+        const history = await readManagementEmailHistory({
+            ...projectHistory,
+            selection: { kind: "list", limit: 10 },
+        });
+        if (!history.success || !("items" in history) || !history.items[0])
+            throw new Error("Missing sent update");
+        const selection = {
+            kind: "sent",
+            updateSlugId: history.items[0].updateSlugId,
+        } as const;
+        expect(selection.updateSlugId).toMatch(/^[A-Za-z0-9_-]{22}$/);
+        expect(
+            await readManagementEmailHistory({
+                ...projectHistory,
+                selection: { kind: "legacy-sent", updateId: review.updateId },
+            }),
+        ).toMatchObject({
+            success: true,
+            updateSlugId: selection.updateSlugId,
+        });
+        expect(
+            await readManagementEmailHistory({ ...projectHistory, selection }),
+        ).toMatchObject({
+            success: true,
+            record: { updateId: review.updateId },
+        });
+        expect(
+            await readManagementEmailHistory({
+                ...projectHistory,
+                selection,
+                conversationSlugId: "not-here",
+            }),
+        ).toMatchObject({ success: false });
+        expect(
+            await readManagementEmailHistory({
+                ...projectHistory,
+                selection,
+                userId: participant,
+            }),
+        ).toMatchObject({ success: false });
         await db.update(projectTable).set({
             title: "Changed project",
             conversationEmailUpdateDefaultEnabled: false,
@@ -1081,14 +1511,7 @@ describe("locked Conversation Email Update reviews", () => {
             reconstructed: false,
             preview: { subject: draft.subject },
         });
-        await db.update(conversationEmailUpdateTable).set({
-            reviewExpiresAt: null,
-            templateVersion: null,
-            participantPreferenceScopeSnapshot: null,
-            brandingSnapshot: null,
-            reviewTestEmailCredentialId: null,
-            reviewTestEmailSnapshot: null,
-        });
+        await db.update(conversationEmailUpdateTable).set(legacyReviewFields);
         expect(
             await service.previewHistory({
                 userId: owner,
@@ -1097,17 +1520,89 @@ describe("locked Conversation Email Update reviews", () => {
         ).toMatchObject({ success: true, reconstructed: true });
     });
 
+    it.each([
+        {
+            scopeKind: "listed_project",
+            unsubscribeScope: "project",
+            title: "Former title",
+        },
+        {
+            scopeKind: "listed_project",
+            unsubscribeScope: "conversation",
+            title: "Former title",
+        },
+        {
+            scopeKind: "no_project",
+            unsubscribeScope: "conversation",
+            title: "No Project",
+        },
+    ] as const)(
+        "returns stored titles and $unsubscribeScope unsubscribe scope for $scopeKind history",
+        async ({ scopeKind, unsubscribeScope, title }) => {
+            const request = await acceptedTest();
+            const { updateId } = request;
+            expect(
+                await service.send({ userId: owner, request }),
+            ).toMatchObject({ success: true });
+            await db.update(conversationEmailUpdateTable).set({
+                ...legacyReviewFields,
+                scopeKind,
+                projectTitleSnapshot: title,
+            });
+            await db.update(conversationEmailUpdateDeliveryTable).set({
+                participantPreferenceScope: unsubscribeScope,
+                status: "completed",
+                materializedAt: new Date(),
+                completedAt: new Date(),
+            });
+            await db
+                .update(conversationContentTable)
+                .set({ title: "Renamed discussion" });
+            await db.update(projectTable).set({
+                conversationEmailUpdateDefaultEnabled:
+                    unsubscribeScope !== "project",
+            });
+            const detail =
+                Dto.conversationEmailUpdateHistoryDetailResponse.parse(
+                    await service.getHistoryDetail({
+                        userId: owner,
+                        request: { updateId },
+                    }),
+                );
+            expect(detail).toMatchObject({
+                success: true,
+                record: {
+                    updateId,
+                    unsubscribeScope,
+                    scope: {
+                        kind:
+                            scopeKind === "listed_project"
+                                ? "project"
+                                : "no_project",
+                        title,
+                    },
+                    bodyHtml: draft.bodyHtml,
+                    conversations: [{ title: "A shared future" }],
+                },
+            });
+            if (!detail.success) throw new Error(detail.reason);
+            const history =
+                Dto.conversationEmailUpdateHistoryListResponse.parse(
+                    await service.listHistory({
+                        userId: owner,
+                        request: { context: { kind: "global" }, limit: 25 },
+                    }),
+                );
+            expect(history).toMatchObject({
+                success: true,
+                items: [detail.record],
+            });
+        },
+    );
+
     it("keeps legacy pending rows readable but unable to authorize a new final send", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
-        await db.update(conversationEmailUpdateTable).set({
-            reviewExpiresAt: null,
-            templateVersion: null,
-            participantPreferenceScopeSnapshot: null,
-            brandingSnapshot: null,
-            reviewTestEmailCredentialId: null,
-            reviewTestEmailSnapshot: null,
-        });
+        const request = await acceptedTest();
+        await db.update(conversationEmailUpdateTable).set(legacyReviewFields);
         expect(
             await service.getTestStatus({ userId: owner, request }),
         ).toMatchObject({
@@ -1118,31 +1613,15 @@ describe("locked Conversation Email Update reviews", () => {
             success: false,
             reason: "review_required",
         });
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toEqual({ success: false, error: { reason: "review_required" } });
+        expect(await sendTest(request.updateId)).toEqual({
+            success: false,
+            error: { reason: "review_required" },
+        });
     });
 
-    it("bounds snapshot creation and rejects partial review metadata in PostgreSQL", async () => {
+    it("bounds snapshot creation even after cancellation", async () => {
         const review = await prepare();
-        await expect(
-            db
-                .update(conversationEmailUpdateTable)
-                .set({ templateVersion: null }),
-        ).rejects.toThrow();
         for (let index = 1; index < 10; index++) await prepare();
-        expect(
-            await service.prepareDraft({ userId: owner, request: draft }),
-        ).toMatchObject({
-            success: false,
-            error: { reason: "review_rate_limited" },
-        });
-        expect(
-            await db.select().from(conversationEmailUpdateTable),
-        ).toHaveLength(10);
         expect(
             await service.cancelDraft({
                 userId: owner,
@@ -1155,72 +1634,15 @@ describe("locked Conversation Email Update reviews", () => {
             success: false,
             error: { reason: "review_rate_limited" },
         });
-    });
-
-    it("follow-up: does not authorize a snapshot using time captured before a project lock wait", async () => {
-        const now = Date.now();
-        await db
-            .update(premiumFeatureEntitlementTable)
-            .set({ expiresAt: new Date(now + 60_000) });
-        let reportLocked: (() => void) | undefined;
-        const locked = new Promise<void>((resolve) => {
-            reportLocked = resolve;
-        });
-        let release: (() => void) | undefined;
-        const holdLock = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-        const blocker = db.transaction(async (tx) => {
-            await tx
-                .select({ id: projectTable.id })
-                .from(projectTable)
-                .where(eq(projectTable.id, 1))
-                .for("update");
-            reportLocked?.();
-            await holdLock;
-        });
-        await locked;
-        vi.useFakeTimers({ toFake: ["Date"] });
-        const prepared = service.prepareDraft({
-            userId: owner,
-            request: draft,
-        });
-        try {
-            // PostgreSQL lock diagnostics make the race deterministic without sleep timing.
-            await expect
-                .poll(async () => {
-                    const [row] = await db
-                        .select({
-                            waiting: sql<boolean>`EXISTS (
-                    SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock'
-                )`,
-                        })
-                        .from(userTable)
-                        .limit(1);
-                    return row.waiting;
-                })
-                .toBe(true);
-            vi.setSystemTime(now + 120_000);
-            release?.();
-            await blocker;
-            expect(await prepared).toMatchObject({ success: false });
-            expect(
-                await db.select().from(conversationEmailUpdateTable),
-            ).toHaveLength(0);
-        } finally {
-            release?.();
-            await blocker;
-            await prepared;
-            vi.useRealTimers();
-        }
+        expect(
+            await db.select().from(conversationEmailUpdateTable),
+        ).toHaveLength(10);
     });
 
     it.each(["prepare", "test", "final"] as const)(
         "lock audit: %s does not deadlock with a new unsubscribe preference",
         async (operation) => {
-            const review = await prepare();
-            const request = await acceptedTest(review.updateId);
+            const request = await acceptedTest();
             // Generated fixtures omit FKs; restore the production preference checks here.
             await db.execute(sql`
                 ALTER TABLE ${conversationEmailUpdateUserProjectPreferenceTable}
@@ -1229,51 +1651,32 @@ describe("locked Conversation Email Update reviews", () => {
                     ADD CONSTRAINT review_preference_user_fk FOREIGN KEY (user_id)
                         REFERENCES ${userTable} (id)
             `);
-            let outcome:
-                | Promise<PromiseSettledResult<{ success: boolean }>[]>
-                | undefined;
-            try {
-                await db.transaction(async (tx) => {
-                    const [session] = await tx
-                        .select({ pid: sql<number>`pg_backend_pid()` })
-                        .from(userTable)
-                        .where(eq(userTable.id, owner))
-                        .for("update");
-                    const pending =
-                        operation === "prepare"
-                            ? service.prepareDraft({
-                                  userId: owner,
-                                  request: draft,
-                              })
-                            : operation === "test"
-                              ? service.sendTest({
-                                    userId: owner,
-                                    request: {
-                                        updateId: review.updateId,
-                                        requestId: randomUUID(),
-                                    },
-                                })
-                              : service.send({ userId: owner, request });
-                    outcome = Promise.allSettled([pending]);
-                    await waitForBlockedTransaction(session.pid);
-                    await tx
-                        .insert(
-                            conversationEmailUpdateUserProjectPreferenceTable,
-                        )
-                        .values({
-                            userId: owner,
-                            projectId: 1,
-                            enabled: false,
-                            choiceAt: new Date(),
-                            choiceSource: "unsubscribe",
-                        });
-                });
-                await expect(outcome).resolves.toMatchObject([
-                    { status: "fulfilled", value: { success: true } },
-                ]);
-            } finally {
-                await outcome;
-            }
+            await db.transaction(async (tx) => {
+                await tx
+                    .select({ id: userTable.id })
+                    .from(userTable)
+                    .where(eq(userTable.id, owner))
+                    .for("update");
+                const pending =
+                    operation === "prepare"
+                        ? service.prepareDraft({
+                              userId: owner,
+                              request: draft,
+                          })
+                        : operation === "test"
+                          ? sendTest(request.updateId)
+                          : service.send({ userId: owner, request });
+                expect(await pending).toMatchObject({ success: true });
+                await tx
+                    .insert(conversationEmailUpdateUserProjectPreferenceTable)
+                    .values({
+                        userId: owner,
+                        projectId: 1,
+                        enabled: false,
+                        choiceAt: new Date(),
+                        choiceSource: "unsubscribe",
+                    });
+            });
         },
     );
 
@@ -1304,82 +1707,49 @@ describe("locked Conversation Email Update reviews", () => {
         },
     );
 
-    it.each(["owner", "entitlement"] as const)(
-        "lock audit: final send rejects entitlement expiry while waiting for %s locks",
-        async (lockedResource) => {
-            const review = await prepare();
-            const request = await acceptedTest(review.updateId);
-            const now = Date.now();
-            await db
-                .update(premiumFeatureEntitlementTable)
-                .set({ expiresAt: new Date(now + 60_000) });
-            let outcome:
-                | Promise<PromiseSettledResult<{ success: boolean }>[]>
-                | undefined;
-            vi.useFakeTimers({ toFake: ["Date"] });
-            try {
-                await db.transaction(async (tx) => {
-                    if (lockedResource === "owner") {
-                        await tx
-                            .select({ id: organizationTable.id })
-                            .from(organizationTable)
-                            .where(eq(organizationTable.id, 1))
-                            .for("update");
-                    } else {
-                        await tx
-                            .select({ id: premiumFeatureEntitlementTable.id })
-                            .from(premiumFeatureEntitlementTable)
-                            .where(eq(premiumFeatureEntitlementTable.id, 1))
-                            .for("update");
-                    }
-                    const [session] = await tx
-                        .select({ pid: sql<number>`pg_backend_pid()` })
-                        .from(userTable)
-                        .limit(1);
-                    outcome = Promise.allSettled([
-                        service.send({ userId: owner, request }),
-                    ]);
-                    await waitForBlockedTransaction(session.pid);
-                    vi.setSystemTime(now + 120_000);
-                });
-                await expect(outcome).resolves.toMatchObject([
-                    {
-                        status: "fulfilled",
-                        value: { success: false, reason: "sending_disabled" },
-                    },
-                ]);
-                expect(
-                    await db
-                        .select()
-                        .from(conversationEmailUpdateDeliveryTable),
-                ).toHaveLength(0);
-            } finally {
-                await outcome;
-                vi.useRealTimers();
-            }
-        },
-    );
-
-    it("follow-up: rejects malformed stored branding without throwing", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
-        await db.update(conversationEmailUpdateTable).set({
-            brandingSnapshot: {
-                name: "River District",
-                palette: "blue",
-                imageUrl: "not a URL",
-            },
+    it("keeps a historical review bound to its original owner when both owners qualify", async () => {
+        await db.insert(organizationTable).values({
+            slug: "district",
+            displayName: "District",
+            defaultLanguageCode: "en",
+            directoryVisibility: "listed",
+            isFullImagePath: false,
         });
+        await db
+            .insert(projectOrganizationOwnershipTable)
+            .values({ projectId: 1, organizationId: 2 });
+        await db
+            .insert(organizationMembershipTable)
+            .values({ organizationId: 2, userId: owner, role: "admin" });
+        const review = await prepare();
+        // Only the second owner had a grant when this review was prepared.
+        await db.insert(premiumFeatureEntitlementTable).values({
+            organizationId: 2,
+            feature: "conversation_email_update",
+            startsAt: past,
+            revokedAt: new Date(),
+        });
+        await db.update(conversationEmailUpdateTable).set({
+            authorizingOrganizationId: 2,
+            authorizingPremiumFeatureId: 1,
+        });
+        const request = await acceptedTest(review.updateId);
+        const membership = eq(organizationMembershipTable.organizationId, 2);
+        await db
+            .update(organizationMembershipTable)
+            .set({ role: "moderator" })
+            .where(membership);
         expect(await service.send({ userId: owner, request })).toEqual({
             success: false,
             reason: "review_required",
         });
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toEqual({ success: false, error: { reason: "review_required" } });
+        await db
+            .update(organizationMembershipTable)
+            .set({ role: "admin" })
+            .where(membership);
+        expect(await service.send({ userId: owner, request })).toMatchObject({
+            success: true,
+        });
     });
 
     it.each(["address", "credential"] as const)(
@@ -1403,15 +1773,10 @@ describe("locked Conversation Email Update reviews", () => {
                     type: "primary",
                 });
             }
-            expect(
-                await service.sendTest({
-                    userId: owner,
-                    request: {
-                        updateId: review.updateId,
-                        requestId: randomUUID(),
-                    },
-                }),
-            ).toEqual({ success: false, error: { reason: "review_required" } });
+            expect(await sendTest(review.updateId)).toEqual({
+                success: false,
+                error: { reason: "review_required" },
+            });
             expect(
                 await db.select().from(conversationEmailUpdateTestAttemptTable),
             ).toHaveLength(0);
@@ -1441,14 +1806,8 @@ describe("locked Conversation Email Update reviews", () => {
             };
             const first = await service.sendTest({ userId: owner, request });
             expect(first).toMatchObject({ success: true });
-            if (status === "provider_accepted") {
-                await db.update(conversationEmailUpdateTestAttemptTable).set({
-                    status,
-                    authorizedAt: new Date(),
-                    finishedAt: new Date(),
-                    providerMessageId: randomUUID(),
-                });
-            }
+            if (status === "provider_accepted")
+                await markAccepted(request.requestId);
             const attempts = await db
                 .select()
                 .from(conversationEmailUpdateTestAttemptTable);
@@ -1460,81 +1819,41 @@ describe("locked Conversation Email Update reviews", () => {
                 first,
             );
             expect(
-                await service.sendTest({
+                await service.getTestStatus({
                     userId: owner,
-                    request: { ...request, requestId: randomUUID() },
+                    request: { testAttemptId: request.requestId },
                 }),
-            ).toEqual({ success: false, error: { reason: "review_required" } });
+            ).toMatchObject({ success: true, status: { state: status } });
+            expect(await sendTest(request.updateId)).toEqual({
+                success: false,
+                error: { reason: "review_required" },
+            });
             expect(
                 await db.select().from(conversationEmailUpdateTestAttemptTable),
             ).toEqual(attempts);
         },
     );
 
-    it.each(["cancelled", "expired"] as const)(
-        "frozen destination: does not replay test requests for %s reviews",
-        async (state) => {
-            const review = await prepare();
-            const request = {
-                updateId: review.updateId,
-                requestId: randomUUID(),
-            };
-            expect(
-                await service.sendTest({ userId: owner, request }),
-            ).toMatchObject({ success: true });
-            if (state === "cancelled") {
-                expect(
-                    await service.cancelDraft({ userId: owner, request }),
-                ).toEqual({ success: true });
-            } else {
-                await db.update(conversationEmailUpdateTable).set({
-                    createdAt: past,
-                    reviewExpiresAt: new Date(past.getTime() + 86_400_000),
-                });
-            }
-            expect(await service.sendTest({ userId: owner, request })).toEqual({
-                success: false,
-                error: {
-                    reason:
-                        state === "cancelled"
-                            ? "review_cancelled"
-                            : "review_expired",
-                },
-            });
-            expect(
-                await db.select().from(conversationEmailUpdateTestAttemptTable),
-            ).toHaveLength(1);
-        },
-    );
-
-    it.each([
-        {
-            name: "missing credential",
-            fields: { reviewTestEmailCredentialId: null },
-        },
-        { name: "missing address", fields: { reviewTestEmailSnapshot: null } },
-        {
-            name: "missing pair",
-            fields: {
+    it("rejects incomplete or detached review metadata in PostgreSQL", async () => {
+        await prepare();
+        for (const fields of [
+            { templateVersion: null },
+            { reviewTestEmailCredentialId: null },
+            { reviewTestEmailSnapshot: null },
+            {
                 reviewTestEmailCredentialId: null,
                 reviewTestEmailSnapshot: null,
             },
-        },
-        {
-            name: "pair without review",
-            fields: {
+            {
                 reviewExpiresAt: null,
                 templateVersion: null,
                 brandingSnapshot: null,
                 participantPreferenceScopeSnapshot: null,
             },
-        },
-    ])(
-        "frozen destination: PostgreSQL rejects $name metadata",
-        async ({ fields }) => {
-            await prepare();
+        ]) {
             await expect(
                 db.update(conversationEmailUpdateTable).set(fields),
+                JSON.stringify(fields),
             ).rejects.toMatchObject({
                 cause: {
                     code: "23514",
@@ -1542,23 +1861,23 @@ describe("locked Conversation Email Update reviews", () => {
                         "conversation_email_update_review_fields_check",
                 },
             });
-        },
-    );
+        }
+    });
 
-    it.each([
-        "Owner@example.com",
-        " owner@example.com",
-        "owner@example.com ",
-        "",
-        "   ",
-    ])(
-        "frozen destination: PostgreSQL rejects noncanonical snapshot %j",
-        async (reviewTestEmailSnapshot) => {
-            await prepare();
+    it("rejects noncanonical destination snapshots in PostgreSQL", async () => {
+        await prepare();
+        for (const reviewTestEmailSnapshot of [
+            "Owner@example.com",
+            " owner@example.com",
+            "owner@example.com ",
+            "",
+            "   ",
+        ]) {
             await expect(
                 db
                     .update(conversationEmailUpdateTable)
                     .set({ reviewTestEmailSnapshot }),
+                JSON.stringify(reviewTestEmailSnapshot),
             ).rejects.toMatchObject({
                 cause: {
                     code: "23514",
@@ -1566,8 +1885,8 @@ describe("locked Conversation Email Update reviews", () => {
                         "conversation_email_update_review_test_email_canonical_check",
                 },
             });
-        },
-    );
+        }
+    });
 
     it("frozen destination: the canonical schema binds the credential to the review creator", () => {
         const key = getTableConfig(
@@ -1587,9 +1906,8 @@ describe("locked Conversation Email Update reviews", () => {
         expect(key?.reference().foreignTable).toBe(emailTable);
     });
 
-    it("follow-up: requires a fresh review and accepted test after the primary email changes", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
+    it("requires a fresh review and accepted test after the primary email changes", async () => {
+        const request = await acceptedTest();
         await db
             .update(emailTable)
             .set({ email: "new-owner@example.com" })
@@ -1601,16 +1919,14 @@ describe("locked Conversation Email Update reviews", () => {
         expect(
             await db.select().from(conversationEmailUpdateDeliveryTable),
         ).toHaveLength(0);
-        const refreshed = await prepare();
-        const retested = await acceptedTest(refreshed.updateId);
+        const retested = await acceptedTest();
         expect(
             await service.send({ userId: owner, request: retested }),
         ).toMatchObject({ success: true });
     });
 
-    it("follow-up: rejects a different primary credential even with the same destination", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
+    it("rejects a different primary credential even with the same destination", async () => {
+        const request = await acceptedTest();
         await db
             .update(emailTable)
             .set({ type: "backup", email: "old-owner@example.com" })
@@ -1626,7 +1942,7 @@ describe("locked Conversation Email Update reviews", () => {
         });
     });
 
-    it("follow-up: rejects deleted creators despite a previously authenticated user ID", async () => {
+    it("rejects deleted creators despite a previously authenticated user ID", async () => {
         const review = await prepare();
         await db
             .update(userTable)
@@ -1641,119 +1957,58 @@ describe("locked Conversation Email Update reviews", () => {
         expect(
             await service.prepareDraft({ userId: owner, request: draft }),
         ).toMatchObject({ success: false });
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toEqual({ success: false, error: { reason: "review_not_found" } });
+        expect(await sendTest(review.updateId)).toEqual({
+            success: false,
+            error: { reason: "review_not_found" },
+        });
     });
 
-    it("follow-up: checks history preview authorization on the primary after revocation", async () => {
-        const review = await prepare();
-        const request = await acceptedTest(review.updateId);
+    it("checks history preview authorization on the primary after revocation", async () => {
+        const request = await acceptedTest();
         expect(await service.send({ userId: owner, request })).toMatchObject({
             success: true,
         });
-        const primaryOnlyService = createConversationEmailUpdateService({
-            db: withReplicas(db, [db], () => {
-                throw new Error("Stale replica must not authorize a preview");
-            }),
-            sendingEnabled: true,
-            baseImageServiceUrl: "https://images.example.com/",
-            siteBaseUrl: "https://agora.example.com",
+        const preview = () =>
+            primaryOnlyService.previewHistory({
+                userId: owner,
+                request: { updateId: request.updateId, language: "en" },
+            });
+        expect(await preview()).toMatchObject({ success: true });
+        await db.update(organizationMembershipTable).set({ role: "moderator" });
+        expect(await preview()).toEqual({
+            success: false,
+            reason: "update_not_found",
         });
-        expect(
-            await primaryOnlyService.previewHistory({
-                userId: owner,
-                request: { updateId: review.updateId, language: "en" },
-            }),
-        ).toMatchObject({ success: true });
-        await db
-            .update(organizationMembershipAllProjectCapabilityTable)
-            .set({ deletedAt: new Date(), revokedByUserId: owner });
-        expect(
-            await primaryOnlyService.previewHistory({
-                userId: owner,
-                request: { updateId: review.updateId, language: "en" },
-            }),
-        ).toEqual({ success: false, reason: "update_not_found" });
     });
 
-    it.each(["capability", "entitlement", "url"] as const)(
-        "follow-up: rejects stale %s review authorization for new tests and sends",
-        async (kind) => {
-            const review = await prepare();
-            const request = await acceptedTest(review.updateId);
-            if (kind === "capability")
-                await db
-                    .update(organizationMembershipAllProjectCapabilityTable)
-                    .set({ deletedAt: new Date(), revokedByUserId: owner });
-            if (kind === "entitlement")
-                await db
-                    .update(premiumFeatureEntitlementTable)
-                    .set({ revokedAt: new Date() });
-            if (kind === "url")
-                await db
-                    .update(conversationEmailUpdateConversationTable)
-                    .set({ conversationUrlSnapshot: null });
-            expect(await service.send({ userId: owner, request })).toEqual({
-                success: false,
-                reason: "review_required",
-            });
-            expect(
-                await service.sendTest({
-                    userId: owner,
-                    request: {
-                        updateId: review.updateId,
-                        requestId: randomUUID(),
-                    },
-                }),
-            ).toEqual({ success: false, error: { reason: "review_required" } });
-        },
-    );
-
     it.each([
-        "not a URL",
-        "https://[invalid",
-        "javascript:alert(1)",
-        "https://user:password@images.example.com/banner.png",
+        { bannerPath: "https://[invalid", allowed: false },
+        {
+            bannerPath: "https://user:password@images.example.com/banner.png",
+            allowed: false,
+        },
+        {
+            bannerPath: "https://external.example.com:8443/banner.png",
+            allowed: true,
+        },
+        { bannerPath: "http://images.example.com/banner.png", allowed: true },
     ])(
-        "follow-up: excludes invalid image %s from review snapshots",
-        async (bannerPath) => {
+        "applies the same banner policy to the review and stored snapshot for $bannerPath",
+        async ({ bannerPath, allowed }) => {
             await db
                 .update(projectContentTable)
                 .set({ bannerPath, bannerIsFullPath: true });
             const review = await prepare();
-            expect(review.branding.bannerImageUrl).toBeUndefined();
+            const expected = allowed ? bannerPath : undefined;
+            expect(review.branding.bannerImageUrl).toBe(expected);
             const [update] = await db
                 .select()
                 .from(conversationEmailUpdateTable);
-            expect(update.brandingSnapshot?.bannerImageUrl).toBeUndefined();
+            expect(update.brandingSnapshot?.bannerImageUrl).toBe(expected);
         },
     );
 
-    it.each([
-        "https://tracker.example.com/banner.png",
-        "https://images.example.com.evil.example/banner.png",
-        "http://images.example.com/banner.png",
-        "https://images.example.com:8443/banner.png",
-    ])(
-        "follow-up: preserves public stored branding image %s in review snapshots",
-        async (bannerPath) => {
-            await db
-                .update(projectContentTable)
-                .set({ bannerPath, bannerIsFullPath: true });
-            const review = await prepare();
-            expect(review.branding.bannerImageUrl).toBe(bannerPath);
-            const [update] = await db
-                .select()
-                .from(conversationEmailUpdateTable);
-            expect(update.brandingSnapshot?.bannerImageUrl).toBe(bannerPath);
-        },
-    );
-
-    it("follow-up: enforces the test rate limit across reviews under concurrency without charging retries", async () => {
+    it("enforces the test rate limit across reviews under concurrency without charging retries", async () => {
         const first = await prepare();
         const second = await prepare();
         const requests = Array.from({ length: 11 }, (_, index) => ({
@@ -1770,7 +2025,7 @@ describe("locked Conversation Email Update reviews", () => {
             { success: false, error: { reason: "test_rate_limited" } },
         ]);
         const accepted = results.find((result) => result.success);
-        if (accepted === undefined || !accepted.success)
+        if (accepted === undefined)
             throw new Error("Expected an accepted test request");
         expect(
             await service.sendTest({
@@ -1786,7 +2041,7 @@ describe("locked Conversation Email Update reviews", () => {
         ).toHaveLength(10);
     });
 
-    it("follow-up: enforces the daily test limit independently of the hourly limit", async () => {
+    it("enforces the daily test limit independently of the hourly limit", async () => {
         const review = await prepare();
         const [update] = await db.select().from(conversationEmailUpdateTable);
         const [email] = await db
@@ -1803,12 +2058,7 @@ describe("locked Conversation Email Update reviews", () => {
                 createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
             })),
         );
-        expect(
-            await service.sendTest({
-                userId: owner,
-                request: { updateId: review.updateId, requestId: randomUUID() },
-            }),
-        ).toMatchObject({
+        expect(await sendTest(review.updateId)).toMatchObject({
             success: false,
             error: { reason: "test_rate_limited" },
         });

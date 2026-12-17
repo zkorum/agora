@@ -469,6 +469,7 @@
             :key="question.id"
             class="survey-question-card"
           >
+            <SurveyScopeLabel :scope="question.surveyScope" />
             <div class="survey-question-text">{{ question.question }}</div>
 
             <SurveySuppressedQuestionNotice
@@ -638,6 +639,7 @@
 <script setup lang="ts">
 import ClusterVisualization from "src/components/post/analysis/opinionGroupTab/ClusterVisualization.vue";
 import SurveySuppressedQuestionNotice from "src/components/survey/SurveySuppressedQuestionNotice.vue";
+import SurveyScopeLabel from "src/components/survey/SurveyScopeLabel.vue";
 import SurveyVisibilityToggle from "src/components/survey/SurveyVisibilityToggle.vue";
 import {
   type VoteLegendTranslations,

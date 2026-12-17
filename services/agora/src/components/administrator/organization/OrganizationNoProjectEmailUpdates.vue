@@ -32,7 +32,7 @@
             :model-value="contactName"
             outlined
             :label="t('contactNameLabel')"
-            autocomplete="name"
+            autocomplete="off"
             :disable="isSaving"
             @update:model-value="setContactName"
           />
@@ -41,20 +41,11 @@
             outlined
             type="email"
             :label="t('contactEmailLabel')"
-            autocomplete="email"
+            autocomplete="off"
             :disable="isSaving"
             @update:model-value="setContactEmail"
           />
         </div>
-        <p
-          v-if="
-            configuration.contact !== undefined &&
-            !configuration.canDeleteContact
-          "
-          class="contact-hint"
-        >
-          {{ t("contactInUse") }}
-        </p>
         <div class="actions">
           <ZKButton
             button-type="largeButton"
@@ -65,12 +56,15 @@
             :disable="!canSaveContact"
           />
           <ZKButton
-            v-if="configuration.contact !== undefined"
+            v-if="
+              configuration.contact !== undefined &&
+              configuration.canDeleteContact
+            "
             button-type="largeButton"
             :label="t('deleteContact')"
             color="negative"
             outline
-            :disable="!configuration.canDeleteContact || isSaving"
+            :disable="isSaving"
             @click="showDeleteConfirmDialog = true"
           />
         </div>
@@ -107,6 +101,7 @@ import { inputToString } from "src/pages/settings/account/administrator/organiza
 import {
   type AdminNoProjectEmailUpdatesConfiguration,
   Dto,
+  type UpdateAdminNoProjectEmailUpdatesRequest,
 } from "src/shared/types/dto";
 import { useBackendAdministratorOrganizationApi } from "src/utils/api/administrator/organization";
 import { useNotify } from "src/utils/ui/notify";
@@ -146,15 +141,15 @@ let loadRequestId = 0;
 const contactRequest = computed(() =>
   Dto.updateAdminNoProjectEmailUpdatesRequest.safeParse({
     organizationSlug: props.organizationSlug,
-    defaultEnabled: configuration.value?.defaultEnabled ?? false,
+    action: "save_contact",
     contact: {
-      name: contactName.value,
+      name: contactName.value.trim() || undefined,
       email: contactEmail.value,
     },
   })
 );
 const canSaveContact = computed(
-  () => !isSaving.value && contactRequest.value.success
+  () => !isSaving.value && isContactDirty.value && contactRequest.value.success
 );
 const isContactDirty = computed(() => {
   const savedContact = configuration.value?.contact;
@@ -174,6 +169,8 @@ watch(
 
 async function loadConfiguration(): Promise<void> {
   const requestId = ++loadRequestId;
+  showDeleteConfirmDialog.value = false;
+  isSaving.value = false;
   isLoading.value = true;
   loadError.value = undefined;
   configuration.value = undefined;
@@ -231,8 +228,7 @@ async function updateDefaultEnabled(defaultEnabled: boolean): Promise<void> {
   const organizationSlug = props.organizationSlug;
   configuration.value = { ...current, defaultEnabled };
   const result = await updateConfiguration({
-    defaultEnabled,
-    contact: current.contact,
+    request: { organizationSlug, action: "set_default", defaultEnabled },
     successMessage: tActivation(
       defaultEnabled ? "defaultEnabledSaved" : "defaultDisabledSaved"
     ),
@@ -243,12 +239,11 @@ async function updateDefaultEnabled(defaultEnabled: boolean): Promise<void> {
 }
 
 async function saveContact(): Promise<void> {
-  if (!contactRequest.value.success) {
+  if (!canSaveContact.value || !contactRequest.value.success) {
     return;
   }
   await updateConfiguration({
-    defaultEnabled: contactRequest.value.data.defaultEnabled,
-    contact: contactRequest.value.data.contact,
+    request: contactRequest.value.data,
     successMessage: t("saved"),
   });
 }
@@ -259,8 +254,7 @@ async function deleteContact(): Promise<void> {
     return;
   }
   await updateConfiguration({
-    defaultEnabled: current.defaultEnabled,
-    contact: undefined,
+    request: { organizationSlug: props.organizationSlug, action: "delete_contact" },
     successMessage: t("saved"),
   });
 }
@@ -268,37 +262,29 @@ async function deleteContact(): Promise<void> {
 type UpdateConfigurationResult = "saved" | "failed" | "stale";
 
 async function updateConfiguration({
-  defaultEnabled,
-  contact,
+  request,
   successMessage,
 }: {
-  defaultEnabled: boolean;
-  contact: { name: string; email: string } | undefined;
+  request: UpdateAdminNoProjectEmailUpdatesRequest;
   successMessage: string;
 }): Promise<UpdateConfigurationResult> {
-  const organizationSlug = props.organizationSlug;
-  const request = Dto.updateAdminNoProjectEmailUpdatesRequest.safeParse({
-    organizationSlug,
-    defaultEnabled,
-    contact,
-  });
-  if (!request.success) {
-    showNotifyMessage(t("missingContact"));
-    return "failed";
-  }
+  const { organizationSlug } = request;
+  const requestId = loadRequestId;
   isSaving.value = true;
-  const response = await updateNoProjectEmailUpdates(request.data);
-  isSaving.value = false;
-  if (organizationSlug !== props.organizationSlug) {
+  const response = await updateNoProjectEmailUpdates(request);
+  if (requestId !== loadRequestId || organizationSlug !== props.organizationSlug) {
     return "stale";
   }
+  isSaving.value = false;
   if (response === undefined) {
     return "failed";
   }
   if (!response.success) {
     showNotifyMessage(
       t(
-        response.reason === "contact_in_use"
+        response.reason === "missing_participant_contact_email"
+          ? "missingContact"
+          : response.reason === "contact_in_use"
           ? "contactInUse"
           : response.reason === "entitlement_required"
             ? "entitlementRequired"
@@ -340,9 +326,4 @@ async function updateConfiguration({
   }
 }
 
-.contact-hint {
-  margin: 0;
-  color: $color-text-weak;
-  font-size: 0.85rem;
-}
 </style>

@@ -107,7 +107,6 @@ export function createApiLogPrivacy(sourceRoot: URL) {
 }
 
 type ApiErrorEvent =
-    | { event: "event_ticket_verification_failed" }
     | {
           event: "survey_scoring_queue_failed";
           conversationId: number;
@@ -115,6 +114,14 @@ type ApiErrorEvent =
       }
     | { event: "email_deliverability_check_failed"; provider: "reacher" }
     | { event: "application_error" }
+    | {
+          event: "dependency_failed";
+          attemptCount?: number;
+          retryDelayMs?: number;
+      }
+    | { event: "import_event_failed" }
+    | { event: "worker_failed" }
+    | { event: "server_shutdown_failed" }
     | ({
           event: "vote_buffer";
           voteBufferOperation: NonNullable<LogContext["voteBufferOperation"]>;
@@ -129,12 +136,14 @@ type ApiErrorEvent =
       };
 
 const apiErrorMessages = {
-    event_ticket_verification_failed:
-        "[Zupass] Event ticket verification failed",
     survey_scoring_queue_failed:
         "[Survey] Failed to queue ranking recomputation",
     email_deliverability_check_failed: "Email deliverability check failed",
     application_error: "Application event",
+    dependency_failed: "Dependency call failed",
+    import_event_failed: "[ImportWorkerEventBridge] Failed to process event",
+    worker_failed: "Worker stopped unexpectedly",
+    server_shutdown_failed: "[API] Error during shutdown",
     vote_buffer: "Vote buffer operation failed",
     server_start_failed: "API server failed to start",
     seed_suggestion_failed: "AGORA_AI_SUGGESTION_EVENT",

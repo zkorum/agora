@@ -84,13 +84,8 @@ export interface AdministratorProjectTranslations {
   slugWarningTitle: string;
   slugWarningDescription: string;
   confirmSlugChangeButton: string;
-  deleteProjectButton: string;
-  deleteProjectTitle: string;
-  deleteProjectDescription: string;
-  confirmDeleteProjectButton: string;
+  openProjects: string;
   cancelButton: string;
-  requiredSuffix: string;
-  optionalSuffix: string;
   dangerZoneTitle: string;
   changeSlugDangerTitle: string;
   changeSlugDangerDescription: string;
@@ -157,11 +152,11 @@ const en: AdministratorProjectTranslations = {
   externalOrganizationSource: "External organization",
   contactTitle: "Participant contact",
   contactDescription:
-    "Optional. Provide a person's name or select an organization, plus an email address or HTTPS contact page. Without a person's name, the organization is shown as the contact name.",
+    "To add a contact, enter an email address. All other contact details are optional.",
   contactFirstNameLabel: "Contact first name",
   contactLastNameLabel: "Contact last name",
   contactRoleLabel: "Contact role label",
-  contactEmailLabel: "Contact email",
+  contactEmailLabel: "Public contact email",
   contactWebsiteLabel: "Contact page URL",
   contactImagePathLabel: "Contact image path",
   contactImageIsFullPathLabel: "Contact image path is a full URL",
@@ -194,21 +189,17 @@ const en: AdministratorProjectTranslations = {
   saveSlugButton: "Save slug",
   slugWarningTitle: "Change public link?",
   slugWarningDescription:
-    "Changing this slug can break links that were already visited or shared. Only continue if you are sure.",
+    "Another project can claim your old address. Public links on both sites may stop working or open that project. Your invitation link stays the same.",
   confirmSlugChangeButton: "Change slug",
-  deleteProjectButton: "Delete project",
-  deleteProjectTitle: "Delete project?",
-  deleteProjectDescription: "This will delete this project.",
-  confirmDeleteProjectButton: "Confirm delete",
+  openProjects: "Open projects",
   cancelButton: "Cancel",
-  requiredSuffix: "required",
-  optionalSuffix: "optional",
   dangerZoneTitle: "Danger zone",
   changeSlugDangerTitle: "Change project slug",
   changeSlugDangerDescription:
     "Changing this slug can break public links that were already visited or shared.",
   deleteDangerTitle: "Delete this project",
-  deleteDangerDescription: "Delete this project.",
+  deleteDangerDescription:
+    "Select this project and open Settings to review what will be deleted before you confirm.",
 };
 
 const ar: AdministratorProjectTranslations = {
@@ -269,11 +260,11 @@ const ar: AdministratorProjectTranslations = {
   externalOrganizationSource: "منظمة خارجية",
   contactTitle: "جهة اتصال المشاركين",
   contactDescription:
-    "اختياري. أدخل اسم شخص أو اختر مؤسسة، مع عنوان بريد إلكتروني أو صفحة اتصال تستخدم HTTPS. إذا لم تُدخل اسم شخص، فسيظهر اسم المؤسسة كاسم جهة الاتصال.",
+    "لإضافة جهة اتصال، أدخل عنوان بريد إلكتروني. جميع تفاصيل الاتصال الأخرى اختيارية.",
   contactFirstNameLabel: "الاسم الأول لجهة الاتصال",
   contactLastNameLabel: "اسم العائلة لجهة الاتصال",
   contactRoleLabel: "مسمى دور جهة الاتصال",
-  contactEmailLabel: "البريد الإلكتروني لجهة الاتصال",
+  contactEmailLabel: "البريد الإلكتروني العام للتواصل",
   contactWebsiteLabel: "عنوان URL لصفحة الاتصال",
   contactImagePathLabel: "مسار صورة جهة الاتصال",
   contactImageIsFullPathLabel: "مسار صورة جهة الاتصال هو عنوان URL كامل",
@@ -307,21 +298,17 @@ const ar: AdministratorProjectTranslations = {
   saveSlugButton: "حفظ المعرّف النصي",
   slugWarningTitle: "هل تريد تغيير الرابط العام؟",
   slugWarningDescription:
-    "قد يؤدي تغيير هذا المعرّف النصي إلى تعطيل الروابط التي تمت زيارتها أو مشاركتها بالفعل. لا تتابع إلا إذا كنت متأكدًا.",
+    "يمكن لمشروع آخر استخدام العنوان السابق. قد تتوقف الروابط العامة على كلا الموقعين عن العمل أو تفتح ذلك المشروع. يبقى رابط الدعوة كما هو.",
   confirmSlugChangeButton: "تغيير المعرّف النصي",
-  deleteProjectButton: "حذف المشروع",
-  deleteProjectTitle: "هل تريد حذف المشروع؟",
-  deleteProjectDescription: "سيؤدي هذا إلى حذف هذا المشروع.",
-  confirmDeleteProjectButton: "تأكيد الحذف",
+  openProjects: "فتح المشاريع",
   cancelButton: "إلغاء",
-  requiredSuffix: "مطلوب",
-  optionalSuffix: "اختياري",
   dangerZoneTitle: "منطقة الخطر",
   changeSlugDangerTitle: "تغيير المعرّف النصي للمشروع",
   changeSlugDangerDescription:
     "قد يؤدي تغيير هذا المعرّف النصي إلى تعطيل الروابط العامة التي تمت زيارتها أو مشاركتها بالفعل.",
   deleteDangerTitle: "حذف هذا المشروع",
-  deleteDangerDescription: "احذف هذا المشروع.",
+  deleteDangerDescription:
+    "اختر هذا المشروع وافتح الإعدادات لمراجعة ما سيُحذف قبل التأكيد.",
 };
 
 const es: AdministratorProjectTranslations = {
@@ -384,11 +371,11 @@ const es: AdministratorProjectTranslations = {
   externalOrganizationSource: "Organización externa",
   contactTitle: "Contacto para participantes",
   contactDescription:
-    "Opcional. Indique el nombre de una persona o seleccione una organización, junto con un correo electrónico o una página de contacto HTTPS. Si no hay nombre de persona, la organización se mostrará como nombre de contacto.",
+    "Para añadir un contacto, introduce una dirección de correo electrónico. Los demás datos de contacto son opcionales.",
   contactFirstNameLabel: "Nombre del contacto",
   contactLastNameLabel: "Apellidos del contacto",
   contactRoleLabel: "Nombre del rol del contacto",
-  contactEmailLabel: "Correo electrónico del contacto",
+  contactEmailLabel: "Correo de contacto público",
   contactWebsiteLabel: "URL de la página de contacto",
   contactImagePathLabel: "Ruta de la imagen del contacto",
   contactImageIsFullPathLabel:
@@ -424,21 +411,17 @@ const es: AdministratorProjectTranslations = {
   saveSlugButton: "Guardar slug",
   slugWarningTitle: "¿Cambiar el enlace público?",
   slugWarningDescription:
-    "Cambiar este slug puede romper enlaces que ya se hayan visitado o compartido. Continúe solo si está seguro.",
+    "Otro proyecto podrá usar la dirección anterior. Los enlaces públicos de ambos sitios podrían dejar de funcionar o abrir ese otro proyecto. El enlace de invitación no cambia.",
   confirmSlugChangeButton: "Cambiar slug",
-  deleteProjectButton: "Eliminar proyecto",
-  deleteProjectTitle: "¿Eliminar proyecto?",
-  deleteProjectDescription: "Esto eliminará este proyecto.",
-  confirmDeleteProjectButton: "Confirmar eliminación",
+  openProjects: "Abrir proyectos",
   cancelButton: "Cancelar",
-  requiredSuffix: "obligatorio",
-  optionalSuffix: "opcional",
   dangerZoneTitle: "Zona de peligro",
   changeSlugDangerTitle: "Cambiar el slug del proyecto",
   changeSlugDangerDescription:
     "Cambiar este slug puede romper enlaces públicos que ya se hayan visitado o compartido.",
   deleteDangerTitle: "Eliminar este proyecto",
-  deleteDangerDescription: "Elimine este proyecto.",
+  deleteDangerDescription:
+    "Selecciona este proyecto y abre la configuración para revisar qué se eliminará antes de confirmar.",
 };
 
 const fa: AdministratorProjectTranslations = {
@@ -500,11 +483,11 @@ const fa: AdministratorProjectTranslations = {
   externalOrganizationSource: "سازمان خارجی",
   contactTitle: "اطلاعات تماس شرکت‌کنندگان",
   contactDescription:
-    "اختیاری. نام یک شخص را وارد کنید یا سازمانی را انتخاب کنید و نشانی ایمیل یا صفحه تماس HTTPS ارائه دهید. اگر نام شخص وارد نشود، نام سازمان به‌عنوان نام مخاطب نمایش داده می‌شود.",
+    "برای افزودن مخاطب، نشانی ایمیل را وارد کنید. سایر اطلاعات تماس اختیاری هستند.",
   contactFirstNameLabel: "نام شخص تماس",
   contactLastNameLabel: "نام خانوادگی شخص تماس",
   contactRoleLabel: "عنوان نقش شخص تماس",
-  contactEmailLabel: "ایمیل شخص تماس",
+  contactEmailLabel: "ایمیل تماس عمومی",
   contactWebsiteLabel: "URL صفحه تماس",
   contactImagePathLabel: "مسیر تصویر شخص تماس",
   contactImageIsFullPathLabel: "مسیر تصویر شخص تماس یک URL کامل است",
@@ -539,21 +522,17 @@ const fa: AdministratorProjectTranslations = {
   saveSlugButton: "ذخیره نامک",
   slugWarningTitle: "پیوند عمومی تغییر کند؟",
   slugWarningDescription:
-    "تغییر این نامک ممکن است پیوندهایی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد. فقط در صورت اطمینان ادامه دهید.",
+    "پروژهٔ دیگری می‌تواند نشانی قبلی را بگیرد. ممکن است پیوندهای عمومی در هر دو سایت از کار بیفتند یا آن پروژه را باز کنند. پیوند دعوت تغییر نمی‌کند.",
   confirmSlugChangeButton: "تغییر نامک",
-  deleteProjectButton: "حذف پروژه",
-  deleteProjectTitle: "پروژه حذف شود؟",
-  deleteProjectDescription: "این کار پروژه را حذف می‌کند.",
-  confirmDeleteProjectButton: "تأیید حذف",
+  openProjects: "مشاهدهٔ پروژه‌ها",
   cancelButton: "لغو",
-  requiredSuffix: "الزامی",
-  optionalSuffix: "اختیاری",
   dangerZoneTitle: "محدوده خطر",
   changeSlugDangerTitle: "تغییر نامک پروژه",
   changeSlugDangerDescription:
     "تغییر این نامک ممکن است پیوندهای عمومی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد.",
   deleteDangerTitle: "حذف این پروژه",
-  deleteDangerDescription: "این پروژه را حذف کنید.",
+  deleteDangerDescription:
+    "این پروژه را انتخاب کنید و در تنظیمات، پیش از تأیید بررسی کنید چه چیزهایی حذف می‌شوند.",
 };
 
 const fr: AdministratorProjectTranslations = {
@@ -617,11 +596,11 @@ const fr: AdministratorProjectTranslations = {
   externalOrganizationSource: "Organisation externe",
   contactTitle: "Contact pour les participants",
   contactDescription:
-    "Facultatif. Renseignez le nom d’une personne ou sélectionnez une organisation, ainsi qu’une adresse e-mail ou une page de contact HTTPS. Sans nom de personne, l’organisation est affichée comme nom du contact.",
+    "Pour ajouter un contact, saisissez une adresse e-mail. Toutes les autres coordonnées sont facultatives.",
   contactFirstNameLabel: "Prénom du contact",
   contactLastNameLabel: "Nom du contact",
   contactRoleLabel: "Libellé du rôle du contact",
-  contactEmailLabel: "E-mail du contact",
+  contactEmailLabel: "Adresse e-mail de contact publique",
   contactWebsiteLabel: "URL de la page de contact",
   contactImagePathLabel: "Chemin de l’image du contact",
   contactImageIsFullPathLabel:
@@ -657,21 +636,17 @@ const fr: AdministratorProjectTranslations = {
   saveSlugButton: "Enregistrer le slug",
   slugWarningTitle: "Modifier le lien public ?",
   slugWarningDescription:
-    "La modification de ce slug peut rompre les liens déjà consultés ou partagés. Ne continuez que si vous en êtes sûr.",
+    "Un autre projet pourra reprendre votre ancienne adresse. Sur les deux sites, les liens publics risquent de ne plus fonctionner ou de mener à cet autre projet. Le lien d’invitation reste le même.",
   confirmSlugChangeButton: "Modifier le slug",
-  deleteProjectButton: "Supprimer le projet",
-  deleteProjectTitle: "Supprimer le projet ?",
-  deleteProjectDescription: "Cette action supprimera ce projet.",
-  confirmDeleteProjectButton: "Confirmer la suppression",
+  openProjects: "Voir les projets",
   cancelButton: "Annuler",
-  requiredSuffix: "obligatoire",
-  optionalSuffix: "facultatif",
   dangerZoneTitle: "Zone de danger",
   changeSlugDangerTitle: "Modifier le slug du projet",
   changeSlugDangerDescription:
     "La modification de ce slug peut rompre les liens publics déjà consultés ou partagés.",
   deleteDangerTitle: "Supprimer ce projet",
-  deleteDangerDescription: "Supprimez ce projet.",
+  deleteDangerDescription:
+    "Sélectionnez ce projet et ouvrez les paramètres pour vérifier ce qui sera supprimé avant de confirmer.",
 };
 
 const he: AdministratorProjectTranslations = {
@@ -732,11 +707,11 @@ const he: AdministratorProjectTranslations = {
   externalOrganizationSource: "ארגון חיצוני",
   contactTitle: "איש קשר למשתתפים",
   contactDescription:
-    "אופציונלי. הזינו שם של אדם או בחרו ארגון, לצד כתובת דוא״ל או דף קשר המשתמש ב-HTTPS. ללא שם של אדם, שם הארגון יוצג כשם איש הקשר.",
+    "כדי להוסיף איש קשר, הזינו כתובת דוא״ל. שאר פרטי הקשר אינם חובה.",
   contactFirstNameLabel: "השם הפרטי של איש הקשר",
   contactLastNameLabel: "שם המשפחה של איש הקשר",
   contactRoleLabel: "תיאור התפקיד של איש הקשר",
-  contactEmailLabel: "הדוא״ל של איש הקשר",
+  contactEmailLabel: "כתובת דוא״ל פומבית ליצירת קשר",
   contactWebsiteLabel: "כתובת ה-URL של דף הקשר",
   contactImagePathLabel: "נתיב התמונה של איש הקשר",
   contactImageIsFullPathLabel: "נתיב התמונה של איש הקשר הוא כתובת URL מלאה",
@@ -769,21 +744,17 @@ const he: AdministratorProjectTranslations = {
   saveSlugButton: "שמירת המזהה",
   slugWarningTitle: "לשנות את הקישור הציבורי?",
   slugWarningDescription:
-    "שינוי המזהה הזה עלול לשבור קישורים שכבר נפתחו או שותפו. המשיכו רק אם אתם בטוחים.",
+    "פרויקט אחר יוכל להשתמש בכתובת הקודמת. קישורים ציבוריים בשני האתרים עלולים להפסיק לפעול או להוביל לפרויקט האחר. קישור ההזמנה לא ישתנה.",
   confirmSlugChangeButton: "שינוי המזהה",
-  deleteProjectButton: "מחיקת הפרויקט",
-  deleteProjectTitle: "למחוק את הפרויקט?",
-  deleteProjectDescription: "פעולה זו תמחק את הפרויקט.",
-  confirmDeleteProjectButton: "אישור המחיקה",
+  openProjects: "פתיחת רשימת הפרויקטים",
   cancelButton: "ביטול",
-  requiredSuffix: "חובה",
-  optionalSuffix: "רשות",
   dangerZoneTitle: "אזור מסוכן",
   changeSlugDangerTitle: "שינוי מזהה הפרויקט",
   changeSlugDangerDescription:
     "שינוי המזהה הזה עלול לשבור קישורים ציבוריים שכבר נפתחו או שותפו.",
   deleteDangerTitle: "מחיקת הפרויקט הזה",
-  deleteDangerDescription: "מחקו את הפרויקט הזה.",
+  deleteDangerDescription:
+    "בחרו בפרויקט הזה ופתחו את ההגדרות כדי לבדוק מה יימחק לפני האישור.",
 };
 
 const ja: AdministratorProjectTranslations = {
@@ -844,11 +815,11 @@ const ja: AdministratorProjectTranslations = {
   externalOrganizationSource: "外部組織",
   contactTitle: "参加者向け連絡先",
   contactDescription:
-    "任意です。個人名を入力するか組織を選択し、メールアドレスまたはHTTPSの連絡先ページを指定してください。個人名がない場合は、組織名が連絡先名として表示されます。",
+    "連絡先を追加するには、メールアドレスを入力してください。その他の連絡先情報は任意です。",
   contactFirstNameLabel: "連絡先の名",
   contactLastNameLabel: "連絡先の姓",
   contactRoleLabel: "連絡先の役割ラベル",
-  contactEmailLabel: "連絡先メールアドレス",
+  contactEmailLabel: "公開用の連絡先メールアドレス",
   contactWebsiteLabel: "連絡先ページのURL",
   contactImagePathLabel: "連絡先画像のパス",
   contactImageIsFullPathLabel: "連絡先画像のパスは完全なURLです",
@@ -882,21 +853,17 @@ const ja: AdministratorProjectTranslations = {
   saveSlugButton: "スラッグを保存",
   slugWarningTitle: "公開リンクを変更しますか？",
   slugWarningDescription:
-    "このスラッグを変更すると、すでにアクセスまたは共有されたリンクが機能しなくなる可能性があります。確信がある場合のみ続行してください。",
+    "以前のアドレスは別のプロジェクトが取得できます。両サイトの公開リンクが使えなくなったり、別のプロジェクトが開いたりする場合があります。招待リンクは変わりません。",
   confirmSlugChangeButton: "スラッグを変更",
-  deleteProjectButton: "プロジェクトを削除",
-  deleteProjectTitle: "プロジェクトを削除しますか？",
-  deleteProjectDescription: "このプロジェクトが削除されます。",
-  confirmDeleteProjectButton: "削除を確定",
+  openProjects: "プロジェクト一覧を開く",
   cancelButton: "キャンセル",
-  requiredSuffix: "必須",
-  optionalSuffix: "任意",
   dangerZoneTitle: "危険な操作",
   changeSlugDangerTitle: "プロジェクトのスラッグを変更",
   changeSlugDangerDescription:
     "このスラッグを変更すると、すでにアクセスまたは共有された公開リンクが機能しなくなる可能性があります。",
   deleteDangerTitle: "このプロジェクトを削除",
-  deleteDangerDescription: "このプロジェクトを削除します。",
+  deleteDangerDescription:
+    "このプロジェクトを選択し、設定で削除される内容を確認してから削除を確定してください。",
 };
 
 const zhHans: AdministratorProjectTranslations = {
@@ -957,11 +924,11 @@ const zhHans: AdministratorProjectTranslations = {
   externalOrganizationSource: "外部组织",
   contactTitle: "参与者联系人",
   contactDescription:
-    "可选。请填写个人姓名或选择组织，并提供电子邮件地址或 HTTPS 联系页面。未填写个人姓名时，将使用组织名称作为联系人名称。",
+    "要添加联系人，请填写电子邮件地址。其他联系信息均为选填。",
   contactFirstNameLabel: "联系人名字",
   contactLastNameLabel: "联系人姓氏",
   contactRoleLabel: "联系人角色标签",
-  contactEmailLabel: "联系人电子邮件",
+  contactEmailLabel: "公开联系邮箱",
   contactWebsiteLabel: "联系页面 URL",
   contactImagePathLabel: "联系人图片路径",
   contactImageIsFullPathLabel: "联系人图片路径是完整的 URL",
@@ -991,21 +958,16 @@ const zhHans: AdministratorProjectTranslations = {
   saveSlugButton: "保存标识符",
   slugWarningTitle: "更改公开链接？",
   slugWarningDescription:
-    "更改此标识符可能会导致已访问或已分享的链接失效。请仅在确定无误时继续。",
+    "其他项目可以使用原地址。两个网站上的公开链接可能会失效或打开其他项目。邀请链接保持不变。",
   confirmSlugChangeButton: "更改标识符",
-  deleteProjectButton: "删除项目",
-  deleteProjectTitle: "删除项目？",
-  deleteProjectDescription: "这将删除此项目。",
-  confirmDeleteProjectButton: "确认删除",
+  openProjects: "打开项目列表",
   cancelButton: "取消",
-  requiredSuffix: "必填",
-  optionalSuffix: "可选",
   dangerZoneTitle: "危险区域",
   changeSlugDangerTitle: "更改项目标识符",
   changeSlugDangerDescription:
     "更改此标识符可能会导致已访问或已分享的公开链接失效。",
   deleteDangerTitle: "删除此项目",
-  deleteDangerDescription: "删除此项目。",
+  deleteDangerDescription: "选择此项目并打开设置，在确认前查看将被删除的内容。",
 };
 
 const zhHant: AdministratorProjectTranslations = {
@@ -1065,11 +1027,11 @@ const zhHant: AdministratorProjectTranslations = {
   externalOrganizationSource: "外部組織",
   contactTitle: "參與者聯絡人",
   contactDescription:
-    "選填。請填寫個人姓名或選擇組織，並提供電子郵件地址或 HTTPS 聯絡頁面。未填寫個人姓名時，將使用組織名稱作為聯絡人名稱。",
+    "若要新增聯絡人，請輸入電子郵件地址。其他聯絡資訊皆為選填。",
   contactFirstNameLabel: "聯絡人名字",
   contactLastNameLabel: "聯絡人姓氏",
   contactRoleLabel: "聯絡人角色標籤",
-  contactEmailLabel: "聯絡人電子郵件",
+  contactEmailLabel: "公開聯絡信箱",
   contactWebsiteLabel: "聯絡頁面 URL",
   contactImagePathLabel: "聯絡人圖片路徑",
   contactImageIsFullPathLabel: "聯絡人圖片路徑是完整的 URL",
@@ -1100,21 +1062,16 @@ const zhHant: AdministratorProjectTranslations = {
   saveSlugButton: "儲存識別字串",
   slugWarningTitle: "變更公開連結？",
   slugWarningDescription:
-    "變更此識別字串可能會使已造訪或分享的連結失效。請僅在確定無誤時繼續。",
+    "其他專案可以使用原本的地址。兩個網站上的公開連結可能會失效或開啟其他專案。邀請連結維持不變。",
   confirmSlugChangeButton: "變更識別字串",
-  deleteProjectButton: "刪除專案",
-  deleteProjectTitle: "刪除專案？",
-  deleteProjectDescription: "這將刪除此專案。",
-  confirmDeleteProjectButton: "確認刪除",
+  openProjects: "開啟專案清單",
   cancelButton: "取消",
-  requiredSuffix: "必填",
-  optionalSuffix: "選填",
   dangerZoneTitle: "危險區域",
   changeSlugDangerTitle: "變更專案識別字串",
   changeSlugDangerDescription:
     "變更此識別字串可能會使已造訪或分享的公開連結失效。",
   deleteDangerTitle: "刪除此專案",
-  deleteDangerDescription: "刪除此專案。",
+  deleteDangerDescription: "選取這個專案並開啟設定，在確認前查看將刪除的內容。",
 };
 
 const ky: AdministratorProjectTranslations = {
@@ -1176,11 +1133,11 @@ const ky: AdministratorProjectTranslations = {
   externalOrganizationSource: "Тышкы уюм",
   contactTitle: "Катышуучулар үчүн байланыш",
   contactDescription:
-    "Милдеттүү эмес. Адамдын атын жазыңыз же уюмду тандаңыз жана электрондук почта дарегин же HTTPS байланыш барагын көрсөтүңүз. Адамдын аты жок болсо, байланыштын аты катары уюмдун аты көрсөтүлөт.",
+    "Байланыш маалыматын кошуу үчүн электрондук почта дарегин жазыңыз. Калган маалыматтарды толтуруу милдеттүү эмес.",
   contactFirstNameLabel: "Байланыш адамынын аты",
   contactLastNameLabel: "Байланыш адамынын фамилиясы",
   contactRoleLabel: "Байланыш адамынын ролу",
-  contactEmailLabel: "Байланыш үчүн электрондук почта",
+  contactEmailLabel: "Жалпыга ачык байланыш электрондук дареги",
   contactWebsiteLabel: "Байланыш барагынын URL дареги",
   contactImagePathLabel: "Байланыш сүрөтүнүн жолу",
   contactImageIsFullPathLabel: "Байланыш сүрөтүнүн жолу толук URL дареги",
@@ -1215,21 +1172,17 @@ const ky: AdministratorProjectTranslations = {
   saveSlugButton: "Слагды сактоо",
   slugWarningTitle: "Жалпыга ачык шилтемени өзгөртөсүзбү?",
   slugWarningDescription:
-    "Бул слагды өзгөртүү буга чейин ачылган же бөлүшүлгөн шилтемелерди иштен чыгарышы мүмкүн. Ишенсеңиз гана улантыңыз.",
+    "Эски даректи башка долбоор ала алат. Эки сайттагы ачык шилтемелер иштебей калышы же ошол долбоорду ачышы мүмкүн. Чакыруу шилтемеси өзгөрбөйт.",
   confirmSlugChangeButton: "Слагды өзгөртүү",
-  deleteProjectButton: "Долбоорду өчүрүү",
-  deleteProjectTitle: "Долбоор өчүрүлсүнбү?",
-  deleteProjectDescription: "Бул долбоор өчүрүлөт.",
-  confirmDeleteProjectButton: "Өчүрүүнү ырастоо",
+  openProjects: "Долбоорлорду ачуу",
   cancelButton: "Жокко чыгаруу",
-  requiredSuffix: "милдеттүү",
-  optionalSuffix: "милдеттүү эмес",
   dangerZoneTitle: "Кооптуу аймак",
   changeSlugDangerTitle: "Долбоордун слагын өзгөртүү",
   changeSlugDangerDescription:
     "Бул слагды өзгөртүү буга чейин ачылган же бөлүшүлгөн жалпыга ачык шилтемелерди иштен чыгарышы мүмкүн.",
   deleteDangerTitle: "Бул долбоорду өчүрүү",
-  deleteDangerDescription: "Бул долбоорду өчүрүңүз.",
+  deleteDangerDescription:
+    "Бул долбоорду тандап, жөндөөлөрдү ачыңыз. Ырастоодон мурун эмнелер өчүрүлөрүн текшериңиз.",
 };
 
 const ru: AdministratorProjectTranslations = {
@@ -1293,11 +1246,11 @@ const ru: AdministratorProjectTranslations = {
   externalOrganizationSource: "Внешняя организация",
   contactTitle: "Контактное лицо для участников",
   contactDescription:
-    "Необязательно. Укажите имя человека или выберите организацию, а также адрес электронной почты или страницу для связи по HTTPS. Если имя человека не указано, в качестве имени контакта отображается название организации.",
+    "Чтобы добавить контакт, укажите адрес электронной почты. Остальные контактные данные необязательны.",
   contactFirstNameLabel: "Имя контактного лица",
   contactLastNameLabel: "Фамилия контактного лица",
   contactRoleLabel: "Роль контактного лица",
-  contactEmailLabel: "Электронная почта контактного лица",
+  contactEmailLabel: "Публичный адрес электронной почты для связи",
   contactWebsiteLabel: "URL-адрес страницы для связи",
   contactImagePathLabel: "Путь к изображению контактного лица",
   contactImageIsFullPathLabel:
@@ -1333,21 +1286,17 @@ const ru: AdministratorProjectTranslations = {
   saveSlugButton: "Сохранить слаг",
   slugWarningTitle: "Изменить публичную ссылку?",
   slugWarningDescription:
-    "Изменение этого слага может нарушить работу ссылок, которые уже открывали или которыми делились. Продолжайте, только если уверены.",
+    "Другой проект сможет занять прежний адрес. Публичные ссылки на обоих сайтах могут перестать работать или вести на другой проект. Ссылка для приглашения не изменится.",
   confirmSlugChangeButton: "Изменить слаг",
-  deleteProjectButton: "Удалить проект",
-  deleteProjectTitle: "Удалить проект?",
-  deleteProjectDescription: "Этот проект будет удален.",
-  confirmDeleteProjectButton: "Подтвердить удаление",
+  openProjects: "Открыть проекты",
   cancelButton: "Отмена",
-  requiredSuffix: "обязательно",
-  optionalSuffix: "необязательно",
   dangerZoneTitle: "Опасная зона",
   changeSlugDangerTitle: "Изменить слаг проекта",
   changeSlugDangerDescription:
     "Изменение этого слага может нарушить работу публичных ссылок, которые уже открывали или которыми делились.",
   deleteDangerTitle: "Удалить этот проект",
-  deleteDangerDescription: "Удалите этот проект.",
+  deleteDangerDescription:
+    "Выберите этот проект и откройте настройки. Перед подтверждением проверьте, что будет удалено.",
 };
 
 export const administratorProjectTranslations: Record<
@@ -1415,11 +1364,11 @@ export const administratorProjectTranslations: Record<
     externalOrganizationSource: "Externe Organisation",
     contactTitle: "Kontaktperson der Teilnehmenden",
     contactDescription:
-      "Optional. Geben Sie einen Namen einer Person an oder wählen Sie eine Organisation aus, zusammen mit einer E-Mail-Adresse oder einer HTTPS-Kontaktseite. Ohne einen Namen wird die Organisation als Kontaktname angezeigt.",
+      "Geben Sie eine E-Mail-Adresse ein, um einen Kontakt hinzuzufügen. Alle weiteren Angaben sind freiwillig.",
     contactFirstNameLabel: "Vorname der Kontaktperson",
     contactLastNameLabel: "Nachname der Kontaktperson",
     contactRoleLabel: "Rollenbezeichnung der Kontaktperson",
-    contactEmailLabel: "Kontakt-E-Mail",
+    contactEmailLabel: "Öffentliche Kontaktadresse",
     contactWebsiteLabel: "URL der Kontaktseite",
     contactImagePathLabel: "Pfad zum Kontaktbild",
     contactImageIsFullPathLabel:
@@ -1455,21 +1404,17 @@ export const administratorProjectTranslations: Record<
     saveSlugButton: "Slug speichern",
     slugWarningTitle: "Öffentlichen Link ändern?",
     slugWarningDescription:
-      "Die Änderung dieses Slugs kann Links, die bereits besucht oder geteilt wurden, ungültig machen. Fahren Sie nur fort, wenn Sie sich sicher sind.",
+      "Ein anderes Projekt kann die bisherige Adresse übernehmen. Öffentliche Links auf beiden Websites funktionieren dann möglicherweise nicht mehr oder führen zu diesem anderen Projekt. Der Einladungslink bleibt gleich.",
     confirmSlugChangeButton: "Slug ändern",
-    deleteProjectButton: "Projekt löschen",
-    deleteProjectTitle: "Projekt löschen?",
-    deleteProjectDescription: "Dies wird dieses Projekt löschen.",
-    confirmDeleteProjectButton: "Löschen bestätigen",
+    openProjects: "Projekte öffnen",
     cancelButton: "Abbrechen",
-    requiredSuffix: "erforderlich",
-    optionalSuffix: "optional",
     dangerZoneTitle: "Gefahrenzone",
     changeSlugDangerTitle: "Projekt-Slug ändern",
     changeSlugDangerDescription:
       "Die Änderung dieses Slugs kann öffentliche Links, die bereits besucht oder geteilt wurden, ungültig machen.",
     deleteDangerTitle: "Dieses Projekt löschen",
-    deleteDangerDescription: "Dieses Projekt löschen.",
+    deleteDangerDescription:
+      "Wählen Sie dieses Projekt aus und prüfen Sie in den Einstellungen, was gelöscht wird, bevor Sie bestätigen.",
   },
   hi: {
     administrator: "प्रशासक",
@@ -1530,11 +1475,11 @@ export const administratorProjectTranslations: Record<
     externalOrganizationSource: "बाहरी संगठन",
     contactTitle: "प्रतिभागी संपर्क",
     contactDescription:
-      "वैकल्पिक। किसी व्यक्ति का नाम या किसी संगठन का चयन करें, साथ ही एक ईमेल पता या HTTPS संपर्क पृष्ठ। व्यक्ति का नाम न होने पर, संगठन को संपर्क नाम के रूप में दिखाया जाएगा।",
+      "संपर्क जोड़ने के लिए ईमेल पता दर्ज करें। संपर्क के बाकी विवरण वैकल्पिक हैं।",
     contactFirstNameLabel: "संपर्क का पहला नाम",
     contactLastNameLabel: "संपर्क का अंतिम नाम",
     contactRoleLabel: "संपर्क की भूमिका का लेबल",
-    contactEmailLabel: "संपर्क ईमेल",
+    contactEmailLabel: "सार्वजनिक संपर्क ईमेल",
     contactWebsiteLabel: "संपर्क पृष्ठ का URL",
     contactImagePathLabel: "संपर्क छवि पथ",
     contactImageIsFullPathLabel: "संपर्क छवि पथ एक पूर्ण URL है",
@@ -1569,21 +1514,17 @@ export const administratorProjectTranslations: Record<
     saveSlugButton: "स्लग सहेजें",
     slugWarningTitle: "सार्वजनिक लिंक बदलें?",
     slugWarningDescription:
-      "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए लिंक टूट सकते हैं। केवल तभी आगे बढ़ें जब आप निश्चित हों।",
+      "कोई दूसरा प्रोजेक्ट आपका पुराना पता ले सकता है। दोनों साइटों पर सार्वजनिक लिंक काम करना बंद कर सकते हैं या उस प्रोजेक्ट को खोल सकते हैं। आमंत्रण लिंक नहीं बदलेगा।",
     confirmSlugChangeButton: "स्लग बदलें",
-    deleteProjectButton: "परियोजना हटाएं",
-    deleteProjectTitle: "परियोजना हटाएं?",
-    deleteProjectDescription: "इससे यह परियोजना डिलीट हो जाएगी।",
-    confirmDeleteProjectButton: "हटाने की पुष्टि करें",
+    openProjects: "परियोजनाएँ खोलें",
     cancelButton: "रद्द करें",
-    requiredSuffix: "आवश्यक",
-    optionalSuffix: "वैकल्पिक",
     dangerZoneTitle: "खतरा क्षेत्र",
     changeSlugDangerTitle: "परियोजना स्लग बदलें",
     changeSlugDangerDescription:
       "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए सार्वजनिक लिंक टूट सकते हैं।",
     deleteDangerTitle: "इस परियोजना को हटाएं",
-    deleteDangerDescription: "इस परियोजना को हटाएं।",
+    deleteDangerDescription:
+      "यह परियोजना चुनें और सेटिंग खोलें। पुष्टि करने से पहले जाँचें कि क्या हटाया जाएगा।",
   },
   ar,
   es,

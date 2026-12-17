@@ -23,13 +23,11 @@ function createQuestion(): Extract<
         optionSlugId: "other",
         optionText: "Other",
         displayOrder: 1,
-        allowsText: true,
       },
     ],
     currentAnswer: {
       questionType: "choice",
       optionSlugIds: ["other"],
-      optionTextValues: { other: { textValueHtml: "<p>Saved text</p>" } },
     },
     isPassed: false,
     isStale: false,
@@ -57,9 +55,7 @@ function createDraft() {
 describe("survey draft hydration", () => {
   it("does not carry an unsaved answer into a new semantic question version", async () => {
     const { question, draft } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>Old wording draft</p>",
-    };
+    draft.selectedSingleOptionSlugId.value = "bicycle";
     question.value = {
       ...question.value,
       currentSemanticVersion: 2,
@@ -68,103 +64,63 @@ describe("survey draft hydration", () => {
       isMissingRequired: true,
     };
     await nextTick();
-    expect(draft.optionTextValues.value).toEqual({});
     expect(draft.selectedSingleOptionSlugId.value).toBeNull();
     expect(draft.hasDraftChanged.value).toBe(false);
   });
 
-  it("keeps unsaved text during a background form refresh", async () => {
+  it("keeps unsaved selections during a background form refresh", async () => {
     const { question, draft } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>Unsaved text</p>",
-    };
+    draft.selectedSingleOptionSlugId.value = "bicycle";
     question.value = { ...question.value };
     await nextTick();
-    expect(draft.optionTextValues.value.other).toEqual({
-      textValueHtml: "<p>Unsaved text</p>",
-    });
+    expect(draft.selectedSingleOptionSlugId.value).toBe("bicycle");
     expect(draft.hasDraftChanged.value).toBe(true);
   });
 
   it("hydrates a save echo and resets the changed state", async () => {
     const { question, draft } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>  Updated text  </p>",
-    };
+    draft.selectedSingleOptionSlugId.value = "bicycle";
     question.value = {
       ...question.value,
       currentAnswer: {
         questionType: "choice",
-        optionSlugIds: ["other"],
-        optionTextValues: { other: { textValueHtml: "<p>Updated text</p>" } },
+        optionSlugIds: ["bicycle"],
       },
     };
     await nextTick();
-    expect(draft.optionTextValues.value.other).toEqual({
-      textValueHtml: "<p>Updated text</p>",
-    });
+    expect(draft.selectedSingleOptionSlugId.value).toBe("bicycle");
     expect(draft.hasDraftChanged.value).toBe(false);
   });
 
-  it("restores the saved value when an author disables a locally edited field", async () => {
+  it("loads the new question rather than carrying a selection across steps", async () => {
     const { question, draft } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>Unsaved text</p>",
-    };
-    question.value = {
-      ...question.value,
-      options: question.value.options.map((option) => ({
-        ...option,
-        allowsText: false,
-      })),
-    };
-    await nextTick();
-    expect(draft.optionTextValues.value.other).toEqual({
-      textValueHtml: "<p>Saved text</p>",
-    });
-    expect(draft.hasDraftChanged.value).toBe(false);
-  });
-
-  it("loads the new question rather than carrying text across steps", async () => {
-    const { question, draft } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>Unsaved text</p>",
-    };
+    draft.selectedSingleOptionSlugId.value = "bicycle";
     question.value = {
       ...question.value,
       questionSlugId: "question2",
       currentAnswer: undefined,
     };
     await nextTick();
-    expect(draft.optionTextValues.value).toEqual({});
     expect(draft.selectedSingleOptionSlugId.value).toBeNull();
     expect(draft.isDraftReady.value).toBe(true);
   });
 
-  it("clears private draft text when the viewer changes and then hydrates the new viewer's response", async () => {
+  it("clears private draft selections when the viewer changes and then hydrates the new viewer's response", async () => {
     const { question, draft, viewerUserId } = createDraft();
-    draft.optionTextValues.value.other = {
-      textValueHtml: "<p>Private unsaved text</p>",
-    };
+    draft.selectedSingleOptionSlugId.value = "bicycle";
     viewerUserId.value = "viewer2";
     await nextTick();
-    expect(draft.optionTextValues.value).toEqual({});
     expect(draft.selectedSingleOptionSlugId.value).toBeNull();
     expect(draft.isDraftReady.value).toBe(false);
     question.value = {
       ...question.value,
       currentAnswer: {
         questionType: "choice",
-        optionSlugIds: ["other"],
-        optionTextValues: {
-          other: { textValueHtml: "<p>New viewer's saved text</p>" },
-        },
+        optionSlugIds: ["bicycle"],
       },
     };
     await nextTick();
-    expect(draft.optionTextValues.value.other).toEqual({
-      textValueHtml: "<p>New viewer's saved text</p>",
-    });
+    expect(draft.selectedSingleOptionSlugId.value).toBe("bicycle");
     expect(draft.hasDraftChanged.value).toBe(false);
     expect(draft.isDraftReady.value).toBe(true);
   });

@@ -2,19 +2,17 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
 export interface SeedOpinionsTranslations {
   nextButton: string;
-  publishButton: string;
   addSeedOpinions: string;
-  addMaxDiffItems: string;
+  addPrioritizationItems: string;
   seedOpinionsDescription: string;
-  maxDiffSeedDescription: string;
+  prioritizationSeedDescription: string;
   addStatementShortcut: string;
-  needMinimumForMaxDiff: string;
+  needMinimumForPrioritization: string;
   addOpinion: string;
   opinionCannotBeEmpty: string;
   opinionHtmlTooLong: string;
   opinionExceedsLimit: string;
   opinionDuplicate: string;
-  errorCreatingConversation: string;
   githubSyncTitle: string;
   githubSyncDescription: string;
   loadingGithubPreview: string;
@@ -41,16 +39,15 @@ export const seedOpinionsTranslations: Record<
 > = {
   en: {
     nextButton: "Next",
-    publishButton: "Publish",
     addSeedOpinions: "Add Seed Statements",
-    addMaxDiffItems: "Add Statements to Rank",
+    addPrioritizationItems: "Add Statements to Rank",
     seedOpinionsDescription:
       "It's recommended to seed 8 to 15 statements across a range of viewpoints. This has a powerful effect on early participation.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "Prioritization requires at least 2 statements. We recommend 10 to 25 for the best experience.",
     addStatementShortcut:
       "Press Shift + Enter while writing to start a new statement.",
-    needMinimumForMaxDiff:
+    needMinimumForPrioritization:
       "At least 2 statements are required for prioritization.",
     addOpinion: "Add Statement",
     opinionCannotBeEmpty: "Statement cannot be empty",
@@ -59,8 +56,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "Statement exceeds {limit} character limit ({count}/{limit})",
     opinionDuplicate: "This statement is a duplicate",
-    errorCreatingConversation:
-      "Error while trying to create a new conversation",
     githubSyncTitle: "Items from GitHub",
     githubSyncDescription:
       "These items will be synced from GitHub issues. They cannot be edited here — manage them on GitHub.",
@@ -88,18 +83,17 @@ export const seedOpinionsTranslations: Record<
       "Too many requests. Please wait a minute before trying again.",
   },
   de: {
+    addPrioritizationItems: "Aussagen zur Priorisierung hinzufügen",
+    prioritizationSeedDescription:
+      "Für die Priorisierung sind mindestens zwei Aussagen erforderlich. Wir empfehlen 10 bis 25 Aussagen.",
+    needMinimumForPrioritization:
+      "Zur Priorisierung sind mindestens zwei Aussagen erforderlich.",
     nextButton: "Weiter",
-    publishButton: "Veröffentlichen",
     addSeedOpinions: "Startaussagen hinzufügen",
-    addMaxDiffItems: "Aussagen zum Rangordnen hinzufügen",
     seedOpinionsDescription:
       "Es wird empfohlen, 8 bis 15 Aussagen aus verschiedenen Blickwinkeln als Startaussagen zu verwenden. Dies hat einen starken Einfluss auf die frühe Teilnahme.",
-    maxDiffSeedDescription:
-      "Für die Priorisierung sind mindestens 2 Aussagen erforderlich. Wir empfehlen 10 bis 25 für das beste Erlebnis.",
     addStatementShortcut:
       "Drücken Sie Shift + Enter beim Schreiben, um eine neue Aussage zu beginnen.",
-    needMinimumForMaxDiff:
-      "Für die Priorisierung sind mindestens 2 Aussagen erforderlich.",
     addOpinion: "Aussage hinzufügen",
     opinionCannotBeEmpty: "Die Aussage darf nicht leer sein",
     opinionHtmlTooLong:
@@ -107,8 +101,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "Die Aussage überschreitet das Zeichenlimit von {limit} ({count}/{limit})",
     opinionDuplicate: "Diese Aussage ist ein Duplikat",
-    errorCreatingConversation:
-      "Fehler beim Versuch, eine neue Diskussion zu erstellen",
     githubSyncTitle: "Elemente von GitHub",
     githubSyncDescription:
       "Diese Elemente werden von GitHub-Issues synchronisiert. Sie können hier nicht bearbeitet werden – verwalten Sie diese auf GitHub.",
@@ -136,24 +128,22 @@ export const seedOpinionsTranslations: Record<
       "Zu viele Anfragen. Bitte warten Sie eine Minute, bevor Sie es erneut versuchen.",
   },
   hi: {
+    addPrioritizationItems: "प्राथमिकता तय करने के लिए कथन जोड़ें",
+    prioritizationSeedDescription:
+      "प्राथमिकता तय करने के लिए कम से कम 2 कथन चाहिए। बेहतर अनुभव के लिए हम 10 से 25 कथन सुझाते हैं।",
+    needMinimumForPrioritization:
+      "प्राथमिकता तय करने के लिए कम से कम 2 कथन चाहिए।",
     nextButton: "आगे बढ़ें",
-    publishButton: "प्रकाशित करें",
     addSeedOpinions: "शुरुआती कथन जोड़ें",
-    addMaxDiffItems: "रैंक करने के लिए कथन जोड़ें",
     seedOpinionsDescription:
       "विभिन्न दृष्टिकोणों में 8 से 15 कथन जोड़ने की सलाह दी जाती है। इसका शुरुआती भागीदारी पर गहरा प्रभाव पड़ता है।",
-    maxDiffSeedDescription:
-      "प्राथमिकता निर्धारण के लिए कम से कम 2 कथन आवश्यक हैं। सर्वोत्तम अनुभव के लिए हम 10 से 25 की सलाह देते हैं।",
     addStatementShortcut:
       "नया कथन शुरू करने के लिए लिखते समय Shift + Enter दबाएं।",
-    needMinimumForMaxDiff:
-      "प्राथमिकता निर्धारण के लिए कम से कम 2 कथन आवश्यक हैं।",
     addOpinion: "कथन जोड़ें",
     opinionCannotBeEmpty: "कथन खाली नहीं हो सकता",
     opinionHtmlTooLong: "कथन का स्वरूपण बहुत बड़ा है। कृपया इसे सरल बनाएं।",
     opinionExceedsLimit: "कथन {limit} वर्ण सीमा से अधिक है ({count}/{limit})",
     opinionDuplicate: "यह कथन दोहराया गया है",
-    errorCreatingConversation: "नई चर्चा बनाने में त्रुटि हुई",
     githubSyncTitle: "GitHub से आइटम",
     githubSyncDescription:
       "ये आइटम GitHub मुद्दों से सिंक किए जाएंगे। इन्हें यहां संपादित नहीं किया जा सकता - इन्हें GitHub पर प्रबंधित करें।",
@@ -181,22 +171,20 @@ export const seedOpinionsTranslations: Record<
   },
   ar: {
     nextButton: "التالي",
-    publishButton: "نشر",
     addSeedOpinions: "إضافة مقترحات أولية",
-    addMaxDiffItems: "إضافة عبارات للترتيب",
+    addPrioritizationItems: "إضافة عبارات للترتيب",
     seedOpinionsDescription:
       "يُنصح بإضافة 8 إلى 15 مقترحًا أوليًا تغطي مجموعة من وجهات النظر. هذا له تأثير قوي على المشاركة المبكرة.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "يتطلب ترتيب الأولويات 4 مقترحات على الأقل. نوصي بـ 10 إلى 25 للحصول على أفضل تجربة.",
     addStatementShortcut:
       "اضغط على Shift + Enter أثناء الكتابة لبدء مقترح جديد.",
-    needMinimumForMaxDiff: "مطلوب 4 مقترحات على الأقل لترتيب الأولويات.",
+    needMinimumForPrioritization: "مطلوب 4 مقترحات على الأقل لترتيب الأولويات.",
     addOpinion: "أضف مقترحًا",
     opinionCannotBeEmpty: "لا يمكن أن يكون المقترح فارغًا",
     opinionHtmlTooLong: "تنسيق المقترح كبير جدًا. يرجى تبسيطه.",
     opinionExceedsLimit: "المقترح يتجاوز حد الـ {limit} حرف ({count}/{limit})",
     opinionDuplicate: "هذا المقترح مكرر",
-    errorCreatingConversation: "خطأ أثناء محاولة إنشاء محادثة جديدة",
     githubSyncTitle: "عناصر من GitHub",
     githubSyncDescription:
       "ستتم مزامنة هذه العناصر من مشكلات GitHub. لا يمكن تعديلها هنا؛ أدرها على GitHub.",
@@ -225,16 +213,15 @@ export const seedOpinionsTranslations: Record<
   },
   es: {
     nextButton: "Siguiente",
-    publishButton: "Publicar",
     addSeedOpinions: "Agregar proposiciones iniciales",
-    addMaxDiffItems: "Agregar Declaraciones a Clasificar",
+    addPrioritizationItems: "Agregar Declaraciones a Clasificar",
     seedOpinionsDescription:
       "Se recomienda agregar de 8 a 15 proposiciones iniciales que cubran una variedad de puntos de vista. Esto tiene un efecto poderoso en la participación temprana.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "La priorización requiere al menos 4 declaraciones. Recomendamos de 10 a 25 para la mejor experiencia.",
     addStatementShortcut:
       "Pulse Mayús + Intro mientras escribe para iniciar otra proposición.",
-    needMinimumForMaxDiff:
+    needMinimumForPrioritization:
       "Se requieren al menos 4 declaraciones para la priorización.",
     addOpinion: "Añadir Proposición",
     opinionCannotBeEmpty: "La proposición no puede estar vacía",
@@ -243,7 +230,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "La proposición excede el límite de {limit} caracteres ({count}/{limit})",
     opinionDuplicate: "Esta proposición es un duplicado",
-    errorCreatingConversation: "Error al intentar crear una nueva conversación",
     githubSyncTitle: "Elementos de GitHub",
     githubSyncDescription:
       "Estos elementos se sincronizarán desde incidencias de GitHub. No se pueden editar aquí; gestiónelos en GitHub.",
@@ -272,16 +258,15 @@ export const seedOpinionsTranslations: Record<
   },
   fa: {
     nextButton: "بعدی",
-    publishButton: "انتشار",
     addSeedOpinions: "افزودن گزاره‌های اولیه",
-    addMaxDiffItems: "افزودن گزاره‌ها برای رتبه‌بندی",
+    addPrioritizationItems: "افزودن گزاره‌ها برای رتبه‌بندی",
     seedOpinionsDescription:
       "توصیه می‌شود ۸ تا ۱۵ گزاره اولیه از دیدگاه‌های مختلف اضافه کنید. این تأثیر قدرتمندی بر مشارکت اولیه دارد.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "اولویت‌بندی حداقل به ۲ گزاره نیاز دارد. برای بهترین تجربه ۱۰ تا ۲۵ عدد توصیه می‌شود.",
     addStatementShortcut:
       "هنگام نوشتن، Shift + Enter را فشار دهید تا گزاره جدیدی شروع کنید.",
-    needMinimumForMaxDiff: "حداقل ۲ گزاره برای اولویت‌بندی لازم است.",
+    needMinimumForPrioritization: "حداقل ۲ گزاره برای اولویت‌بندی لازم است.",
     addOpinion: "افزودن گزاره",
     opinionCannotBeEmpty: "گزاره نمی‌تواند خالی باشد",
     opinionHtmlTooLong:
@@ -289,7 +274,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "گزاره از محدودیت {limit} کاراکتر فراتر رفته است ({count}/{limit})",
     opinionDuplicate: "این گزاره تکراری است",
-    errorCreatingConversation: "خطا هنگام ایجاد گفتگوی جدید",
     githubSyncTitle: "موارد از GitHub",
     githubSyncDescription:
       "این موارد از مسائل GitHub همگام‌سازی می‌شوند. اینجا قابل ویرایش نیستند؛ آن‌ها را در GitHub مدیریت کنید.",
@@ -318,22 +302,20 @@ export const seedOpinionsTranslations: Record<
   },
   he: {
     nextButton: "הבא",
-    publishButton: "פרסום",
     addSeedOpinions: "הוספת הצהרות ראשוניות",
-    addMaxDiffItems: "הוספת הצהרות לדירוג",
+    addPrioritizationItems: "הוספת הצהרות לדירוג",
     seedOpinionsDescription:
       "מומלץ להוסיף 8 עד 15 הצהרות ראשוניות ממגוון נקודות מבט. לכך השפעה חזקה על ההשתתפות המוקדמת.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "תיעדוף דורש לפחות 2 הצהרות. מומלץ 10 עד 25 לחוויה הטובה ביותר.",
     addStatementShortcut:
       "בזמן הכתיבה, לחצו על Shift + Enter כדי להתחיל הצהרה חדשה.",
-    needMinimumForMaxDiff: "נדרשות לפחות 2 הצהרות לתיעדוף.",
+    needMinimumForPrioritization: "נדרשות לפחות 2 הצהרות לתיעדוף.",
     addOpinion: "הוספת הצהרה",
     opinionCannotBeEmpty: "ההצהרה לא יכולה להיות ריקה",
     opinionHtmlTooLong: "עיצוב ההצהרה גדול מדי. נא לפשט אותו.",
     opinionExceedsLimit: "ההצהרה חורגת ממגבלת {limit} תווים ({count}/{limit})",
     opinionDuplicate: "הצהרה זו כפולה",
-    errorCreatingConversation: "שגיאה בעת ניסיון ליצור שיחה חדשה",
     githubSyncTitle: "פריטים מ-GitHub",
     githubSyncDescription:
       "הפריטים האלה יסונכרנו מבעיות GitHub. אי אפשר לערוך אותם כאן; נהלו אותם ב-GitHub.",
@@ -360,16 +342,15 @@ export const seedOpinionsTranslations: Record<
   },
   fr: {
     nextButton: "Suivant",
-    publishButton: "Publier",
     addSeedOpinions: "Ajouter des propositions initiales",
-    addMaxDiffItems: "Ajouter les Propositions à Classer",
+    addPrioritizationItems: "Ajouter les Propositions à Classer",
     seedOpinionsDescription:
       "Il est recommandé d'ajouter 8 à 15 propositions initiales couvrant un éventail de points de vue. Cela a un effet puissant sur la participation précoce.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "La hiérarchisation nécessite au moins 4 propositions. Nous recommandons 10 à 25 pour une meilleure expérience.",
     addStatementShortcut:
       "Pendant la saisie, appuyez sur Maj + Entrée pour commencer une nouvelle proposition.",
-    needMinimumForMaxDiff:
+    needMinimumForPrioritization:
       "Au moins 4 propositions sont requises pour la hiérarchisation.",
     addOpinion: "Ajouter une Proposition",
     opinionCannotBeEmpty: "La proposition ne peut pas être vide",
@@ -378,8 +359,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "La proposition dépasse la limite de {limit} caractères ({count}/{limit})",
     opinionDuplicate: "Cette proposition est un doublon",
-    errorCreatingConversation:
-      "Erreur lors de la tentative de création d'une nouvelle conversation",
     githubSyncTitle: "Éléments depuis GitHub",
     githubSyncDescription:
       "Ces éléments seront synchronisés depuis les tickets GitHub. Ils ne peuvent pas être modifiés ici; gérez-les sur GitHub.",
@@ -408,21 +387,19 @@ export const seedOpinionsTranslations: Record<
   },
   "zh-Hans": {
     nextButton: "下一步",
-    publishButton: "发布",
     addSeedOpinions: "添加初始意见",
-    addMaxDiffItems: "添加待排名的意见",
+    addPrioritizationItems: "添加待排名的意见",
     seedOpinionsDescription:
       "建议添加8到15个涵盖不同立场的初始意见。这会对早期参与产生强大的影响。",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "优先排序至少需要2条意见。我们建议10至25条以获得最佳体验。",
     addStatementShortcut: "输入时按 Shift + Enter 可开始一条新意见。",
-    needMinimumForMaxDiff: "优先排序至少需要2条意见。",
+    needMinimumForPrioritization: "优先排序至少需要2条意见。",
     addOpinion: "添加意见",
     opinionCannotBeEmpty: "意见不能为空",
     opinionHtmlTooLong: "陈述的格式内容过大。请简化格式。",
     opinionExceedsLimit: "意见超过 {limit} 字符限制 ({count}/{limit})",
     opinionDuplicate: "意见重复",
-    errorCreatingConversation: "创建新对话时出错",
     githubSyncTitle: "来自 GitHub 的项目",
     githubSyncDescription:
       "这些项目将从 GitHub issue 同步。它们无法在此处编辑，请在 GitHub 上管理。",
@@ -446,21 +423,19 @@ export const seedOpinionsTranslations: Record<
   },
   "zh-Hant": {
     nextButton: "下一步",
-    publishButton: "發布",
     addSeedOpinions: "添加初始意見",
-    addMaxDiffItems: "添加待排名的意見",
+    addPrioritizationItems: "添加待排名的意見",
     seedOpinionsDescription:
       "建議添加8到15個涵蓋不同立場的初始意見。這會對早期參與產生強大的影響。",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "優先排序至少需要2條意見。我們建議10至25條以獲得最佳體驗。",
     addStatementShortcut: "輸入時按 Shift + Enter 可開始一條新意見。",
-    needMinimumForMaxDiff: "優先排序至少需要2條意見。",
+    needMinimumForPrioritization: "優先排序至少需要2條意見。",
     addOpinion: "添加意見",
     opinionCannotBeEmpty: "意見不能為空",
     opinionHtmlTooLong: "陳述的格式內容過大。請簡化格式。",
     opinionExceedsLimit: "意見超過 {limit} 字符限制 ({count}/{limit})",
     opinionDuplicate: "意見重複",
-    errorCreatingConversation: "創建新對話時出錯",
     githubSyncTitle: "來自 GitHub 的項目",
     githubSyncDescription:
       "這些項目會從 GitHub issue 同步。它們無法在此處編輯，請在 GitHub 上管理。",
@@ -484,23 +459,22 @@ export const seedOpinionsTranslations: Record<
   },
   ja: {
     nextButton: "次へ",
-    publishButton: "公開",
     addSeedOpinions: "初期の意見を追加",
-    addMaxDiffItems: "ランク付けする意見を追加",
+    addPrioritizationItems: "ランク付けする意見を追加",
     seedOpinionsDescription:
       "様々な視点から8〜15個の初期の意見を追加することをお勧めします。これは初期段階の参加に大きな効果をもたらします。",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "優先順位付けには少なくとも2つの意見が必要です。最良の体験のために10〜25個を推奨します。",
     addStatementShortcut:
       "入力中に Shift + Enter を押すと、新しい意見を始められます。",
-    needMinimumForMaxDiff: "優先順位付けには少なくとも2つの意見が必要です。",
+    needMinimumForPrioritization:
+      "優先順位付けには少なくとも2つの意見が必要です。",
     addOpinion: "意見を追加",
     opinionCannotBeEmpty: "意見を入力してください",
     opinionHtmlTooLong: "意見の書式設定が大きすぎます。簡略化してください。",
     opinionExceedsLimit:
       "意見が {limit} 文字制限を超えています ({count}/{limit})",
     opinionDuplicate: "この意見は重複しています",
-    errorCreatingConversation: "新しい会話を作成する際にエラーが発生しました",
     githubSyncTitle: "GitHub の項目",
     githubSyncDescription:
       "これらの項目は GitHub Issues から同期されます。ここでは編集できません。GitHub で管理してください。",
@@ -528,23 +502,22 @@ export const seedOpinionsTranslations: Record<
   },
   ky: {
     nextButton: "Кийинки",
-    publishButton: "Жарыялоо",
     addSeedOpinions: "Баштапкы пикирлерди кошуу",
-    addMaxDiffItems: "Рейтингге пикирлерди кошуу",
+    addPrioritizationItems: "Рейтингге пикирлерди кошуу",
     seedOpinionsDescription:
       "Ар кандай көз караштардан 8ден 15ке чейин баштапкы пикир кошуу сунушталат. Бул эрте катышууга күчтүү таасир тийгизет.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "Артыкчылык берүү үчүн кеминде 2 пикир керек. Ыңгайлуу колдонуу үчүн 10дон 25ке чейин пикир сунушталат.",
     addStatementShortcut:
       "Жазып жатканда жаңы пикирди баштоо үчүн Shift + Enter басыңыз.",
-    needMinimumForMaxDiff: "Артыкчылык берүү үчүн кеминде 2 пикир керек.",
+    needMinimumForPrioritization:
+      "Артыкчылык берүү үчүн кеминде 2 пикир керек.",
     addOpinion: "Пикир кошуу",
     opinionCannotBeEmpty: "Пикир бош болушу мүмкүн эмес",
     opinionHtmlTooLong: "Пикирдин форматтоосу өтө чоң. Аны жөнөкөйлөтүңүз.",
     opinionExceedsLimit:
       "Пикир {limit} белги чегинен ашып кетти ({count}/{limit})",
     opinionDuplicate: "Бул пикир кайталанган",
-    errorCreatingConversation: "Жаңы талкуу түзүүдө ката кетти",
     githubSyncTitle: "GitHub'дан элементтер",
     githubSyncDescription:
       "Бул элементтер GitHub маселелеринен синхрондолот. Бул жерден түзөтө албайсыз; аларды GitHub'да башкарыңыз.",
@@ -572,16 +545,15 @@ export const seedOpinionsTranslations: Record<
   },
   ru: {
     nextButton: "Далее",
-    publishButton: "Опубликовать",
     addSeedOpinions: "Добавить начальные высказывания",
-    addMaxDiffItems: "Добавить высказывания для ранжирования",
+    addPrioritizationItems: "Добавить высказывания для ранжирования",
     seedOpinionsDescription:
       "Рекомендуется добавить от 8 до 15 начальных высказываний с разных точек зрения. Это значительно стимулирует раннее участие.",
-    maxDiffSeedDescription:
+    prioritizationSeedDescription:
       "Для приоритизации требуется как минимум 2 высказывания. Для удобной работы рекомендуем добавить от 10 до 25.",
     addStatementShortcut:
       "Во время ввода нажмите Shift + Enter, чтобы начать новое высказывание.",
-    needMinimumForMaxDiff:
+    needMinimumForPrioritization:
       "Для приоритизации требуется как минимум 2 высказывания.",
     addOpinion: "Добавить высказывание",
     opinionCannotBeEmpty: "Высказывание не может быть пустым",
@@ -590,7 +562,6 @@ export const seedOpinionsTranslations: Record<
     opinionExceedsLimit:
       "Высказывание превышает лимит в {limit} символов ({count}/{limit})",
     opinionDuplicate: "Это высказывание дублируется",
-    errorCreatingConversation: "Ошибка при создании нового обсуждения",
     githubSyncTitle: "Элементы из GitHub",
     githubSyncDescription:
       "Эти элементы будут синхронизироваться из задач GitHub. Здесь их нельзя редактировать; управляйте ими в GitHub.",

@@ -15,6 +15,7 @@ import {
 } from "src/utils/analysis/analysisRoute";
 import type { AnalysisData } from "src/utils/api/comment/comment";
 import { useAnalysisQuery } from "src/utils/api/comment/useCommentQueries";
+import { isCommunityResultsRestricted } from "src/utils/api/communityResults";
 import { useConversationQuery } from "src/utils/api/post/useConversationQuery";
 import { useSurveyResultsAggregatedQuery } from "src/utils/api/survey/useSurveyQueries";
 import { getDisplayPolisClusters } from "src/utils/component/opinion";
@@ -111,6 +112,11 @@ export function useConversationReport({
 
   const surveyDisplayMode = ref<SurveyResultsDisplayMode>("suppressed");
   const allStatementsOrder = ref<ReportAllStatementsOrder>("newest");
+  const resultsRestricted = computed(
+    () =>
+      isCommunityResultsRestricted(analysisQuery.error.value) ||
+      isCommunityResultsRestricted(surveyResultsQuery.error.value)
+  );
 
   const liveReportFrame = computed<ReportFrame | undefined>(() => {
     const conversation = conversationQuery.data.value?.conversationData;
@@ -119,6 +125,7 @@ export function useConversationReport({
     const surveyResults = surveyResultsQuery.data.value;
 
     if (
+      resultsRestricted.value ||
       conversation === undefined ||
       conversationDisplayContent === undefined ||
       analysis === undefined ||
@@ -242,10 +249,25 @@ export function useConversationReport({
   });
   const itemsPerPage = ref(REPORT_ITEMS_PER_CAPTURE_PAGE);
 
-  const { downloadAsZip, downloadAsPdf, isGeneratingZip, isGeneratingPdf } =
-    useReportDownload({
-      fileName: reportFileName,
-    });
+  const {
+    downloadAsZip,
+    downloadAsPdf,
+    isGeneratingZip,
+    isGeneratingPdf,
+    cancelDownload,
+  } = useReportDownload({
+    fileName: reportFileName,
+  });
+  watch(
+    hasData,
+    (available) => {
+      if (!available) {
+        frozenReportFrame.value = undefined;
+        cancelDownload();
+      }
+    },
+    { flush: "sync" }
+  );
   const isPreparingReportExport = ref(false);
   const isGeneratingReport = computed(
     () =>
@@ -256,7 +278,7 @@ export function useConversationReport({
 
   function buildCaptures(): Array<{ element: HTMLElement; name: string }> {
     const report = analysisReportRef.value;
-    if (report === null) return [];
+    if (report === null || frozenReportFrame.value === undefined) return [];
 
     const captures: Array<{ element: HTMLElement; name: string }> = [];
     if (report.summaryRef?.isConnected) {
@@ -386,6 +408,7 @@ export function useConversationReport({
     allItems,
     reportSurveyRows,
     showSurveyToggle,
+    resultsRestricted,
     hasData,
     analysisReportRef,
     itemsPerPage,

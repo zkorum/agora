@@ -10,8 +10,7 @@
         </template>
         <template #right>
           <PrimeButton
-            :label="submitButtonLabel"
-            :loading="isSubmitButtonLoading"
+            :label="t('nextButton')"
             class="next-button"
             @click="onSubmit()"
           />
@@ -29,6 +28,11 @@
         :external-source-config="conversationDraft.externalSourceConfig"
         :project-context="undefined"
         project-context-title-mode="original"
+      />
+
+      <ParticipantStatementsSetting
+        v-model="participantStatements"
+        :disabled="isNavigatingAway"
       />
 
       <!-- GitHub-linked: show read-only preview (items will sync from GitHub) -->
@@ -77,12 +81,16 @@
       <!-- Manual: Add Seed Opinions Section -->
       <div v-else class="seed-opinions-section">
         <div class="section-title">
-          {{ isMaxDiffDraft ? t("addMaxDiffItems") : t("addSeedOpinions") }}
+          {{
+            isPrioritizingDraft
+              ? t("addPrioritizationItems")
+              : t("addSeedOpinions")
+          }}
         </div>
         <p class="section-description">
           {{
-            isMaxDiffDraft
-              ? t("maxDiffSeedDescription")
+            isPrioritizingDraft
+              ? t("prioritizationSeedDescription")
               : t("seedOpinionsDescription")
           }}
         </p>
@@ -91,7 +99,7 @@
           v-model="conversationDraft.seedOpinions"
           :suggestion-context="conversationDraft"
           :existing-opinions="[]"
-          :disabled="isSubmitButtonLoading || isNavigatingAway"
+          :disabled="isNavigatingAway"
           :edit-conversation-route="{ name: '/conversation/new/create/' }"
           @login-required="showLoginDialog = true"
           @edit-conversation="handleBack"
@@ -100,7 +108,6 @@
     </div>
 
     <NewConversationRouteGuard
-      ref="routeGuard"
       :allowed-routes="[
         '/conversation/new/create/',
         '/conversation/new/survey/',
@@ -127,6 +134,7 @@ import BackButton from "src/components/navigation/buttons/BackButton.vue";
 import DefaultMenuBar from "src/components/navigation/header/DefaultMenuBar.vue";
 import NewConversationLayout from "src/components/newConversation/NewConversationLayout.vue";
 import NewConversationRouteGuard from "src/components/newConversation/NewConversationRouteGuard.vue";
+import ParticipantStatementsSetting from "src/components/newConversation/ParticipantStatementsSetting.vue";
 import SeedOpinionEditor from "src/components/newConversation/SeedOpinionEditor.vue";
 import {
   type SeedOpinionsTranslations,
@@ -134,14 +142,10 @@ import {
 } from "src/components/newConversation/SeedOpinions.i18n";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import { useConversationDraft } from "src/composables/conversation/draft";
-import { useCreateSurveyAccess } from "src/composables/conversation/useCreateSurveyAccess";
-import type { SeedOpinionCreateFailure } from "src/composables/conversation/usePublishConversationDraft";
-import { usePublishConversationDraft } from "src/composables/conversation/usePublishConversationDraft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import { validateRichTextInput } from "src/shared/richText";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
-import { useMaxDiffApi } from "src/utils/api/maxdiff/maxdiff";
+import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import {
   isHistoryBackToPath,
   navigateBackOrReplace,
@@ -161,28 +165,28 @@ const router = useRouter();
 const { showNotifyMessage } = useNotify();
 
 // Use composable for validation and draft management (with syncToStore: true since we're in create flow)
-const { validateForReview, isDraftModified, resetDraft } = useConversationDraft(
-  { syncToStore: true }
-);
+const {
+  validateForReview,
+  isDraftModified,
+  resetDraft,
+  participantStatements,
+} = useConversationDraft({ syncToStore: true });
 const { conversationDraft } = storeToRefs(useNewPostDraftsStore());
-const isMaxDiffDraft = computed(
+const isPrioritizingDraft = computed(
   () =>
-    conversationDraft.value.conversationType === "ranking" &&
-    conversationDraft.value.rankingMode === "bws"
+    conversationDraft.value.conversationType === "prioritizing" &&
+    conversationDraft.value.prioritizationType === "comparisons"
 );
 
-const { previewGitHubIssues } = useMaxDiffApi();
-const { publishConversationDraft } = usePublishConversationDraft();
+const { previewGitHubIssues } = useComparisonApi();
 const showLoginDialog = ref(false);
-const isSubmitButtonLoading = ref(false);
 const isNavigatingAway = ref(false);
 
 const seedEditor = ref<InstanceType<typeof SeedOpinionEditor>>();
-const routeGuard = ref<{ unlockRoute: () => void } | undefined>(undefined);
 
 async function handleBack(event: MouseEvent): Promise<void> {
   event.preventDefault();
-  if (isSubmitButtonLoading.value) return;
+  if (isNavigatingAway.value) return;
   isNavigatingAway.value = true;
 
   const fallbackRoute = { name: "/conversation/new/create/" } as const;
@@ -209,13 +213,6 @@ const githubPreviewItems = ref<GitHubPreviewItem[]>([]);
 const { t } = useComponentI18n<SeedOpinionsTranslations>(
   seedOpinionsTranslations
 );
-const { isSurveyCreationAllowed, refreshSurveyCreationAccess } =
-  useCreateSurveyAccess();
-const submitButtonLabel = computed(() => {
-  return isSurveyCreationAllowed.value === true
-    ? t("nextButton")
-    : t("publishButton");
-});
 
 onMounted(async () => {
   await nextTick();
@@ -227,8 +224,6 @@ onMounted(async () => {
     await router.replace({ name: "/conversation/new/create/" });
     return;
   }
-
-  await refreshSurveyCreationAccess();
 
   // Fetch GitHub preview if this is a GitHub-linked conversation
   if (conversationDraft.value.externalSourceConfig !== null) {
@@ -272,29 +267,20 @@ function validateSeedOpinions(): boolean {
     return true;
   }
 
-  const validationResults = conversationDraft.value.seedOpinions.map((html) =>
-    validateRichTextInput({ htmlString: html, mode: "opinion" })
-  );
-  const visibleOpinionCount = validationResults.filter(
-    (result) => result.success || result.reason !== "plain_text_empty"
-  ).length;
-
-  if (isMaxDiffDraft.value && visibleOpinionCount < 2) {
-    showNotifyMessage(t("needMinimumForMaxDiff"));
+  if (seedEditor.value?.validate() !== true) return false;
+  if (
+    isPrioritizingDraft.value &&
+    conversationDraft.value.seedOpinions.length < 2
+  ) {
+    showNotifyMessage(t("needMinimumForPrioritization"));
     return false;
   }
 
-  return seedEditor.value?.validate() === true;
-}
-
-function showSeedOpinionFailure(failure: SeedOpinionCreateFailure): void {
-  seedEditor.value?.showFailure(failure);
+  return true;
 }
 
 async function onSubmit() {
-  if (isSubmitButtonLoading.value) {
-    return;
-  }
+  if (isNavigatingAway.value) return;
 
   if (!isLoggedIn.value) {
     showLoginDialog.value = true;
@@ -305,34 +291,8 @@ async function onSubmit() {
     return;
   }
 
-  isSubmitButtonLoading.value = true;
-  const canCreateSurvey = await refreshSurveyCreationAccess();
-
-  if (canCreateSurvey) {
-    routeGuard.value?.unlockRoute();
-    isNavigatingAway.value = true;
-    await nextTick();
-    await router.push({
-      name: "/conversation/new/survey/",
-    });
-    return;
-  }
-
-  const wasPublished = await publishConversationDraft({
-    conversationDraft: conversationDraft.value,
-    surveyConfig: null,
-    invalidSurveyMessage: t("errorCreatingConversation"),
-    defaultErrorMessage: t("errorCreatingConversation"),
-    onSeedOpinionFailure: showSeedOpinionFailure,
-    beforeSuccessNavigation: () => {
-      routeGuard.value?.unlockRoute();
-      isNavigatingAway.value = true;
-    },
-  });
-
-  if (!wasPublished) {
-    isSubmitButtonLoading.value = false;
-  }
+  isNavigatingAway.value = true;
+  await router.push({ name: "/conversation/new/survey/" });
 }
 </script>
 

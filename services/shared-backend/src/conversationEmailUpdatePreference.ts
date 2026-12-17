@@ -72,7 +72,7 @@ export function buildConversationEmailPreferenceCondition({
         choiceAtOrBefore === undefined
             ? sqlAnd([
                   isNull(
-                      conversationEmailUpdateUserConversationPreferenceTable.userId,
+                      conversationEmailUpdateUserConversationPreferenceTable.enabled,
                   ),
                   eq(
                       conversationEmailUpdateUserProjectPreferenceTable.enabled,
@@ -81,8 +81,17 @@ export function buildConversationEmailPreferenceCondition({
               ])
             : sqlAnd([
                   isNull(
-                      conversationEmailUpdateUserConversationPreferenceTable.userId,
+                      conversationEmailUpdateUserConversationPreferenceTable.enabled,
                   ),
+                  sqlOr([
+                      isNull(
+                          conversationEmailUpdateUserConversationPreferenceTable.userId,
+                      ),
+                      lte(
+                          conversationEmailUpdateUserConversationPreferenceTable.choiceAt,
+                          choiceAtOrBefore,
+                      ),
+                  ]),
                   eq(
                       conversationEmailUpdateUserProjectPreferenceTable.enabled,
                       true,

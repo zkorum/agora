@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from agora_analysis_worker_shared.db import ClaimedWorkItem, persist_survey_aggregate_snapshots
 from agora_analysis_worker_shared.generated_models import (
+    AnalysisSnapshot,
     Base,
     SurveyAggregateOption,
     SurveyAggregateQuestion,
@@ -28,16 +30,21 @@ from agora_analysis_worker_shared.survey_aggregates import (
 )
 
 
-@pytest.mark.parametrize("scenario", ["free_text", "empty", "no_options", "choice", "mixed"])
+@pytest.mark.parametrize("scenario", ["selection", "empty", "no_options", "choice", "mixed"])
 def test_survey_aggregates_commit_without_default_row_inserts(
     monkeypatch: pytest.MonkeyPatch,
-    scenario: Literal["free_text", "empty", "no_options", "choice", "mixed"],
+    scenario: Literal["selection", "empty", "no_options", "choice", "mixed"],
 ) -> None:
     engine = create_engine("sqlite:///:memory:")
     metadata = MetaData()
     Base.metadata.tables["conversation_export_disclosure"].to_metadata(metadata)
     Base.metadata.tables["survey_export_answer"].to_metadata(metadata)
     for name in (
+        "analysis_snapshot",
+        "analysis_input_baseline",
+        "conversation",
+        "survey_choice_capture",
+        "survey_choice_capture_source",
         "survey_aggregate_snapshot",
         "survey_aggregate_question",
         "survey_aggregate_option",
@@ -45,32 +52,34 @@ def test_survey_aggregates_commit_without_default_row_inserts(
     ):
         table = Base.metadata.tables[name].to_metadata(metadata)
         # Generated models omit PostgreSQL timestamp defaults; reproduce those in SQLite.
-        table.c.created_at.server_default = DefaultClause(func.current_timestamp())
+        if "created_at" in table.c:
+            table.c.created_at.server_default = DefaultClause(func.current_timestamp())
     metadata.create_all(engine)
 
-    free_text_question = SurveyQuestionSnapshot(
+    choice_question = SurveyQuestionSnapshot(
         id=1,
         slug_id="question",
         display_order=1,
-        question_type=SurveyQuestionType.free_text,
-        question_text="What do you think?",
+        question_type=SurveyQuestionType.choice,
+        question_text="Pick one",
         is_required=False,
         is_public_aggregate_suppression_enabled=True,
         current_semantic_version=1,
-        constraints={},
-        options=[],
+        constraints={"type": "choice", "minSelections": 1, "maxSelections": 1},
+        options=[
+            SurveyOptionSnapshot(
+                id=1, slug_id="option01", display_order=1, option_text="A", content_id=99
+            )
+        ],
     )
-    choice_question = replace(
-        free_text_question,
-        question_type=SurveyQuestionType.choice,
-        options=[SurveyOptionSnapshot(id=1, slug_id="option01", display_order=1, option_text="A")],
-    )
-    config = SurveyConfigSnapshot(id=1, current_revision=1, is_optional=True, questions=[])
-    configs = {10: replace(config, questions=[free_text_question])}
+    config = SurveyConfigSnapshot(id=1, current_revision=1, questions=[])
+    configs = {10: config}
     expected_questions = 0
     expected_options = 0
-    if scenario == "empty":
-        configs[10] = config
+    if scenario == "selection":
+        configs[10] = replace(config, questions=[choice_question])
+        expected_questions = 1
+        expected_options = 1
     elif scenario == "no_options":
         configs[10] = replace(config, questions=[replace(choice_question, options=[])])
         expected_questions = 1
@@ -89,9 +98,9 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         return {conversation_id: configs[conversation_id] for conversation_id in conversation_ids}
 
     def fetch_responses(
-        _session: Session, *, conversation_ids: list[int]
+        _session: Session, *, conversation_ids: list[int], population: tuple[tuple[int, UUID], ...]
     ) -> dict[int, list[SurveyResponseSnapshot]]:
-        if scenario == "free_text":
+        if scenario == "selection":
             return {
                 10: [
                     SurveyResponseSnapshot(
@@ -103,9 +112,8 @@ def test_survey_aggregates_commit_without_default_row_inserts(
                                 question_id=1,
                                 answered_question_semantic_version=1,
                                 answer_id=person,
-                                option_slug_ids=[],
-                                text_value_plain_text=None,
-                                text_value_html="<p>First &amp; second</p><p>Third</p>",
+                                option_slug_ids=["option01"],
+                                selections={"option01": person},
                             )
                         },
                     )
@@ -132,13 +140,26 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         for conversation_id in configs
     ]
     with Session(engine) as session:
+        for cid in configs:
+            session.add(
+                AnalysisSnapshot(
+                    id=cid,
+                    conversation_id=cid,
+                    input_snapshot_id=cid,
+                    data_generation=1,
+                    computed_at=datetime.now(UTC),
+                    created_at=datetime.now(UTC),
+                )
+            )
+        session.flush()
         snapshot_ids = persist_survey_aggregate_snapshots(
             session,
             claims=claims,
-            snapshot_id_by_conversation_id={conversation_id: 1 for conversation_id in configs},
+            snapshot_id_by_conversation_id={cid: cid for cid in configs},
             populations_by_conversation_id={
                 conversation_id: SurveyAggregatePopulation(
-                    participant_ids=frozenset({UUID(int=1)}), group_memberships=()
+                    local_index_by_user_id={UUID(int=1): 0} if scenario == "selection" else {},
+                    group_memberships=(),
                 )
                 for conversation_id in configs
             },
@@ -146,10 +167,11 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         session.commit()
 
     with Session(engine) as session:
-        if scenario == "free_text":
+        if scenario == "selection":
             saved = session.scalars(select(SurveyExportAnswer)).one()
             assert saved.response_id == 1
-            assert saved.answer_text == "First & second\nThird"
+            assert saved.option_content_id == 99
+            assert saved.option_selection_id == 1
         assert set(snapshot_ids) == set(configs)
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == len(
             configs
@@ -163,11 +185,14 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         results = session.scalars(select(SurveyAggregateResult)).all()
         assert len(results) == expected_options
         for result in results:
-            assert result.full_count == 0
-            assert result.full_percentage is None
+            assert result.full_count == (1 if scenario == "selection" else 0)
+            assert result.full_percentage == (100 if scenario == "selection" else None)
             assert result.candidate_id is None
             assert result.group_id is None
         for question in session.scalars(select(SurveyAggregateQuestion)):
             expected_conversation_id = 20 if scenario == "mixed" else 10
-            assert question.survey_aggregate_snapshot_id == snapshot_ids[expected_conversation_id]
+            aggregate = session.get_one(
+                SurveyAggregateSnapshot, snapshot_ids[expected_conversation_id]
+            )
+            assert question.capture_id == aggregate.survey_choice_capture_id
     engine.dispose()

@@ -22,7 +22,7 @@
               :show-toolbar="true"
               :single-line="false"
               :disabled="disabled"
-              :max-length="maxLengthOpinion"
+              :max-length="maxLength"
               :submit-on-shift-enter="true"
               min-height="3rem"
               @update:model-value="
@@ -69,7 +69,6 @@ import Card from "primevue/card";
 import ZKConfirmDialog from "src/components/ui-library/ZKConfirmDialog.vue";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { htmlToCountedText } from "src/shared/richText";
-import { MAX_LENGTH_OPINION } from "src/shared/shared";
 import { defineAsyncComponent, ref, watch } from "vue";
 
 import {
@@ -86,6 +85,7 @@ defineOptions({
 
 const props = defineProps<{
   modelValue: string;
+  maxLength: number;
   errorMessage: string | undefined;
   isActive: boolean;
   disabled: boolean;
@@ -98,8 +98,6 @@ const emit = defineEmits<{
   (e: "blur"): void;
   (e: "addNext"): void;
 }>();
-
-const maxLengthOpinion = MAX_LENGTH_OPINION;
 
 const Editor = defineAsyncComponent(
   () => import("src/components/editor/Editor.vue")

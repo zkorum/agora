@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { z } from "zod";
@@ -35,7 +35,8 @@ type Operation =
     | "Drizzle delete"
     | "SQLAlchemy delete"
     | "Python .delete"
-    | "Historical migration modified";
+    | "Historical migration modified"
+    | "Approved retirement migration modified";
 export interface SourceFinding {
     readonly line: number;
     readonly operation: Operation;
@@ -48,6 +49,10 @@ export function isProductionSource(path: string): boolean {
     const normalized = path.replaceAll("\\", "/");
     return (
         !normalized.split("/").some((part) => ignoredDirectories.has(part)) &&
+        // Local Vite caches, app builds and browser reports contain bundled JS.
+        !/^services\/app\/(?:\.local|\.netlify|build|storybook-static|playwright-report|test-results)(?:\/|$)/.test(
+            normalized,
+        ) &&
         !/\.(test|spec)\./.test(normalized) &&
         !/^services\/[^/]+\/(?:tests|test)(?:\/|$)/.test(normalized) &&
         !/(^|\/)test_[^/]+\.py$/.test(normalized) &&
@@ -85,12 +90,41 @@ export async function loadHistoricalMigrationHashes(): Promise<
     return new Map(Object.entries(schema.parse(JSON.parse(source))));
 }
 
+// Pin each approved retirement in full rather than exempting a table or operation.
+const approvedRetirementHashes = new Map([
+    [
+        "services/api/database/flyway/V0119__retire_zupass.sql",
+        "178bd7ad290f429453a68683ae488f58fa4a5cded6fce9760a1f5b364745b8b8",
+    ],
+    [
+        "services/api/database/flyway/V0121__20261208232956_retire_user_mute_preference.sql",
+        "3945853ec4deaa87ff6346e69cfed9337c1aebb2fa065a3b24e55749c970e0b8",
+    ],
+    [
+        "services/api/database/flyway/V0123.2__remove_survey_free_text_data.sql",
+        "346b11788e537a68e443cb9a9cc7d2e36dc5e3956880f46e4c903130e945f9da",
+    ],
+    [
+        "services/api/database/flyway/V0124__20261209173739_lumpy_pretty_boy.sql",
+        "26ab3b76b239f01b88519ad9fa6fc3fdafc858a418cc81138d76596580b481cd",
+    ],
+]);
+
+export function getApprovedRetirementFinding(
+    source: PolicySource,
+): SourceFinding | undefined {
+    return createHash("sha256").update(source.source).digest("hex") ===
+        approvedRetirementHashes.get(source.path)
+        ? undefined
+        : { line: 1, operation: "Approved retirement migration modified" };
+}
+
 function hasDeleteResult(type: ts.Type): boolean {
     if (type.isUnionOrIntersection()) return type.types.some(hasDeleteResult);
     const symbol = type.getSymbol();
     return (
         symbol !== undefined &&
-        /^(?:Pg|MySql|SQLite)Delete/.test(symbol.name) &&
+        /^(?:Pg|MySql|SQLite)(?:Async|Sync|Effect)?Delete/.test(symbol.name) &&
         symbol.declarations?.some((declaration) =>
             declaration
                 .getSourceFile()
@@ -199,6 +233,18 @@ export function inspectTypeScript({
             !isCompoundString(node.parent) &&
             !ts.isLiteralTypeNode(node.parent)
         ) {
+            // A literal compared to a statement (e.g. to reject it during
+            // migration packaging) only produces a boolean. Still inspect
+            // calls and constructed SQL on either side of the comparison.
+            if (
+                ts.isStringLiteral(node) &&
+                ts.isBinaryExpression(node.parent) &&
+                (node.parent.operatorToken.kind ===
+                    ts.SyntaxKind.EqualsEqualsEqualsToken ||
+                    node.parent.operatorToken.kind ===
+                        ts.SyntaxKind.ExclamationEqualsEqualsToken)
+            )
+                return;
             const literal = getStringExpression({
                 node,
                 checker,
@@ -315,19 +361,7 @@ async function collectSources(directory: string): Promise<string[]> {
     return paths;
 }
 
-export async function checkRepository(): Promise<PolicyFinding[]> {
-    const paths = [
-        ...(await collectSources(resolve(repositoryRoot, "services"))),
-        ...(await collectSources(resolve(repositoryRoot, "scripts"))),
-    ];
-    const sources = await Promise.all(
-        paths.map(
-            async (path): Promise<PolicySource> => ({
-                path,
-                source: await readFile(path, "utf8"),
-            }),
-        ),
-    );
+function compilerOptions(): ts.CompilerOptions {
     const config = ts.readConfigFile(
         resolve(repositoryRoot, "services/api/tsconfig.json"),
         (path) => ts.sys.readFile(path),
@@ -350,7 +384,7 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
                 )
                 .join("\n"),
         );
-    const options: ts.CompilerOptions = {
+    return {
         ...parsed.options,
         allowJs: true,
         noEmit: true,
@@ -359,39 +393,41 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             "*": [resolve(repositoryRoot, "services/api/node_modules/*")],
         },
     };
-    const scripts = sources
-        .filter((source) =>
-            /\.(ts|tsx|js|mjs|cjs|vue|svelte)$/.test(source.path),
-        )
-        .map((source) => ({
-            ...source,
-            virtualPath: /\.(vue|svelte)$/.test(source.path)
-                ? `${source.path}.ts`
-                : source.path,
-            script: /\.(vue|svelte)$/.test(source.path)
-                ? embeddedScript(source.source)
-                : source.source,
-        }));
-    const virtualSources = new Map(
-        scripts.map((source) => [source.virtualPath, source.script]),
+}
+
+function inspectScripts({
+    sources,
+    options,
+}: {
+    sources: PolicySource[];
+    options: ts.CompilerOptions;
+}): PolicyFinding[] {
+    const scripts = new Map(
+        sources.map(({ path, source }) => {
+            const component = /\.(vue|svelte)$/.test(path);
+            return [
+                component ? `${path}.ts` : path,
+                { path, script: component ? embeddedScript(source) : source },
+            ];
+        }),
     );
     const host = ts.createCompilerHost(options);
     const getSourceFile = host.getSourceFile.bind(host);
     host.getSourceFile = (path, version, onError, fresh) => {
-        const source = virtualSources.get(path);
+        const source = scripts.get(path);
         return source === undefined
             ? getSourceFile(path, version, onError, fresh)
-            : ts.createSourceFile(path, source, version, true);
+            : ts.createSourceFile(path, source.script, version, true);
     };
     const program = ts.createProgram({
-        rootNames: scripts.map((source) => source.virtualPath),
+        rootNames: [...scripts.keys()],
         options,
         host,
     });
     const checker = program.getTypeChecker();
     const findings: PolicyFinding[] = [];
-    for (const script of scripts) {
-        const sourceFile = program.getSourceFile(script.virtualPath);
+    for (const [virtualPath, script] of scripts) {
+        const sourceFile = program.getSourceFile(virtualPath);
         if (sourceFile === undefined)
             throw new Error(`Policy check could not parse ${script.path}`);
         const errors = program.getSyntacticDiagnostics(sourceFile);
@@ -406,6 +442,39 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             })),
         );
     }
+    return findings;
+}
+
+export async function checkRepository(): Promise<PolicyFinding[]> {
+    const paths = [
+        ...(await collectSources(resolve(repositoryRoot, "services"))),
+        ...(await collectSources(resolve(repositoryRoot, "scripts"))),
+    ];
+    const sources = await Promise.all(
+        paths.map(
+            async (path): Promise<PolicySource> => ({
+                path,
+                source: await readFile(path, "utf8"),
+            }),
+        ),
+    );
+    // TypeScript retains inferred types for the lifetime of a program. Analyze
+    // each service with its imports rather than keeping all client SDKs alive.
+    const services = new Map<string, PolicySource[]>();
+    for (const source of sources) {
+        if (/\.(py|sql)$/.test(source.path)) continue;
+        const [root, service] = relative(repositoryRoot, source.path).split(
+            sep,
+        );
+        const key = root === "services" ? service : root;
+        const group = services.get(key);
+        if (group) group.push(source);
+        else services.set(key, [source]);
+    }
+    const options = compilerOptions();
+    const findings = [...services.values()].flatMap((sources) =>
+        inspectScripts({ sources, options }),
+    );
     findings.push(
         ...inspectPython(
             sources.filter((source) => source.path.endsWith(".py")),
@@ -419,7 +488,11 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             ...source,
             path: relative(repositoryRoot, source.path).replaceAll("\\", "/"),
         };
-        if (hashes.has(normalized.path)) {
+        if (approvedRetirementHashes.has(normalized.path)) {
+            const changed = getApprovedRetirementFinding(normalized);
+            if (changed !== undefined)
+                findings.push({ ...changed, path: source.path });
+        } else if (hashes.has(normalized.path)) {
             const changed = getHistoricalMigrationFinding({
                 source: normalized,
                 hashes,
@@ -446,6 +519,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (findings.length > 0) process.exitCode = 1;
     else
         console.info(
-            "Soft-delete policy passed: production database hard deletes are confined to the deletion worker.",
+            "Soft-delete policy passed: migration exceptions are hash-pinned; application hard deletes are confined to the deletion worker.",
         );
 }

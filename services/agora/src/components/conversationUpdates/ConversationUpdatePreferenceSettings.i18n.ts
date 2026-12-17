@@ -7,6 +7,7 @@ export interface ConversationUpdatePreferenceSettingsTranslations {
   searchLabel: string;
   tryAgain: string;
   receiveEmailUpdates: string;
+  confirmResume: string;
   updatesOnDescription: string;
   updatesPausedDescription: string;
   empty: string;
@@ -26,6 +27,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
   ConversationUpdatePreferenceSettingsTranslations
 > = {
   en: {
+    confirmResume: "Resume delivery for all your enabled subscriptions?",
     sectionDescription:
       "Occasional email updates from facilitators keep you informed about selected projects and conversations and invite you to participate again. No advertising, fundraising, political campaigning, or unrelated promotion.",
     preferenceHierarchyDescription:
@@ -54,6 +56,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "Couldn’t save your email update preference.",
   },
   de: {
+    confirmResume: "Versand für alle aktiven Abonnements fortsetzen?",
     sectionDescription:
       "Gelegentliche E-Mail-Updates von Moderationsleitern informieren Sie über ausgewählte Projekte und Diskussionen und laden Sie erneut zur Teilnahme ein. Keine Werbung, Spendenaufrufe, politische Kampagnen oder nicht verwandte Promotion.",
     preferenceHierarchyDescription:
@@ -83,6 +86,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
       "Die Speicherung Ihrer E-Mail-Update-Präferenz war nicht möglich.",
   },
   hi: {
+    confirmResume: "क्या आपकी सभी सक्रिय सदस्यताओं के लिए ईमेल फिर शुरू करें?",
     sectionDescription:
       "संचालकों से कभी-कभार ईमेल अपडेट आपको चुनी हुई परियोजनाओं और चर्चाओं के बारे में सूचित रखते हैं और आपको फिर से भाग लेने के लिए आमंत्रित करते हैं। कोई विज्ञापन, धन उगाही, राजनीतिक अभियान, या असंबंधित प्रचार नहीं।",
     preferenceHierarchyDescription:
@@ -110,6 +114,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "आपकी ईमेल अपडेट प्राथमिकता सहेजी नहीं जा सकी।",
   },
   es: {
+    confirmResume: "¿Reanudar los envíos de todas tus suscripciones activas?",
     sectionDescription:
       "Las novedades ocasionales por correo de quienes facilitan los proyectos y las conversaciones le permiten mantenerse al día y le invitan a volver a participar. Sin publicidad, recaudación de fondos, campañas políticas ni promociones no relacionadas.",
     preferenceHierarchyDescription:
@@ -141,6 +146,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
       "No se pudo guardar su preferencia de seguimiento por correo.",
   },
   fr: {
+    confirmResume: "Reprendre l’envoi pour tous vos abonnements actifs ?",
     sectionDescription:
       "Les nouvelles occasionnelles par e-mail des facilitateurs vous tiennent informé des projets et conversations sélectionnés et vous invitent à participer à nouveau. Sans publicité, appel aux dons, campagne politique ni promotion sans rapport.",
     preferenceHierarchyDescription:
@@ -172,6 +178,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
       "Impossible d’enregistrer votre préférence de suivi par e-mail.",
   },
   "zh-Hant": {
+    confirmResume: "要恢復所有已啟用訂閱的郵件傳送嗎？",
     sectionDescription:
       "協作者傳送的不定期電子郵件動態，讓你掌握所選專案和對話的消息並再次參與。不包含廣告、募款、政治宣傳或無關推廣。",
     preferenceHierarchyDescription:
@@ -196,6 +203,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "無法儲存你的電子郵件更新偏好。",
   },
   "zh-Hans": {
+    confirmResume: "要恢复所有已启用订阅的邮件发送吗？",
     sectionDescription:
       "协作者发送的不定期邮件动态，让你掌握所选项目和对话的消息并再次参与。不包含广告、募款、政治宣传或无关推广。",
     preferenceHierarchyDescription:
@@ -220,6 +228,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "无法保存你的电子邮件更新偏好。",
   },
   ja: {
+    confirmResume: "有効なすべての購読について配信を再開しますか？",
     sectionDescription:
       "ファシリテーターから届く不定期のメール更新で、選択したプロジェクトや会話の情報を確認し、再び参加できます。広告、資金集め、政治運動、無関係な宣伝は含まれません。",
     preferenceHierarchyDescription:
@@ -245,6 +254,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "メール更新設定を保存できませんでした。",
   },
   ar: {
+    confirmResume: "هل تريد استئناف الإرسال لجميع اشتراكاتك المفعّلة؟",
     sectionDescription:
       "تبقيك تحديثات البريد الإلكتروني العرضية من الميسّرين على اطلاع بالمشاريع والمحادثات المحددة وتدعوك للمشاركة مجددًا. لا إعلانات أو جمع تبرعات أو حملات سياسية أو ترويج غير ذي صلة.",
     preferenceHierarchyDescription:
@@ -271,6 +281,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "تعذر حفظ تفضيل تحديثات البريد الإلكتروني.",
   },
   fa: {
+    confirmResume: "ارسال برای همهٔ اشتراک‌های فعال شما از سر گرفته شود؟",
     sectionDescription:
       "به‌روزرسانی‌های ایمیلی گاه‌به‌گاه تسهیل‌گران، شما را از پروژه‌ها و گفت‌وگوهای انتخاب‌شده باخبر می‌کند و برای مشارکت دوباره دعوت می‌کند. بدون تبلیغات، جمع‌آوری کمک مالی، کارزار سیاسی یا ترویج نامرتبط.",
     preferenceHierarchyDescription:
@@ -298,6 +309,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "تنظیم به‌روزرسانی ایمیلی شما ذخیره نشد.",
   },
   he: {
+    confirmResume: "לחדש את המשלוח לכל המינויים הפעילים שלך?",
     sectionDescription:
       "עדכונים מזדמנים בדוא״ל מהמנחים משאירים אתכם מעודכנים בפרויקטים ובשיחות שבחרתם ומזמינים אתכם להשתתף שוב. ללא פרסום, גיוס תרומות, תעמולה פוליטית או קידום שאינו קשור.",
     preferenceHierarchyDescription:
@@ -322,6 +334,8 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "לא ניתן לשמור את העדפת העדכונים בדוא״ל.",
   },
   ky: {
+    confirmResume:
+      "Бардык активдүү жазылууларыңыз боюнча каттарды кайра жөнөтөбүзбү?",
     sectionDescription:
       "Фасилитаторлордун маал-маалы менен келген электрондук каттары сизди тандалган долбоорлор жана талкуулар тууралуу кабардар кылып, кайра катышууга чакырат. Жарнама, каражат чогултуу, саясий үгүт же тиешеси жок илгерилетүү болбойт.",
     preferenceHierarchyDescription:
@@ -350,6 +364,7 @@ export const conversationUpdatePreferenceSettingsTranslations: Record<
     savePreferenceError: "Электрондук почта жаңыртуу жөндөөңүз сакталган жок.",
   },
   ru: {
+    confirmResume: "Возобновить отправку писем по всем активным подпискам?",
     sectionDescription:
       "Периодические письма от фасилитаторов помогают следить за выбранными проектами и обсуждениями и приглашают снова участвовать. Без рекламы, сбора средств, политической агитации и несвязанного продвижения.",
     preferenceHierarchyDescription:

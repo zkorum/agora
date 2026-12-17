@@ -1,12 +1,15 @@
 import Fastify from "fastify";
+import { serializerCompiler } from "fastify-type-provider-zod";
 import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApiLogPrivacy, logApiError } from "./privacy.js";
+import { identifyFailure } from "../shared-backend/dependencyDiagnostics.js";
 import { logSeedSuggestionEvent } from "../service/seedSuggestion.js";
 import { enqueueConversationForMathWork } from "../shared-backend/analysisScheduler.js";
 import type { Valkey } from "../shared-backend/valkey.js";
 import { VALKEY_QUEUE_KEYS } from "../shared-backend/valkeyQueues.js";
+import { Dto } from "../shared/types/dto.js";
 
 function captureServer() {
     const lines: string[] = [];
@@ -14,6 +17,7 @@ function captureServer() {
     const server = Fastify({
         logger: {
             level: "info",
+            base: { service: "api", environment: "test" },
             ...privacy.options,
             stream: {
                 write(line) {
@@ -36,7 +40,107 @@ function captureServer() {
 }
 
 describe("API logging privacy", () => {
-    it("retains a useful ticket-verification event without proof details", async () => {
+    it("separates invitation credential resolution from an explicit STS denial", async () => {
+        const capture = captureServer();
+        const cause = Object.assign(
+            new Error(
+                "private-session is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789012:role/private-role",
+            ),
+            {
+                name: "AccessDenied",
+                $metadata: { httpStatusCode: 403, attempts: 1 },
+            },
+        );
+        const error = Object.assign(
+            new Error("Invitation workload credentials unavailable", { cause }),
+            { name: "CredentialsProviderError" },
+        );
+        try {
+            logApiError({
+                logger: capture.server.log.child({
+                    service: "organization-invitation-email-worker",
+                }),
+                level: "warn",
+                event: { event: "dependency_failed" },
+                error: identifyFailure({
+                    error,
+                    dependency: "ses",
+                    operation: "ResolveCredentials",
+                    purpose: "invitation",
+                    region: "eu-west-1",
+                }),
+            });
+            expect(capture.records()[0]).toMatchObject({
+                service: "organization-invitation-email-worker",
+                environment: "test",
+                event: "dependency_failed",
+                err: {
+                    operation: "ResolveCredentials",
+                    category: "authentication",
+                    purpose: "invitation",
+                    causes: [
+                        {
+                            awsCode: "AccessDenied",
+                            statusCode: 403,
+                            deniedAction: "sts:AssumeRole",
+                            deniedResource: "role",
+                        },
+                    ],
+                },
+            });
+            expect(capture.lines.join("")).not.toMatch(
+                /private-|arn:|123456789012|ses:Send/,
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
+    it("emits generation totals without source text, model payloads or identifiers", async () => {
+        const capture = captureServer();
+        try {
+            const totals = {
+                outcome: "retry",
+                reason: "provider_unavailable",
+                calls: 2,
+                reservedTokens: 11000,
+                attemptCount: 1,
+                ageMs: 5123,
+            };
+            capture.server.log.info(
+                {
+                    gatheringToPolis: {
+                        ...totals,
+                        answer: "private-answer",
+                        draftId: "private-draft",
+                        providerResponse: "private-provider",
+                    },
+                },
+                "Gathering-to-Polis generation",
+            );
+            expect(capture.records()[0]).toMatchObject({
+                gatheringToPolis: totals,
+                msg: "Gathering-to-Polis generation",
+            });
+            expect(capture.lines.join("")).not.toContain("private-");
+        } finally {
+            await capture.server.close();
+        }
+    });
+    it("preserves the registered explicit replica-routing message", async () => {
+        const capture = captureServer();
+        try {
+            capture.server.log.info(
+                "Connected to read replica - explicit reads use replica, writes use primary",
+            );
+            expect(capture.records()).toHaveLength(1);
+            expect(capture.records()[0]?.msg).toBe(
+                "Connected to read replica - explicit reads use replica, writes use primary",
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
+    it("drops obsolete provider events without exposing proof details", async () => {
         const capture = captureServer();
         try {
             capture.server.log.info(
@@ -48,30 +152,26 @@ describe("API logging privacy", () => {
                 },
                 "[Zupass] Event ticket verified",
             );
-            expect(capture.records()[0]).toMatchObject({
-                event: "event_ticket_verified",
-                userId: "00000000-0000-4000-8000-000000000001",
-                msg: "[Zupass] Event ticket verified",
-            });
+            expect(capture.records()[0]).not.toHaveProperty("event");
+            expect(capture.records()[0]?.msg).not.toContain("Zupass");
             expect(capture.lines.join("")).not.toContain("private-");
         } finally {
             await capture.server.close();
         }
     });
 
-    it("labels unexpected ticket failures without exposing provider messages", async () => {
+    it("labels unexpected failures without exposing provider messages", async () => {
         const capture = captureServer();
         try {
             logApiError({
                 logger: capture.server.log,
                 level: "error",
-                event: { event: "event_ticket_verification_failed" },
+                event: { event: "application_error" },
                 error: new Error("private-proof-provider-error"),
             });
             expect(capture.records()[0]).toMatchObject({
                 level: 50,
-                event: "event_ticket_verification_failed",
-                msg: "[Zupass] Event ticket verification failed",
+                event: "application_error",
             });
             expect(capture.lines.join("")).not.toContain("private-");
         } finally {
@@ -371,7 +471,8 @@ describe("API logging privacy", () => {
                 err: {
                     type: "AccessDeniedException",
                     statusCode: 403,
-                    message: "Error details omitted",
+                    message: "AWS failure: AccessDeniedException",
+                    category: "authorization",
                 },
             });
             for (const secret of [
@@ -501,6 +602,82 @@ describe("API logging privacy", () => {
             });
         } finally {
             await capture.server.close();
+        }
+    });
+
+    it("explains a rejected project list in the backend stack without logging its values", async () => {
+        const { server, records, lines } = captureServer();
+        server.setSerializerCompiler(serializerCompiler);
+        server.post(
+            "/projects",
+            {
+                schema: {
+                    response: { 200: Dto.listProjectManagementResponse },
+                },
+            },
+            () => ({
+                projects: [
+                    {
+                        access: "managing",
+                        projectSlugId: "private-identifier-123",
+                        title: "private-title",
+                        directoryVisibility: "listed",
+                        managingOrganizationNames: [],
+                        managementOrganizationSlugIds: [],
+                        conversationCount: 0,
+                    },
+                ],
+            }),
+        );
+        try {
+            const response = await server.inject({
+                method: "POST",
+                url: "/projects",
+            });
+            expect(response.statusCode).toBe(500);
+            const failure = records().find((record) => record.level === 50);
+            expect(failure).toMatchObject({
+                req: { route: "/projects" },
+                err: { code: "FST_ERR_RESPONSE_SERIALIZATION" },
+            });
+            expect(failure).toHaveProperty(
+                "err.stack",
+                expect.stringContaining(
+                    "Response schema validation failed: projects[].projectSlugId invalid_format (expected 7-character identifier)",
+                ),
+            );
+            expect(lines.join("")).not.toContain("private-");
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("redacts dynamic response keys, patterns and custom validation text in wrapped errors", async () => {
+        const { server, records, lines } = captureServer();
+        try {
+            const serialize = serializerCompiler({
+                method: "POST",
+                url: "/example",
+                httpStatus: "200",
+                schema: z.record(
+                    z.string(),
+                    z.string().regex(/private-pattern/, "private-message"),
+                ),
+            });
+            try {
+                serialize({ "private-key": "private-value" });
+            } catch (cause) {
+                server.log.error(new Error("private-wrapper", { cause }));
+            }
+            expect(records()[0]).toHaveProperty(
+                "err.stack",
+                expect.stringContaining(
+                    "Response schema validation failed: [field] invalid_format",
+                ),
+            );
+            expect(lines.join("")).not.toContain("private-");
+        } finally {
+            await server.close();
         }
     });
 

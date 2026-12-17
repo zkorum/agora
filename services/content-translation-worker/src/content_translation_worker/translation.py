@@ -12,13 +12,15 @@ from google.oauth2.service_account import Credentials as ServiceAccountCredentia
 from pydantic import BaseModel, ConfigDict
 
 from content_translation_worker.generated_models import DisplayLanguageCode
+from content_translation_worker.html_translation_parts import HtmlTranslationParts
 from content_translation_worker.translation_model import (
     GoogleTranslationModel,
     build_google_translation_model_path,
 )
+from content_translation_worker.work_policy import translation_target_languages
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from google.auth.credentials import Credentials
 
@@ -41,10 +43,15 @@ DISPLAY_LANGUAGE_TO_GOOGLE_CODE = {
 }
 GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS = 30_000
 GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS = 25_000
+GOOGLE_TRANSLATE_MAX_REQUEST_ITEMS = 1024
 
 
 class ContentTranslationProviderError(RuntimeError):
     pass
+
+
+class NonRetryableTranslationError(ContentTranslationProviderError):
+    """The same provider input cannot succeed on an automatic retry."""
 
 
 @dataclass(frozen=True)
@@ -147,6 +154,34 @@ class ContentTranslationService(Protocol):
     ) -> list[ContentTranslationResult]: ...
 
 
+def _local_chinese_scripts(
+    *,
+    text_value: str,
+    source_language_code: str | None,
+    provider_target: DisplayLanguageCode,
+) -> list[LocalizedTranslationResult] | None:
+    if provider_target != DisplayLanguageCode.zh_hant or not _is_chinese_script_language_code(
+        source_language_code
+    ):
+        return None
+    # Keep the original script verbatim instead of round-tripping it through OpenCC.
+    return [
+        LocalizedTranslationResult(
+            display_language_code=language,
+            result=ContentTranslationResult(
+                translated_text=translate_chinese_script_with_opencc(
+                    text=text_value,
+                    source_language_code=source_language_code,
+                    target_language_code=language.value,
+                ),
+                source_raw_language_code=source_language_code,
+                source_language_provider=None,
+            ),
+        )
+        for language in translation_target_languages(provider_target)
+    ]
+
+
 def translate_text_for_claim_target(
     *,
     translation_service: ContentTranslationService,
@@ -154,41 +189,42 @@ def translate_text_for_claim_target(
     source_language_code: str | None,
     target_language_code: DisplayLanguageCode,
     mime_type: str,
+    check_active: Callable[[], None] | None = None,
 ) -> list[LocalizedTranslationResult]:
-    chinese_target = target_language_code in {
-        DisplayLanguageCode.zh_hans,
-        DisplayLanguageCode.zh_hant,
-    }
-    if chinese_target and _is_chinese_script_language_code(source_language_code):
-        source_is_simplified = source_language_code in {"zh-Hans", "zh-CN"}
-        other_script = translate_chinese_script_with_opencc(
-            text=text_value,
-            source_language_code="zh-Hans" if source_is_simplified else "zh-Hant",
-            target_language_code="zh-Hant" if source_is_simplified else "zh-Hans",
-        )
-        return [
-            LocalizedTranslationResult(
-                display_language_code=language,
-                result=ContentTranslationResult(
-                    translated_text=translated_text,
-                    source_raw_language_code=source_language_code,
-                    source_language_provider=None,
-                ),
-            )
-            for language, translated_text in (
-                (DisplayLanguageCode.zh_hant, other_script if source_is_simplified else text_value),
-                (DisplayLanguageCode.zh_hans, text_value if source_is_simplified else other_script),
-            )
-        ]
-    provider_target = DisplayLanguageCode.zh_hant if chinese_target else target_language_code
-    result = translation_service.translate_texts(
-        texts=[text_value],
+    provider_target = translation_target_languages(target_language_code)[0]
+    local = _local_chinese_scripts(
+        text_value=text_value,
         source_language_code=source_language_code,
-        target_language_code=provider_target.value,
-        mime_type=mime_type,
-    )[0]
+        provider_target=provider_target,
+    )
+    if local is not None:
+        return local
+    if mime_type == "text/html" and len(text_value) > GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS:
+        result = _translate_large_html(
+            service=translation_service,
+            document=text_value,
+            source_language=source_language_code,
+            target_language=provider_target,
+            check_active=check_active,
+        )
+    else:
+        results = translation_service.translate_texts(
+            texts=[text_value],
+            source_language_code=source_language_code,
+            target_language_code=provider_target.value,
+            mime_type=mime_type,
+        )
+        if len(results) != 1:
+            raise ContentTranslationProviderError("Unexpected translation count")
+        result = results[0]
+    return _localize_result(result=result, provider_target=provider_target)
+
+
+def _localize_result(
+    *, result: ContentTranslationResult, provider_target: DisplayLanguageCode
+) -> list[LocalizedTranslationResult]:
     localized = [LocalizedTranslationResult(display_language_code=provider_target, result=result)]
-    if chinese_target:
+    if provider_target == DisplayLanguageCode.zh_hant:
         localized.append(
             LocalizedTranslationResult(
                 display_language_code=DisplayLanguageCode.zh_hans,
@@ -204,6 +240,91 @@ def translate_text_for_claim_target(
             )
         )
     return localized
+
+
+def translate_plain_fields_for_claim_target(
+    *,
+    translation_service: ContentTranslationService,
+    fields: Sequence[tuple[str, str | None]],
+    target_language_code: DisplayLanguageCode,
+    check_active: Callable[[], None],
+) -> list[dict[DisplayLanguageCode, ContentTranslationResult]]:
+    """Batch one revision by source hint, retaining each field's position and detection."""
+    languages = translation_target_languages(target_language_code)
+    provider_target = languages[0]
+    translated: list[dict[DisplayLanguageCode, ContentTranslationResult]] = [{} for _ in fields]
+    groups: dict[str | None, list[_TranslationRequestItem]] = {}
+    for index, (text, source) in enumerate(fields):
+        check_active()
+        if not text.strip():
+            translated[index] = dict.fromkeys(languages, ContentTranslationResult(text, None, None))
+            continue
+        local = _local_chinese_scripts(
+            text_value=text, source_language_code=source, provider_target=provider_target
+        )
+        if local is not None:
+            translated[index] = {item.display_language_code: item.result for item in local}
+        else:
+            groups.setdefault(source, []).append(_TranslationRequestItem(index=index, text=text))
+
+    for source, items in groups.items():
+        for chunk in _translation_request_chunks(items):
+            check_active()
+            results = translation_service.translate_texts(
+                texts=chunk.texts,
+                source_language_code=source,
+                target_language_code=provider_target.value,
+                mime_type="text/plain",
+            )
+            check_active()
+            if len(results) != len(chunk.items):
+                raise ContentTranslationProviderError("Unexpected translation count")
+            for item, result in zip(chunk.items, results, strict=True):
+                localized = _localize_result(result=result, provider_target=provider_target)
+                if any(not entry.result.translated_text.strip() for entry in localized):
+                    raise ContentTranslationProviderError("Provider returned empty text")
+                translated[item.index] = {
+                    entry.display_language_code: entry.result for entry in localized
+                }
+    check_active()
+    return translated
+
+
+def _translate_large_html(
+    *,
+    service: ContentTranslationService,
+    document: str,
+    source_language: str | None,
+    target_language: DisplayLanguageCode,
+    check_active: Callable[[], None] | None,
+) -> ContentTranslationResult:
+    parts = HtmlTranslationParts(document, text_limit=GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS)
+    items = [_TranslationRequestItem(index=i, text=value) for i, value in enumerate(parts.texts)]
+    translated: list[str] = []
+    detected: set[str] = set()
+    for chunk in _translation_request_chunks(items):
+        if check_active is not None:
+            check_active()
+        results = service.translate_texts(
+            texts=chunk.texts,
+            source_language_code=source_language,
+            target_language_code=target_language.value,
+            mime_type="text/plain",
+        )
+        if len(results) != len(chunk.items):
+            raise ContentTranslationProviderError("Incomplete document translation")
+        for result in results:
+            if not result.translated_text.strip():
+                raise ContentTranslationProviderError("Empty document translation segment")
+            translated.append(result.translated_text)
+            if result.source_language_provider and result.source_raw_language_code:
+                detected.add(result.source_raw_language_code)
+    language = detected.pop() if len(detected) == 1 else None
+    return ContentTranslationResult(
+        translated_text=parts.render(translated),
+        source_raw_language_code=language,
+        source_language_provider="google_translate" if language is not None else None,
+    )
 
 
 _simplified_to_traditional_converter: OpenCcConverter | None = None
@@ -235,12 +356,7 @@ def initialize_google_translation_service(
         msg = "Google Cloud Translation client does not expose translate_text()"
         raise ContentTranslationProviderError(msg)
     project_id = google_cloud_project_id or service_account.project_id
-    log.info(
-        "[Translator] Google Cloud Translation initialized project=%s location=%s endpoint=%s",
-        project_id,
-        google_cloud_translation_location,
-        google_cloud_translation_endpoint,
-    )
+    log.info("[Translator] Google Cloud Translation initialized")
     return GoogleTranslationService(
         client=client,
         config=GoogleTranslationConfig(
@@ -398,12 +514,12 @@ def _translation_request_chunks(
                 f"index={item.index} codepoints={item_codepoints} "
                 f"max={GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS}"
             )
-            raise ContentTranslationProviderError(msg)
+            raise NonRetryableTranslationError(msg)
         would_exceed_request = (
             current_items
             and current_codepoints + item_codepoints > GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS
         )
-        if would_exceed_request:
+        if would_exceed_request or len(current_items) >= GOOGLE_TRANSLATE_MAX_REQUEST_ITEMS:
             chunks.append(_TranslationRequestChunk(items=current_items))
             current_items = []
             current_codepoints = 0

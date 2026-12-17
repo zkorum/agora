@@ -1,7 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
     organizationMembershipAllProjectCapabilityTable,
@@ -17,14 +15,14 @@ import {
     hasProjectCapability,
 } from "../src/service/projectAccess.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 
 describe("conversation project capabilities", () => {
-    let container: StartedTestContainer;
-    let sqlClient: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let sharedProjectId: number;
     let privateProjectId: number;
@@ -32,23 +30,8 @@ describe("conversation project capabilities", () => {
     let memberOrganizationId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 8,
-        });
-        db = drizzle(sqlClient);
+        const { client } = await pg.start({ max: 8 });
+        db = drizzle({ client });
         await db.execute(
             sql.raw(
                 readDbFixtureSql(
@@ -58,10 +41,7 @@ describe("conversation project capabilities", () => {
         );
     }, 120_000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.delete(organizationMembershipAllProjectCapabilityTable);
@@ -138,8 +118,8 @@ describe("conversation project capabilities", () => {
         const memberships = await db
             .insert(organizationMembershipTable)
             .values([
-                { userId, organizationId: memberOrg.id },
-                { userId, organizationId: privateOrg.id },
+                { userId, organizationId: memberOrg.id, role: "admin" },
+                { userId, organizationId: privateOrg.id, role: "manager" },
             ])
             .returning({ id: organizationMembershipTable.id });
         const [member, privateMember] = memberships;
@@ -198,16 +178,11 @@ describe("conversation project capabilities", () => {
         ).toBe(false);
     });
 
-    it("ignores revoked grants and inactive memberships", async () => {
+    it("uses changed roles and ignores inactive memberships", async () => {
         await db
-            .update(organizationMembershipAllProjectCapabilityTable)
-            .set({ deletedAt: new Date(), revokedByUserId: userId })
-            .where(
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.capability,
-                    "conversation_delete",
-                ),
-            );
+            .update(organizationMembershipTable)
+            .set({ role: "manager" })
+            .where(eq(organizationMembershipTable.id, memberId));
 
         const capabilities = await getProjectCapabilitiesById({
             db,
@@ -237,6 +212,10 @@ describe("conversation project capabilities", () => {
     });
 
     it("ignores historical capabilities instead of treating integration grants as editor access", async () => {
+        await db
+            .update(organizationMembershipTable)
+            .set({ role: "moderator" })
+            .where(eq(organizationMembershipTable.id, memberId));
         await db
             .update(organizationMembershipAllProjectCapabilityTable)
             .set({ deletedAt: new Date(), revokedByUserId: userId })
@@ -274,9 +253,7 @@ describe("conversation project capabilities", () => {
             projectIds: [sharedProjectId],
             requestedCapabilities: ["conversation_edit", "conversation_delete"],
         });
-        expect([...(capabilities.get(sharedProjectId) ?? [])]).toEqual([
-            "conversation_delete",
-        ]);
+        expect([...(capabilities.get(sharedProjectId) ?? [])]).toEqual([]);
         expect(
             await getProjectIdsWithCapability({
                 db,

@@ -1,0 +1,36 @@
+-- Staging source for an ordered data-only Flyway migration after the generated
+-- Stage 3 columns, with legacy writers drained. Flyway owns the transaction.
+-- Discovery time never establishes acceptance of an account deletion request.
+UPDATE "user" SET deleted_at = clock_timestamp()
+WHERE is_deleted AND deleted_at IS NULL;
+
+UPDATE opinion source SET account_hidden_at = clock_timestamp()
+FROM "user" account
+WHERE source.author_id = account.id AND account.is_deleted
+  AND NOT source.is_seed AND source.account_hidden_at IS NULL;
+
+UPDATE ranking_item source SET account_hidden_at = clock_timestamp()
+FROM "user" account
+WHERE source.author_id = account.id AND account.is_deleted
+  AND NOT source.is_seed AND source.account_hidden_at IS NULL;
+
+-- An explicitly deleted parent establishes ownership-scope intent even for a
+-- child left incomplete by a legacy writer. Do not infer other null pointers.
+UPDATE conversation child SET current_content_id = NULL, deleted_at = clock_timestamp()
+FROM project parent
+WHERE child.project_id = parent.id AND parent.deleted_at IS NOT NULL
+  AND child.deleted_at IS NULL;
+
+UPDATE opinion child SET current_content_id = NULL, deleted_at = clock_timestamp()
+FROM conversation parent
+WHERE child.conversation_id = parent.id AND parent.deleted_at IS NOT NULL
+  AND child.deleted_at IS NULL;
+
+UPDATE ranking_item child SET current_content_id = NULL, deleted_at = clock_timestamp()
+FROM conversation parent
+WHERE child.conversation_id = parent.id AND parent.deleted_at IS NOT NULL
+  AND child.deleted_at IS NULL;
+
+-- V0118.2 has no deletion_reason. Inactive votes have no merge provenance;
+-- like unexplained null content, they stay unclassified and blocked from purge.
+-- No acceptance timestamps, checkpoint values, matrices or AI descriptions change.

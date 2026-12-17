@@ -3,12 +3,14 @@
     "include": ["src/**/*"],
     "exclude": [
         "src/shared-backend/email/**",
+        "src/cli/captureOrganizationInvitation.ts",
         "**/*.test.ts",
         "**/*.spec.ts",
         "node_modules",
         "**/node_modules/*"
     ],
     "compilerOptions": {
-        "noEmit": false
+        "noEmit": false,
+        "noEmitOnError": true
     }
 }

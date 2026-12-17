@@ -6,8 +6,6 @@ import { getPostActions } from "./posts";
 const context: ContentActionContext = {
   targetType: "post",
   targetId: "conversation",
-  targetAuthor: "another-owner",
-  isOwner: false,
   isSiteModerator: false,
   isLoggedIn: true,
   isEmbeddedMode: false,
@@ -15,23 +13,21 @@ const context: ContentActionContext = {
 
 function visibleActionIds({
   conversationCapabilities,
-  actionContext = context,
+  isEmbeddedMode = false,
 }: {
   conversationCapabilities: Parameters<
     typeof getPostActions
   >[0]["conversationCapabilities"];
-  actionContext?: ContentActionContext;
+  isEmbeddedMode?: boolean;
 }): string[] {
   const handler = vi.fn();
   return getPostActions({
     conversationCapabilities,
     reportPostCallback: handler,
-    openUserReportsCallback: handler,
-    muteUserCallback: handler,
     moderatePostCallback: handler,
     moderationHistoryCallback: handler,
     copyEmbedLinkCallback: handler,
-    deletePostCallback: handler,
+    reviewDeletionCallback: handler,
     editConversationCallback: handler,
     exportConversationCallback: handler,
     openInAgoraCallback: null,
@@ -43,14 +39,12 @@ function visibleActionIds({
     isConversationExportAvailable: false,
     translations: {
       report: "Report",
-      muteUser: "Mute",
-      delete: "Delete",
+      reviewDeletion: "Review deletion in settings",
       edit: "Edit",
       share: "Share",
       moderationHistory: "History",
       embedLink: "Embed",
       moderate: "Moderate",
-      userReports: "Reports",
       exportConversation: "Export",
       openInAgora: "Open",
       syncGitHub: "Sync",
@@ -58,16 +52,19 @@ function visibleActionIds({
       closeConversation: "Close",
     },
   })
-    .filter((action) => action.isVisible(actionContext))
+    .filter((action) => action.isVisible({ ...context, isEmbeddedMode }))
     .map((action) => action.id);
 }
 
 describe("conversation action capabilities", () => {
-  it("shows edit, close and delete for a project owner without matching displayed attribution", () => {
+  it("shows edit, close and deletion review for a project owner without matching displayed attribution", () => {
     const actions = visibleActionIds({
       conversationCapabilities: {
         canEdit: true,
         canDelete: true,
+        canModerate: true,
+        canClose: true,
+        canReopen: true,
       },
     });
 
@@ -75,7 +72,7 @@ describe("conversation action capabilities", () => {
       expect.arrayContaining([
         "edit",
         "closeConversation",
-        "delete",
+        "reviewConversationDeletion",
         "syncGitHub",
       ])
     );
@@ -86,26 +83,46 @@ describe("conversation action capabilities", () => {
       conversationCapabilities: {
         canEdit: true,
         canDelete: false,
+        canModerate: true,
+        canClose: true,
+        canReopen: true,
       },
     });
 
     expect(actions).toContain("edit");
     expect(actions).toContain("closeConversation");
-    expect(actions).not.toContain("delete");
+    expect(actions).not.toContain("reviewConversationDeletion");
     expect(actions).toContain("syncGitHub");
   });
 
-  it("does not infer management rights from authorship", () => {
+  it("hides management actions without the corresponding capabilities", () => {
     const actions = visibleActionIds({
       conversationCapabilities: {
         canEdit: false,
         canDelete: false,
+        canModerate: false,
+        canClose: false,
+        canReopen: false,
       },
-      actionContext: { ...context, isOwner: true },
     });
 
     expect(actions).not.toContain("edit");
     expect(actions).not.toContain("closeConversation");
-    expect(actions).not.toContain("delete");
+    expect(actions).not.toContain("reviewConversationDeletion");
+  });
+
+  it("hides deletion review in embeds even for owners", () => {
+    expect(
+      visibleActionIds({
+        isEmbeddedMode: true,
+        conversationCapabilities: {
+          canEdit: true,
+          canDelete: true,
+          canModerate: true,
+          canClose: true,
+          canReopen: true,
+        },
+      })
+    ).not.toContain("reviewConversationDeletion");
   });
 });

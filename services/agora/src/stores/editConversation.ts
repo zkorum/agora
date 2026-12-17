@@ -12,7 +12,12 @@ import type {
 } from "src/shared/types/dto";
 import type { ConversationProjectTarget } from "src/shared/types/zod";
 import { getConversationProjectTargetKey } from "src/shared/utils/conversationProject";
+import {
+  areConversationTypeConfigsEqual,
+  projectConversationTypeConfig,
+} from "src/shared/utils/conversationTypeConfig";
 import { useAuthenticationStore } from "src/stores/authentication";
+import { areConversationMultilingualSettingsEqual } from "src/utils/translation/conversationMultilingualSetting";
 import { computed, ref, watch } from "vue";
 
 export type EditableConversation = Extract<
@@ -41,6 +46,7 @@ export interface EditConversationSession extends EditConversationDetails {
   postAs: PostAsSettings;
   newSeedOpinions: string[];
   existingSeedOpinions: ExistingSeedOpinionDraft[];
+  participantPolicyNeedsRefresh: boolean;
   isSaving: boolean;
 }
 
@@ -82,6 +88,7 @@ export function createEditConversationForm(
   original: EditableConversation
 ): ConversationFormState {
   return {
+    participantStatements: { ...original.participantStatements },
     title: original.conversationTitle,
     content: original.conversationBody ?? "",
     conversationTypeConfig: original.conversationTypeConfig,
@@ -92,7 +99,6 @@ export function createEditConversationForm(
       original.projectLanguageProject !== undefined,
     isPrivate: !original.isIndexed,
     participationMode: original.participationMode,
-    requiresEventTicket: original.requiresEventTicket,
     aiLabelingEnabled: original.aiLabelingEnabled,
     preferredOpinionGroupCount: original.preferredOpinionGroupCount,
     surveyConfig: original.surveyConfig ?? null,
@@ -109,8 +115,40 @@ export function buildEditConversationRequest(
     emailOverride,
     originalEmailOverride,
   } = details;
+  const inherited =
+    projectTarget.kind === "project" && form.inheritProjectLanguages;
+  // An auto-provisioned project appears as “No project” in Vue. Its hidden
+  // inheritance is not a request to detach on the next save.
+  const originallyInherited =
+    original.languageSettingsSource === "project_inherited" &&
+    original.projectLanguageProject !== undefined;
+  const participationChanged =
+    form.participationMode !== original.participationMode;
   return {
     conversationSlugId: original.conversationSlugId,
+    editIntent: {
+      isIndexed: !form.isPrivate !== original.isIndexed,
+      title: form.title !== original.conversationTitle,
+      body: form.content !== (original.conversationBody ?? ""),
+      participationMode: participationChanged,
+      languages:
+        inherited !== originallyInherited ||
+        (!inherited &&
+          !areConversationMultilingualSettingsEqual({
+            left: form.multilingualSetting,
+            right: original.multilingualSetting,
+          })),
+    },
+    participantStatementsChange:
+      original.participantStatements.supported &&
+      form.participantStatements.supported &&
+      original.participantStatements.enabled !==
+        form.participantStatements.enabled
+        ? {
+            expectedEnabled: original.participantStatements.enabled,
+            enabled: form.participantStatements.enabled,
+          }
+        : undefined,
     projectChange:
       getConversationProjectTargetKey(projectTarget) ===
       getConversationProjectTargetKey(original.projectTarget)
@@ -127,7 +165,9 @@ export function buildEditConversationRequest(
         : form.content,
     isIndexed: !form.isPrivate,
     participationMode: form.participationMode,
-    requiresEventTicket: form.requiresEventTicket,
+    participationModeSettingsSource: participationChanged
+      ? "conversation_override"
+      : undefined,
     multilingualSetting: {
       dynamicTranslationEnabled:
         form.multilingualSetting.dynamicTranslationEnabled,
@@ -135,19 +175,31 @@ export function buildEditConversationRequest(
         ...form.multilingualSetting.additionalLanguageCodes,
       ].sort(),
     },
-    languageSettingsSource:
-      projectTarget.kind === "project" && form.inheritProjectLanguages
-        ? "project_inherited"
-        : "conversation_override",
+    languageSettingsSource: inherited
+      ? "project_inherited"
+      : "conversation_override",
     conversationTypeConfig:
       form.conversationTypeConfig.conversationType === "polis"
         ? {
             conversationType: "polis",
             votingPresentation: form.conversationTypeConfig.votingPresentation,
-            aiLabelingEnabled: form.aiLabelingEnabled,
-            preferredOpinionGroupCount: form.preferredOpinionGroupCount,
+            aiLabelingEnabled:
+              form.aiLabelingEnabled === original.aiLabelingEnabled
+                ? undefined
+                : form.aiLabelingEnabled,
+            preferredOpinionGroupCount:
+              form.preferredOpinionGroupCount ===
+              original.preferredOpinionGroupCount
+                ? undefined
+                : form.preferredOpinionGroupCount,
           }
         : form.conversationTypeConfig,
+    expectedConversationTypeConfig: areConversationTypeConfigsEqual({
+      left: original.conversationTypeConfig,
+      right: form.conversationTypeConfig,
+    })
+      ? undefined
+      : projectConversationTypeConfig(original.conversationTypeConfig),
     conversationEmailUpdateEnabledOverride:
       getConversationUpdatesOverrideUpdate({
         currentOverride: emailOverride,
@@ -186,12 +238,15 @@ export const useEditConversationStore = defineStore("editConversation", () => {
   function start(
     value: Omit<
       EditConversationSession,
-      "existingSeedOpinions" | "aiSuggestionDraftId"
+      | "existingSeedOpinions"
+      | "aiSuggestionDraftId"
+      | "participantPolicyNeedsRefresh"
     >
   ): void {
     session.value = {
       ...value,
       aiSuggestionDraftId: uid(),
+      participantPolicyNeedsRefresh: false,
       existingSeedOpinions: value.original.seedOpinions.map((opinion) => ({
         slugId: opinion.slugId,
         sourceVersion: opinion.sourceVersion,

@@ -1,4 +1,7 @@
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
+import { simulatedGoogleDetector } from "../runtimeProviders.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import {
     conversationContentTable,
@@ -61,9 +64,7 @@ export function buildSurveyLanguageDetectionCorpus({
     return surveyConfig.questions
         .flatMap((question) => [
             question.questionText,
-            ...(question.questionType === "choice"
-                ? question.options.map((option) => option.optionText)
-                : []),
+            ...question.options.map((option) => option.optionText),
         ])
         .join("\n");
 }
@@ -142,19 +143,39 @@ export async function resolveContentLanguageMetadata({
         const googleDetector =
             googleCloudCredentials === undefined || !useGoogleLanguageDetection
                 ? undefined
-                : async ({ text: textToDetect }: { text: string }) =>
-                      await detectLanguage({
-                          client: googleCloudCredentials.client,
-                          text: textToDetect,
-                          projectId: googleCloudCredentials.config.projectId,
-                          location: googleCloudCredentials.config.location,
-                      });
+                : async ({ text: textToDetect }: { text: string }) => {
+                      try {
+                          return await detectLanguage({
+                              client: googleCloudCredentials.client,
+                              text: textToDetect,
+                              projectId:
+                                  googleCloudCredentials.config.projectId,
+                              location: googleCloudCredentials.config.location,
+                          });
+                      } catch (error) {
+                          // The fallback treats a provider failure as an unavailable detection.
+                          logApiError({
+                              logger: log,
+                              level: "warn",
+                              event: { event: "dependency_failed" },
+                              error: identifyFailure({
+                                  error,
+                                  dependency: "google-cloud",
+                                  operation: "DetectLanguage",
+                              }),
+                          });
+                          throw error;
+                      }
+                  };
         const detectionResult = await detectLanguageWithFallback({
             text,
             googleText,
             languageHints,
             localDetector: localLanguageDetector,
-            googleDetector,
+            googleDetector:
+                useGoogleLanguageDetection && config.AGORA_SIMULATION_DETECTION
+                    ? simulatedGoogleDetector
+                    : googleDetector,
         });
         if (detectionResult === undefined) {
             return UNKNOWN_CONTENT_LANGUAGE_METADATA;
@@ -182,7 +203,12 @@ export function contentLanguageMetadataUpdateValues(
     sourceLanguageProvider: LanguageDetectionProvider | null;
     sourceLanguageConfidence: number | null;
 } {
-    return metadata;
+    return {
+        sourceLanguageCode: metadata.sourceLanguageCode,
+        sourceRawLanguageCode: metadata.sourceRawLanguageCode,
+        sourceLanguageProvider: metadata.sourceLanguageProvider,
+        sourceLanguageConfidence: metadata.sourceLanguageConfidence,
+    };
 }
 
 export async function loadCurrentConversationOwnedLanguageSources({

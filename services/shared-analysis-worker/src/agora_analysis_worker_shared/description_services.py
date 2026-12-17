@@ -30,10 +30,7 @@ from agora_analysis_worker_shared.description_translation import (
     merge_translation_results,
     translation_result,
 )
-from agora_analysis_worker_shared.simulation_providers import (
-    generate_simulated_description_translations,
-    generate_simulated_label_summaries,
-)
+from agora_analysis_worker_shared.diagnostics import error_summary
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -77,6 +74,7 @@ def build_description_generator(
     secondary_detector: LanguageDetectorFunction | None,
 ) -> DescriptionGenerator | None:
     if settings.ai_description_simulation_enabled:
+        from agora_analysis_worker_shared._development import generate_simulated_label_summaries
 
         def simulate(conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
             return generate_english_descriptions(
@@ -167,6 +165,9 @@ def build_description_language_detector(settings: Settings) -> LanguageDetectorF
 
 def build_description_translator(settings: Settings) -> DescriptionTranslatorBundle | None:
     if settings.description_translation_simulation_enabled:
+        from agora_analysis_worker_shared._development import (
+            generate_simulated_description_translations,
+        )
 
         def simulate(
             *, descriptions: list[DescriptionForTranslation], target_language_codes: list[str]
@@ -256,8 +257,8 @@ def _build_google_translation_service(settings: Settings) -> GoogleTranslationSe
             msg = "Google Cloud Translation is configured but could not be initialized"
             raise DescriptionTranslationError(msg) from error
         log.warning(
-            "[DescriptionTranslator] Failed to initialize Google Cloud Translation; continuing",
-            exc_info=True,
+            "[DescriptionTranslator] Failed to initialize Google Cloud Translation; continuing %s",
+            error_summary(error, region=settings.aws_secret_region),
         )
         return None
 

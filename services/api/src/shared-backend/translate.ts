@@ -13,10 +13,7 @@ type TranslationServiceClient = v3.TranslationServiceClient;
 export const SHORT_TEXT_NMT_THRESHOLD = 24;
 
 export type TranslationContentKind =
-    | "ai_label"
-    | "ai_summary"
-    | "survey_prompt"
-    | "survey_option";
+    "ai_label" | "ai_summary" | "survey_prompt" | "survey_option";
 
 export interface DetectedLanguageResult {
     languageCode: string;
@@ -47,6 +44,7 @@ const LANGUAGE_NAME_TO_COMPARISON_CODE: ReadonlyMap<string, string> = new Map([
     ["hebrew", "he"],
     ["hindi", "hi"],
     ["japanese", "ja"],
+    ["kyrgyz", "ky"],
     ["persian", "fa"],
     ["russian", "ru"],
     ["spanish", "es"],
@@ -58,7 +56,7 @@ function canonicalizeLanguageCode({
 }: {
     languageCode: string;
 }): string | undefined {
-    const trimmedLanguageCode = languageCode.trim();
+    const trimmedLanguageCode = languageCode.trim().replaceAll("_", "-");
     if (trimmedLanguageCode.length === 0) {
         return undefined;
     }
@@ -97,15 +95,19 @@ function normalizeSourceLanguageCodeForGoogle({
         return "zh-TW";
     }
 
-    if (normalizedLanguageCode.startsWith("zh-")) {
-        const locale = new Intl.Locale(normalizedLanguageCode);
-        if (locale.script === "Hant") {
-            return "zh-TW";
-        }
-        if (locale.region === "TW" || locale.region === "HK") {
-            return "zh-TW";
-        }
-        return "zh-CN";
+    if (
+        normalizedLanguageCode === "zh" ||
+        normalizedLanguageCode.startsWith("zh-")
+    ) {
+        // A detector can supply an invalid locale. Only interpret recognized
+        // script/region subtags, and keep an explicit script ahead of the region.
+        const [, scriptOrRegion] = normalizedLanguageCode.split("-");
+        return scriptOrRegion === "Hant" ||
+            scriptOrRegion === "TW" ||
+            scriptOrRegion === "HK" ||
+            scriptOrRegion === "MO"
+            ? "zh-TW"
+            : "zh-CN";
     }
 
     return normalizedLanguageCode;
@@ -184,7 +186,9 @@ export function translationSourceMatchesCurrentSource({
     }
 
     return (
-        getLanguageComparisonKey({ languageCode: translationSourceLanguageCode }) ===
+        getLanguageComparisonKey({
+            languageCode: translationSourceLanguageCode,
+        }) ===
         getLanguageComparisonKey({ languageCode: currentSourceLanguageCode })
     );
 }
@@ -314,7 +318,7 @@ export async function translateText({
             const translatedText = response.translations?.[0]?.translatedText;
             if (translatedText == null) {
                 throw new Error(
-                    `Translation failed for zh-CN -> zh-TW conversion: "${text}"`,
+                    "Translation failed for zh-CN -> zh-TW conversion",
                 );
             }
 
@@ -335,9 +339,7 @@ export async function translateText({
         const simplifiedText =
             simplifiedResponse.translations?.[0]?.translatedText;
         if (simplifiedText == null) {
-            throw new Error(
-                `Translation failed at Simplified Chinese step for "${text}"`,
-            );
+            throw new Error("Translation failed at Simplified Chinese step");
         }
 
         const [traditionalResponse] = await client.translateText({
@@ -352,7 +354,7 @@ export async function translateText({
             traditionalResponse.translations?.[0]?.translatedText;
         if (traditionalText == null) {
             throw new Error(
-                `Translation failed at Traditional Chinese conversion step for "${simplifiedText}"`,
+                "Translation failed at Traditional Chinese conversion step",
             );
         }
 
@@ -372,9 +374,7 @@ export async function translateText({
 
     const translatedText = response.translations?.[0]?.translatedText;
     if (translatedText == null) {
-        throw new Error(
-            `Translation failed: no translated text returned for "${text}"`,
-        );
+        throw new Error("Translation failed: no translated text returned");
     }
 
     return translatedText;

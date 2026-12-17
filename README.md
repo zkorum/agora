@@ -1,275 +1,150 @@
 # Agora Citizen Network
 
-Monorepo for [Agora Citizen Network](https://agoracitizen.network).
+[Agora Citizen Network](https://agoracitizen.network) is an open-source platform
+for collective deliberation and decision-making.
 
-## About
+Start in **[services/app](services/app/README.md)** for frontend development.
+The SvelteKit application includes the public website. The older
+[Vue/Quasar client](services/agora/README.md) is maintained for legacy deployments.
 
-We are at a critical moment where social media platforms are increasingly evolving into tools of computational propaganda (the use of bots and algorithms to manipulate public opinion), polarizing society, and threatening democratic values worldwide. Recent advancements in AI have unfortunately accelerated this dangerous trend.
+## Architecture
 
-**Agora Citizen Network** was born out of our belief that digital public spaces must be intentionally designed to strengthen the social fabric of our societies. We envision a future where technology transforms social diversity into a catalyst for progress, rather than a driver of division.
+Both frontends call the [Fastify API](services/api/README.md). PostgreSQL stores
+application data and durable work records. Workers handle analysis, rankings,
+translation, imports, exports, email and cleanup. Valkey carries import jobs
+and signals when analysis or scoring work is ready.
 
-### What we're doing differently
+| Area | Code and documentation |
+| --- | --- |
+| Web application | [SvelteKit, Svelte 5, TanStack Query, Tailwind CSS and Bits UI](services/app/README.md) |
+| HTTP API | [Fastify, TypeScript, Zod and OpenAPI](services/api/README.md) |
+| Database | [Drizzle schema](services/shared-backend/src/schema.ts) and [Flyway migrations](services/api/database/flyway/README.md) |
+| Background processing | [Python and TypeScript workers](services/README.md#background-workers) |
+| Shared code | [TypeScript contracts, backend utilities and Python packages](services/README.md#shared-code) |
+| Development tools | [Load testing, analysis tools and experiments](services/README.md#tools-and-research) |
 
-- Using zero-knowledge proof (ZKP) cryptography, Agora allows users to anonymously prove they are human - not bots - without disclosing any personal information to anyone, including us.
-- Besides, most social networks today use engagement-based ranking algorithms designed to maximize user attention and engagement. Unfortunately, these algorithms often promote polarizing content, which tends to attract the most attention, whether good or bad. In contrast, Agora employs bridging-based ranking algorithms that aim to highlight content appreciated by users across different political viewpoints. The goal is not to censor extreme opinions but to preserve a rich diversity of viewpoints and identify common ground.
-- Additionally, we plan to build on top of [DDS (Decentralized Deliberation Standard)](https://github.com/dds-wg/dds), an open protocol for sovereign, verifiable, interoperable, and resilient deliberation at scale. DDS is built on AT Protocol for transport, decentralized storage for archival, and Ethereum for tamper-evident verification.
+## Getting started
 
-#### Check out and vote on the roadmap [here](https://www.agoracitizen.app/conversation/nRAynpw)
-
-## Development
-
-### Prerequisites
-
-Install:
-
-- rsync
-- make
-- [jq](https://jqlang.github.io/jq/)
-- sed
-- bash
-- [Node.js](https://nodejs.org/) 26.13.1 LTS (matches `.nvmrc` and the Docker builds)
-- [pnpm](https://pnpm.io/) 12.4.1
-- [watchman](https://facebook.github.io/watchman/)
-- [docker](https://www.docker.com/)
-
-### Node.js version
-
-From the repository root, use [nvm](https://github.com/nvm-sh/nvm) to install and
-select the pinned runtime:
+Use the Node.js version in [`.nvmrc`](.nvmrc) and the pnpm version pinned in
+each service's `package.json`. Install dependencies per service. From the
+repository root, start the web application with:
 
 ```bash
 nvm install
 nvm use
-nvm alias default 26.13.1
 npm install --global pnpm@12.4.1
+pnpm --dir services/app install --frozen-lockfile
+make dev
 ```
 
-Restart running development services after switching Node; existing processes keep
-their original runtime. CI reads `.nvmrc`; Netlify and Docker builds pin the same
-version explicitly.
+Open the URL printed by Vite (normally `http://localhost:5173`). `/` serves
+the public website. For API-backed pages such as `/manage`, follow the
+[API setup](services/api/README.md#installation) to configure the environment,
+start PostgreSQL and Valkey, and apply migrations. Run `make dev-api` in a
+second terminal.
 
-### Python TLS trust updates
-
-Python worker and experiments projects require uv 0.13.4 or newer and certifi
-2026.10.19 or newer for the October 2026 eMudhra CA compromise. Docker builds
-enforce patched CA packages. Rebuild images with `--pull --no-cache`, refresh local
-environments with `uv sync --locked`, and restart running workers.
-
-Local Python worker `make dev` targets and scenario launches automatically select
-the patched certifi bundle for gRPC, whose bundled roots are independent of
-Python's normal HTTPS trust store. Explicit `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH`
-overrides must point to an updated bundle too.
-
-Worker Dockerfiles bootstrap pip from the Python advisory's hash-pinned wheel
-before downloading other packages. Standalone Python installations outside the
-project virtual environments need their own pip and certifi upgrades.
-
-### Package-manager configuration
-
-All nine JavaScript services pin `pnpm@12.4.1` in `package.json`, and the API,
-Agora, and conversation-email-update-worker Docker build stages use that same
-version, installed through npm because Node.js 26 no longer bundles Corepack.
-Each service's `pnpm-workspace.yaml` is used for both local and Docker
-installs. Run `pnpm install --frozen-lockfile` from the service directory after
-pulling dependency changes.
-
-pnpm 12 reads overrides, patches, and dependency build permissions from
-`pnpm-workspace.yaml`, not a `pnpm` block in `package.json`. Use explicit
-`allowBuilds` booleans: `true` for required installation scripts, `false` for
-scripts intentionally skipped. Keep the five-day `minimumReleaseAge` policy
-and existing narrowly scoped exceptions. Commit the workspace configuration
-and regenerated lockfile together; do not commit pnpm's unresolved
-`set this to true or false` placeholders.
-
-The API enables OpenCC and esbuild installation scripts. Testcontainers' optional
-SSH native accelerators use their JavaScript fallback, so local installs do not
-require a separate node-gyp installation for those accelerators. Shared-backend
-explicitly skips protobufjs's optional postinstall script.
-
-Check package-manager configuration consistency with:
-
-```bash
-node --test scripts/pnpm-configuration.test.mjs
-```
-
-## Services
-
-For detailed information about each service, licenses, and documentation, see [COPYING-README.md](./COPYING-README.md).
-
-### Frontend
-
-**[Landing Page](./services/app)** - A SvelteKit application for the public Agora Citizen Network website.
-
-**[Agora](./services/agora)** - A Quasar application (Vue.js frontend) providing the user interface for Agora Citizen Network.
-
-### Backend Services
-
-**[API](./services/api)** - A Fastify application supported by a PostgreSQL database. Main backend API handling user requests, authentication, voting, and conversation management.
-
-**[Conversation Email Updates Worker](./services/conversation-email-update-worker)** - Independent TypeScript worker that processes PostgreSQL-backed delivery work and SES events. The API verifies and stores SNS events; the worker renders localized messages, sends them through SESv2, and durably updates delivery state.
-
-**[Math Updater](./services/math-updater)** - Python background worker that runs <a href="https://github.com/polis-community/red-dwarf"><u>red-dwarf</u></a> opinion-group analysis and generates AI-powered cluster insights using LLM models.
-
-**[AI Description Retry Worker](./services/ai-description-retry-worker)** - Python worker that retries and backfills AI-generated opinion-group labels and summaries requested by analysis views.
-
-**[Description Translation Retry Worker](./services/description-translation-retry-worker)** - Python worker that retries and backfills translated opinion-group labels and summaries for requested display languages.
-
-**[Content Translation Worker](./services/content-translation-worker)** - Python worker that processes durable content translation work and stores translated dynamic user content.
-
-**[Import Worker](./services/import-worker)** - Python worker that consumes conversation import jobs and imports Polis URLs or CSV archives.
-
-**[Scoring Worker](./services/scoring-worker)** - Python worker that runs [Solidago](https://solidago.tournesol.app/) algorithm to produce community rankings from MaxDiff (Best-Worst Scaling) comparisons. Uses Valkey for job queuing and supports parallel scoring.
-
-### Shared Libraries
-
-**[Shared](./services/shared)** - Common TypeScript code synced to TypeScript services and used as a source for generated Python worker artifacts.
-
-**[Shared App-API](./services/shared-app-api)** - TypeScript code shared specifically between the frontend (agora) and API service.
-
-**[Shared Backend](./services/shared-backend)** - Canonical Drizzle schema and TypeScript backend source synced into API and explicit TypeScript workers.
-
-**[Shared Analysis Worker](./services/shared-analysis-worker)** - Shared Python package used by analysis and description workers for generated models/types, queue helpers, retry logic, AI providers, and red-dwarf integration.
-
-### Development Tools
-
-**[LLM](./services/llm)** - LLM prompts and Python scripts for AI-related development.
-
-**[Load Testing](./services/load-testing)** - k6 scenarios and monitoring support for exercising Agora under load.
-
-**[X Analyzer](./services/x-analyzer)** - X/Twitter reply and quote-tweet analyzer for producing Polis-compatible import data.
-
-### OpenAPI
-
-We generate an `openapi-zkorum.json` file from the backend, and then use [openapi-generator-cli](https://openapi-generator.tech/) to generate the corresponding frontend client.
-
-### Getting started
-
-Please read the README for the service you are working on. Start with `/services/app`, `/services/agora`, `/services/api`, and the worker directory you are running.
-
-### Run in dev mode
-
-| Service | Command |
+| From the repository root | Starts |
 | --- | --- |
-| Landing page | `make dev-landing` |
-| Agora frontend | `make dev-app` |
-| API | `make dev-api` |
-| Conversation Email Updates worker | `make dev-conversation-email-update-worker` |
-| Math updater | `make dev-math-updater` |
-| AI description retry worker | `make dev-ai-description-retry-worker` |
-| Description translation retry worker | `make dev-description-translation-retry-worker` |
-| Content translation worker | `make dev-content-translation-worker` |
-| Import worker | `make dev-import-worker` |
-| Scoring worker | `make dev-scoring-worker` |
-| X analyzer | `make dev-x-analyzer` |
+| `make dev` or `make dev-app` | SvelteKit application, including the landing page |
+| `make dev-api` | Fastify development server |
+| `make dev FRONTEND=vue` or `make dev-legacy` | Legacy Vue/Quasar client |
 
-### Development logs
+`make dev-landing` remains an alias for `make dev-app`. If an existing script
+used `make dev-app` for Vue, switch it to `make dev-legacy`.
 
-Root `make dev-*` targets write durable logs under `.local/logs` while still streaming output to the terminal or kitty tab.
+For a local stack in kitty, use `./run_all_in_kitty_tabs.sh` for SvelteKit
+or `./run_all_in_kitty_tabs.sh --frontend vue` for Vue. Each starts one
+frontend, the API, workers and watchers. See [local simulators](services/README.md#local-simulators)
+for scenarios and [worker commands](services/README.md#background-workers)
+to start individual processes.
 
-```bash
-make logs
-make logs-tail service=api
-make logs-clean
-```
+## Development workflow
 
-Log layout:
+### Shared code and API clients
 
-- `.local/logs/runs/<run-id>/<service>.log` stores each captured service run.
-- `.local/logs/latest/<service>.log` points to the latest run for quick inspection.
-- `.local/logs/latest/<service>.events.jsonl` stores semantic load-test events emitted with `AGORA_LOAD_EVENT`.
-- `.local/logs/latest/<service>-browser.jsonl` stores dev-browser events emitted by the Quasar frontend.
-- `.local/logs/latest/<service>.summary.json` stores k6 summaries when available.
+Edit canonical sources under `services/shared*/src/`. `make sync` updates
+consumer copies, generated Python artifacts and API test fixtures. It does
+not regenerate HTTP clients.
 
-Use `rg` directly for searches, for example `rg "error|failed" .local/logs/latest/api.log`. Logs rotate at 25 MB per file, keep 5 files per service, prune runs older than 7 days, and cap total run storage at 750 MB by default. Override with `AGORA_LOG_DIR`, `AGORA_LOG_RUN_ID`, `AGORA_LOG_MAX_BYTES`, `AGORA_LOG_MAX_FILES`, `AGORA_LOG_RETENTION_DAYS`, or `AGORA_LOG_MAX_TOTAL_BYTES`.
+Fastify emits [`openapi-zkorum.json`](services/api/openapi-zkorum.json).
+After the spec changes, run `make generate` for the Svelte Fetch SDK and the
+Vue and load-testing Axios clients. Use `make generate-svelte` for Svelte
+alone or `make dev-generate` to watch for changes. Commit generated output
+with its source. See [generation and watch commands](services/README.md#code-generation).
 
-`run_all_in_kitty_tabs.sh` exports one shared `AGORA_LOG_RUN_ID`, so all tabs from the same launch land in the same run directory.
+### Testing and logs
 
-API logging supports `API_LOG_LEVEL` (default `info`) and opt-in
-`API_LOG_SQL_QUERIES=true` (SQL templates at DEBUG, never parameter values).
-`API_RANKING_PERFORMANCE_ENABLED=true` and
-`SCORING_WORKER_PERFORMANCE_ENABLED=true` emit ranking timings through the same
-`AGORA_LOAD_EVENT` capture path. See the [ranking performance workflow](services/load-testing/PERFORMANCE.md)
-for database preparation, reproducible workload strategies, and run reports.
+Run checks in the affected service directory. See the [app test commands](services/app/README.md#testing),
+[API tests](services/api/README.md#test) and [performance workflow](services/load-testing/PERFORMANCE.md).
 
-### Shared
-
-Some typescript source files are shared directly without using npm packages - by copy-pasting using rsync.
-
-Use these commands to automatically rsync universal and backend shared files:
-
-```
-make dev-sync
-make dev-sync-ts-backend
-```
-
-### OpenAPI
-
-Automatically generate frontend stub from backends and subsequent openapi changes:
-
-```
-make dev-generate
-```
-
-... and start coding!
+Root development targets stream logs to the terminal and save them under
+`.local/logs/`. Use `make logs` to list runs or `make logs-tail service=app`
+to follow SvelteKit (`api` for Fastify, `agora` for Vue).
 
 ## Deployment
 
-### Building worker images
+SvelteKit uses [Netlify](services/app/netlify.toml). The `app` container on EC2
+runs legacy Vue. Keep the [Compose file](scripts/infra/docker-compose-production.yml)
+beside the private [host configuration](scripts/infra/CONFIGURATION.md) on EC2.
 
-All six Python workers and the Conversation Email Updates worker support the same
-build-cache option. Run these commands from the worker's service directory:
+Apply [database migrations and backfills](services/api/database/flyway/README.md)
+before using the release helper. It starts the full EC2 stack, including Vue.
+
+### Manual releases
+
+In Netlify, keep builds and auto publishing active. Create a [build hook](https://docs.netlify.com/build/configure-builds/build-hooks/)
+for the production branch `main`. Git pushes skip production builds; hooks bypass
+that rule. Deploy Previews keep their existing change detection.
+
+On EC2, place [update-agora.sh](scripts/infra/update-agora.sh) beside the
+[active Compose file](scripts/infra/CONFIGURATION.md#host-directory). As the user who runs the script,
+save the private hook URL once in Bash:
 
 ```bash
-# Normal build: check for a newer base image and reuse cached build steps.
-make image-buildx TAG=YOUR_TAG
-
-# Fresh rebuild: also rerun every build step, including package installation.
-make image-buildx TAG=YOUR_TAG NO_CACHE=1
-
-# Publish the image, then update the deployment's image reference and restart it.
-make image-push TAG=YOUR_TAG
-
-# Inspect the fresh-build command without executing it.
-make -n image-buildx TAG=YOUR_TAG NO_CACHE=1
+mkdir -p ~/.config/agora
+read -rsp 'Netlify build hook URL: ' hook
+echo
+(umask 077; printf '%s\n' "$hook" > ~/.config/agora/netlify-hook)
+unset hook
 ```
 
-The scoring worker's optional GPU target supports the same option:
-`make image-buildx-gpu GPU_TAG=YOUR_GPU_TAG NO_CACHE=1`, followed by
-`make image-push-gpu GPU_TAG=YOUR_GPU_TAG`.
+Publish the versioned images to Quay. To prepare a release before a database
+upgrade, [set the tags and pull first](scripts/infra/CONFIGURATION.md#image-versions).
+After migrations and backfills, `./update-agora.sh apply` uses local images only.
+For routine compatible releases:
 
-`--pull` is always enabled: it checks for an updated base image. `NO_CACHE=1`
-additionally passes Docker's `--no-cache`, preventing reuse of previously built
-layers. This is useful after an OS-package or certificate-trust security update,
-when package repositories have changed without a Dockerfile change, or when
-troubleshooting an unexpectedly stale build. A cached package-install layer does
-not rerun just because new packages are available upstream. Likewise, pip's
-`--no-cache-dir` only controls pip's download cache; Docker can still reuse the
-entire installation layer.
+| On EC2 | Action |
+|---|---|
+| `./update-agora.sh` | Update EC2, then request a Netlify build of the latest `main` |
+| `./update-agora.sh backend` | Validate Compose, pull the stack's images, start or update services (including Vue), test and reload Nginx |
+| `./update-agora.sh frontend` | Request just the Netlify build |
 
-Use cached builds for routine development: fresh rebuilds take longer and download
-more data. Omit `NO_CACHE` or use `NO_CACHE=0` to keep the default behavior. A fresh
-rebuild does not update lockfiles or override pinned dependency versions; those
-still need explicit updates when a fix requires a newer version. Rebuilding alone
-does not replace running containers, so publish and deploy the new image tag too.
+Check the commit and publication status in Netlify **Deploys**. If the hook
+request fails, check whether a build started before retrying `frontend`.
 
-See the [production Compose configuration](scripts/infra/docker-compose-production.yml)
-for service wiring and each service's README for its runtime configuration.
+### Building worker images
 
-## Embedding Agora on your website
+For workers with an `image-buildx` target, run these commands in the worker
+directory:
 
-Refer to [the embed documentation](./doc/embed.md).
+```bash
+make image-buildx TAG=YOUR_TAG
+make image-push TAG=YOUR_TAG
+```
 
-## Security disclosures
+Builds check for a newer base image with `--pull`. Add `NO_CACHE=1` to rerun
+cached layers after a trust-store or system package update. This does not
+change pinned dependencies. Update the deployment to the new tag and restart
+the worker. See [worker build notes](services/README.md#worker-builds) for
+Python environments and GPU images.
 
-If you discover any security issues, please send an email to <security@zkorum.com>. The email is automatically CCed to the entire team, and we'll respond promptly. See [SECURITY](./SECURITY.md) for more info.
+## Project resources
 
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md)
-
-## License
-
-See [COPYING-README](COPYING-README.md)
+- [Domain glossary](GLOSSARY.md) and [user guides](doc/README.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security disclosures](SECURITY.md): <security@zkorum.com>
+- [Licensing and attribution](COPYING-README.md): GPLv3 for both frontends and
+  their shared libraries; AGPLv3 for the backend, workers and other Agora code.
 
 ## Acknowledgements
 

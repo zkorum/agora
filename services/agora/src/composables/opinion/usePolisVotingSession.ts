@@ -79,6 +79,36 @@ function currentStatement(feed: FeedState): StatementState | undefined {
   return feed.kind === "ready" ? feed.current : undefined;
 }
 
+// Undo and onboarding both return to the original statement. Keep any
+// statement already shown or prefetched while the request was in flight.
+function restoreStatement({
+  state,
+  entry,
+}: {
+  state: SessionState;
+  entry: HistoryEntry;
+}): Pick<SessionState, "feed" | "revisit"> {
+  const { feed, revisit } = state;
+  const current = currentStatement(feed);
+  return {
+    feed: {
+      kind: "ready",
+      current: { opinion: entry.opinion, vote: entry.before },
+      next:
+        feed.kind === "ready"
+          ? feed.next
+          : feed.kind === "caught_up"
+            ? { kind: "caught_up" }
+            : { kind: "unfetched" },
+    },
+    revisit:
+      current !== undefined &&
+      current.opinion.opinionSlugId !== entry.opinion.opinionSlugId
+        ? [...revisit, current]
+        : revisit,
+  };
+}
+
 function heldUnansweredIds(state: SessionState): Set<string> {
   const ids = new Set(
     state.revisit
@@ -371,7 +401,9 @@ export function usePolisVotingSession() {
           inFlight: state.value.inFlight.filter((pending) => pending !== entry),
         };
       },
-      reject: (feedback: "changed" | "unconfirmed" | "blocked") => {
+      reject: (
+        feedback: "changed" | "unconfirmed" | "blocked" | "onboarding_required"
+      ) => {
         if (
           !applied ||
           generation !== actionGeneration ||
@@ -383,10 +415,14 @@ export function usePolisVotingSession() {
         const pending = new Map(previous.pending);
         if (previousPending === undefined) pending.delete(opinionSlugId);
         else pending.set(opinionSlugId, previousPending);
-        if (feedback !== "blocked")
-          recoveries.set(opinionSlugId, { entry, feedback });
+        const needsRecovery =
+          feedback === "changed" || feedback === "unconfirmed";
+        if (needsRecovery) recoveries.set(opinionSlugId, { entry, feedback });
         state.value = {
           ...previous,
+          ...(feedback === "onboarding_required"
+            ? restoreStatement({ state: previous, entry })
+            : {}),
           inFlight: previous.inFlight.filter((pending) => pending !== entry),
           history: previous.history.filter((item) => item !== entry),
           remaining: adjustRemaining({
@@ -396,10 +432,9 @@ export function usePolisVotingSession() {
           }),
           recoveries,
           pending,
-          exclusions:
-            feedback === "blocked"
-              ? previous.exclusions.filter((id) => id !== opinionSlugId)
-              : previous.exclusions,
+          exclusions: needsRecovery
+            ? previous.exclusions
+            : previous.exclusions.filter((id) => id !== opinionSlugId),
         };
       },
     };
@@ -492,24 +527,9 @@ export function usePolisVotingSession() {
     const id = entry.opinion.opinionSlugId;
     const pending = new Map(previous.pending);
     pending.set(id, { expectedVote: entry.before });
-    const current = currentStatement(previous.feed);
-    const revisit =
-      current !== undefined && current.opinion.opinionSlugId !== id
-        ? [...previous.revisit, current]
-        : previous.revisit;
     state.value = {
       ...previous,
-      feed: {
-        kind: "ready",
-        current: { opinion: entry.opinion, vote: entry.before },
-        next:
-          previous.feed.kind === "ready"
-            ? previous.feed.next
-            : previous.feed.kind === "caught_up"
-              ? { kind: "caught_up" }
-              : { kind: "unfetched" },
-      },
-      revisit,
+      ...restoreStatement({ state: previous, entry }),
       pending,
       history: previous.history.slice(0, -1),
       remaining: adjustRemaining({

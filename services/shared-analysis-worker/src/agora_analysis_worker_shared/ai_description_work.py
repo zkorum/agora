@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from itertools import batched
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
@@ -29,6 +30,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, aliased
 
+from agora_analysis_worker_shared.analysis_events import (
+    fetch_analysis_updates,
+    published_closing_checkpoint_id,
+    queue_analysis_updates,
+    view_snapshot_is_checkpoint,
+)
 from agora_analysis_worker_shared.analysis_lifecycle import (
     activatable_analysis_view_ids,
     finalize_closed_analysis,
@@ -36,6 +43,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
 from agora_analysis_worker_shared.db import (
     CheckpointActivationContext,
     materialize_checkpoint_reasons_for_activated_view_snapshots,
+    max_rows_per_insert,
 )
 from agora_analysis_worker_shared.description_generation import (
     MissingDescription,
@@ -89,7 +97,6 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionModeration,
     OpinionModerationAction,
     PolisConversationConfig,
-    RealtimeEventOutbox,
     User,
 )
 from agora_analysis_worker_shared.generated_shared_types import (
@@ -98,7 +105,6 @@ from agora_analysis_worker_shared.generated_shared_types import (
 from agora_analysis_worker_shared.opinion_eligibility import current_opinion_source_condition
 
 log = logging.getLogger(__name__)
-POSTGRES_INSERT_BIND_PARAM_LIMIT = 60_000
 DESCRIPTION_TRANSLATION_WORK_BATCH_SIZE = 4
 FIRST_PASS_MAX_EXISTING_ATTEMPT_COUNT = 1
 AI_DESCRIPTION_RETRYABLE_ERROR_CODE = "ai_description_retryable"
@@ -116,17 +122,8 @@ class _AiDescriptionClaimScope(StrEnum):
     first_pass = "first_pass"
 
 
-def _max_rows_per_insert(*, column_count: int) -> int:
-    return max(1, POSTGRES_INSERT_BIND_PARAM_LIMIT // column_count)
-
-
-def _iter_chunks[T](values: list[T], *, chunk_size: int) -> Iterator[list[T]]:
-    for start in range(0, len(values), chunk_size):
-        yield values[start : start + chunk_size]
-
-
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
     from typing import Literal
 
     from sqlalchemy import Engine, Select
@@ -282,21 +279,17 @@ def _format_ids_for_log(ids: Sequence[int]) -> str:
 def description_translation_work_claim_batches(
     claims: list[ClaimedDescriptionTranslationWorkItem],
 ) -> list[list[ClaimedDescriptionTranslationWorkItem]]:
-    batches: list[list[ClaimedDescriptionTranslationWorkItem]] = []
     claims_by_context: dict[str, list[ClaimedDescriptionTranslationWorkItem]] = {}
     for claim in claims:
         provider_targets = description_translation_provider_targets([claim.locale])
         provider_target = provider_targets[0]
         claims_by_context.setdefault(provider_target, []).append(claim)
 
-    for context_claims in claims_by_context.values():
-        batches.extend(
-            _iter_chunks(
-                context_claims,
-                chunk_size=DESCRIPTION_TRANSLATION_WORK_BATCH_SIZE,
-            )
-        )
-    return batches
+    return [
+        list(batch)
+        for context_claims in claims_by_context.values()
+        for batch in batched(context_claims, DESCRIPTION_TRANSLATION_WORK_BATCH_SIZE, strict=False)
+    ]
 
 
 def lineage_description_work_claim_batches(
@@ -389,6 +382,32 @@ class _LineageDescriptionRequest:
     conversation: ConversationDescriptionInput
 
 
+def _description_view_filter(
+    *,
+    ordinary_scope: ColumnElement[bool],
+    require_activated: bool,
+    require_unactivated: bool = False,
+    include_checkpoints: bool = True,
+) -> ColumnElement[bool]:
+    # Closing replacements never activate. They become requestable checkpoints
+    # only at publication and must never participate in first-pass or eager work.
+    view = ConversationViewSnapshot
+    ordinary = and_(view.close_replacement_generation.is_(None), ordinary_scope)
+    if require_unactivated:
+        return and_(ordinary, view.activated_at.is_(None))
+    if require_activated:
+        ordinary = and_(ordinary, view.activated_at.is_not(None))
+    if not include_checkpoints:
+        return ordinary
+    return or_(
+        ordinary,
+        and_(
+            view.close_replacement_generation.is_not(None),
+            published_closing_checkpoint_id().is_not(None),
+        ),
+    )
+
+
 def _latest_or_checkpoint_view_snapshot_filter(
     *,
     conversation_view_snapshot_ids: list[int] | None = None,
@@ -405,27 +424,18 @@ def _latest_or_checkpoint_view_snapshot_filter(
         view_snapshot_filter = ConversationViewSnapshot.id.in_(
             sorted(set(conversation_view_snapshot_ids))
         )
-        if require_activated_view_snapshot:
-            return and_(
-                view_snapshot_filter,
-                ConversationViewSnapshot.activated_at.is_not(None),
-            )
-        if require_unactivated_view_snapshot:
-            return and_(
-                view_snapshot_filter,
-                ConversationViewSnapshot.activated_at.is_(None),
-            )
-        return view_snapshot_filter
+        return and_(
+            view_snapshot_filter,
+            _description_view_filter(
+                ordinary_scope=true(),
+                require_activated=require_activated_view_snapshot,
+                require_unactivated=require_unactivated_view_snapshot,
+                include_checkpoints=scope != "latest",
+            ),
+        )
 
     newer_view_snapshot = aliased(ConversationViewSnapshot)
-    checkpoint_exists = (
-        select(ConversationViewSnapshotCheckpointReason.id)
-        .where(
-            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id
-            == ConversationViewSnapshot.id
-        )
-        .exists()
-    )
+    checkpoint_exists = view_snapshot_is_checkpoint()
     newer_view_snapshot_exists = (
         select(newer_view_snapshot.id)
         .where(
@@ -433,6 +443,7 @@ def _latest_or_checkpoint_view_snapshot_filter(
                 newer_view_snapshot.conversation_id == ConversationViewSnapshot.conversation_id,
                 newer_view_snapshot.opinion_group_spec_id
                 == ConversationViewSnapshot.opinion_group_spec_id,
+                newer_view_snapshot.close_replacement_generation.is_(None),
                 newer_view_snapshot.view_reason
                 == ConversationViewSnapshotReasonEnum.analysis_completed,
                 or_(
@@ -452,17 +463,11 @@ def _latest_or_checkpoint_view_snapshot_filter(
         scope_condition = checkpoint_exists
     else:
         scope_condition = or_(checkpoint_exists, ~newer_view_snapshot_exists)
-    if not require_activated_view_snapshot:
-        if require_unactivated_view_snapshot:
-            return and_(
-                ConversationViewSnapshot.activated_at.is_(None),
-                scope_condition,
-            )
-        return scope_condition
-
-    return and_(
-        ConversationViewSnapshot.activated_at.is_not(None),
-        scope_condition,
+    return _description_view_filter(
+        ordinary_scope=scope_condition,
+        require_activated=require_activated_view_snapshot,
+        require_unactivated=require_unactivated_view_snapshot,
+        include_checkpoints=scope != "latest",
     )
 
 
@@ -724,6 +729,7 @@ def _latest_analysis_views_query(
         ConversationViewSnapshot.created_at,
     ).where(
         conversation_filter,
+        ConversationViewSnapshot.close_replacement_generation.is_(None),
         ConversationViewSnapshot.view_reason
         == ConversationViewSnapshotReasonEnum.analysis_completed,
     )
@@ -793,7 +799,11 @@ def _translation_discovery_eligible_views(
     return (
         select(
             ConversationViewSnapshot.id,
-            and_(~is_checkpoint, no_newer_analysis_view).label("is_latest"),
+            and_(
+                ConversationViewSnapshot.close_replacement_generation.is_(None),
+                ~is_checkpoint,
+                no_newer_analysis_view,
+            ).label("is_latest"),
         )
         .outerjoin(
             latest_analysis_views,
@@ -809,10 +819,10 @@ def _translation_discovery_eligible_views(
         )
         .where(
             conversation_filter,
-            or_(is_checkpoint, no_newer_analysis_view),
-            ConversationViewSnapshot.activated_at.is_not(None)
-            if require_activated_view_snapshot
-            else true(),
+            _description_view_filter(
+                ordinary_scope=or_(is_checkpoint, no_newer_analysis_view),
+                require_activated=require_activated_view_snapshot,
+            ),
         )
         .cte("translation_discovery_eligible_views")
         .prefix_with("MATERIALIZED", dialect="postgresql")
@@ -1321,6 +1331,7 @@ def fetch_ai_description_view_snapshot_ids_for_analysis_snapshots(
                 and_(
                     PolisConversationConfig.ai_labeling_enabled.is_(True),
                     _processable_conversation_condition(),
+                    ConversationViewSnapshot.close_replacement_generation.is_(None),
                     ConversationViewSnapshot.analysis_snapshot_id.in_(
                         sorted(set(analysis_snapshot_ids))
                     ),
@@ -1545,222 +1556,14 @@ def _activate_first_pass_display_safe_view_snapshots(
             candidate_count - len(activated_view_snapshot_ids),
             _format_ids_for_log(conversation_ids),
         )
-    _queue_conversation_analysis_updated_events_for_view_snapshots(
-        session,
-        conversation_view_snapshot_ids=activated_view_snapshot_ids,
-    )
+    updates = fetch_analysis_updates(session, view_ids=activated_view_snapshot_ids)
+    queue_analysis_updates(session, updates)
     return activated_view_snapshot_ids
 
 
-def _queue_conversation_analysis_updated_events_for_view_snapshots(
-    session: Session,
-    *,
-    conversation_view_snapshot_ids: list[int],
-    locales_by_view_snapshot_id: Mapping[int, set[str]] | None = None,
-    candidate_ids_by_view_snapshot_id: Mapping[int, set[int]] | None = None,
-) -> None:
-    if not conversation_view_snapshot_ids:
-        return
-
-    displayable_group_counts_by_view_snapshot_id = (
-        _fetch_displayable_group_counts_by_view_snapshot_id(
-            session,
-            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-        )
-    )
-
-    checkpoint_rows = session.execute(
-        select(ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id).where(
-            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id.in_(
-                sorted(set(conversation_view_snapshot_ids))
-            )
-        )
-    ).all()
-    checkpoint_view_snapshot_ids = {row.conversation_view_snapshot_id for row in checkpoint_rows}
-
-    rows = session.execute(
-        select(
-            Conversation.slug_id,
-            ConversationViewSnapshot.id,
-            ConversationViewSnapshot.analysis_snapshot_id,
-            ConversationViewSnapshot.opinion_count,
-            ConversationViewSnapshot.vote_count,
-            ConversationViewSnapshot.participant_count,
-            ConversationViewSnapshot.total_opinion_count,
-            ConversationViewSnapshot.total_vote_count,
-            ConversationViewSnapshot.total_participant_count,
-            ConversationViewSnapshot.moderated_opinion_count,
-            ConversationViewSnapshot.hidden_opinion_count,
-            ConversationViewSnapshot.is_closed,
-        )
-        .join(Conversation, Conversation.id == ConversationViewSnapshot.conversation_id)
-        .where(
-            and_(
-                ConversationViewSnapshot.id.in_(sorted(set(conversation_view_snapshot_ids))),
-                ConversationViewSnapshot.activated_at.is_not(None),
-                ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
-            )
-        )
-    ).all()
-    created_at = datetime.now(UTC)
-    timestamp = int(created_at.timestamp() * 1000)
-    values: list[dict[str, object]] = []
-    for row in rows:
-        if row.analysis_snapshot_id is None:
-            continue
-        locales = (
-            sorted(locales_by_view_snapshot_id.get(row.id, set()))
-            if locales_by_view_snapshot_id is not None
-            else []
-        )
-        candidate_ids = (
-            sorted(candidate_ids_by_view_snapshot_id.get(row.id, set()))
-            if candidate_ids_by_view_snapshot_id is not None
-            else []
-        )
-        values.append(
-            {
-                "event_type": "conversation_analysis_updated",
-                "created_at": created_at,
-                "payload": {
-                    "conversationSlugId": row.slug_id,
-                    "conversationViewSnapshotId": row.id,
-                    "analysisSnapshotId": row.analysis_snapshot_id,
-                    "changeKind": "descriptions" if locales else "snapshot",
-                    "checkpointChanged": row.id in checkpoint_view_snapshot_ids,
-                    "displayableGroupCounts": displayable_group_counts_by_view_snapshot_id.get(
-                        row.id,
-                        [],
-                    ),
-                    "opinionCount": row.opinion_count,
-                    "voteCount": row.vote_count,
-                    "participantCount": row.participant_count,
-                    "totalOpinionCount": row.total_opinion_count,
-                    "totalVoteCount": row.total_vote_count,
-                    "totalParticipantCount": row.total_participant_count,
-                    "moderatedOpinionCount": row.moderated_opinion_count,
-                    "hiddenOpinionCount": row.hidden_opinion_count,
-                    "isClosed": row.is_closed,
-                    **(
-                        {
-                            "locales": locales,
-                            "candidateIds": candidate_ids,
-                        }
-                        if locales
-                        else {}
-                    ),
-                    "timestamp": timestamp,
-                },
-            }
-        )
-    if not values:
-        return
-
-    session.execute(sqlalchemy_insert(RealtimeEventOutbox).values(values))
-
-
-def _fetch_displayable_group_counts_by_view_snapshot_id(
-    session: Session,
-    *,
-    conversation_view_snapshot_ids: list[int],
-) -> dict[int, list[int]]:
-    if not conversation_view_snapshot_ids:
-        return {}
-
-    rows = session.execute(
-        select(
-            ConversationViewSnapshot.id.label("conversation_view_snapshot_id"),
-            OpinionGroupVariant.group_count,
-        )
-        .join(
-            AnalysisSnapshotResult,
-            and_(
-                AnalysisSnapshotResult.analysis_snapshot_id
-                == ConversationViewSnapshot.analysis_snapshot_id,
-                AnalysisSnapshotResult.opinion_group_spec_id
-                == ConversationViewSnapshot.opinion_group_spec_id,
-            ),
-        )
-        .join(
-            OpinionGroupCandidate,
-            OpinionGroupCandidate.snapshot_result_id == AnalysisSnapshotResult.id,
-        )
-        .join(
-            OpinionGroupVariant,
-            OpinionGroupVariant.id == OpinionGroupCandidate.opinion_group_variant_id,
-        )
-        .join(
-            OpinionGroupCandidateAssessment,
-            OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
-        )
-        .where(
-            and_(
-                ConversationViewSnapshot.id.in_(sorted(set(conversation_view_snapshot_ids))),
-                AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                OpinionGroupCandidateAssessment.selection_score.is_not(None),
-            )
-        )
-        .order_by(ConversationViewSnapshot.id, OpinionGroupVariant.group_count)
-    ).all()
-
-    group_counts_by_view_snapshot_id: dict[int, list[int]] = {}
-    for row in rows:
-        group_counts_by_view_snapshot_id.setdefault(
-            row.conversation_view_snapshot_id,
-            [],
-        ).append(row.group_count)
-    return group_counts_by_view_snapshot_id
-
-
-def _latest_or_checkpoint_view_snapshot_condition() -> ColumnElement[bool]:
-    newer_view_snapshot = aliased(ConversationViewSnapshot)
-    checkpoint_exists = (
-        select(ConversationViewSnapshotCheckpointReason.id)
-        .where(
-            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id
-            == ConversationViewSnapshot.id
-        )
-        .exists()
-    )
-    newer_view_snapshot_exists = (
-        select(newer_view_snapshot.id)
-        .where(
-            and_(
-                newer_view_snapshot.conversation_id == ConversationViewSnapshot.conversation_id,
-                newer_view_snapshot.opinion_group_spec_id
-                == ConversationViewSnapshot.opinion_group_spec_id,
-                newer_view_snapshot.view_reason
-                == ConversationViewSnapshotReasonEnum.analysis_completed,
-                or_(
-                    newer_view_snapshot.created_at > ConversationViewSnapshot.created_at,
-                    and_(
-                        newer_view_snapshot.created_at == ConversationViewSnapshot.created_at,
-                        newer_view_snapshot.id > ConversationViewSnapshot.id,
-                    ),
-                ),
-            )
-        )
-        .exists()
-    )
-    return or_(checkpoint_exists, ~newer_view_snapshot_exists)
-
-
-def _add_lineage_description_content_update_view_snapshot_locales(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-    lineage_ids: list[int],
-    view_snapshot_locales: dict[int, set[str]],
-    view_snapshot_candidate_ids: dict[int, set[int]],
-) -> None:
-    if not conversation_ids or not lineage_ids:
-        return
-
-    rows = session.execute(
-        select(ConversationViewSnapshot.id)
-        .add_columns(OpinionGroupCandidate.id.label("candidate_id"))
+def _description_update_candidates(conversation_id: int) -> Select[tuple[int, int]]:
+    return (
+        select(ConversationViewSnapshot.id, OpinionGroupCandidate.id)
         .join(
             AnalysisSnapshotResult,
             and_(
@@ -1781,90 +1584,18 @@ def _add_lineage_description_content_update_view_snapshot_locales(
             OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
         )
         .where(
-            and_(
-                ConversationViewSnapshot.conversation_id.in_(sorted(set(conversation_ids))),
-                ConversationViewSnapshot.activated_at.is_not(None),
-                ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
-                ConversationViewSnapshot.view_reason
-                == ConversationViewSnapshotReasonEnum.analysis_completed,
-                AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                OpinionGroup.lineage_id.in_(sorted(set(lineage_ids))),
-                _latest_or_checkpoint_view_snapshot_condition(),
-            )
+            ConversationViewSnapshot.conversation_id == conversation_id,
+            ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
+            ConversationViewSnapshot.view_reason
+            == ConversationViewSnapshotReasonEnum.analysis_completed,
+            AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
+            OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
+            OpinionGroupCandidateAssessment.hidden_reason.is_(None),
+            _latest_or_checkpoint_view_snapshot_filter(require_activated_view_snapshot=True),
         )
         .distinct()
         .order_by(ConversationViewSnapshot.id)
-    ).all()
-    for row in rows:
-        view_snapshot_locales.setdefault(row.id, set()).add("en")
-        view_snapshot_candidate_ids.setdefault(row.id, set()).add(row.candidate_id)
-
-
-def _add_translation_content_update_view_snapshot_locales(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-    description_ids: list[int],
-    locale: str,
-    view_snapshot_locales: dict[int, set[str]],
-    view_snapshot_candidate_ids: dict[int, set[int]],
-) -> None:
-    if not conversation_ids or not description_ids:
-        return
-
-    rows = session.execute(
-        select(ConversationViewSnapshot.id)
-        .add_columns(OpinionGroupCandidate.id.label("candidate_id"))
-        .join(
-            AnalysisSnapshotResult,
-            and_(
-                AnalysisSnapshotResult.conversation_id == ConversationViewSnapshot.conversation_id,
-                AnalysisSnapshotResult.analysis_snapshot_id
-                == ConversationViewSnapshot.analysis_snapshot_id,
-                AnalysisSnapshotResult.opinion_group_spec_id
-                == ConversationViewSnapshot.opinion_group_spec_id,
-            ),
-        )
-        .join(
-            OpinionGroupCandidate,
-            OpinionGroupCandidate.snapshot_result_id == AnalysisSnapshotResult.id,
-        )
-        .join(
-            OpinionGroupCandidateDescriptionLocaleRequest,
-            and_(
-                OpinionGroupCandidateDescriptionLocaleRequest.candidate_id
-                == OpinionGroupCandidate.id,
-                OpinionGroupCandidateDescriptionLocaleRequest.locale == locale,
-            ),
-        )
-        .join(OpinionGroup, OpinionGroup.candidate_id == OpinionGroupCandidate.id)
-        .join(OpinionGroupLineage, OpinionGroupLineage.id == OpinionGroup.lineage_id)
-        .outerjoin(
-            OpinionGroupCandidateAssessment,
-            OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
-        )
-        .where(
-            and_(
-                ConversationViewSnapshot.conversation_id.in_(sorted(set(conversation_ids))),
-                ConversationViewSnapshot.activated_at.is_not(None),
-                ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
-                ConversationViewSnapshot.view_reason
-                == ConversationViewSnapshotReasonEnum.analysis_completed,
-                AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                OpinionGroupLineage.system_description_id.in_(sorted(set(description_ids))),
-                _latest_or_checkpoint_view_snapshot_condition(),
-            )
-        )
-        .distinct()
-        .order_by(ConversationViewSnapshot.id)
-    ).all()
-    for row in rows:
-        view_snapshot_locales.setdefault(row.id, set()).add(locale)
-        view_snapshot_candidate_ids.setdefault(row.id, set()).add(row.candidate_id)
+    )
 
 
 def queue_ai_description_content_updated_events(
@@ -1898,30 +1629,44 @@ def _queue_description_content_updates(
 ) -> None:
     view_snapshot_locales: dict[int, set[str]] = {}
     view_snapshot_candidate_ids: dict[int, set[int]] = {}
+
+    def collect(query: Select[tuple[int, int]], *, locale: str) -> None:
+        for view_id, candidate_id in session.execute(query):
+            view_snapshot_locales.setdefault(view_id, set()).add(locale)
+            view_snapshot_candidate_ids.setdefault(view_id, set()).add(candidate_id)
+
     for conversation_id, lineage_ids in lineage_ids_by_conversation_id.items():
-        _add_lineage_description_content_update_view_snapshot_locales(
-            session,
-            conversation_ids=[conversation_id],
-            lineage_ids=sorted(set(lineage_ids)),
-            view_snapshot_locales=view_snapshot_locales,
-            view_snapshot_candidate_ids=view_snapshot_candidate_ids,
+        if not lineage_ids:
+            continue
+        collect(
+            _description_update_candidates(conversation_id).where(
+                OpinionGroup.lineage_id.in_(sorted(set(lineage_ids)))
+            ),
+            locale=AI_DESCRIPTION_SOURCE_LOCALE,
         )
     for context, description_ids in translation_description_ids_by_conversation_locale.items():
+        if not description_ids:
+            continue
         conversation_id, locale = context
-        _add_translation_content_update_view_snapshot_locales(
-            session,
-            conversation_ids=[conversation_id],
-            description_ids=sorted(set(description_ids)),
+        request = OpinionGroupCandidateDescriptionLocaleRequest
+        collect(
+            _description_update_candidates(conversation_id)
+            .join(request, request.candidate_id == OpinionGroupCandidate.id)
+            .join(OpinionGroupLineage, OpinionGroupLineage.id == OpinionGroup.lineage_id)
+            .where(
+                request.locale == locale,
+                OpinionGroupLineage.system_description_id.in_(sorted(set(description_ids))),
+            ),
             locale=locale,
-            view_snapshot_locales=view_snapshot_locales,
-            view_snapshot_candidate_ids=view_snapshot_candidate_ids,
         )
-    _queue_conversation_analysis_updated_events_for_view_snapshots(
-        session,
-        conversation_view_snapshot_ids=sorted(view_snapshot_locales),
-        locales_by_view_snapshot_id=view_snapshot_locales,
-        candidate_ids_by_view_snapshot_id=view_snapshot_candidate_ids,
-    )
+    updates = fetch_analysis_updates(session, view_ids=view_snapshot_locales)
+    for event in updates:
+        event.payload.update(
+            changeKind="descriptions",
+            locales=sorted(view_snapshot_locales[event.view_id]),
+            candidateIds=sorted(view_snapshot_candidate_ids[event.view_id]),
+        )
+    queue_analysis_updates(session, updates)
 
 
 def schedule_repaired_description_updates(
@@ -2139,7 +1884,7 @@ def _insert_or_reactivate_lineage_description_work(
         return sorted(changed_conversation_ids)
 
     # The reactivation lookup binds a lineage ID and a three-column tuple per row.
-    for chunk in _iter_chunks(values, chunk_size=_max_rows_per_insert(column_count=4)):
+    for chunk in batched(values, max_rows_per_insert(column_count=4), strict=False):
         insert_query = pg_insert(OpinionGroupLineageDescriptionWork).values(
             [value.to_insert_value() for value in chunk]
         )
@@ -2213,9 +1958,8 @@ def _insert_or_reactivate_translation_work(
         value_by_description_locale[(demand.description_id, demand.locale)] = value
     # Existing, unchanged work must not consume the materialization budget or
     # have its scheduling timestamp refreshed on every poll.
-    for chunk in _iter_chunks(
-        list(value_by_description_locale),
-        chunk_size=_max_rows_per_insert(column_count=2),
+    for chunk in batched(
+        list(value_by_description_locale), max_rows_per_insert(column_count=2), strict=False
     ):
         existing_rows = session.execute(
             select(
@@ -2279,7 +2023,7 @@ def _insert_or_reactivate_translation_work(
         return sorted(changed_conversation_ids)
 
     insert_values = [value.to_insert_value() for value in values]
-    for chunk in _iter_chunks(insert_values, chunk_size=_max_rows_per_insert(column_count=3)):
+    for chunk in batched(insert_values, max_rows_per_insert(column_count=3), strict=False):
         insert_query = pg_insert(OpinionGroupDescriptionTranslationWork).values(chunk)
         inserted_rows = session.execute(
             insert_query.on_conflict_do_nothing(
@@ -2295,9 +2039,8 @@ def _insert_or_reactivate_translation_work(
     if not description_locale_keys:
         return []
 
-    for chunk in _iter_chunks(
-        description_locale_keys,
-        chunk_size=_max_rows_per_insert(column_count=5),
+    for chunk in batched(
+        description_locale_keys, max_rows_per_insert(column_count=5), strict=False
     ):
         existing_rows = session.execute(
             select(
@@ -3678,10 +3421,7 @@ def extend_ai_description_locale_work_leases(
     extended_translation_work_ids: list[int] = []
 
     with Session(engine) as session:
-        for chunk in _iter_chunks(
-            lineage_keys,
-            chunk_size=_max_rows_per_insert(column_count=2),
-        ):
+        for chunk in batched(lineage_keys, max_rows_per_insert(column_count=2), strict=False):
             # Completion can hold one claim's row lock while materializing
             # follow-up work. Do not let that row stall every other heartbeat.
             renewable_ids = (
@@ -3706,10 +3446,7 @@ def extend_ai_description_locale_work_leases(
             ).all()
             extended_lineage_work_ids.extend(row.id for row in rows)
 
-        for chunk in _iter_chunks(
-            translation_keys,
-            chunk_size=_max_rows_per_insert(column_count=2),
-        ):
+        for chunk in batched(translation_keys, max_rows_per_insert(column_count=2), strict=False):
             renewable_ids = (
                 select(OpinionGroupDescriptionTranslationWork.id)
                 .where(
@@ -3826,11 +3563,17 @@ def process_ai_description_locale_work_item(
                 )
                 if not isinstance(description, EnglishDescription):
                     raise description_failure_error(description)
-                _persist_generated_base_description_for_lineage_work(
+                inserted = _persist_generated_base_description_for_lineage_work(
                     session,
                     claim=claim,
                     description=description,
                 )
+                if inserted and require_activated_view_snapshot:
+                    _queue_description_content_updates(
+                        session,
+                        lineage_ids_by_conversation_id={claim.conversation_id: [claim.lineage_id]},
+                        translation_description_ids_by_conversation_locale={},
+                    )
             _mark_lineage_description_work_complete(session, claim=claim)
             _materialize_eager_translation_work(
                 session,
@@ -4099,12 +3842,15 @@ def _process_lineage_description_work_items_batch(
                 _mark_lineage_description_work_complete(session, claim=claim)
                 completed_claims.append(claim)
                 continue
-            if request is not None and isinstance(outcome, EnglishDescription):
-                _persist_generated_base_description_for_lineage_work(
+            if (
+                request is not None
+                and isinstance(outcome, EnglishDescription)
+                and _persist_generated_base_description_for_lineage_work(
                     session,
                     claim=claim,
                     description=outcome,
                 )
+            ):
                 generated_lineage_ids.add(claim.lineage_id)
             if request is None or isinstance(outcome, EnglishDescription):
                 _mark_lineage_description_work_complete(session, claim=claim)
@@ -4122,6 +3868,17 @@ def _process_lineage_description_work_items_batch(
                     session,
                     conversation_ids=affected_conversation_ids,
                     require_activated_view_snapshot=require_activated_view_snapshot,
+                )
+                generated_by_conversation: dict[int, list[int]] = {}
+                for claim in completed_claims:
+                    if claim.lineage_id in generated_lineage_ids:
+                        generated_by_conversation.setdefault(claim.conversation_id, []).append(
+                            claim.lineage_id
+                        )
+                _queue_description_content_updates(
+                    session,
+                    lineage_ids_by_conversation_id=generated_by_conversation,
+                    translation_description_ids_by_conversation_locale={},
                 )
             schedule_by_conversation_id = {
                 conversation_id: _get_conversation_work_result(
@@ -5011,7 +4768,7 @@ def _persist_generated_base_description_for_lineage_work(
     *,
     claim: ClaimedLineageDescriptionWorkItem,
     description: EnglishDescription,
-) -> None:
+) -> bool:
     lineage = session.execute(
         select(OpinionGroupLineage.system_description_id)
         .where(OpinionGroupLineage.id == claim.lineage_id)
@@ -5021,7 +4778,7 @@ def _persist_generated_base_description_for_lineage_work(
         msg = f"lineage {claim.lineage_id} is missing"
         raise DescriptionInputError(msg)
     if lineage.system_description_id is not None:
-        return
+        return False
 
     description_id = session.execute(
         sqlalchemy_insert(OpinionGroupDescription)
@@ -5045,6 +4802,7 @@ def _persist_generated_base_description_for_lineage_work(
         )
         .values(system_description_id=description_id)
     )
+    return True
 
 
 def _persist_locale_translation_for_description_work(

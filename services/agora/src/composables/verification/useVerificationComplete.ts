@@ -56,7 +56,6 @@ export function useVerificationComplete() {
     if (router.currentRoute.value !== verificationRoute) return;
     resetEmailVerification();
     resetPhoneVerification();
-
     // The route survives refresh and back/forward navigation; a leftover global
     // onboarding session must not redirect unrelated account verification.
     if (isConversationOnboardingRouteName(verificationRoute.name)) {

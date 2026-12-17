@@ -1,4 +1,16 @@
 import { httpErrors } from "@fastify/sensible";
+import { config } from "@/app.js";
+import { readEmailConsent } from "./conversationEmailUpdate.js";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
+import {
+    userTable,
+    deviceTable,
+    conversationTable,
+    opinionTable,
+    projectTable,
+    projectContentTable,
+} from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type {
     ConversationEmailUpdateOnboardingAction,
@@ -9,7 +21,6 @@ import type {
 import type {
     ConversationType,
     DeviceLoginStatusExtended,
-    EventSlug,
     ParticipationBlockedReason,
     ParticipationMode,
     RankingMode,
@@ -18,8 +29,11 @@ import type {
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { useCommonPost } from "./common.js";
 import * as authUtilService from "./authUtil.js";
-import * as zupassService from "./zupass.js";
 import { getSurveyParticipationStatus } from "./survey.js";
+import {
+    activeProjectContent,
+    publishedConversation,
+} from "./participantConversationAccess.js";
 
 interface ResolveParticipantIdentityResultSuccess {
     success: true;
@@ -53,13 +67,83 @@ export interface CheckConversationParticipationSuccess {
     conversationContentId: number;
     conversationType: ConversationType;
     rankingMode: RankingMode | null;
+    prioritizationType: "comparisons" | "qv" | null;
     participantId: string;
     participationMode: ParticipationMode;
-    requiresEventTicket: EventSlug | null;
 }
 
 export type CheckConversationParticipationFailure =
     ConversationParticipationRejection;
+
+interface VoteAdmissionScope {
+    db: PostgresTransaction;
+    didWrite: string;
+}
+
+function lockedVoter({ db, didWrite }: VoteAdmissionScope) {
+    return db
+        .select({ userId: userTable.id })
+        .from(deviceTable)
+        .innerJoin(userTable, eq(userTable.id, deviceTable.userId))
+        .where(eq(deviceTable.didWrite, didWrite))
+        .for("share", { of: userTable })
+        .as("voter");
+}
+
+export async function lockMappingForVoteAdmission({
+    db,
+    didWrite,
+    opinionSlugId,
+}: VoteAdmissionScope & { opinionSlugId: string }) {
+    const voter = lockedVoter({ db, didWrite });
+    const rows = await db
+        .select({
+            id: conversationTable.id,
+            conversationSlugId: conversationTable.slugId,
+            userId: voter.userId,
+        })
+        .from(opinionTable)
+        .innerJoin(
+            conversationTable,
+            eq(conversationTable.id, opinionTable.conversationId),
+        )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .leftJoin(voter, sql`true`)
+        .where(
+            and(
+                eq(opinionTable.slugId, opinionSlugId),
+                isNotNull(opinionTable.currentContentId),
+                eq(conversationTable.conversationType, "polis"),
+                publishedConversation,
+            ),
+        )
+        .for("share", { of: conversationTable });
+    return rows.at(0);
+}
+
+export async function lockConversationForVoteAdmission({
+    db,
+    didWrite,
+    conversationSlugId,
+}: VoteAdmissionScope & { conversationSlugId: string }) {
+    const voter = lockedVoter({ db, didWrite });
+    const rows = await db
+        .select({
+            id: conversationTable.id,
+            contentId: conversationTable.currentContentId,
+            conversationType: conversationTable.conversationType,
+            userId: voter.userId,
+        })
+        .from(conversationTable)
+        .leftJoin(voter, sql`true`)
+        .where(eq(conversationTable.slugId, conversationSlugId))
+        .for("share", { of: conversationTable });
+    return rows.at(0);
+}
 
 const verificationStepKinds = {
     account_required: "account",
@@ -69,10 +153,10 @@ const verificationStepKinds = {
     Exclude<
         ParticipationBlockedReason,
         | "survey_required"
+        | "email_update_choice_required"
         | "survey_outdated"
         | "conversation_closed"
         | "conversation_locked"
-        | "event_ticket_required"
     >,
     Exclude<ConversationOnboardingStep["kind"], "survey">
 >;
@@ -83,7 +167,7 @@ function rejectParticipation({
 }: {
     reason: Exclude<
         ParticipationBlockedReason,
-        "survey_required" | "survey_outdated" | "event_ticket_required"
+        "survey_required" | "survey_outdated" | "email_update_choice_required"
     >;
     deviceStatus: DeviceLoginStatusExtended;
 }): CheckConversationParticipationFailure {
@@ -105,19 +189,6 @@ function rejectParticipation({
     };
 }
 
-function rejectEventTicket(
-    eventSlug: EventSlug,
-): CheckConversationParticipationFailure {
-    return {
-        success: false,
-        reason: "event_ticket_required",
-        participationStatus: {
-            status: "onboarding_required",
-            nextStep: { kind: "ticket", eventSlug },
-        },
-    };
-}
-
 export type CheckConversationParticipationResult =
     | CheckConversationParticipationSuccess
     | CheckConversationParticipationFailure;
@@ -132,17 +203,11 @@ function requiresRegisteredLoggedInUser({
 
 export function getParticipationBlockedReasonFromSurveyGateStatus({
     surveyGateStatus,
-    isOptional = false,
 }: {
     surveyGateStatus: SurveyGateStatus;
-    isOptional?: boolean;
 }):
     | Extract<ParticipationBlockedReason, "survey_required" | "survey_outdated">
     | undefined {
-    if (isOptional) {
-        return undefined;
-    }
-
     switch (surveyGateStatus) {
         case "needs_update":
             return "survey_outdated";
@@ -276,7 +341,7 @@ type ParticipationEligibility =
       })
     | CheckConversationParticipationFailure;
 
-async function resolveConversationParticipation({
+export async function resolveConversationParticipation({
     db,
     conversationSlugId,
     deviceStatus,
@@ -336,21 +401,6 @@ async function resolveConversationParticipation({
 
     const participantId = identityResolution.participantId;
 
-    if (metadata.requiresEventTicket !== null) {
-        if (participantId === undefined) {
-            return rejectEventTicket(metadata.requiresEventTicket);
-        }
-
-        const hasEventTicket = await zupassService.hasEventTicket({
-            db,
-            userId: participantId,
-            eventSlug: metadata.requiresEventTicket,
-        });
-        if (!hasEventTicket) {
-            return rejectEventTicket(metadata.requiresEventTicket);
-        }
-    }
-
     const surveyStatus = requireCompletedSurvey
         ? await getSurveyParticipationStatus({
               db,
@@ -363,7 +413,6 @@ async function resolveConversationParticipation({
         const surveyBlockedReason =
             getParticipationBlockedReasonFromSurveyGateStatus({
                 surveyGateStatus: surveyGate.status,
-                isOptional: surveyGate.isOptional,
             });
         if (surveyBlockedReason !== undefined) {
             return {
@@ -386,9 +435,9 @@ async function resolveConversationParticipation({
         conversationContentId: metadata.contentId,
         conversationType: metadata.conversationType,
         rankingMode: metadata.rankingMode,
+        prioritizationType: metadata.prioritizationType,
         participantId,
         participationMode: metadata.participationMode,
-        requiresEventTicket: metadata.requiresEventTicket,
     };
 }
 
@@ -464,6 +513,35 @@ export async function checkConversationParticipation({
         didWrite,
         now,
     });
+    return await checkConversationParticipationWithDeviceStatus({
+        db,
+        conversationSlugId,
+        didWrite,
+        userAgent,
+        now,
+        currentDisplayLanguage,
+        requireCompletedSurvey,
+        skipLockCheck,
+        skipClosedCheck,
+        deviceStatus,
+    });
+}
+
+/** Reuse a device snapshot resolved at the caller's lifecycle/identity boundary. */
+export async function checkConversationParticipationWithDeviceStatus({
+    db,
+    conversationSlugId,
+    didWrite,
+    userAgent,
+    now,
+    currentDisplayLanguage,
+    requireCompletedSurvey = true,
+    skipLockCheck = false,
+    skipClosedCheck = false,
+    deviceStatus,
+}: Parameters<typeof checkConversationParticipation>[0] & {
+    deviceStatus: DeviceLoginStatusExtended;
+}): Promise<CheckConversationParticipationResult> {
     const eligibility = await resolveConversationParticipation({
         db,
         conversationSlugId,
@@ -473,6 +551,35 @@ export async function checkConversationParticipation({
         skipClosedCheck,
     });
     if (!eligibility.success) return eligibility;
+    // Admission must also work without a preceding status read. Survey
+    // onboarding and withdrawals are not new contributions.
+    if (
+        requireCompletedSurvey &&
+        !skipClosedCheck &&
+        !skipLockCheck &&
+        deviceStatus.isKnown &&
+        deviceStatus.isRegistered &&
+        deviceStatus.isLoggedIn &&
+        deviceStatus.credentials.email !== null &&
+        config.CONVERSATION_EMAIL_UPDATES_ENABLED &&
+        !config.CONVERSATION_EMAIL_UPDATES_KILL_SWITCH
+    ) {
+        const consent = await readEmailConsent({
+            database: db,
+            userId: deviceStatus.userId,
+            conversationSlugId,
+            sendingEnabled: true,
+        });
+        if (consent?.action)
+            return {
+                success: false,
+                reason: "email_update_choice_required",
+                participationStatus: {
+                    status: "onboarding_required",
+                    nextStep: { kind: "email_updates", action: consent.action },
+                },
+            };
+    }
     let participantId = eligibility.participantId;
     if (participantId === undefined) {
         if (

@@ -1,19 +1,22 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, isNotNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { config } from "@/app.js";
 import {
     conversationExportArtifactTable,
     conversationExportGenerationTable,
+    conversationExportObjectTable,
     conversationExportRequestFileTable,
     conversationExportRequestTable,
     conversationTable,
+    projectTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import type { GetConversationExportStatusResponse } from "@/shared/types/dto.js";
 import type { ExportBundleInfo } from "@/shared/types/zod.js";
 import { getConversationViewAccessLevelForConversation } from "../conversationAccess.js";
 import { generatePresignedUrl } from "../s3.js";
+import { getCommunityResultsRestriction } from "../communityResultsVisibility.js";
 
 interface GetConversationExportStatusParams {
     db: PostgresDatabase;
@@ -29,15 +32,21 @@ async function getRequestStatusRecord({
     const requests = await db
         .select({
             id: conversationExportRequestTable.id,
+            generationId: conversationExportGenerationTable.id,
             exportSlugId: conversationExportRequestTable.slugId,
             status: conversationExportRequestTable.status,
             conversationSlugId: conversationTable.slugId,
             conversationProjectId: conversationTable.projectId,
+            visibility: conversationTable.communityResultsVisibility,
+            isClosed: conversationTable.isClosed,
             failureReason: conversationExportRequestTable.failureReason,
             cancellationReason:
                 conversationExportRequestTable.cancellationReason,
             createdAt: conversationExportRequestTable.createdAt,
-            expiresAt: conversationExportRequestTable.expiresAt,
+            expiresAt:
+                sql`least(${conversationExportRequestTable.expiresAt}, ${conversationExportGenerationTable.createdAt} + interval '30 days')`.mapWith(
+                    conversationExportRequestTable.expiresAt,
+                ),
             deletedAt: conversationExportRequestTable.deletedAt,
         })
         .from(conversationExportRequestTable)
@@ -62,14 +71,24 @@ async function getRequestStatusRecord({
                 conversationTable.id,
             ),
         )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
         .where(
             and(
                 isNotNull(conversationExportGenerationTable.format),
+                eq(
+                    conversationExportGenerationTable.conversationId,
+                    conversationTable.id,
+                ),
                 eq(conversationExportRequestTable.slugId, exportSlugId),
                 eq(conversationExportRequestTable.userId, userId),
                 isNotNull(conversationTable.currentContentId),
                 eq(conversationTable.isImporting, false),
-                ne(conversationTable.conversationType, "ranking"),
+                isNull(conversationTable.deletedAt),
+                eq(conversationTable.conversationType, "polis"),
+                isNull(projectTable.deletedAt),
             ),
         )
         .limit(1);
@@ -82,38 +101,67 @@ async function getRequestStatusRecord({
 async function getRequestBundle({
     db,
     requestId,
+    generationId,
 }: {
     db: PostgresDatabase;
     requestId: number;
+    generationId: number;
 }) {
     const artifacts = await db
         .select({
             fileName: conversationExportArtifactTable.fileName,
             fileSize: conversationExportArtifactTable.fileSize,
-            s3Key: conversationExportArtifactTable.s3Key,
+            s3Key: conversationExportObjectTable.s3Key,
             audience: conversationExportArtifactTable.audience,
+            bucketName: conversationExportObjectTable.bucketName,
+            region: conversationExportObjectTable.region,
         })
         .from(conversationExportRequestFileTable)
         .innerJoin(
             conversationExportArtifactTable,
-            eq(
-                conversationExportRequestFileTable.artifactId,
-                conversationExportArtifactTable.id,
+            and(
+                eq(
+                    conversationExportRequestFileTable.artifactId,
+                    conversationExportArtifactTable.id,
+                ),
+                eq(conversationExportArtifactTable.generationId, generationId),
+                eq(
+                    conversationExportRequestFileTable.audience,
+                    conversationExportArtifactTable.audience,
+                ),
+            ),
+        )
+        .innerJoin(
+            conversationExportObjectTable,
+            and(
+                eq(
+                    conversationExportObjectTable.artifactId,
+                    conversationExportArtifactTable.id,
+                ),
+                eq(
+                    conversationExportObjectTable.s3Key,
+                    conversationExportArtifactTable.s3Key,
+                ),
             ),
         )
         .where(
             and(
                 eq(conversationExportRequestFileTable.requestId, requestId),
+                eq(conversationExportRequestFileTable.fileType, "bundle"),
                 eq(conversationExportArtifactTable.fileType, "bundle"),
                 eq(conversationExportArtifactTable.status, "completed"),
+                eq(conversationExportArtifactTable.subjectPurged, false),
+                isNotNull(conversationExportObjectTable.uploadFinishedAt),
+                isNull(conversationExportObjectTable.cleanupRequestedAt),
+                isNull(conversationExportObjectTable.objectDeletedAt),
             ),
         )
         .limit(1);
     const artifact = artifacts.at(0);
-    if (artifact?.s3Key == null || artifact.fileSize === null) {
-        throw new Error("Completed export is missing its download");
+    if (artifact?.fileSize == null) {
+        return undefined;
     }
-    return { ...artifact, s3Key: artifact.s3Key, fileSize: artifact.fileSize };
+    return { ...artifact, fileSize: artifact.fileSize };
 }
 
 type ExportStatusSnapshot =
@@ -173,17 +221,19 @@ async function loadExportStatusSnapshot({
                     const artifact = await getRequestBundle({
                         db: tx,
                         requestId: request.id,
+                        generationId: request.generationId,
                     });
+                    if (artifact === undefined)
+                        return { ...baseResponse, status: "completed" };
                     const permitted =
-                        artifact.audience === "redacted" ||
-                        (artifact.audience === "owner" &&
-                            (await getConversationViewAccessLevelForConversation(
-                                {
-                                    db: tx,
-                                    userId,
-                                    projectId: request.conversationProjectId,
-                                },
-                            )) === "owner");
+                        (artifact.audience === "redacted" &&
+                            getCommunityResultsRestriction(request) ===
+                                undefined) ||
+                        (await getConversationViewAccessLevelForConversation({
+                            db: tx,
+                            userId,
+                            projectId: request.conversationProjectId,
+                        })) === "owner";
                     return {
                         ...baseResponse,
                         status: "completed",
@@ -216,13 +266,12 @@ export async function getConversationExportStatus(
         };
 
     if (artifact === undefined) return baseResponse;
-    const bucketName = config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME;
-    if (!bucketName) throw new Error("S3 configuration is missing");
     const { url, expiresAt } = await generatePresignedUrl({
         s3Key: artifact.s3Key,
-        bucketName,
-        region: config.EXPORT_CONVOS_AWS_S3_REGION,
+        bucketName: artifact.bucketName,
+        region: artifact.region,
         signingDate,
+        responseCacheControl: "private, no-store",
         expiresIn: Math.min(
             config.EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS,
             secondsRemaining,

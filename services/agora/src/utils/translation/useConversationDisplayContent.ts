@@ -102,18 +102,16 @@ export function useConversationDisplayContent({
   const requestedMode = computed<ConversationContentMode>(
     () => modePreference.value ?? "original"
   );
-  const shouldQueueNextTranslatedRequest = ref(false);
-  const requestMode = computed<ContentTranslationRequestMode>(() =>
-    shouldQueueNextTranslatedRequest.value &&
-    requestedMode.value === "translated"
-      ? "queue_if_missing"
-      : "read_existing"
-  );
+  let nextRequest: ContentTranslationRequestMode = "read_existing";
   const requestedContentQuery = useConversationContentQuery({
     conversationSlugId,
     sourceVersion,
     mode: requestedMode,
-    requestMode,
+    requestMode: () => {
+      const request = nextRequest;
+      nextRequest = "read_existing";
+      return request;
+    },
     enabled: computed(
       () =>
         modePreference.value !== undefined &&
@@ -123,7 +121,7 @@ export function useConversationDisplayContent({
 
   function resetToOriginal(): void {
     recovery.stop();
-    shouldQueueNextTranslatedRequest.value = false;
+    nextRequest = "read_existing";
     modePreference.value = "original";
   }
 
@@ -296,13 +294,15 @@ export function useConversationDisplayContent({
       return data.status === "failed" ? "fail" : "refresh";
     },
     refresh: async () => {
-      // A deferred SSE refresh can run before the isFetching watcher resets it.
-      shouldQueueNextTranslatedRequest.value = false;
+      nextRequest = "read_existing";
       const result = await requestedContentQuery.refetch();
       if (result.isError || result.data === undefined) {
         return "pending";
       }
-      if (result.data.status === "failed") {
+      if (
+        result.data.status === "failed" ||
+        result.data.status === "not_requested"
+      ) {
         return "failed";
       }
       return result.data.status === "available" &&
@@ -346,12 +346,7 @@ export function useConversationDisplayContent({
       return;
     }
     recovery.stop();
-    if (mode !== "translated") {
-      shouldQueueNextTranslatedRequest.value = false;
-      modePreference.value = mode;
-      return;
-    }
-    shouldQueueNextTranslatedRequest.value = true;
+    nextRequest = mode === "translated" ? "queue_if_missing" : "read_existing";
     modePreference.value = mode;
   }
 
@@ -373,7 +368,7 @@ export function useConversationDisplayContent({
 
   watch([displayLanguage, sortedSpokenLanguageKey], () => {
     recovery.stop();
-    shouldQueueNextTranslatedRequest.value = false;
+    nextRequest = "read_existing";
     modePreference.value = pendingServerTranslationMode.value;
   });
 
@@ -381,19 +376,10 @@ export function useConversationDisplayContent({
     [conversationSlugId, sourceVersion],
     () => {
       recovery.stop();
-      shouldQueueNextTranslatedRequest.value = false;
+      nextRequest = "read_existing";
       modePreference.value = pendingServerTranslationMode.value;
     },
     { immediate: true }
-  );
-
-  watch(
-    () => requestedContentQuery.isFetching.value,
-    (isFetching, wasFetching) => {
-      if (wasFetching && !isFetching) {
-        shouldQueueNextTranslatedRequest.value = false;
-      }
-    }
   );
 
   watch(

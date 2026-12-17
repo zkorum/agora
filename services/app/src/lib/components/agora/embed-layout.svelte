@@ -1,0 +1,157 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import LanguageSwitcher from "$components/shared/language-switcher.svelte";
+  import { participantConversationHref } from "$logic/agora/participant-paths.js";
+  import {
+    type ParticipantOwner,
+    provideParticipantState,
+  } from "$state/agora/workspace-projects.svelte.js";
+  import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
+  import { participantActionPlacement } from "$ui/agora/participant-action-placement.js";
+  import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import Button from "$ui/shared/button.svelte";
+
+  import {
+    createAnalysisNavigation,
+    provideAnalysisNavigation,
+  } from "./analysis-navigation.js";
+  import type { WorkspaceSessionControls } from "./view-types.js";
+  import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
+
+  let {
+    auth,
+    participantOwner,
+    conversationSlugId,
+    preview,
+    children,
+  }: {
+    auth: WorkspaceSessionControls;
+    participantOwner: ParticipantOwner | undefined;
+    conversationSlugId: string;
+    preview: boolean;
+    children: Snippet;
+  } = $props();
+
+  provideParticipantState({
+    owner: () => participantOwner,
+    scope: () => auth.historyScope(),
+  });
+  provideAnalysisNavigation(
+    createAnalysisNavigation(() => participantOwner?.userId),
+  );
+  provideWorkspaceTitleObserver({
+    getPane: () => null,
+    onChange: () => undefined,
+  });
+  const href = $derived(participantConversationHref({ conversationSlugId }));
+  const loginLabel = $derived(signInEntry(auth.guest !== undefined).label);
+  const identity = $derived(
+    auth.account?.username ??
+      (participantOwner?.accountStatus === "guest"
+        ? m.statement_author_guest()
+        : m.settings_account_details()),
+  );
+</script>
+
+<main
+  id="main-content"
+  tabindex="-1"
+  dir={getTextDirection()}
+  inert={preview}
+  class={[
+    `
+      relative h-(--viewport-height) overflow-auto bg-sky-off-white
+      text-ink-dark
+      max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
+    `,
+    participantActionPlacement,
+  ]}
+>
+  <header
+    class="
+      mx-auto flex max-w-240 flex-wrap items-center gap-2 border-b
+      border-sky-light px-4 py-2
+    "
+  >
+    <Button
+      variant="unstyled"
+      class="me-auto font-semibold"
+      {href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={m.embed_open()}
+    >
+      {m.brand_name()} ↗
+    </Button>
+    <LanguageSwitcher variant="header" />
+    {#if !auth.accountStatus && !auth.sessionUnavailable && !participantOwner?.userId}
+      <Button
+        variant="quiet"
+        size="control"
+        href={`${href}?login=1`}
+        target="_blank"
+        rel="noopener noreferrer">{loginLabel} ↗</Button
+      >
+    {/if}
+    <ConversationActionMenu label={identity}>
+      {#snippet trigger()}
+        {#if participantOwner?.userId}
+          <bdi class="max-w-36 truncate">{identity}</bdi> ▾
+        {:else}
+          <span class="icon-[lucide--ellipsis] size-5" aria-hidden="true"
+          ></span>
+        {/if}
+      {/snippet}
+      <div class="grid gap-1">
+        {#if participantOwner?.accountStatus === "guest"}
+          <Button
+            variant="solid"
+            href={`${href}?login=1`}
+            target="_blank"
+            rel="noopener noreferrer">{loginLabel} ↗</Button
+          >
+        {/if}
+        <Button variant="quiet" {href} target="_blank" rel="noopener noreferrer"
+          >{m.embed_open()} ↗</Button
+        >
+        <Button
+          variant="quiet"
+          href="https://www.agoracitizen.app/legal/privacy/"
+          target="_blank"
+          rel="noopener noreferrer">{m.settings_privacy_policy()} ↗</Button
+        >
+        <Button
+          variant="quiet"
+          href="https://www.agoracitizen.app/legal/terms/"
+          target="_blank"
+          rel="noopener noreferrer">{m.settings_terms_of_service()} ↗</Button
+        >
+        {#if auth.accountActions}
+          <Button variant="quiet" onclick={auth.accountActions.logout}
+            >{m.app_account_logout()}</Button
+          >
+        {/if}
+      </div>
+    </ConversationActionMenu>
+  </header>
+  {#if !preview}{@render auth.workspaceStatus?.()}{/if}
+  {#if typeof auth.accountStatus === "function"}
+    {@render auth.accountStatus(false)}
+  {:else if !preview && auth.sessionUnavailable}
+    <p role="status" class="p-3 text-center"
+      >{m.embed_unavailable()}
+      {#if auth.retrySession}
+        <Button variant="quiet" onclick={auth.retrySession}
+          >{m.auth_retry()}</Button
+        >
+      {/if}
+      <Button variant="neutral" {href} target="_blank" rel="noopener noreferrer"
+        >{m.embed_open()} ↗</Button
+      >
+    </p>
+  {/if}
+  {@render children()}
+</main>

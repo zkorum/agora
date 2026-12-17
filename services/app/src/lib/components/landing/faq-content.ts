@@ -1,5 +1,5 @@
-import type { locales } from "$lib/paraglide/runtime";
-import { toLocale } from "$lib/paraglide/runtime";
+import type { locales } from "#lib/paraglide/runtime.js";
+import { toLocale } from "#lib/paraglide/runtime.js";
 
 import { getComparisonFaq } from "./faq-comparison-content";
 
@@ -143,7 +143,8 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
               "Agora richtet sich an Menschen, die Veranstaltungen moderieren, Gemeinschaften organisieren oder Beteiligungsprozesse begleiten. Auch Unternehmen, DAOs, NGOs und öffentliche Einrichtungen können Agora nutzen, wenn sie unterschiedliche Sichtweisen besser verstehen möchten.",
           },
           {
-            question: "Wann nutze ich den Diskussionsmodus und wann den Priorisierungsmodus?",
+            question:
+              "Wann nutze ich den Diskussionsmodus und wann den Priorisierungsmodus?",
             answer:
               "Ist die Frage noch offen? Im Diskussionsmodus sammeln Sie Sichtweisen und finden heraus, worüber Uneinigkeit herrscht und worauf sich die Gruppe verständigen kann. Liegen bereits Vorschläge vor, hilft der Priorisierungsmodus, sie nach Wichtigkeit zu ordnen. [Zum Moderationsleitfaden](/resources/facilitation-guide).",
           },
@@ -168,7 +169,8 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
               "Eine Aussage hat eine Mehrheit, wenn die meisten Teilnehmenden ihr zustimmen. Für einen Konsens braucht sie Rückhalt in allen Meinungsgruppen. Eine zahlenmäßig große Gruppe kann eine kleinere also nicht einfach überstimmen. Konsens bedeutet bei Agora nicht Einstimmigkeit, sondern Zustimmung über die wesentlichen Meinungsunterschiede hinweg.",
           },
           {
-            question: "Was sind Meinungsgruppen und welche Aussagen verbinden sie?",
+            question:
+              "Was sind Meinungsgruppen und welche Aussagen verbinden sie?",
             answer:
               "Eine Meinungsgruppe besteht aus Personen, die ähnlich abgestimmt haben. Entscheidend ist ihr Abstimmungsverhalten, nicht ihre demografische Zugehörigkeit oder eine KI-Bezeichnung. Manche Aussagen finden in unterschiedlichen Gruppen Unterstützung, selbst wenn diese in vielen anderen Fragen uneins sind.",
           },

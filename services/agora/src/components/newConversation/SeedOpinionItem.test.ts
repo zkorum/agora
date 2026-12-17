@@ -46,6 +46,7 @@ describe("SeedOpinionItem", () => {
           h(SeedOpinionItem, {
             ref: seedOpinionItem,
             modelValue: "",
+            maxLength: 350,
             errorMessage: undefined,
             isActive: false,
             disabled: false,

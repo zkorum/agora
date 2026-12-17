@@ -1,8 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
     beforeAll,
@@ -22,6 +20,7 @@ import {
 } from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -37,7 +36,7 @@ function contactConstraint(name: string) {
     return constraint.value;
 }
 
-const identity = contactConstraint("project_contact_name_or_affiliation_check");
+const identity = contactConstraint("project_contact_identity_or_email_check");
 const channel = contactConstraint("project_contact_email_or_website_check");
 
 describe("contact constraint SQL serialization", () => {
@@ -52,33 +51,16 @@ describe("contact constraint SQL serialization", () => {
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 describe("contact constraint predicates in PostgreSQL", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
-        db = drizzle(client);
+        const { client } = await pg.start();
+        db = drizzle({ client });
         await db.execute(sql.raw(readDbFixtureSql("project-page-counts.sql")));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.execute(sql`TRUNCATE project_contact RESTART IDENTITY`);
@@ -92,13 +74,12 @@ describe("contact constraint predicates in PostgreSQL", () => {
                     projectId: 1,
                     firstName: blank,
                     lastName: blank,
-                    email: "contact@example.com",
+                    websiteUrl: "https://example.com/contact",
                 }),
             ).rejects.toMatchObject({
                 cause: {
                     code: "23514",
-                    constraint_name:
-                        "project_contact_name_or_affiliation_check",
+                    constraint_name: "project_contact_identity_or_email_check",
                 },
             });
             await expect(
@@ -118,21 +99,31 @@ describe("contact constraint predicates in PostgreSQL", () => {
     );
 
     it.each([
+        {
+            firstName: undefined,
+            lastName: undefined,
+            organizationId: undefined,
+        },
         { firstName: "Alex", lastName: undefined, organizationId: undefined },
         { firstName: "", lastName: "Martin", organizationId: undefined },
         { firstName: undefined, lastName: undefined, organizationId: 1 },
-    ])("accepts a name or a selectable organization (%j)", async (contact) => {
-        await db
-            .insert(projectContactTable)
-            .values({ projectId: 1, ...contact, email: "contact@example.com" });
-        const rows = await db
-            .select({
-                identity: identity.mapWith(Boolean),
-                channel: channel.mapWith(Boolean),
-            })
-            .from(projectContactTable);
-        expect(rows).toEqual([{ identity: true, channel: true }]);
-    });
+    ])(
+        "accepts email with optional name and affiliation (%j)",
+        async (contact) => {
+            await db.insert(projectContactTable).values({
+                projectId: 1,
+                ...contact,
+                email: "contact@example.com",
+            });
+            const rows = await db
+                .select({
+                    identity: identity.mapWith(Boolean),
+                    channel: channel.mapWith(Boolean),
+                })
+                .from(projectContactTable);
+            expect(rows).toEqual([{ identity: true, channel: true }]);
+        },
+    );
 
     it("reads the organization's logo by default while preserving a contact image override", async () => {
         const [project] = await db

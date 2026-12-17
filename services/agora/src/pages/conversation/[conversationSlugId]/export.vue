@@ -173,25 +173,21 @@ const conversationQuery = useConversationQuery({
   enabled: computed(() => isAuthInitialized.value && isGuestOrLoggedIn.value),
 });
 
-const isPrioritizationConversation = computed(() => {
-  return (
-    conversationQuery.data.value?.conversationData.metadata.conversationType ===
-    "ranking"
-  );
-});
+const conversationType = computed(
+  () => conversationQuery.data.value?.conversationData.metadata.conversationType
+);
 
 const isExportPageAvailable = computed(
   () =>
     isAuthInitialized.value &&
     isGuestOrLoggedIn.value &&
-    conversationQuery.data.value !== undefined &&
-    !isPrioritizationConversation.value
+    conversationType.value === "polis"
 );
 
 watch(
-  isPrioritizationConversation,
-  (isPrioritization) => {
-    if (!isPrioritization) {
+  conversationType,
+  (type) => {
+    if (type === undefined || type === "polis") {
       return;
     }
 
@@ -228,11 +224,10 @@ function selectFormat(value: string | string[] | null): void {
 }
 
 const includeVotes = ref(false);
-const canIncludeVotes = computed(
-  () =>
-    conversationQuery.data.value?.conversationData.interaction
-      .conversationCapabilities.canEdit === true
-);
+const canIncludeVotes = computed(() => {
+  const readiness = readinessQuery.data.value;
+  return readiness?.status === "ready" && readiness.canIncludeVotes === true;
+});
 watch([conversationSlugId, userId, canIncludeVotes], () => {
   includeVotes.value = false;
 });

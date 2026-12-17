@@ -1,8 +1,12 @@
+import { pipeline } from "node:stream/promises";
+import { setImmediate } from "node:timers/promises";
+import {
+    parse,
+    type ParserHeaderTransformFunction,
+    type ParserRow,
+} from "fast-csv";
 import { z } from "zod";
-import { parse, parseString } from "fast-csv";
-import { Readable } from "stream";
 
-// Define Zod schemas for CSV validation
 export const PolisSummaryCsvSchema = z
     .object({
         topic: z.string().min(1).max(140),
@@ -57,216 +61,142 @@ export const PolisVoteCsvSchema = z
     .strict();
 
 export type PolisSummaryCsv = z.infer<typeof PolisSummaryCsvSchema>;
-export type PolisVoteCsv = z.infer<typeof PolisVoteCsvSchema>;
 
-/**
- * Helper function to extract column names from a Zod object schema
- */
-function getSchemaColumns(schema: z.ZodObject): string[] {
-    return Object.keys(schema.shape);
+const MAX_ERRORS = 10;
+const CHUNK_SIZE = 64 * 1024;
+const commentHeaders: ParserHeaderTransformFunction = (headers) =>
+    headers.map((header) =>
+        header === "comment_text" ? "comment-body" : header,
+    );
+
+// fast-csv materializes every row in each input chunk before emitting any.
+// Yield between chunks so even a long unfinished record lets the timeout run.
+async function* csvChunks(content: string) {
+    for (let start = 0; start < content.length; start += CHUNK_SIZE) {
+        yield content.slice(start, start + CHUNK_SIZE);
+        await setImmediate();
+    }
 }
 
-/**
- * Parse and validate summary CSV content
- * Summary CSV is a key-value format with 2 columns (no headers)
- */
-export function parseSummaryCsv(csvContent: string): Promise<PolisSummaryCsv> {
-    return new Promise((resolve, reject) => {
-        const data: Record<string, string> = {};
-        const stream = Readable.from([csvContent]);
-        const TIMEOUT_MS = 30000; // 30 second timeout
-        let isComplete = false;
-
-        // Set timeout to prevent hanging
-        const timeoutId = setTimeout(() => {
-            if (!isComplete) {
-                isComplete = true;
-                stream.destroy();
-                reject(
-                    new Error(
-                        "Summary CSV parsing timed out after 30 seconds. File may be too large or incorrectly formatted.",
-                    ),
-                );
-            }
-        }, TIMEOUT_MS);
-
-        const cleanup = () => {
-            clearTimeout(timeoutId);
-            isComplete = true;
-        };
-
-        stream
-            .pipe(
-                parse({
-                    headers: false, // Summary CSV has no headers
-                    trim: true,
-                }),
-            )
-            .on("data", (row: string[]) => {
-                if (isComplete) return;
-
-                if (row.length >= 2) {
-                    const key = row[0];
-                    const value = row[1];
-                    data[key] = value;
-                }
-            })
-            .on("end", () => {
-                if (isComplete) return;
-                cleanup();
-
-                try {
-                    const validated = PolisSummaryCsvSchema.parse(data);
-                    resolve(validated);
-                } catch (error) {
-                    reject(
-                        error instanceof Error
-                            ? error
-                            : new Error(String(error)),
-                    );
-                }
-            })
-            .on("error", (error: Error) => {
-                if (isComplete) return;
-                cleanup();
-                reject(
-                    new Error(`Failed to parse summary CSV: ${error.message}`),
-                );
-            });
-    });
-}
-
-// Both upload endpoints only validate here. The import worker consumes the rows.
-export async function validateCommentsCsv(csvContent: string): Promise<void> {
-    const parser = parseString(csvContent, {
-        headers: (headers) =>
-            headers.map((header) =>
-                header === "comment_text" ? "comment-body" : header,
-            ),
+async function readCsv({
+    content,
+    file,
+    onRow,
+}: {
+    content: string;
+    file: "Summary" | "Comments" | "Votes";
+    onRow: (row: ParserRow<string>) => boolean;
+}): Promise<void> {
+    const parser = parse<ParserRow<string>, ParserRow<string>>({
+        headers: file === "Comments" ? commentHeaders : file === "Votes",
         trim: true,
     });
-    const timeout = setTimeout(
-        () =>
-            parser.destroy(
-                new Error("Comments CSV parsing timed out after 30 seconds"),
-            ),
-        30_000,
+    const limitReached = new Error("CSV validation error limit reached");
+    const timeoutError = new Error(
+        `${file} CSV parsing timed out after 30 seconds` +
+            (file === "Comments"
+                ? ""
+                : ". File may be too large or incorrectly formatted."),
     );
+    const timeout = setTimeout(() => parser.destroy(timeoutError), 30_000);
+    try {
+        // Keep comment parse errors ahead of queued validation errors. Votes
+        // must stop synchronously at the tenth invalid row, even in a batch
+        // containing later column-count errors.
+        if (file === "Comments") {
+            await pipeline(
+                csvChunks(content),
+                parser,
+                async (rows: AsyncIterable<ParserRow<string>>) => {
+                    for await (const row of rows) {
+                        if (!onRow(row)) throw limitReached;
+                    }
+                },
+            );
+        } else {
+            parser.transform((row, done) => {
+                done(onRow(row) ? null : limitReached);
+            });
+            await pipeline(csvChunks(content), parser.resume());
+        }
+    } catch (error) {
+        if (error === limitReached) return;
+        if (
+            error === timeoutError ||
+            file === "Comments" ||
+            !(error instanceof Error)
+        )
+            throw error;
+        throw new Error(
+            `Failed to parse ${file.toLowerCase()} CSV: ${error.message}`,
+        );
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+export async function parseSummaryCsv(
+    content: string,
+): Promise<PolisSummaryCsv> {
+    const data: Record<string, string> = {};
+    await readCsv({
+        content,
+        file: "Summary",
+        onRow(row) {
+            if (Array.isArray(row) && row.length >= 2) data[row[0]] = row[1];
+            return true;
+        },
+    });
+    return PolisSummaryCsvSchema.parse(data);
+}
+
+// The worker consumes the original CSV strings. Retain only validation errors.
+async function validateRows({
+    content,
+    file,
+}: {
+    content: string;
+    file: "Comments" | "Votes";
+}): Promise<void> {
+    const schema = file === "Comments" ? commentCsvSchema : PolisVoteCsvSchema;
     const errors: string[] = [];
     let rowNumber = 1;
-    try {
-        for await (const row of parser) {
+    await readCsv({
+        content,
+        file,
+        onRow(row) {
             rowNumber++;
-            const result = commentCsvSchema.safeParse(row);
+            const result = schema.safeParse(row);
             if (!result.success) {
                 errors.push(
                     `Row ${String(rowNumber)}: ${result.error.message}`,
                 );
-                if (errors.length === 10) break;
             }
-        }
-    } finally {
-        clearTimeout(timeout);
-    }
-    if (errors.length > 0) {
+            return errors.length < MAX_ERRORS;
+        },
+    });
+    if (rowNumber === 1) throw new Error(`${file} CSV contains no data rows`);
+    if (errors.length === 0) return;
+
+    const columns = Object.keys(schema.shape).join(", ");
+    const details = errors.join("\n");
+    if (file === "Comments") {
         throw new Error(
-            `Comments CSV validation failed (up to 10 errors):\n${errors.join("\n")}\n\nRecognized columns: ${getSchemaColumns(commentCsvSchema).join(", ")}. Agora exports use comment_text for comment-body.`,
+            `Comments CSV validation failed (up to ${String(MAX_ERRORS)} errors):\n${details}\n\nRecognized columns: ${columns}. Agora exports use comment_text for comment-body.`,
         );
     }
-    if (rowNumber === 1) throw new Error("Comments CSV contains no data rows");
+    if (errors.length === MAX_ERRORS) {
+        throw new Error(
+            `Votes CSV validation failed (showing first ${String(MAX_ERRORS)} errors):\n${details}\n\nThis file may be the wrong type. Expected columns: ${columns}`,
+        );
+    }
+    throw new Error(`Votes CSV validation failed:\n${details}`);
 }
 
-/**
- * Parse and validate votes CSV content
- */
-export function parseVotesCsv(csvContent: string): Promise<PolisVoteCsv[]> {
-    return new Promise((resolve, reject) => {
-        const votes: PolisVoteCsv[] = [];
-        const errors: string[] = [];
-        let rowNumber = 1; // Start at 1 (header row)
-        const stream = Readable.from([csvContent]);
-        const MAX_ERRORS = 10; // Stop after collecting this many errors
-        const TIMEOUT_MS = 30000; // 30 second timeout
-        let isComplete = false;
+export function validateCommentsCsv(content: string): Promise<void> {
+    return validateRows({ content, file: "Comments" });
+}
 
-        // Set timeout to prevent hanging
-        const timeoutId = setTimeout(() => {
-            if (!isComplete) {
-                isComplete = true;
-                stream.destroy();
-                reject(
-                    new Error(
-                        "Votes CSV parsing timed out after 30 seconds. File may be too large or incorrectly formatted.",
-                    ),
-                );
-            }
-        }, TIMEOUT_MS);
-
-        const cleanup = () => {
-            clearTimeout(timeoutId);
-            isComplete = true;
-        };
-
-        stream
-            .pipe(
-                parse({
-                    headers: true, // First row contains headers
-                    trim: true,
-                    skipLines: 0,
-                }),
-            )
-            .on("data", (row: Record<string, string>) => {
-                if (isComplete) return;
-
-                rowNumber++;
-                try {
-                    const validated = PolisVoteCsvSchema.parse(row);
-                    votes.push(validated);
-                } catch (error) {
-                    errors.push(
-                        `Row ${String(rowNumber)}: ${
-                            error instanceof Error
-                                ? error.message
-                                : String(error)
-                        }`,
-                    );
-
-                    // Early termination: stop if we have too many errors
-                    if (errors.length >= MAX_ERRORS) {
-                        cleanup();
-                        stream.destroy();
-                        const expectedColumns =
-                            getSchemaColumns(PolisVoteCsvSchema);
-                        reject(
-                            new Error(
-                                `Votes CSV validation failed (showing first ${String(MAX_ERRORS)} errors):\n${errors.join("\n")}\n\nThis file may be the wrong type. Expected columns: ${expectedColumns.join(", ")}`,
-                            ),
-                        );
-                    }
-                }
-            })
-            .on("end", () => {
-                if (isComplete) return;
-                cleanup();
-
-                if (errors.length > 0) {
-                    reject(
-                        new Error(
-                            `Votes CSV validation failed:\n${errors.join("\n")}`,
-                        ),
-                    );
-                } else if (votes.length === 0) {
-                    reject(new Error("Votes CSV contains no data rows"));
-                } else {
-                    resolve(votes);
-                }
-            })
-            .on("error", (error: Error) => {
-                if (isComplete) return;
-                cleanup();
-                reject(
-                    new Error(`Failed to parse votes CSV: ${error.message}`),
-                );
-            });
-    });
+export function validateVotesCsv(content: string): Promise<void> {
+    return validateRows({ content, file: "Votes" });
 }

@@ -7,6 +7,17 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { config, log } from "@/app.js";
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
+
+function storagePurpose(bucket: string) {
+    const project = bucket === config.PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME;
+    const media = bucket === config.managedMedia?.bucketName;
+    const exports = bucket === config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME;
+    if ([project, media, exports].filter(Boolean).length !== 1)
+        return undefined;
+    if (project) return "project_document";
+    return media ? "managed_media" : "export";
+}
 
 // Initialize S3 client following the same pattern as SecretsManagerClient in index.ts
 // Credentials are automatically loaded from IAM role or environment variables
@@ -19,7 +30,14 @@ function getS3Client({ region }: { region: string | undefined }): S3Client {
         return existingClient;
     }
 
-    const client = new S3Client({ region });
+    // Workshop storage must stay on loopback even if the SDK ignores endpoint variables.
+    const client = new S3Client({
+        region,
+        ...(config.managedMedia?.mode === "simulated" && {
+            endpoint: config.managedMedia.endpoint,
+            forcePathStyle: true,
+        }),
+    });
     s3ClientsByRegion.set(regionKey, client);
     return client;
 }
@@ -34,15 +52,17 @@ export async function validateS3Access({
     bucketName: string;
     region?: string;
 }): Promise<void> {
-    try {
-        await getS3Client({ region }).send(
-            new HeadBucketCommand({ Bucket: bucketName }),
-        );
-        log.info(`S3 bucket verified: ${bucketName}`);
-    } catch (error) {
-        log.error(error, "S3 configuration error:");
-        throw new Error("S3 bucket not accessible. Check configuration.");
-    }
+    await dependencyCall({
+        dependency: "s3",
+        operation: "HeadBucket",
+        region,
+        purpose: storagePurpose(bucketName),
+        run: () =>
+            getS3Client({ region }).send(
+                new HeadBucketCommand({ Bucket: bucketName }),
+            ),
+    });
+    log.info({ purpose: storagePurpose(bucketName) }, "S3 bucket verified");
 }
 
 /**
@@ -67,17 +87,24 @@ export async function uploadToS3({
     abortSignal?: AbortSignal;
     region?: string;
 }): Promise<void> {
-    await getS3Client({ region }).send(
-        new PutObjectCommand({
-            Bucket: bucketName,
-            Key: s3Key,
-            Body: buffer,
-            ContentType: contentType,
-            ContentEncoding: contentEncoding,
-            ChecksumSHA256: checksumSha256,
-        }),
-        { abortSignal },
-    );
+    await dependencyCall({
+        dependency: "s3",
+        operation: "PutObject",
+        region,
+        purpose: storagePurpose(bucketName),
+        run: () =>
+            getS3Client({ region }).send(
+                new PutObjectCommand({
+                    Bucket: bucketName,
+                    Key: s3Key,
+                    Body: buffer,
+                    ContentType: contentType,
+                    ContentEncoding: contentEncoding,
+                    ChecksumSHA256: checksumSha256,
+                }),
+                { abortSignal: abortSignal ?? AbortSignal.timeout(60_000) },
+            ),
+    });
 }
 
 /**
@@ -92,13 +119,21 @@ export async function downloadFromS3({
     bucketName: string;
     region?: string;
 }): Promise<Buffer> {
-    const response = await getS3Client({ region }).send(
-        new GetObjectCommand({ Bucket: bucketName, Key: s3Key }),
-    );
-    if (response.Body === undefined) {
-        throw new Error(`S3 object ${s3Key} has no body`);
-    }
-    return Buffer.from(await response.Body.transformToByteArray());
+    return await dependencyCall({
+        dependency: "s3",
+        operation: "GetObject",
+        region,
+        purpose: storagePurpose(bucketName),
+        run: async () => {
+            const response = await getS3Client({ region }).send(
+                new GetObjectCommand({ Bucket: bucketName, Key: s3Key }),
+            );
+            if (response.Body === undefined) {
+                throw new Error("S3 object has no body");
+            }
+            return Buffer.from(await response.Body.transformToByteArray());
+        },
+    });
 }
 
 /**
@@ -131,9 +166,16 @@ export async function generatePresignedUrl({
         ResponseCacheControl: responseCacheControl,
     });
 
-    const url = await getSignedUrl(getS3Client({ region }), command, {
-        expiresIn,
-        signingDate,
+    const url = await dependencyCall({
+        dependency: "s3",
+        operation: "PresignGetObject",
+        region,
+        purpose: storagePurpose(bucketName),
+        run: () =>
+            getSignedUrl(getS3Client({ region }), command, {
+                expiresIn,
+                signingDate,
+            }),
     });
     const expiresAt = new Date(signingDate.getTime() + expiresIn * 1000);
 
@@ -152,10 +194,18 @@ export async function deleteFromS3({
     bucketName: string;
     region?: string;
 }): Promise<void> {
-    await getS3Client({ region }).send(
-        new DeleteObjectCommand({
-            Bucket: bucketName,
-            Key: s3Key,
-        }),
-    );
+    await dependencyCall({
+        dependency: "s3",
+        operation: "DeleteObject",
+        region,
+        purpose: storagePurpose(bucketName),
+        run: () =>
+            getS3Client({ region }).send(
+                new DeleteObjectCommand({
+                    Bucket: bucketName,
+                    Key: s3Key,
+                }),
+                { abortSignal: AbortSignal.timeout(30_000) },
+            ),
+    });
 }

@@ -21,13 +21,20 @@ import {
     type ContentLanguageMetadataResolver,
 } from "./contentLanguageMetadata.js";
 import type { RankingItemContentSource } from "./contentTranslation.js";
-import { lockRankingScoringConfig } from "./maxdiff.js";
-import { queueOpinionUpdatedEvent } from "./realtimeEventOutbox.js";
+import { lockRankingScoringConfig } from "./comparison.js";
 import {
-    normalizeUserRichTextInput,
-    type NormalizedUserRichText,
-} from "./richText.js";
-import { rankingSeedHasVotes } from "./seedOpinionEditability.js";
+    queueOpinionSourceChangedEvent,
+    queueSourceInvalidationEvent,
+} from "./realtimeEventOutbox.js";
+import { normalizeUserRichTextInput } from "./richText.js";
+import {
+    mappingSeedSourceCondition,
+    rankingSeedHasVotes,
+    type MappingSeedScope,
+} from "./seedOpinionEditability.js";
+import type { PrioritizationItemDocument } from "@/shared/prioritizationItemContent.js";
+import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import { getOpinionIdsWithBlockingVotes } from "./opinionVoteEligibility.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 
@@ -50,19 +57,21 @@ type Target = {
 } & (
     | {
           readonly kind: "polis";
-          readonly authorId: string;
+          readonly authorId: string | null;
           readonly isHidden: boolean;
       }
     | {
           readonly kind: "ranking";
-          readonly body: string | null;
-          readonly bodyPlainText: string | null;
           readonly active: boolean;
+          readonly originKind: typeof rankingItemContentTable.$inferSelect.originKind;
       }
 );
 type PreparedChange = { readonly target: Target } & (
     | { readonly action: "delete" }
-    | { readonly action: "edit"; readonly content: NormalizedUserRichText }
+    | {
+          readonly action: "edit";
+          readonly document: PrioritizationItemDocument;
+      }
 );
 
 // A typed Error is needed to abort the transaction when a vote arrives after writes.
@@ -101,6 +110,7 @@ function rejection({
 }
 
 async function loadTargets({
+    mappingSeedScope,
     db,
     conversationId,
     conversationType,
@@ -111,9 +121,10 @@ async function loadTargets({
     conversationId: number;
     conversationType: ConversationType;
     slugIds: string[];
+    mappingSeedScope: MappingSeedScope;
     lockTargets: boolean;
 }): Promise<ReadonlyMap<string, Target>> {
-    if (conversationType === "ranking") {
+    if (conversationType === "prioritizing") {
         if (lockTargets) await lockRankingScoringConfig({ db, conversationId });
         const hasVotes = await rankingSeedHasVotes({
             db,
@@ -125,13 +136,13 @@ async function loadTargets({
                 id: rankingItemTable.id,
                 slugId: rankingItemTable.slugId,
                 sourceVersion: rankingItemContentTable.publicId,
-                content: rankingItemContentTable.title,
-                body: rankingItemContentTable.body,
-                bodyPlainText: rankingItemContentTable.bodyPlainText,
+                content: rankingItemContentTable.content,
+                originKind: rankingItemContentTable.originKind,
                 lifecycle: rankingItemTable.lifecycleStatus,
                 hasVotes,
             })
             .from(rankingItemTable)
+            .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
             .innerJoin(
                 rankingItemContentTable,
                 eq(
@@ -144,6 +155,7 @@ async function loadTargets({
                     inArray(rankingItemTable.slugId, slugIds),
                     eq(rankingItemTable.conversationId, conversationId),
                     eq(rankingItemTable.isSeed, true),
+                    currentRankingItemSourceCondition(),
                 ),
             )
             .orderBy(asc(rankingItemTable.id));
@@ -155,6 +167,7 @@ async function loadTargets({
                 row.slugId,
                 {
                     ...row,
+                    content: requireRankingItemDocument(row.content),
                     kind: "ranking",
                     active:
                         lifecycle === "active" || lifecycle === "in_progress",
@@ -190,13 +203,13 @@ async function loadTargets({
             opinionContentTable,
             eq(opinionContentTable.id, opinionTable.currentContentId),
         )
-        .innerJoin(userTable, eq(userTable.id, opinionTable.authorId))
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .where(
             and(
                 inArray(opinionTable.slugId, slugIds),
                 eq(opinionTable.conversationId, conversationId),
                 eq(opinionTable.isSeed, true),
-                eq(userTable.isDeleted, false),
+                mappingSeedSourceCondition(mappingSeedScope),
             ),
         )
         .orderBy(asc(opinionTable.id));
@@ -316,6 +329,7 @@ export async function assertSeedOpinionEditsHaveNoVotes({
 }
 
 export async function prepareSeedOpinionChanges({
+    mappingSeedScope = "legacy_edit",
     db,
     conversationId,
     conversationType,
@@ -327,6 +341,7 @@ export async function prepareSeedOpinionChanges({
     conversationId: number;
     conversationType: ConversationType;
     changes: readonly Change[];
+    mappingSeedScope?: MappingSeedScope;
     voteBuffer: SeedVoteGuard | undefined;
     lockTargets: boolean;
 }): Promise<{ success: true; changes: PreparedChange[] } | Failure> {
@@ -342,6 +357,7 @@ export async function prepareSeedOpinionChanges({
     }
     // Lock all targets in database-ID order with one query, after the conversation lock.
     const targets = await loadTargets({
+        mappingSeedScope,
         db,
         conversationId,
         conversationType,
@@ -377,7 +393,8 @@ export async function prepareSeedOpinionChanges({
             });
         const normalized = normalizeUserRichTextInput({
             html: change.content,
-            validationMode: "opinion",
+            validationMode:
+                target.kind === "ranking" ? "ranking_item" : "opinion",
         });
         if (!normalized.success)
             return {
@@ -395,20 +412,14 @@ export async function prepareSeedOpinionChanges({
             prepared.push({
                 target,
                 action: "edit",
-                content: normalized.content,
+                document: {
+                    content: normalized.content.html,
+                    contentPlainText: normalized.content.plainText,
+                },
             });
     }
     await assertNoBufferedVotes({ db, changes: prepared, voteBuffer });
     return { success: true, changes: prepared };
-}
-
-function editDetectionText(
-    change: Extract<PreparedChange, { action: "edit" }>,
-): string {
-    return change.target.kind === "ranking" &&
-        change.target.bodyPlainText !== null
-        ? `${change.content.plainText}\n\n${change.target.bodyPlainText}`
-        : change.content.plainText;
 }
 
 export function getSeedOpinionChangeLanguageInputs(
@@ -416,7 +427,7 @@ export function getSeedOpinionChangeLanguageInputs(
 ): { text: string }[] {
     return changes
         .filter((change) => change.action === "edit")
-        .map((change) => ({ text: editDetectionText(change) }));
+        .map((change) => ({ text: change.document.contentPlainText }));
 }
 
 async function applyDeletions({
@@ -433,12 +444,13 @@ async function applyDeletions({
     const deleted = changes
         .filter((change) => change.action === "delete")
         .map((change) => change.target);
+    if (deleted.length > 0) await queueSourceInvalidationEvent(db);
     const polis = deleted.filter((target) => target.kind === "polis");
     const ranking = deleted.filter((target) => target.kind === "ranking");
     if (polis.length > 0) {
         await db
             .update(opinionTable)
-            .set({ currentContentId: null, updatedAt: now })
+            .set({ currentContentId: null, deletedAt: now, updatedAt: now })
             .where(
                 inArray(
                     opinionTable.id,
@@ -446,11 +458,13 @@ async function applyDeletions({
                 ),
             );
         const authorCounts = new Map<string, number>();
-        for (const target of polis)
+        for (const target of polis) {
+            if (target.authorId === null) continue;
             authorCounts.set(
                 target.authorId,
                 (authorCounts.get(target.authorId) ?? 0) + 1,
             );
+        }
         for (const [authorId, count] of authorCounts)
             await db
                 .update(userTable)
@@ -462,7 +476,7 @@ async function applyDeletions({
     if (ranking.length > 0) {
         await db
             .update(rankingItemTable)
-            .set({ currentContentId: null, updatedAt: now })
+            .set({ currentContentId: null, deletedAt: now, updatedAt: now })
             .where(
                 inArray(
                     rankingItemTable.id,
@@ -523,7 +537,7 @@ export async function applySeedOpinionChanges({
                     .map(async (change) => ({
                         ...change,
                         language: await resolveLanguageMetadata({
-                            text: editDetectionText(change),
+                            text: change.document.contentPlainText,
                             useGoogleLanguageDetection,
                         }),
                     })),
@@ -540,8 +554,7 @@ export async function applySeedOpinionChanges({
                     .values({
                         opinionId: target.id,
                         conversationContentId: conversation.contentId,
-                        content: change.content.html,
-                        contentPlainText: change.content.plainText,
+                        ...change.document,
                         isEdited: true,
                         editedByUserId: userId,
                         createdAt: now,
@@ -558,15 +571,13 @@ export async function applySeedOpinionChanges({
                 .update(opinionTable)
                 .set({ currentContentId: inserted.id, updatedAt: now })
                 .where(eq(opinionTable.id, target.id));
-            await queueOpinionUpdatedEvent({
+            await queueOpinionSourceChangedEvent({
                 db,
                 data: {
                     conversationSlugId: conversation.slugId,
                     opinionSlugId: target.slugId,
                     previousSourceVersion: target.sourceVersion,
                     sourceVersion: inserted.publicId,
-                    opinion: change.content.html,
-                    sourceLanguageCode: change.language.sourceLanguageCode,
                     timestamp: now.getTime(),
                 },
             });
@@ -577,9 +588,10 @@ export async function applySeedOpinionChanges({
                     .values({
                         rankingItemId: target.id,
                         conversationContentId: conversation.contentId,
-                        title: change.content.html,
-                        body: target.body,
-                        bodyPlainText: target.bodyPlainText,
+                        ...change.document,
+                        title: change.document.content,
+                        originKind:
+                            target.originKind === null ? null : "adaptation",
                         createdAt: now,
                         ...contentLanguageMetadataUpdateValues(change.language),
                     })
@@ -600,9 +612,7 @@ export async function applySeedOpinionChanges({
                 itemSlugId: target.slugId,
                 contentId: inserted.id,
                 publicId: inserted.publicId,
-                title: change.content.html,
-                bodyHtml: target.body,
-                bodyPlainText: target.bodyPlainText,
+                content: change.document.content,
                 ...change.language,
             });
         }

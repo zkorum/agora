@@ -65,6 +65,11 @@
           />
         </div>
 
+        <p v-if="reportType === 'opinion'">
+          Agora and the activity facilitators receive your reason and explanation.
+          Facilitators won’t see your account details. Leave identifying details out of your explanation.
+        </p>
+        <p v-else>Only Agora receives this report.</p>
         <div class="submitButtons">
           <PrimeButton
             :label="t('submitButton')"

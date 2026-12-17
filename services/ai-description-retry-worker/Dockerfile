@@ -21,6 +21,7 @@ COPY services/shared-language/ services/shared-language/
 RUN pip install --no-cache-dir services/shared-language
 COPY services/shared-analysis-worker/ services/shared-analysis-worker/
 RUN pip install --no-cache-dir services/shared-analysis-worker
+RUN python -c 'from importlib.util import find_spec; assert find_spec("agora_analysis_worker_shared._development") is None'
 
 COPY services/ai-description-retry-worker/ services/ai-description-retry-worker/
 RUN pip install --no-cache-dir --no-deps services/ai-description-retry-worker

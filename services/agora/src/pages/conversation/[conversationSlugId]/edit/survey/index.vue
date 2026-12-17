@@ -24,7 +24,7 @@
         :display-language="locale"
         :original-survey-config="originalSurveyConfig"
         :show-validation-errors="surveyValidationErrorMessage !== null"
-        :read-only="!canEditSurvey"
+        :read-only="!canEditSurvey || isSaving || isDeleting"
         @clear-validation-error="clearSurveyValidationError"
       >
         <template #between-intro-and-editor>
@@ -93,7 +93,7 @@
             color="negative"
             :label="t('deleteButton')"
             :loading="isDeleting"
-            :disable="!canDeleteSurvey"
+            :disable="!canDeleteSurvey || isSaving"
             @click="requestDeleteSurvey"
           />
         </template>
@@ -288,7 +288,7 @@ const hasAnySummaryChanges = computed(() => {
 const surveyEditorTexts = computed(() => ({
   title: t("title"),
   description: t("description"),
-  requiredSurveyToggleHint: t("requiredSurveyToggleHint"),
+  surveyParticipationHint: t("surveyParticipationHint"),
   noQuestionsTitle: t("noSurveyTitle"),
   noQuestionsDescription: t("noSurveyDescription"),
   questionTitle: ({ number }: { number: number }) =>
@@ -296,9 +296,6 @@ const surveyEditorTexts = computed(() => ({
   optionalLabel: t("optionalLabel"),
   requiredLabel: t("requiredLabel"),
   removeQuestionLabel: t("removeLabel"),
-  questionTypeLabel: t("questionTypeLabel"),
-  typeChoice: t("typeChoice"),
-  typeFreeText: t("typeFreeText"),
   choiceDisplayLabel: t("choiceDisplayLabel"),
   choiceDisplayAuto: t("choiceDisplayAuto"),
   choiceDisplayList: t("choiceDisplayList"),
@@ -306,8 +303,6 @@ const surveyEditorTexts = computed(() => ({
   questionPromptLabel: t("questionPromptLabel"),
   minSelectionsLabel: t("minSelectionsLabel"),
   maxSelectionsLabel: t("maxSelectionsLabel"),
-  minTextLengthLabel: t("minTextLengthLabel"),
-  maxTextLengthLabel: t("maxTextLengthLabel"),
   optionLabel: ({ number }: { number: number }) => t("optionLabel", { number }),
   addOptionLabel: t("addOptionLabel"),
   addQuestionLabel: t("addQuestionLabel"),
@@ -337,15 +332,16 @@ function showSurveyValidationError(): void {
   surveyValidationErrorMessage.value = t("validationError");
 }
 
-async function redirectToConversation(): Promise<void> {
+async function redirectToConversation(
+  saved: SurveyConfig | null
+): Promise<void> {
+  // Clone the validated payload, not the reactive editor state.
+  originalSurveyConfig.value = cloneSurveyConfig({ surveyConfig: saved });
+  surveyConfig.value = cloneSurveyConfig({ surveyConfig: saved });
   const session = editStore.session;
   if (session?.original.conversationSlugId === conversationSlugId.value) {
-    session.original.surveyConfig = cloneSurveyConfig({
-      surveyConfig: surveyConfig.value,
-    });
-    session.form.surveyConfig = cloneSurveyConfig({
-      surveyConfig: surveyConfig.value,
-    });
+    session.original.surveyConfig = cloneSurveyConfig({ surveyConfig: saved });
+    session.form.surveyConfig = cloneSurveyConfig({ surveyConfig: saved });
     await router.replace({
       name: "/conversation/[conversationSlugId]/edit/",
       params: { conversationSlugId: conversationSlugId.value },
@@ -389,7 +385,7 @@ async function saveSurvey(): Promise<void> {
       return;
     }
 
-    await redirectToConversation();
+    await redirectToConversation(null);
     return;
   }
 
@@ -407,13 +403,7 @@ async function saveSurvey(): Promise<void> {
 
   isSaving.value = false;
 
-  originalSurveyConfig.value = cloneSurveyConfig({
-    surveyConfig: normalizedSurveyConfigResult.surveyConfig,
-  });
-  surveyConfig.value = cloneSurveyConfig({
-    surveyConfig: normalizedSurveyConfigResult.surveyConfig,
-  });
-  await redirectToConversation();
+  await redirectToConversation(normalizedSurveyConfigResult.surveyConfig);
 }
 
 async function deleteSurvey(): Promise<void> {
@@ -429,9 +419,7 @@ async function deleteSurvey(): Promise<void> {
 
   isDeleting.value = false;
 
-  surveyConfig.value = null;
-  originalSurveyConfig.value = null;
-  await redirectToConversation();
+  await redirectToConversation(null);
 }
 </script>
 

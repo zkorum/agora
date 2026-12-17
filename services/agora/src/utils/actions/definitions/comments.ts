@@ -5,21 +5,13 @@
 
 import type { ContentAction, ContentActionContext } from "../core/types";
 
-export interface CommentEditAction {
-  readonly disabled: boolean;
-  readonly description: string | undefined;
-  readonly handler: () => void;
-}
-
 /**
  * Translation keys for comment actions
  */
 interface CommentActionTranslations {
   report: string;
-  muteUser: string;
   delete: string;
   moderate: string;
-  userReports: string;
   share: string;
 }
 
@@ -29,14 +21,13 @@ interface CommentActionTranslations {
 interface CommentActionsParams {
   deleteCommentCallback: () => void | Promise<void>;
   reportCommentCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderateCommentCallback: () => void | Promise<void>;
   shareOpinionCallback: () => void | Promise<void>;
   translations: CommentActionTranslations;
   management: {
-    edit: CommentEditAction | undefined;
+    edit: (() => void) | undefined;
     canDelete: boolean;
+    canModerate: boolean;
     editLabel: string;
   };
 }
@@ -44,8 +35,6 @@ interface CommentActionsParams {
 export function getCommentActions({
   deleteCommentCallback,
   reportCommentCallback,
-  openUserReportsCallback,
-  muteUserCallback,
   moderateCommentCallback,
   shareOpinionCallback,
   translations,
@@ -59,7 +48,7 @@ export function getCommentActions({
             id: "edit",
             label: management.editLabel,
             icon: "mdi-pencil",
-            ...management.edit,
+            handler: management.edit,
             isVisible: () => true,
           } satisfies ContentAction,
         ]),
@@ -77,38 +66,15 @@ export function getCommentActions({
       handler: moderateCommentCallback,
       isVisible: (context: ContentActionContext) =>
         context.targetType === "comment" &&
-        (context.isSiteModerator ||
-          context.isConversationOwner ||
-          context.isOrgMember) &&
-        !context.isEmbeddedMode,
-    },
-    {
-      id: "userReports",
-      label: translations.userReports,
-      icon: "mdi-account-alert",
-      handler: openUserReportsCallback,
-      isVisible: (context: ContentActionContext) =>
-        context.targetType === "comment" &&
-        (context.isSiteModerator ||
-          context.isConversationOwner ||
-          context.isOrgMember) &&
+        (context.isSiteModerator || management.canModerate) &&
         !context.isEmbeddedMode,
     },
     {
       id: "report",
       label: translations.report,
-      icon: "mdi-flag",
+      icon: "mdi-flag-outline",
       handler: reportCommentCallback,
       isVisible: () => true,
-    },
-    {
-      id: "muteUser",
-      label: translations.muteUser,
-      icon: "mdi-account-off",
-      variant: "warning",
-      handler: muteUserCallback,
-      isVisible: (context: ContentActionContext) =>
-        !context.isOwner && context.isLoggedIn && !context.isEmbeddedMode,
     },
     {
       id: "delete",

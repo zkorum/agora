@@ -1,14 +1,15 @@
+import { useQueryClient } from "@tanstack/vue-query";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import type { ProjectManagementPermissions } from "src/shared/organizationAccess";
 import { PROJECT_DOCUMENT_UPLOAD_FIELD_NAMES } from "src/shared/projectDocument";
 import type {
-  AdminProject,
   AdminProjectDocument,
   AdminProjectOption,
   CreateProjectFailureReason,
   CreateProjectRequest,
   DeleteProjectDocumentRequest,
-  DeleteProjectRequest,
   GetProjectDetailsRequest,
+  GetProjectDetailsResponse,
   ListProjectDocumentsRequest,
   ListProjectDocumentsResponse,
   ProjectDocumentUploadMetadata,
@@ -18,6 +19,7 @@ import type {
   UpdateProjectSlugRequest,
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
+import { invalidateManagementPermissions } from "src/utils/api/invalidateManagementPermissions";
 import {
   buildAuthorizationHeader,
   FILE_UPLOAD_UCAN_LIFETIME_SECONDS,
@@ -55,6 +57,7 @@ const updateProjectLanguageSettingsFailureTranslationKeys: Record<
 };
 
 export function useBackendAdministratorProjectApi() {
+  const queryClient = useQueryClient();
   const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
   const { showNotifyMessage } = useNotify();
   const { t } = useComponentI18n<AdministratorProjectApiTranslations>(
@@ -92,8 +95,7 @@ export function useBackendAdministratorProjectApi() {
 
       showNotifyMessage(t("failedToCreateProject"));
       return false;
-    } catch (error) {
-      console.error(error);
+    } catch {
       showNotifyMessage(t("failedToCreateProject"));
       return false;
     }
@@ -125,7 +127,12 @@ export function useBackendAdministratorProjectApi() {
 
   async function getProjectDetails(
     request: GetProjectDetailsRequest
-  ): Promise<AdminProject | undefined> {
+  ): Promise<
+    | (NonNullable<GetProjectDetailsResponse["project"]> & {
+        permissions: ProjectManagementPermissions;
+      })
+    | undefined
+  > {
     try {
       const params = Dto.getProjectDetailsRequest.parse(request);
       const url = "/api/v1/administrator/project/get-project-details";
@@ -138,7 +145,9 @@ export function useBackendAdministratorProjectApi() {
       });
 
       const data = Dto.getProjectDetailsResponse.parse(response.data);
-      return data.project;
+      return data.project === undefined
+        ? undefined
+        : { ...data.project, permissions: data.permissions };
     } catch (error) {
       console.error(error);
       showNotifyMessage(t("failedToFetchProjects"));
@@ -214,28 +223,6 @@ export function useBackendAdministratorProjectApi() {
     }
   }
 
-  async function deleteProject(
-    request: DeleteProjectRequest
-  ): Promise<boolean> {
-    try {
-      const params = Dto.deleteProjectRequest.parse(request);
-      const url = "/api/v1/administrator/project/delete-project";
-      const options = { method: "POST" };
-      const encodedUcan = await buildEncodedUcan(url, options);
-      await api.post(url, params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
-      showNotifyMessage(t("deletedProject"));
-      return true;
-    } catch (error) {
-      console.error(error);
-      showNotifyMessage(t("failedToDeleteProject"));
-      return false;
-    }
-  }
-
   async function updateProject(
     request: UpdateProjectRequest
   ): Promise<string | undefined> {
@@ -253,9 +240,14 @@ export function useBackendAdministratorProjectApi() {
       const data = Dto.updateProjectResponse.parse(response.data);
       if (data.success) {
         showNotifyMessage(t("updatedProject"));
+        await invalidateManagementPermissions(queryClient);
         return data.projectSlug;
       }
 
+      if (data.reason === "project_conflict") {
+        showNotifyMessage(t("projectChanged"));
+        return undefined;
+      }
       showNotifyMessage(
         t(
           data.reason === "project_not_found"
@@ -265,8 +257,7 @@ export function useBackendAdministratorProjectApi() {
         )
       );
       return undefined;
-    } catch (error) {
-      console.error(error);
+    } catch {
       showNotifyMessage(t("failedToUpdateProject"));
       return undefined;
     }
@@ -336,7 +327,6 @@ export function useBackendAdministratorProjectApi() {
   }
 
   return {
-    deleteProject,
     createProject,
     getProjectDetails,
     getProjectOptions,

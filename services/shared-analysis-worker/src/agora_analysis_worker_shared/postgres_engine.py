@@ -5,7 +5,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import make_url
 
 from agora_analysis_worker_shared.logging_utils import database_error_summary
@@ -13,9 +13,17 @@ from agora_analysis_worker_shared.logging_utils import database_error_summary
 if TYPE_CHECKING:
     import logging
 
+    from psycopg import Connection
+
 
 SleepFn = Callable[[float], None]
 ShouldContinueFn = Callable[[], bool]
+
+
+def _set_session_utc(connection: Connection[tuple[object, ...]], _record: object) -> None:
+    # Commit the session setting before checkout so a rollback cannot undo it.
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TIME ZONE 'UTC'")
 
 
 def create_postgres_engine(
@@ -24,6 +32,7 @@ def create_postgres_engine(
     statement_timeout_seconds: int | None = None,
     idle_transaction_timeout_seconds: int | None = None,
     application_name: str | None = None,
+    require_writer: bool = False,
 ) -> Engine:
     url = make_url(connection_string)
     if url.drivername in {"postgres", "postgresql"}:
@@ -44,6 +53,9 @@ def create_postgres_engine(
     )
     if application_name is not None and "application_name" not in url.query:
         url = url.update_query_dict({"application_name": application_name})
+    if require_writer:
+        # libpq checks every new connection, including after failover.
+        url = url.update_query_dict({"target_session_attrs": "read-write"})
     server_options: list[str] = []
     if statement_timeout_seconds is not None:
         server_options.append(f"-c statement_timeout={statement_timeout_seconds * 1000}")
@@ -59,7 +71,7 @@ def create_postgres_engine(
         url = url.update_query_dict(
             {"options": " ".join([*server_options, existing_options]).strip()}
         )
-    return create_engine(
+    engine = create_engine(
         url,
         pool_pre_ping=True,
         pool_size=3,
@@ -67,6 +79,8 @@ def create_postgres_engine(
         pool_timeout=10,
         hide_parameters=True,
     )
+    event.listen(engine, "connect", _set_session_utc)
+    return engine
 
 
 def check_postgres_engine_ready(engine: Engine) -> None:

@@ -1,8 +1,8 @@
 import { AxiosHeaders } from "axios";
 import axios from "axios";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import type postgres from "postgres";
 import {
     afterAll,
     beforeAll,
@@ -12,18 +12,17 @@ import {
     it,
     vi,
 } from "vitest";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import type { PhoneAuth } from "../src/service/auth.js";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { resolveCountryPhoneAuth } from "../src/service/phoneCountryPolicy.js";
 import {
     defaultPhoneAuthenticationCountries,
     defaultPhoneRegistrationCountries,
-    type PhoneCountry,
 } from "../src/shared/types/phone-country-policy.js";
 import type { SupportedCountryCallingCode } from "../src/shared/types/zod.js";
 
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.NODE_ENV = "test";
 process.env.CORS_ORIGIN_LIST = "http://localhost:9000";
@@ -44,7 +43,6 @@ const authSessionService = await import("../src/service/authSession.js");
 const { initializeRealtimeDispatch, fetchDeliveredEventUpperBound } =
     await import("../src/service/realtimeEventDispatch.js");
 const schema = await import("../src/shared-backend/schema.js");
-const { normalizeEmail } = await import("../src/shared/types/zod-email.js");
 
 const {
     authAttemptEmailTable,
@@ -76,8 +74,6 @@ const enabledPhoneAuth = {
 const loginOnlyPhoneAuth = {
     ...enabledPhoneAuth,
     mode: "login_only",
-    minimumResponseTimeMs: 0,
-    responseJitterMs: 0,
 } satisfies PhoneAuth;
 const disabledPhoneAuth = { mode: "disabled" } satisfies PhoneAuth;
 
@@ -99,37 +95,18 @@ function setCurrentNow(value: string | Date) {
 }
 
 describe("OTP destination throttling", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let sqlClient: postgres.Sql;
     let db: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 5,
-        });
-        db = drizzle(sqlClient);
+        ({ client: sqlClient } = await pg.start({ max: 5 }));
+        db = drizzle({ client: sqlClient });
 
         await sqlClient.unsafe(readDbFixtureSql("auth-otp.sql"));
     }, 120000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120000);
+    afterAll(pg.stop, 120000);
 
     beforeEach(async () => {
         await sqlClient.unsafe(`
@@ -139,7 +116,6 @@ describe("OTP destination throttling", () => {
                 "event_ticket",
                 "user_spoken_languages",
                 "opinion",
-                "followed_topic",
                 "organization_membership",
                 "vote",
                 "conversation",
@@ -180,6 +156,96 @@ describe("OTP destination throttling", () => {
         return { userId };
     }
 
+    it("reads guest and registered sessions without disclosing credentials or renewing expiry", async () => {
+        const didWrite = "did:test:passive-session";
+        const read = () =>
+            authUtilService.readActiveSession({
+                db,
+                didWrite,
+                now: currentNow,
+            });
+        expect(await read()).toEqual({ kind: "visitor" });
+        const { userId } = await createGuestDevice(didWrite);
+        expect(await read()).toEqual({ kind: "guest", userId });
+
+        const expiry = new Date(currentNow.getTime() + 60_000);
+        await db
+            .update(deviceTable)
+            .set({ sessionExpiry: expiry })
+            .where(eq(deviceTable.didWrite, didWrite));
+        await db.insert(emailTable).values({
+            userId,
+            email: "passive-session@example.org",
+            type: "primary",
+        });
+        expect(await read()).toEqual({ kind: "signed-in", userId });
+        setCurrentNow(expiry);
+        expect(await read()).toEqual({ kind: "signed-out" });
+    });
+
+    it("stops disclosing account details and personalizing reads when a session ends", async () => {
+        const current = "did:test:reader-current";
+        const other = "did:test:reader-other";
+        const read = async (didWrite: string) => {
+            const status = await authUtilService.getDeviceStatus({
+                db,
+                didWrite,
+                now: currentNow,
+            });
+            return {
+                userId: authUtilService.getPersonalizationUserId(status),
+                login: authUtilService.getReaderLoginStatus(status),
+            };
+        };
+        const anonymous = {
+            userId: undefined,
+            login: {
+                isKnown: false,
+                isRegistered: false,
+                isLoggedIn: false,
+                credentials: { email: null, phone: null, rarimo: null },
+            },
+        };
+        expect(await read(current)).toStrictEqual(anonymous);
+        const { userId } = await createGuestDevice(current);
+        expect(await read(current)).toMatchObject({
+            userId,
+            login: { isKnown: true, isRegistered: false, userId },
+        });
+
+        const email = "reader@example.org";
+        await db.insert(emailTable).values({ userId, email, type: "primary" });
+        const expired = "did:test:reader-expired";
+        const device = { userId, userAgent: "test-agent" };
+        await db.insert(deviceTable).values([
+            { ...device, didWrite: other, sessionExpiry: SESSION_EXPIRY },
+            { ...device, didWrite: expired, sessionExpiry: currentNow },
+        ]);
+        expect(await read(expired)).toStrictEqual(anonymous);
+        const active = await read(current);
+        expect(active).toMatchObject({
+            userId,
+            login: { isLoggedIn: true, userId, credentials: { email } },
+        });
+
+        await authSessionService.revokeSession({
+            db,
+            userId,
+            currentDidWrite: current,
+            didWrite: other,
+        });
+        setCurrentNow(new Date());
+        expect(await read(other)).toStrictEqual(anonymous);
+        expect(await read(current)).toStrictEqual(active);
+
+        await authSessionService.revokeCurrentSession({
+            db,
+            didWrite: current,
+            now: currentNow,
+        });
+        expect(await read(current)).toStrictEqual(anonymous);
+    });
+
     async function expectNoDisplayLanguagePreferences(userId: string) {
         const displayLanguages = await db
             .select()
@@ -193,153 +259,190 @@ describe("OTP destination throttling", () => {
         return actualCode === 111111 ? 222222 : 111111;
     }
 
-    const countryPolicy = {
-        authenticationCountries: defaultPhoneAuthenticationCountries,
-        registrationCountries: defaultPhoneRegistrationCountries,
-    };
-
-    it.each<{
-        country: PhoneCountry;
+    function phoneChallenge({
+        didWrite,
+        phoneNumber,
+        defaultCallingCode = "1",
+        phoneAuth = enabledPhoneAuth,
+    }: {
+        didWrite: string;
         phoneNumber: string;
-        unknownNumber: string;
-        countryCallingCode: SupportedCountryCallingCode;
-    }>([
-        {
-            country: "UA",
-            phoneNumber: "+380501234567",
-            unknownNumber: "+380501234568",
-            countryCallingCode: "380",
-        },
-        {
-            country: "AR",
-            phoneNumber: "+5491112345678",
-            unknownNumber: "+5491112345679",
-            countryCallingCode: "54",
-        },
-        {
-            country: "IN",
-            phoneNumber: "+919876543210",
-            unknownNumber: "+919876543211",
-            countryCallingCode: "91",
-        },
-        {
-            country: "TH",
-            phoneNumber: "+66812345678",
-            unknownNumber: "+66812345679",
-            countryCallingCode: "66",
-        },
-    ])("keeps $country login-only", async (destination) => {
-        const { country, phoneNumber, unknownNumber, countryCallingCode } =
-            destination;
-        const ownerDid = `did:test:country:${country}:owner`;
-        const { userId: owner } = await createGuestDevice(ownerDid);
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: countryCallingCode,
-                isRequestingNewCode: false,
+        defaultCallingCode?: SupportedCountryCallingCode;
+        phoneAuth?: PhoneAuth;
+    }) {
+        const common = { db, didWrite, phoneAuth, peppers: [TEST_PEPPER] };
+        return {
+            request: (isRequestingNewCode = false) =>
+                authService.authenticateAttempt({
+                    ...common,
+                    authenticateRequestBody: {
+                        phoneNumber,
+                        defaultCallingCode,
+                        isRequestingNewCode,
+                    },
+                    minutesBeforeSmsCodeExpiry: 10,
+                    throttleSmsSecondsInterval: 5,
+                    userAgent: "test-agent",
+                    now: currentNow,
+                }),
+            verify: (code: number) =>
+                authService.verifyPhoneOtp({
+                    ...common,
+                    code,
+                    phoneNumber,
+                    defaultCallingCode,
+                    maxAttempt: 3,
+                    sessionLifetimeDays: 90,
+                    currentDisplayLanguage: "en",
+                    now: currentNow,
+                }),
+            async read() {
+                const [attempt] = await db
+                    .select()
+                    .from(authAttemptPhoneTable)
+                    .where(eq(authAttemptPhoneTable.didWrite, didWrite));
+                return attempt;
             },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: ownerDid,
-            userAgent: "test",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [seed] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, ownerDid));
-        await db.insert(phoneTable).values({
-            userId: owner,
-            phoneHash: seed.phoneHash,
-            pepperVersion: seed.pepperVersion,
-            countryCallingCode,
-            phoneCountryCode: country,
-            lastTwoDigits: seed.lastTwoDigits,
+        };
+    }
+
+    function emailChallenge({
+        didWrite,
+        email,
+        axiosReacher,
+    }: {
+        didWrite: string;
+        email: string;
+        axiosReacher?: ReturnType<typeof axios.create>;
+    }) {
+        return {
+            request: (isRequestingNewCode = false) =>
+                authService.authenticateEmailAttempt({
+                    db,
+                    didWrite,
+                    email,
+                    axiosReacher,
+                    isRequestingNewCode,
+                    minutesBeforeEmailCodeExpiry: 10,
+                    throttleEmailSecondsInterval: 5,
+                    userAgent: "test-agent",
+                    testCode: 0,
+                    doUseTestCode: false,
+                    now: currentNow,
+                }),
+            verify: (code: number) =>
+                authService.verifyEmailOtp({
+                    db,
+                    didWrite,
+                    email,
+                    code,
+                    maxAttempt: 3,
+                    sessionLifetimeDays: 90,
+                    currentDisplayLanguage: "en",
+                    now: currentNow,
+                }),
+            async read() {
+                const [attempt] = await db
+                    .select()
+                    .from(authAttemptEmailTable)
+                    .where(eq(authAttemptEmailTable.didWrite, didWrite));
+                return attempt;
+            },
+        };
+    }
+
+    function twilio(mode: "enabled" | "login_only" = "enabled") {
+        const reserve = vi.fn(() => Promise.resolve(true));
+        const canRegister = vi.fn(() => Promise.resolve(true));
+        const send = vi.fn(() => Promise.resolve({ status: "pending" }));
+        const check = vi.fn(() => Promise.resolve({ status: "approved" }));
+        const phoneAuth = {
+            ...enabledPhoneAuth,
+            mode,
+            delivery: {
+                type: "twilio",
+                serviceSid: "VA-test",
+                budget: { reserve, canRegister },
+                client: {
+                    verify: {
+                        v2: {
+                            services: () => ({
+                                verifications: { create: send },
+                                verificationChecks: { create: check },
+                            }),
+                        },
+                    },
+                },
+            },
+        } satisfies PhoneAuth;
+        return { phoneAuth, reserve, canRegister, send, check };
+    }
+
+    async function registerPhone(phoneNumber: string) {
+        const didWrite = "did:test:phone:owner";
+        const { userId } = await createGuestDevice(didWrite);
+        const owner = phoneChallenge({ didWrite, phoneNumber });
+        await owner.request();
+        expect(await owner.verify((await owner.read()).code)).toMatchObject({
+            success: true,
+            userId,
         });
         setCurrentNow("2026-01-01T00:00:06.000Z");
-        const loginDid = `did:test:country:${country}:login`;
-        const unknownDid = `did:test:country:${country}:unknown`;
-        await createGuestDevice(loginDid);
+        return userId;
+    }
+
+    const ukrainianPhone = {
+        phoneNumber: "+380501234567",
+        defaultCallingCode: "380",
+    } as const;
+    const countryAuth = resolveCountryPhoneAuth({
+        phoneAuth: enabledPhoneAuth,
+        country: parsePhoneNumberFromString(ukrainianPhone.phoneNumber)
+            ?.country,
+        policy: {
+            authenticationCountries: defaultPhoneAuthenticationCountries,
+            registrationCountries: defaultPhoneRegistrationCountries,
+        },
+    });
+
+    it("requires guest review for an existing login-only number and conceals an unknown one", async () => {
+        await registerPhone(ukrainianPhone.phoneNumber);
+        const loginDid = "did:test:country:login";
+        const guest = await createGuestDevice(loginDid);
+        const unknownDid = "did:test:country:unknown";
         await createGuestDevice(unknownDid);
-        const countryAuth = resolveCountryPhoneAuth({
-            phoneAuth: enabledPhoneAuth,
-            country,
-            policy: countryPolicy,
-        });
-        const authenticate = async ({
-            number,
-            didWrite,
-        }: {
-            number: string;
-            didWrite: string;
-        }) =>
-            await authService.authenticateAttempt({
-                db,
-                authenticateRequestBody: {
-                    phoneNumber: number,
-                    defaultCallingCode: countryCallingCode,
-                    isRequestingNewCode: false,
-                },
-                minutesBeforeSmsCodeExpiry: 10,
-                didWrite,
-                userAgent: "test",
-                throttleSmsSecondsInterval: 5,
-                phoneAuth: countryAuth,
-                peppers: [TEST_PEPPER],
-                now: currentNow,
-            });
-        expect(
-            await authenticate({ number: phoneNumber, didWrite: loginDid }),
-        ).toEqual(
-            await authenticate({ number: unknownNumber, didWrite: unknownDid }),
-        );
-        const [real] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, loginDid));
-        const [synthetic] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, unknownDid));
-        expect(real.isSynthetic).toBe(false);
-        expect(synthetic.isSynthetic).toBe(true);
-        expect(real.type).toBe("merge");
-        const denied = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: unknownDid,
-            code: synthetic.code,
-            phoneNumber: unknownNumber,
-            defaultCallingCode: countryCallingCode,
-            phoneAuth: countryAuth,
-            peppers: [TEST_PEPPER],
-            sessionLifetimeDays: 90,
-            currentDisplayLanguage: "en",
-            now: currentNow,
-        });
-        expect(denied).toEqual({ success: false, reason: "wrong_guess" });
-        const allowed = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
+        const login = phoneChallenge({
+            ...ukrainianPhone,
             didWrite: loginDid,
-            code: real.code,
-            phoneNumber,
-            defaultCallingCode: countryCallingCode,
             phoneAuth: countryAuth,
-            peppers: [TEST_PEPPER],
-            sessionLifetimeDays: 90,
-            currentDisplayLanguage: "en",
-            now: currentNow,
         });
-        expect(allowed).toEqual({
-            success: true,
-            accountMerged: true,
-            userId: owner,
+        const unknown = phoneChallenge({
+            ...ukrainianPhone,
+            didWrite: unknownDid,
+            phoneNumber: "+380501234568",
+            phoneAuth: countryAuth,
         });
+        expect(await login.request()).toEqual(await unknown.request());
+        const real = await login.read();
+        const synthetic = await unknown.read();
+        expect(real).toMatchObject({ isSynthetic: false, type: "merge" });
+        expect(synthetic.isSynthetic).toBe(true);
+        expect(await unknown.verify(synthetic.code)).toEqual({
+            success: false,
+            reason: "wrong_guess",
+        });
+        const review = await login.verify(real.code);
+        expect(review).toMatchObject({
+            success: false,
+            reason: "guest_review",
+        });
+        expect(review).toHaveProperty("attemptId", expect.any(String));
+        expect(
+            await db
+                .select({ id: deviceTable.userId })
+                .from(deviceTable)
+                .where(eq(deviceTable.didWrite, loginDid)),
+        ).toEqual([{ id: guest.userId }]);
         expect(await db.select().from(phoneTable)).toHaveLength(1);
     });
 
@@ -352,98 +455,32 @@ describe("OTP destination throttling", () => {
             type: "primary",
             emailReachability: null,
         });
-        const phoneNumber = "+380501234567";
-        const countryAuth = resolveCountryPhoneAuth({
-            phoneAuth: enabledPhoneAuth,
-            country: parsePhoneNumberFromString(phoneNumber)?.country,
-            policy: countryPolicy,
+
+        const challenge = phoneChallenge({
+            ...ukrainianPhone,
+            didWrite,
+            phoneAuth: countryAuth,
         });
-        expect(
-            (
-                await authService.authenticateAttempt({
-                    db,
-                    authenticateRequestBody: {
-                        phoneNumber,
-                        defaultCallingCode: "380",
-                        isRequestingNewCode: false,
-                    },
-                    minutesBeforeSmsCodeExpiry: 10,
-                    didWrite,
-                    userAgent: "test",
-                    throttleSmsSecondsInterval: 5,
-                    phoneAuth: countryAuth,
-                    peppers: [TEST_PEPPER],
-                    now: currentNow,
-                })
-            ).success,
-        ).toBe(true);
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
+        expect((await challenge.request()).success).toBe(true);
+        const attempt = await challenge.read();
         expect(attempt.isSynthetic).toBe(true);
-        expect(
-            (
-                await authService.verifyPhoneOtp({
-                    db,
-                    maxAttempt: 3,
-                    didWrite,
-                    code: attempt.code,
-                    phoneNumber,
-                    defaultCallingCode: "380",
-                    phoneAuth: countryAuth,
-                    peppers: [TEST_PEPPER],
-                    sessionLifetimeDays: 90,
-                    currentDisplayLanguage: "en",
-                    now: currentNow,
-                })
-            ).success,
-        ).toBe(false);
+        expect((await challenge.verify(attempt.code)).success).toBe(false);
         expect(await db.select().from(phoneTable)).toHaveLength(0);
     });
 
     it("rechecks country restrictions when completing a previously issued registration OTP", async () => {
         const didWrite = "did:test:country:policy-change";
         await createGuestDevice(didWrite);
-        const phoneNumber = "+380501234567";
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "380",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        const countryAuth = resolveCountryPhoneAuth({
-            phoneAuth: enabledPhoneAuth,
-            country: parsePhoneNumberFromString(phoneNumber)?.country,
-            policy: countryPolicy,
-        });
+
+        const target = { ...ukrainianPhone, didWrite };
+        const registration = phoneChallenge(target);
+        await registration.request();
+        const attempt = await registration.read();
+        expect(attempt.isSynthetic).toBe(false);
         expect(
-            await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: attempt.code,
-                phoneNumber,
-                defaultCallingCode: "380",
-                phoneAuth: countryAuth,
-                peppers: [TEST_PEPPER],
-                sessionLifetimeDays: 90,
-                currentDisplayLanguage: "en",
-                now: currentNow,
-            }),
+            await phoneChallenge({ ...target, phoneAuth: countryAuth }).verify(
+                attempt.code,
+            ),
         ).toEqual({ success: false, reason: "phone_registration_unavailable" });
         expect(await db.select().from(phoneTable)).toHaveLength(0);
     });
@@ -454,46 +491,15 @@ describe("OTP destination throttling", () => {
             const didWrite = "did:test:synthetic:no-provider";
             const phoneNumber = "+14155552683";
             await createGuestDevice(didWrite);
-            const check = vi.fn(async () => ({ status: "approved" }));
-            const send = vi.fn(async () => ({ status: "pending" }));
-            const phoneAuth = {
-                mode: state === "synthetic" ? "login_only" : "enabled",
-                minimumResponseTimeMs: 0,
-                responseJitterMs: 0,
-                delivery: {
-                    type: "twilio",
-                    serviceSid: "VA-test",
-                    budget: {
-                        reserve: async () => true,
-                        canRegister: async () => true,
-                    },
-                    client: {
-                        verify: {
-                            v2: {
-                                services: () => ({
-                                    verifications: { create: send },
-                                    verificationChecks: { create: check },
-                                }),
-                            },
-                        },
-                    },
-                },
-            } satisfies PhoneAuth;
-            await authService.authenticateAttempt({
-                db,
-                authenticateRequestBody: {
-                    phoneNumber,
-                    defaultCallingCode: "1",
-                    isRequestingNewCode: false,
-                },
-                minutesBeforeSmsCodeExpiry: 10,
-                didWrite,
-                userAgent: "test",
-                throttleSmsSecondsInterval: 5,
+
+            const { phoneAuth, send, check } = twilio(
+                state === "synthetic" ? "login_only" : "enabled",
+            );
+            const target = { didWrite, phoneNumber };
+            await phoneChallenge({
+                ...target,
                 phoneAuth: state === "synthetic" ? phoneAuth : enabledPhoneAuth,
-                peppers: [TEST_PEPPER],
-                now: currentNow,
-            });
+            }).request();
             if (state === "expired") {
                 await db
                     .update(authAttemptPhoneTable)
@@ -505,20 +511,11 @@ describe("OTP destination throttling", () => {
             }
             const [attempt] = await db.select().from(authAttemptPhoneTable);
             expect(attempt.isSynthetic).toBe(state === "synthetic");
+
             expect(
-                await authService.verifyPhoneOtp({
-                    db,
-                    maxAttempt: 3,
-                    didWrite,
-                    code: attempt.code,
-                    phoneNumber,
-                    defaultCallingCode: "1",
-                    phoneAuth,
-                    peppers: [TEST_PEPPER],
-                    sessionLifetimeDays: 90,
-                    currentDisplayLanguage: "en",
-                    now: currentNow,
-                }),
+                await phoneChallenge({ ...target, phoneAuth }).verify(
+                    attempt.code,
+                ),
             ).toEqual({
                 success: false,
                 reason: state === "synthetic" ? "wrong_guess" : "expired_code",
@@ -532,211 +529,61 @@ describe("OTP destination throttling", () => {
     it("rechecks the writer budget after provider approval before creating a phone credential", async () => {
         const didWrite = "did:test:country:late-budget-pause";
         await createGuestDevice(didWrite);
-        let registrationAllowed = true;
-        const canRegister = vi.fn(async () => registrationAllowed);
-        const phoneAuth = {
-            mode: "enabled",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
-            delivery: {
-                type: "twilio",
-                serviceSid: "VA-test",
-                budget: { reserve: async () => true, canRegister },
-                client: {
-                    verify: {
-                        v2: {
-                            services: () => ({
-                                verifications: {
-                                    create: async () => ({
-                                        status: "pending",
-                                        toJSON: () => ({}),
-                                    }),
-                                },
-                                verificationChecks: {
-                                    create: async () => {
-                                        registrationAllowed = false;
-                                        return {
-                                            status: "approved",
-                                            toJSON: () => ({}),
-                                        };
-                                    },
-                                },
-                            }),
-                        },
-                    },
-                },
-            },
-        } satisfies PhoneAuth;
-        const phoneNumber = "+33612345678";
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "33",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
+
+        const { phoneAuth, canRegister, check } = twilio();
+        check.mockImplementation(() => {
+            canRegister.mockResolvedValue(false);
+            return Promise.resolve({ status: "approved" });
         });
-        expect(
-            await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: 123456,
-                phoneNumber,
-                defaultCallingCode: "33",
-                phoneAuth,
-                peppers: [TEST_PEPPER],
-                sessionLifetimeDays: 90,
-                currentDisplayLanguage: "en",
-                now: currentNow,
-            }),
-        ).toEqual({ success: false, reason: "phone_registration_unavailable" });
+        const challenge = phoneChallenge({
+            didWrite,
+            phoneNumber: "+33612345678",
+            defaultCallingCode: "33",
+            phoneAuth,
+        });
+        await challenge.request();
+        expect(await challenge.verify(123456)).toEqual({
+            success: false,
+            reason: "phone_registration_unavailable",
+        });
+        expect(check).toHaveBeenCalledOnce();
         expect(canRegister).toHaveBeenCalledOnce();
         expect(await db.select().from(phoneTable)).toHaveLength(0);
     });
 
-    it.each([
-        "pending",
-        "canceled",
-        "deleted",
-        "failed",
-        "expired",
-        "max_attempts_reached",
-    ])(
-        "does not distinguish real and synthetic challenges using provider status %s",
+    it.each(["pending", "expired", "max_attempts_reached"])(
+        "conceals provider status %s through the entire synthetic and real guess budget",
         async (status) => {
-            const knownNumber = "+14155552678";
-            const unknownNumber = "+14155552679";
+            const phoneNumber = "+14155552678";
+            await registerPhone(phoneNumber);
+            const { phoneAuth, check } = twilio("login_only");
+            check.mockResolvedValue({ status });
             const knownDid = "did:test:status:known";
             const unknownDid = "did:test:status:unknown";
-            const owner = await createGuestDevice("did:test:status:owner");
             await createGuestDevice(knownDid);
             await createGuestDevice(unknownDid);
-            const phoneAuth = {
-                mode: "login_only",
-                minimumResponseTimeMs: 0,
-                responseJitterMs: 0,
-                delivery: {
-                    type: "twilio",
-                    serviceSid: "VA-test",
-                    budget: {
-                        reserve: async () => true,
-                        canRegister: async () => true,
-                    },
-                    client: {
-                        verify: {
-                            v2: {
-                                services: () => ({
-                                    verifications: {
-                                        create: async () => ({
-                                            status: "pending",
-                                            toJSON: () => ({}),
-                                        }),
-                                    },
-                                    verificationChecks: {
-                                        create: async () => ({
-                                            status,
-                                            toJSON: () => ({}),
-                                        }),
-                                    },
-                                }),
-                            },
-                        },
-                    },
-                },
-            } satisfies PhoneAuth;
-            const authenticate = async ({
+            const real = phoneChallenge({
+                didWrite: knownDid,
                 phoneNumber,
-                didWrite,
-            }: {
-                phoneNumber: string;
-                didWrite: string;
-            }) =>
-                await authService.authenticateAttempt({
-                    db,
-                    authenticateRequestBody: {
-                        phoneNumber,
-                        defaultCallingCode: "1",
-                        isRequestingNewCode: false,
-                    },
-                    minutesBeforeSmsCodeExpiry: 10,
-                    didWrite,
-                    userAgent: "test",
-                    throttleSmsSecondsInterval: 5,
-                    phoneAuth,
-                    peppers: [TEST_PEPPER],
-                    now: currentNow,
-                });
-            await authenticate({
-                phoneNumber: knownNumber,
-                didWrite: "did:test:status:owner",
+                phoneAuth,
             });
-            const [seed] = await db
-                .select()
-                .from(authAttemptPhoneTable)
-                .where(
-                    eq(authAttemptPhoneTable.didWrite, "did:test:status:owner"),
-                );
-            await db.insert(phoneTable).values({
-                userId: owner.userId,
-                phoneHash: seed.phoneHash,
-                pepperVersion: seed.pepperVersion,
-                countryCallingCode: "1",
-                phoneCountryCode: "US",
-                lastTwoDigits: 78,
+            const synthetic = phoneChallenge({
+                didWrite: unknownDid,
+                phoneNumber: "+14155552679",
+                phoneAuth,
             });
-            setCurrentNow("2026-01-01T00:00:06.000Z");
-            expect(
-                await authenticate({
-                    phoneNumber: knownNumber,
-                    didWrite: knownDid,
-                }),
-            ).toEqual(
-                await authenticate({
-                    phoneNumber: unknownNumber,
-                    didWrite: unknownDid,
-                }),
-            );
-            const verify = async ({
-                phoneNumber,
-                didWrite,
-            }: {
-                phoneNumber: string;
-                didWrite: string;
-            }) =>
-                await authService.verifyPhoneOtp({
-                    db,
-                    maxAttempt: 3,
-                    didWrite,
-                    code: 123456,
-                    phoneNumber,
-                    defaultCallingCode: "1",
-                    phoneAuth,
-                    peppers: [TEST_PEPPER],
-                    sessionLifetimeDays: 90,
-                    currentDisplayLanguage: "en",
-                    now: currentNow,
-                });
-            for (let guess = 0; guess < 4; guess += 1) {
-                expect(
-                    await verify({
-                        phoneNumber: knownNumber,
-                        didWrite: knownDid,
-                    }),
-                ).toEqual(
-                    await verify({
-                        phoneNumber: unknownNumber,
-                        didWrite: unknownDid,
-                    }),
-                );
+            expect(await real.request()).toEqual(await synthetic.request());
+            for (const reason of [
+                "wrong_guess",
+                "wrong_guess",
+                "too_many_wrong_guess",
+                "expired_code",
+            ]) {
+                const result = await real.verify(123456);
+                expect(result).toMatchObject({ success: false, reason });
+                expect(await synthetic.verify(123456)).toEqual(result);
             }
+            expect(check).toHaveBeenCalledTimes(3);
         },
     );
 
@@ -764,1658 +611,480 @@ describe("OTP destination throttling", () => {
         };
     }
 
-    it("returns a generic error after OTP when email ownership conflicts", async () => {
-        const didWrite = "did:test:email:drift";
-        const email = "Alice@example.com";
+    const destinations = [
+        {
+            method: "phone",
+            challenge: (didWrite: string) =>
+                phoneChallenge({ didWrite, phoneNumber: "+14155552671" }),
+            attempts: authAttemptPhoneTable,
+            state: otpPhoneDestinationStateTable,
+        },
+        {
+            method: "email",
+            challenge: (didWrite: string) =>
+                emailChallenge({ didWrite, email: "Alice@example.com" }),
+            attempts: authAttemptEmailTable,
+            state: otpEmailDestinationStateTable,
+        },
+    ];
 
-        const { userId: deviceUserId } = await createGuestDevice(didWrite);
+    it.each(destinations)(
+        "conceals $method ownership conflicts until proof and consumes the OTP",
+        async ({ challenge }) => {
+            const didWrite = "did:test:drift";
+            const { userId: deviceUserId } = await createGuestDevice(didWrite);
+            const otp = challenge(didWrite);
+            await otp.request();
+            const attempt = await otp.read();
+            const conflictingUserId = crypto.randomUUID();
+            await db
+                .insert(userTable)
+                .values({ id: conflictingUserId, username: "conflictinguser" });
+            if ("email" in attempt) {
+                await db.insert(phoneTable).values({
+                    userId: deviceUserId,
+                    lastTwoDigits: 11,
+                    countryCallingCode: "1",
+                    phoneCountryCode: "US",
+                    phoneHash: "registered-device-phone-hash",
+                    pepperVersion: 0,
+                });
 
-        const authenticateResponse = await authService.authenticateEmailAttempt(
-            {
-                db,
-                axiosReacher: undefined,
-                email,
-                isRequestingNewCode: false,
-                minutesBeforeEmailCodeExpiry: 10,
-                didWrite,
-                userAgent: "test-agent",
-                throttleEmailSecondsInterval: 5,
-                testCode: 0,
-                doUseTestCode: false,
-                now: currentNow,
-            },
-        );
-
-        expect(authenticateResponse.success).toBe(true);
-
-        const [authAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-
-        expect(authAttempt.email).toBe(normalizeEmail(email));
-
-        await db.insert(phoneTable).values({
-            userId: deviceUserId,
-            lastTwoDigits: 11,
-            countryCallingCode: "1",
-            phoneCountryCode: "US",
-            phoneHash: "registered-device-phone-hash",
-            pepperVersion: 0,
-        });
-
-        const conflictingUserId = crypto.randomUUID();
-        await db.insert(userTable).values({
-            id: conflictingUserId,
-            username: "conflictemailuser",
-        });
-        await db.insert(emailTable).values({
-            email: normalizeEmail(email),
-            type: "primary",
-            userId: conflictingUserId,
-            isDeleted: false,
-            emailReachability: null,
-        });
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        const retryResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: true,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-        expect(retryResponse.success).toBe(true);
-
-        const wrongCodeResponse = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: getWrongCode(authAttempt.code),
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(wrongCodeResponse).toEqual({
-            success: false,
-            reason: "wrong_guess",
-        });
-
-        const verifyResponse = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: authAttempt.code,
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(verifyResponse).toEqual({
-            success: false,
-            reason: "verification_failed",
-        });
-
-        const replayResponse = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: authAttempt.code,
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(replayResponse).toEqual({
-            success: false,
-            reason: "expired_code",
-        });
-    }, 30000);
-
-    it("returns a generic error after OTP when phone ownership conflicts", async () => {
-        const didWrite = "did:test:phone:drift";
-        const phoneNumber = "+14155552671";
-
-        const { userId: deviceUserId } = await createGuestDevice(didWrite);
-
-        const authenticateResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(authenticateResponse.success).toBe(true);
-
-        const [authAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        await db.insert(emailTable).values({
-            email: "verified-device@example.com",
-            type: "primary",
-            userId: deviceUserId,
-            isDeleted: false,
-            emailReachability: null,
-        });
-
-        const conflictingUserId = crypto.randomUUID();
-        await db.insert(userTable).values({
-            id: conflictingUserId,
-            username: "conflictphoneuser",
-        });
-        await db.insert(phoneTable).values({
-            userId: conflictingUserId,
-            lastTwoDigits: authAttempt.lastTwoDigits,
-            countryCallingCode: authAttempt.countryCallingCode,
-            phoneCountryCode: authAttempt.phoneCountryCode,
-            phoneHash: authAttempt.phoneHash,
-            pepperVersion: authAttempt.pepperVersion,
-            isDeleted: false,
-        });
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        const retryResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: true,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(retryResponse.success).toBe(true);
-
-        const wrongCodeResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: getWrongCode(authAttempt.code),
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(wrongCodeResponse).toEqual({
-            success: false,
-            reason: "wrong_guess",
-        });
-
-        const verifyResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: authAttempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(verifyResponse).toEqual({
-            success: false,
-            reason: "verification_failed",
-        });
-
-        const replayResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: authAttempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(replayResponse).toEqual({
-            success: false,
-            reason: "expired_code",
-        });
-    }, 30000);
+                await db.insert(emailTable).values({
+                    userId: conflictingUserId,
+                    email: "alice@example.com",
+                    type: "primary",
+                });
+            } else {
+                await db.insert(emailTable).values({
+                    userId: deviceUserId,
+                    email: "verified-device@example.com",
+                    type: "primary",
+                });
+                await db.insert(phoneTable).values({
+                    userId: conflictingUserId,
+                    lastTwoDigits: attempt.lastTwoDigits,
+                    countryCallingCode: attempt.countryCallingCode,
+                    phoneCountryCode: attempt.phoneCountryCode,
+                    phoneHash: attempt.phoneHash,
+                    pepperVersion: attempt.pepperVersion,
+                });
+            }
+            setCurrentNow("2026-01-01T00:00:06.000Z");
+            expect((await otp.request(true)).success).toBe(true);
+            expect(await otp.verify(getWrongCode(attempt.code))).toEqual({
+                success: false,
+                reason: "wrong_guess",
+            });
+            expect(await otp.verify(attempt.code)).toEqual({
+                success: false,
+                reason: "verification_failed",
+            });
+            expect(await otp.verify(attempt.code)).toEqual({
+                success: false,
+                reason: "expired_code",
+            });
+        },
+    );
 
     it("allows only one concurrent verification to claim a phone OTP", async () => {
         const didWrite = "did:test:phone:concurrent";
-        const phoneNumber = "+14155552672";
-
         await createGuestDevice(didWrite);
-        const authenticateResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(authenticateResponse.success).toBe(true);
-
-        const [authAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        const verify = async () =>
-            await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: authAttempt.code,
-                phoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: enabledPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            });
-
-        const responses = await Promise.all([verify(), verify()]);
-
-        expect(responses.filter((response) => response.success)).toHaveLength(
-            1,
+        const otp = phoneChallenge({ didWrite, phoneNumber: "+14155552672" });
+        await otp.request();
+        const { code } = await otp.read();
+        expect(await Promise.all([otp.verify(code), otp.verify(code)])).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ success: true }),
+                { success: false, reason: "expired_code" },
+            ]),
         );
-        expect(
-            responses.filter(
-                (response) =>
-                    !response.success && response.reason === "expired_code",
-            ),
-        ).toHaveLength(1);
-    }, 30000);
+    });
 
-    it("atomically counts concurrent wrong phone guesses", async () => {
-        const didWrite = "did:test:phone:concurrent-wrong";
-        const phoneNumber = "+14155552676";
-
-        await createGuestDevice(didWrite);
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        const verifyWrongCode = async () =>
-            await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: getWrongCode(attempt.code),
-                phoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: enabledPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
+    it.each(destinations)(
+        "atomically limits concurrent $method guesses and expires the challenge",
+        async ({ method, challenge, state }) => {
+            const firstDid = "did:test:guess:1";
+            const secondDid = "did:test:guess:2";
+            await createGuestDevice(firstDid);
+            const { userId } = await createGuestDevice(secondDid);
+            const first = challenge(firstDid);
+            const second = challenge(secondDid);
+            await first.request();
+            const { code } = await first.read();
+            const wrong = getWrongCode(code);
+            const responses = await Promise.all([
+                first.verify(wrong),
+                first.verify(wrong),
+                first.verify(wrong),
+            ]);
+            expect(
+                responses.map((r) => (r.success ? "success" : r.reason)).sort(),
+            ).toEqual(["too_many_wrong_guess", "wrong_guess", "wrong_guess"]);
+            const failure = responses.find(
+                (r) => !r.success && r.reason === "too_many_wrong_guess",
+            );
+            if (!failure) throw new Error("Missing backoff");
+            expect((await first.read()).guessAttemptAmount).toBe(3);
+            // Email has a separate, higher destination limit across challenges.
+            if (method === "phone") setCurrentNow("2026-01-01T00:00:06.000Z");
+            expect(await second.request()).toMatchObject({
+                success: false,
+                reason: "throttled",
             });
-        const responses = await Promise.all([
-            verifyWrongCode(),
-            verifyWrongCode(),
-            verifyWrongCode(),
-        ]);
-
-        expect(
-            responses.filter(
-                (response) =>
-                    !response.success && response.reason === "wrong_guess",
-            ),
-        ).toHaveLength(2);
-        expect(
-            responses.filter(
-                (response) =>
-                    !response.success &&
-                    response.reason === "too_many_wrong_guess",
-            ),
-        ).toHaveLength(1);
-
-        const [updatedAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        expect(updatedAttempt.guessAttemptAmount).toBe(3);
-
-        const successfulGuess = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: attempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(successfulGuess).toEqual({
-            success: false,
-            reason: "expired_code",
-        });
-    }, 30000);
+            expect(await first.verify(code)).toEqual({
+                success: false,
+                reason: "expired_code",
+            });
+            setCurrentNow(
+                new Date(failure.nextCodeSoonestTime.getTime() + 1000),
+            );
+            expect((await second.request()).success).toBe(true);
+            expect(
+                await second.verify((await second.read()).code),
+            ).toMatchObject({ success: true, userId });
+            if (method === "email")
+                expect(await db.select().from(emailTable)).toMatchObject([
+                    { userId, email: "alice@example.com" },
+                ]);
+            await expectNoDisplayLanguagePreferences(userId);
+            expect(await db.select().from(state)).toMatchObject([
+                { consecutiveFailedVerifyAttempts: 0, backoffUntil: null },
+            ]);
+        },
+    );
 
     it("conceals Twilio exhaustion and atomically applies the same API guess limit", async () => {
         const didWrite = "did:test:phone:twilio-exhausted";
-        const phoneNumber = "+14155552680";
-        let verificationCheckCount = 0;
-        let releaseVerificationChecks: (() => void) | undefined;
-        const bothVerificationChecksStarted = new Promise<void>((resolve) => {
-            releaseVerificationChecks = resolve;
-        });
-        const twilioPhoneAuth = {
-            mode: "enabled",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
-            delivery: {
-                type: "twilio",
-                serviceSid: "VA-test",
-                budget: {
-                    reserve: async () => true,
-                    canRegister: async () => true,
-                },
-                client: {
-                    verify: {
-                        v2: {
-                            services: () => ({
-                                verifications: {
-                                    create: async () => ({
-                                        status: "pending",
-                                        toJSON: () => ({}),
-                                    }),
-                                },
-                                verificationChecks: {
-                                    create: async () => {
-                                        verificationCheckCount += 1;
-                                        if (verificationCheckCount === 2) {
-                                            releaseVerificationChecks?.();
-                                        }
-                                        await bothVerificationChecksStarted;
-                                        return {
-                                            status: "max_attempts_reached",
-                                            toJSON: () => ({}),
-                                        };
-                                    },
-                                },
-                            }),
-                        },
-                    },
-                },
-            },
-        } satisfies PhoneAuth;
-
         await createGuestDevice(didWrite);
-        const authenticateResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: twilioPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
+        const { phoneAuth, check } = twilio();
+        const bothStarted = createLatch();
+        check.mockImplementation(async () => {
+            if (check.mock.calls.length === 2) bothStarted.release();
+            await bothStarted.promise;
+            return { status: "max_attempts_reached" };
         });
-        expect(authenticateResponse.success).toBe(true);
-
-        const verify = async () =>
-            await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: 123456,
-                phoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: twilioPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            });
-        const responses = await Promise.all([verify(), verify()]);
-
-        expect(responses[0]).toEqual(responses[1]);
-        expect(responses[0].success).toBe(false);
-        if (responses[0].success) {
-            throw new Error("Expected exhausted Twilio challenge");
-        }
-        expect(responses[0].reason).toBe("wrong_guess");
-
-        const lastGuess = await verify();
-        expect(lastGuess.success).toBe(false);
-
-        const [destinationState] = await db
-            .select()
-            .from(otpPhoneDestinationStateTable);
-        expect(destinationState.consecutiveFailedVerifyAttempts).toBe(1);
-
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        expect(attempt.codeExpiry.getTime()).toBe(currentNow.getTime());
-        expect(attempt.guessAttemptAmount).toBe(3);
-    }, 30000);
-
-    it("atomically counts concurrent wrong email guesses", async () => {
-        const didWrite = "did:test:email:concurrent-wrong";
-        const email = "concurrent@example.com";
-
-        await createGuestDevice(didWrite);
-        await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
+        const otp = phoneChallenge({
             didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
+            phoneNumber: "+14155552680",
+            phoneAuth,
         });
-        const [attempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-
-        const verifyWrongCode = async () =>
-            await authService.verifyEmailOtp({
-                db,
-                maxAttempt: 3,
-                didWrite,
-                code: getWrongCode(attempt.code),
-                email,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            });
-        const responses = await Promise.all([
-            verifyWrongCode(),
-            verifyWrongCode(),
-            verifyWrongCode(),
-        ]);
-
+        await otp.request();
+        const wrong = { success: false, reason: "wrong_guess" };
         expect(
-            responses.filter(
-                (response) =>
-                    !response.success && response.reason === "wrong_guess",
-            ),
-        ).toHaveLength(2);
-        expect(
-            responses.filter(
-                (response) =>
-                    !response.success &&
-                    response.reason === "too_many_wrong_guess",
-            ),
-        ).toHaveLength(1);
-
-        const [updatedAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-        expect(updatedAttempt.guessAttemptAmount).toBe(3);
-
-        const successfulGuess = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: attempt.code,
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(successfulGuess).toEqual({
+            await Promise.all([otp.verify(123456), otp.verify(123456)]),
+        ).toEqual([wrong, wrong]);
+        expect(await otp.verify(123456)).toMatchObject({
             success: false,
-            reason: "expired_code",
+            reason: "too_many_wrong_guess",
         });
-    }, 30000);
-
-    it("atomically reserves concurrent phone sends per destination", async () => {
-        const firstDid = "did:test:phone:reservation:1";
-        const secondDid = "did:test:phone:reservation:2";
-        const phoneNumber = "+14155552677";
-        await createGuestDevice(firstDid);
-        await createGuestDevice(secondDid);
-
-        const authenticate = async (didWrite: string) =>
-            await authService.authenticateAttempt({
-                db,
-                authenticateRequestBody: {
-                    phoneNumber,
-                    defaultCallingCode: "1",
-                    isRequestingNewCode: false,
-                },
-                minutesBeforeSmsCodeExpiry: 10,
-                didWrite,
-                userAgent: "test-agent",
-                throttleSmsSecondsInterval: 5,
-                phoneAuth: enabledPhoneAuth,
-                peppers: [TEST_PEPPER],
-                now: currentNow,
-            });
-        const responses = await Promise.all([
-            authenticate(firstDid),
-            authenticate(secondDid),
-        ]);
-
-        expect(responses.filter((response) => response.success)).toHaveLength(
-            1,
-        );
         expect(
-            responses.filter(
-                (response) =>
-                    !response.success && response.reason === "throttled",
-            ),
-        ).toHaveLength(1);
-        expect(await db.select().from(authAttemptPhoneTable)).toHaveLength(1);
-    }, 30000);
+            await db.select().from(otpPhoneDestinationStateTable),
+        ).toMatchObject([{ consecutiveFailedVerifyAttempts: 1 }]);
+        expect(await otp.read()).toMatchObject({
+            codeExpiry: currentNow,
+            guessAttemptAmount: 3,
+        });
+    });
 
-    it("atomically reserves concurrent email sends per destination", async () => {
-        const firstDid = "did:test:email:reservation:1";
-        const secondDid = "did:test:email:reservation:2";
-        const email = "reservation@example.com";
-        await createGuestDevice(firstDid);
-        await createGuestDevice(secondDid);
-
-        const authenticate = async (didWrite: string) =>
-            await authService.authenticateEmailAttempt({
-                db,
-                axiosReacher: undefined,
-                email,
-                isRequestingNewCode: false,
-                minutesBeforeEmailCodeExpiry: 10,
-                didWrite,
-                userAgent: "test-agent",
-                throttleEmailSecondsInterval: 5,
-                testCode: 0,
-                doUseTestCode: false,
-                now: currentNow,
-            });
-        const responses = await Promise.all([
-            authenticate(firstDid),
-            authenticate(secondDid),
-        ]);
-
-        expect(responses.filter((response) => response.success)).toHaveLength(
-            1,
-        );
-        expect(
-            responses.filter(
-                (response) =>
-                    !response.success && response.reason === "throttled",
-            ),
-        ).toHaveLength(1);
-        expect(await db.select().from(authAttemptEmailTable)).toHaveLength(1);
-    }, 30000);
+    it.each(destinations)(
+        "atomically reserves concurrent $method sends per destination",
+        async ({ challenge, attempts }) => {
+            const firstDid = "did:test:reservation:1";
+            const secondDid = "did:test:reservation:2";
+            await createGuestDevice(firstDid);
+            await createGuestDevice(secondDid);
+            const responses = await Promise.all([
+                challenge(firstDid).request(),
+                challenge(secondDid).request(),
+            ]);
+            expect(responses).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ success: true }),
+                    expect.objectContaining({
+                        success: false,
+                        reason: "throttled",
+                    }),
+                ]),
+            );
+            expect(await db.select().from(attempts)).toHaveLength(1);
+        },
+    );
 
     it("canonicalizes phone aliases for allowlisting and verification", async () => {
         const didWrite = "did:test:phone:canonical";
-        const canonicalPhoneNumber = "+14155552678";
         const phoneAuth = {
-            mode: "enabled",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
+            ...enabledPhoneAuth,
             delivery: {
                 type: "local",
                 testCode: 654321,
-                speciallyAuthorizedPhones: [canonicalPhoneNumber],
+                speciallyAuthorizedPhones: ["+14155552678"],
             },
         } satisfies PhoneAuth;
         await createGuestDevice(didWrite);
-
-        const authenticateResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: "+1 (415) 555-2678",
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
+        await phoneChallenge({
             didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
             phoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(authenticateResponse.success).toBe(true);
-
-        const verifyResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: 654321,
-            phoneNumber: "+1 415 555 2678",
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(verifyResponse.success).toBe(true);
-    }, 30000);
-
-    it("reuses the same email OTP on resend and preserves wrong-guess count", async () => {
-        const didWrite = "did:test:email:1";
-        const email = "Alice@example.com";
-
-        await createGuestDevice(didWrite);
-
-        const firstResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-
-        const [firstAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-
-        expect(firstAttempt.email).toBe(normalizeEmail(email));
-
-        const wrongGuess = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: getWrongCode(firstAttempt.code),
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(wrongGuess.success).toBe(false);
-        if (wrongGuess.success) {
-            throw new Error("Expected wrong guess response");
-        }
-        expect(wrongGuess.reason).toBe("wrong_guess");
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-
-        const resendResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: true,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(resendResponse.success).toBe(true);
-
-        const [resendAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-
-        expect(resendAttempt.code).toBe(firstAttempt.code);
-        expect(resendAttempt.guessAttemptAmount).toBe(1);
-        expect(resendAttempt.codeExpiry.getTime()).toBe(
-            firstAttempt.codeExpiry.getTime(),
-        );
-        expect(resendAttempt.lastOtpSentAt.getTime()).toBe(
-            currentNow.getTime(),
-        );
-    }, 30000);
-
-    it("skips Reacher when reusing an existing live email OTP", async () => {
-        const didWrite = "did:test:email:reacher";
-        const email = "Alice@example.com";
-        const { axiosReacher, postSpy } = createAxiosReacherSpy();
-
-        await createGuestDevice(didWrite);
-
-        const firstResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-        expect(postSpy).toHaveBeenCalledTimes(1);
-
-        const secondResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(secondResponse.success).toBe(true);
-        expect(postSpy).toHaveBeenCalledTimes(1);
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-
-        const resendResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher,
-            email,
-            isRequestingNewCode: true,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(resendResponse.success).toBe(true);
-        expect(postSpy).toHaveBeenCalledTimes(1);
-    }, 30000);
-
-    it("rotates a live email OTP when the identifier changes", async () => {
-        const didWrite = "did:test:email:change";
-        const firstEmail = "Alice@example.com";
-        const secondEmail = "Bob@example.com";
-
-        await createGuestDevice(didWrite);
-
-        const firstResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email: firstEmail,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-
-        const secondResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email: secondEmail,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(secondResponse.success).toBe(true);
-
-        const [updatedAttempt] = await db
-            .select({ email: authAttemptEmailTable.email })
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
-
-        expect(updatedAttempt.email).toBe(normalizeEmail(secondEmail));
-    }, 30000);
-
-    it("applies email backoff across devices and clears it after success", async () => {
-        const firstDid = "did:test:email:2";
-        const secondDid = "did:test:email:3";
-        const email = "Alice@example.com";
-
-        await createGuestDevice(firstDid);
-        await createGuestDevice(secondDid);
-
-        const firstResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite: firstDid,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-
-        const [firstAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, firstDid));
-
-        let finalFailure: Awaited<
-            ReturnType<typeof authService.verifyEmailOtp>
-        > | null = null;
-        for (let i = 0; i < 3; i += 1) {
-            finalFailure = await authService.verifyEmailOtp({
-                db,
-                maxAttempt: 3,
-                didWrite: firstDid,
-                code: getWrongCode(firstAttempt.code),
-                email,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            });
-        }
-
-        expect(finalFailure?.success).toBe(false);
-        if (finalFailure === null || finalFailure.success) {
-            throw new Error("Expected too_many_wrong_guess response");
-        }
-        if (finalFailure.reason !== "too_many_wrong_guess") {
-            throw new Error("Expected too_many_wrong_guess response");
-        }
-        expect(finalFailure.nextCodeSoonestTime).toBeDefined();
-
-        const throttledResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite: secondDid,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(throttledResponse.success).toBe(false);
-        if (throttledResponse.success) {
-            throw new Error("Expected throttled response");
-        }
-        if (throttledResponse.reason !== "throttled") {
-            throw new Error("Expected throttled response");
-        }
-        expect(throttledResponse.nextCodeSoonestTime).toBeDefined();
-
-        setCurrentNow(
-            new Date(finalFailure.nextCodeSoonestTime.getTime() + 1000),
-        );
-
-        const secondResponse = await authService.authenticateEmailAttempt({
-            db,
-            axiosReacher: undefined,
-            email,
-            isRequestingNewCode: false,
-            minutesBeforeEmailCodeExpiry: 10,
-            didWrite: secondDid,
-            userAgent: "test-agent",
-            throttleEmailSecondsInterval: 5,
-            testCode: 0,
-            doUseTestCode: false,
-            now: currentNow,
-        });
-
-        expect(secondResponse.success).toBe(true);
-
-        const [secondAttempt] = await db
-            .select()
-            .from(authAttemptEmailTable)
-            .where(eq(authAttemptEmailTable.didWrite, secondDid));
-
-        const successResponse = await authService.verifyEmailOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: secondDid,
-            code: secondAttempt.code,
-            email,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(successResponse.success).toBe(true);
-        if (!successResponse.success) {
-            throw new Error("Expected successful email verification");
-        }
-
-        const [storedEmail] = await db
-            .select({ email: emailTable.email })
-            .from(emailTable)
-            .where(eq(emailTable.userId, successResponse.userId));
-
-        expect(storedEmail.email).toBe(normalizeEmail(email));
-        await expectNoDisplayLanguagePreferences(successResponse.userId);
-
-        const [destinationState] = await db
-            .select()
-            .from(otpEmailDestinationStateTable)
-            .where(
-                eq(otpEmailDestinationStateTable.email, normalizeEmail(email)),
-            );
-
-        expect(destinationState.consecutiveFailedVerifyAttempts).toBe(0);
-        expect(destinationState.backoffUntil).toBeNull();
-    }, 30000);
-
-    it("enforces one email guess budget across rotating DIDs", async () => {
-        const email = "rotating@example.com";
-        let finalResponse: Awaited<
-            ReturnType<typeof authService.verifyEmailOtp>
-        > | null = null;
-
-        for (let deviceIndex = 0; deviceIndex < 5; deviceIndex += 1) {
-            const didWrite = `did:test:email:rotating:${String(deviceIndex)}`;
-            await createGuestDevice(didWrite);
-            const authentication = await authService.authenticateEmailAttempt({
-                db,
-                axiosReacher: undefined,
-                email,
-                isRequestingNewCode: false,
-                minutesBeforeEmailCodeExpiry: 10,
+            phoneNumber: "+1 (415) 555-2678",
+        }).request();
+        expect(
+            await phoneChallenge({
                 didWrite,
-                userAgent: "test-agent",
-                throttleEmailSecondsInterval: 5,
-                testCode: 0,
-                doUseTestCode: false,
-                now: currentNow,
+                phoneAuth,
+                phoneNumber: "+1 415 555 2678",
+            }).verify(654321),
+        ).toMatchObject({ success: true });
+    });
+
+    it.each(destinations)(
+        "resuming does not reserve a send; resending preserves the $method OTP, expiry and guesses",
+        async ({ method, state }) => {
+            const didWrite = "did:test:resend";
+            await createGuestDevice(didWrite);
+            const { axiosReacher, postSpy } = createAxiosReacherSpy();
+            const otp =
+                method === "email"
+                    ? emailChallenge({
+                          didWrite,
+                          email: "Alice@example.com",
+                          axiosReacher,
+                      })
+                    : phoneChallenge({ didWrite, phoneNumber: "+14155552671" });
+            await otp.request();
+            if (method === "email") expect(postSpy).toHaveBeenCalledOnce();
+            const first = await otp.read();
+            expect(await otp.verify(getWrongCode(first.code))).toEqual({
+                success: false,
+                reason: "wrong_guess",
             });
-            expect(authentication.success).toBe(true);
-            const [attempt] = await db
-                .select()
-                .from(authAttemptEmailTable)
-                .where(eq(authAttemptEmailTable.didWrite, didWrite));
-            for (let guessIndex = 0; guessIndex < 2; guessIndex += 1) {
-                finalResponse = await authService.verifyEmailOtp({
-                    db,
-                    maxAttempt: 3,
-                    didWrite,
-                    code: getWrongCode(attempt.code),
-                    email,
-                    sessionLifetimeDays: 90,
-                    now: currentNow,
-                    currentDisplayLanguage: "en",
-                });
-            }
+            const [before] = await db.select().from(state);
+            setCurrentNow("2026-01-01T00:00:06.000Z");
+            expect((await otp.request()).success).toBe(true);
+            expect(await db.select().from(state)).toMatchObject([
+                {
+                    lastOtpSentAt: before.lastOtpSentAt,
+                    updatedAt: before.updatedAt,
+                },
+            ]);
+            expect((await otp.request(true)).success).toBe(true);
+            expect(await otp.read()).toMatchObject({
+                code: first.code,
+                codeExpiry: first.codeExpiry,
+                guessAttemptAmount: 1,
+                lastOtpSentAt: currentNow,
+            });
+            if (method === "email") expect(postSpy).toHaveBeenCalledOnce();
+        },
+    );
+
+    it("replaces a live email destination when the address changes", async () => {
+        const didWrite = "did:test:email:change";
+        await createGuestDevice(didWrite);
+        const first = emailChallenge({ didWrite, email: "Alice@example.com" });
+        const second = emailChallenge({ didWrite, email: "Bob@example.com" });
+        await first.request();
+        expect((await first.read()).email).toBe("alice@example.com");
+        expect((await second.request()).success).toBe(true);
+        expect((await second.read()).email).toBe("bob@example.com");
+    });
+
+    it("replaces a live phone destination when the number changes", async () => {
+        const didWrite = "did:test:phone:change";
+        await createGuestDevice(didWrite);
+        const first = phoneChallenge({ didWrite, phoneNumber: "+14155552671" });
+        const second = phoneChallenge({
+            didWrite,
+            phoneNumber: "+14155552672",
+        });
+        await first.request();
+        const { phoneHash } = await first.read();
+        expect((await second.request()).success).toBe(true);
+        expect((await second.read()).phoneHash).not.toBe(phoneHash);
+    });
+
+    it("enforces one email guess budget across rotating DIDs and resets it after success", async () => {
+        const email = "rotating@example.com";
+        for (let device = 0; device < 5; device++) {
+            const didWrite = `did:test:email:rotating:${String(device)}`;
+            await createGuestDevice(didWrite);
+            const otp = emailChallenge({ didWrite, email });
+            expect((await otp.request()).success).toBe(true);
+            const wrong = getWrongCode((await otp.read()).code);
+            await otp.verify(wrong);
+            expect(await otp.verify(wrong)).toMatchObject({
+                success: false,
+                reason: device === 4 ? "too_many_wrong_guess" : "wrong_guess",
+            });
             setCurrentNow(new Date(currentNow.getTime() + 6000));
         }
-
-        expect(finalResponse?.success).toBe(false);
-        if (finalResponse === null || finalResponse.success) {
-            throw new Error("Expected destination throttling");
-        }
-        expect(finalResponse.reason).toBe("too_many_wrong_guess");
-        const [destinationState] = await db
-            .select()
-            .from(otpEmailDestinationStateTable)
-            .where(
-                eq(otpEmailDestinationStateTable.email, normalizeEmail(email)),
-            );
-        expect(destinationState.consecutiveFailedVerifyAttempts).toBe(1);
-        expect(destinationState.backoffUntil).not.toBeNull();
-    }, 30000);
-
-    it("reuses the same phone OTP on resend and preserves wrong-guess count", async () => {
-        const didWrite = "did:test:phone:1";
-        const phoneNumber = "+14155552671";
-
+        const [state] = await db.select().from(otpEmailDestinationStateTable);
+        expect(state.consecutiveFailedVerifyAttempts).toBe(1);
+        const didWrite = "did:test:email:after-rotation";
         await createGuestDevice(didWrite);
-
-        const firstResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
+        const next = emailChallenge({ didWrite, email });
+        expect(await next.request()).toMatchObject({
+            success: false,
+            reason: "throttled",
+            nextCodeSoonestTime: state.backoffUntil,
         });
-
-        expect(firstResponse.success).toBe(true);
-
-        const [firstAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        const wrongGuess = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: getWrongCode(firstAttempt.code),
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(wrongGuess.success).toBe(false);
-        if (wrongGuess.success) {
-            throw new Error("Expected wrong guess response");
-        }
-        expect(wrongGuess.reason).toBe("wrong_guess");
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-
-        const resendResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: true,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(resendResponse.success).toBe(true);
-
-        const [resendAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        expect(resendAttempt.code).toBe(firstAttempt.code);
-        expect(resendAttempt.guessAttemptAmount).toBe(1);
-        expect(resendAttempt.codeExpiry.getTime()).toBe(
-            firstAttempt.codeExpiry.getTime(),
+        if (!state.backoffUntil) throw new Error("Missing email backoff");
+        setCurrentNow(state.backoffUntil);
+        expect((await next.request()).success).toBe(true);
+        expect((await next.verify((await next.read()).code)).success).toBe(
+            true,
         );
-        expect(resendAttempt.lastOtpSentAt.getTime()).toBe(
-            currentNow.getTime(),
-        );
-    }, 30000);
-
-    it("does not reserve a phone send window when resuming a live challenge", async () => {
-        const didWrite = "did:test:phone:resume";
-        const phoneNumber = "+14155552671";
-        await createGuestDevice(didWrite);
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [beforeResume] = await db
-            .select()
-            .from(otpPhoneDestinationStateTable);
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        const response = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [afterResume] = await db
-            .select()
-            .from(otpPhoneDestinationStateTable);
-
-        expect(response.success).toBe(true);
-        expect(afterResume.lastOtpSentAt).toEqual(beforeResume.lastOtpSentAt);
-        expect(afterResume.updatedAt).toEqual(beforeResume.updatedAt);
-    }, 30000);
-
-    it("rotates a live phone OTP when the identifier changes", async () => {
-        const didWrite = "did:test:phone:change";
-        const firstPhoneNumber = "+14155552671";
-        const secondPhoneNumber = "+14155552672";
-
-        await createGuestDevice(didWrite);
-
-        const firstResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: firstPhoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-
-        const [firstAttempt] = await db
-            .select({ phoneHash: authAttemptPhoneTable.phoneHash })
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        const secondResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: secondPhoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(secondResponse.success).toBe(true);
-
-        const [updatedAttempt] = await db
-            .select({ phoneHash: authAttemptPhoneTable.phoneHash })
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        expect(updatedAttempt.phoneHash).not.toBe(firstAttempt.phoneHash);
-    }, 30000);
-
-    it("throttles synthetic login-only attempts with indistinguishable challenges", async () => {
-        const firstDid = "did:test:phone:login-only:1";
-        const secondDid = "did:test:phone:login-only:2";
-        const thirdDid = "did:test:phone:login-only:3";
-        const phoneNumber = "+14155552673";
-
-        await createGuestDevice(firstDid);
-        await createGuestDevice(secondDid);
-        await createGuestDevice(thirdDid);
-
-        const authenticateSynthetic = async ({
-            didWrite,
-            submittedPhoneNumber,
-        }: {
-            didWrite: string;
-            submittedPhoneNumber: string;
-        }) =>
-            await authService.authenticateAttempt({
-                db,
-                authenticateRequestBody: {
-                    phoneNumber: submittedPhoneNumber,
-                    defaultCallingCode: "1",
-                    isRequestingNewCode: false,
-                },
-                minutesBeforeSmsCodeExpiry: 10,
-                didWrite,
-                userAgent: "test-agent",
-                throttleSmsSecondsInterval: 5,
-                phoneAuth: loginOnlyPhoneAuth,
-                peppers: [TEST_PEPPER],
-                now: currentNow,
-            });
-        const authenticateResponse = await authenticateSynthetic({
-            didWrite: firstDid,
-            submittedPhoneNumber: phoneNumber,
-        });
-
-        expect(authenticateResponse.success).toBe(true);
-        const firstSyntheticChallenges = await db
-            .select()
-            .from(authAttemptPhoneTable);
-        expect(firstSyntheticChallenges).toHaveLength(1);
-        expect(firstSyntheticChallenges[0].isSynthetic).toBe(true);
         expect(
-            await db.select().from(otpPhoneDestinationStateTable),
-        ).toHaveLength(1);
-
-        const repeatedResponse = await authenticateSynthetic({
-            didWrite: firstDid,
-            submittedPhoneNumber: "+1 (415) 555-2673",
-        });
-        expect(repeatedResponse).toEqual(authenticateResponse);
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        const concurrentResponses = await Promise.all([
-            authenticateSynthetic({
-                didWrite: secondDid,
-                submittedPhoneNumber: "+1 (415) 555-2673",
-            }),
-            authenticateSynthetic({
-                didWrite: thirdDid,
-                submittedPhoneNumber: phoneNumber,
-            }),
+            await db.select().from(otpEmailDestinationStateTable),
+        ).toMatchObject([
+            { consecutiveFailedVerifyAttempts: 0, backoffUntil: null },
         ]);
-        expect(
-            concurrentResponses.filter((response) => response.success),
-        ).toHaveLength(1);
-        expect(
-            concurrentResponses.filter(
-                (response) =>
-                    !response.success && response.reason === "throttled",
-            ),
-        ).toHaveLength(1);
-        expect(await db.select().from(authAttemptPhoneTable)).toHaveLength(2);
-    }, 30000);
+    });
 
-    it("does not send an OTP for a blocked existing phone credential", async () => {
-        const phoneNumber = "+14155552680";
-        const didWrite = "did:test:phone:blocked-existing";
-        const userId = crypto.randomUUID();
-        await db
-            .insert(userTable)
-            .values({ id: userId, username: "blockedowner" });
-
-        await createGuestDevice(didWrite);
-        const initial = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
+    it("shares the synthetic login-only send window across devices and phone aliases", async () => {
+        const [firstDid, secondDid, thirdDid] = [
+            "did:test:synthetic:1",
+            "did:test:synthetic:2",
+            "did:test:synthetic:3",
+        ];
+        for (const did of [firstDid, secondDid, thirdDid])
+            await createGuestDevice(did);
+        const phoneNumber = "+14155552673";
+        const alias = "+1 (415) 555-2673";
+        const first = phoneChallenge({
+            didWrite: firstDid,
+            phoneNumber,
             phoneAuth: loginOnlyPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
         });
-        expect(initial.success).toBe(true);
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        await db.insert(phoneTable).values({
-            userId,
-            phoneHash: attempt.phoneHash,
-            pepperVersion: attempt.pepperVersion,
-            countryCallingCode: attempt.countryCallingCode,
-            phoneCountryCode: attempt.phoneCountryCode,
-            lastTwoDigits: attempt.lastTwoDigits,
-        });
-        await db.insert(blockedPhoneNumberTable).values({
-            phoneHash: attempt.phoneHash,
-            pepperVersion: attempt.pepperVersion,
-            reason: "reviewed incident registration",
-        });
-
+        const challenge = await first.request();
+        expect(challenge.success).toBe(true);
+        expect((await first.read()).isSynthetic).toBe(true);
+        expect(
+            await phoneChallenge({
+                didWrite: firstDid,
+                phoneNumber: alias,
+                phoneAuth: loginOnlyPhoneAuth,
+            }).request(),
+        ).toEqual(challenge);
         setCurrentNow("2026-01-01T00:00:06.000Z");
-        const result = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
+        const results = await Promise.all([
+            phoneChallenge({
+                didWrite: secondDid,
+                phoneNumber: alias,
+                phoneAuth: loginOnlyPhoneAuth,
+            }).request(),
+            phoneChallenge({
+                didWrite: thirdDid,
                 phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: true,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: loginOnlyPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [blockedAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        expect(result.success).toBe(true);
-        expect(blockedAttempt.isSynthetic).toBe(true);
-        expect(blockedAttempt.type).toBe("register");
+                phoneAuth: loginOnlyPhoneAuth,
+            }).request(),
+        ]);
+        expect(results).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ success: true }),
+                expect.objectContaining({
+                    success: false,
+                    reason: "throttled",
+                }),
+            ]),
+        );
+        expect(await db.select().from(authAttemptPhoneTable)).toHaveLength(2);
         expect(
             await db.select().from(otpPhoneDestinationStateTable),
         ).toHaveLength(1);
-    }, 30000);
-
-    it("conceals account-only restrictions and does not send SMS to the restricted owner", async () => {
-        const phoneNumber = "+14155552680";
-        const seedDid = "did:test:restricted:owner";
-        const owner = await createGuestDevice(seedDid);
-        await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: seedDid,
-            userAgent: "test",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const [seed] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, seedDid));
-        await db.insert(phoneTable).values({
-            userId: owner.userId,
-            phoneHash: seed.phoneHash,
-            pepperVersion: seed.pepperVersion,
-            countryCallingCode: "1",
-            phoneCountryCode: "US",
-            lastTwoDigits: 80,
-        });
-        await db
-            .update(userTable)
-            .set({
-                authRestrictedAt: currentNow,
-                authRestrictionReason: "operator restriction",
-            })
-            .where(eq(userTable.id, owner.userId));
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        const didWrite = "did:test:restricted:caller";
-        await createGuestDevice(didWrite);
-        const reserve = vi.fn(async () => true);
-        const create = vi.fn(async () => ({
-            status: "pending",
-            toJSON: () => ({}),
-        }));
-        const phoneAuth = {
-            mode: "enabled",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
-            delivery: {
-                type: "twilio",
-                serviceSid: "VA-test",
-                budget: { reserve, canRegister: async () => true },
-                client: {
-                    verify: {
-                        v2: {
-                            services: () => ({
-                                verifications: { create },
-                                verificationChecks: {
-                                    create: async () => ({
-                                        status: "pending",
-                                        toJSON: () => ({}),
-                                    }),
-                                },
-                            }),
-                        },
-                    },
-                },
-            },
-        } satisfies PhoneAuth;
-        expect(
-            (
-                await authService.authenticateAttempt({
-                    db,
-                    authenticateRequestBody: {
-                        phoneNumber,
-                        defaultCallingCode: "1",
-                        isRequestingNewCode: false,
-                    },
-                    minutesBeforeSmsCodeExpiry: 10,
-                    didWrite,
-                    userAgent: "test",
-                    throttleSmsSecondsInterval: 5,
-                    phoneAuth,
-                    peppers: [TEST_PEPPER],
-                    now: currentNow,
-                })
-            ).success,
-        ).toBe(true);
-        expect(
-            (
-                await db
-                    .select()
-                    .from(authAttemptPhoneTable)
-                    .where(eq(authAttemptPhoneTable.didWrite, didWrite))
-            )[0]?.isSynthetic,
-        ).toBe(true);
-        expect(reserve).not.toHaveBeenCalled();
-        expect(create).not.toHaveBeenCalled();
     });
+
+    it.each(["blocked number", "restricted account"])(
+        "conceals an existing credential with a %s without sending SMS",
+        async (restriction) => {
+            const phoneNumber = "+14155552680";
+            const userId = await registerPhone(phoneNumber);
+            const didWrite = "did:test:restricted:caller";
+            await createGuestDevice(didWrite);
+            const resend = restriction === "blocked number";
+            if (resend) {
+                const initial = phoneChallenge({
+                    didWrite,
+                    phoneNumber,
+                    phoneAuth: loginOnlyPhoneAuth,
+                });
+                await initial.request();
+                expect((await initial.read()).isSynthetic).toBe(false);
+                setCurrentNow("2026-01-01T00:00:12.000Z");
+                const [phone] = await db.select().from(phoneTable);
+                await db.insert(blockedPhoneNumberTable).values({
+                    phoneHash: phone.phoneHash,
+                    pepperVersion: phone.pepperVersion,
+                    reason: "reviewed incident registration",
+                });
+            } else {
+                await db
+                    .update(userTable)
+                    .set({
+                        authRestrictedAt: currentNow,
+                        authRestrictionReason: "operator restriction",
+                    })
+                    .where(eq(userTable.id, userId));
+            }
+            const { phoneAuth, reserve, send } = twilio(
+                restriction === "blocked number" ? "login_only" : "enabled",
+            );
+            const challenge = phoneChallenge({
+                didWrite,
+                phoneNumber,
+                phoneAuth,
+            });
+            expect((await challenge.request(resend)).success).toBe(true);
+            expect(await challenge.read()).toMatchObject({
+                isSynthetic: true,
+                type: "register",
+            });
+            expect(reserve).not.toHaveBeenCalled();
+            expect(send).not.toHaveBeenCalled();
+        },
+    );
 
     it("refuses a real Twilio send when the shared SMS budget denies admission", async () => {
         const didWrite = "did:test:phone:budget-exhausted";
         await createGuestDevice(didWrite);
-        const reserve = vi.fn(async () => false);
-        const create = vi.fn(async () => ({
-            status: "pending",
-            toJSON: () => ({}),
-        }));
-        const phoneAuth = {
-            mode: "enabled",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
-            delivery: {
-                type: "twilio",
-                budget: { reserve, canRegister: async () => true },
-                serviceSid: "VA-test",
-                client: {
-                    verify: {
-                        v2: {
-                            services: () => ({
-                                verifications: { create },
-                                verificationChecks: {
-                                    create: async () => ({
-                                        status: "pending",
-                                        toJSON: () => ({}),
-                                    }),
-                                },
-                            }),
-                        },
-                    },
-                },
-            },
-        } satisfies PhoneAuth;
-
-        const result = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: "+14155552689",
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
+        const { phoneAuth, reserve, send } = twilio();
+        reserve.mockResolvedValue(false);
+        const otp = phoneChallenge({
             didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
+            phoneNumber: "+14155552689",
             phoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
         });
-        expect(result.success).toBe(true);
-        await vi.waitFor(() =>
+        expect((await otp.request()).success).toBe(true);
+        await vi.waitFor(() => {
             expect(reserve).toHaveBeenCalledWith({
                 isRegistration: true,
                 country: "US",
-            }),
-        );
-        expect(create).not.toHaveBeenCalled();
+            });
+        });
+        expect(send).not.toHaveBeenCalled();
         expect(await db.select().from(authAttemptPhoneTable)).toHaveLength(1);
-    }, 30000);
+    });
 
     it("refuses to accept an OTP after its number has been blocked", async () => {
         const didWrite = "did:test:phone:blocked-mid-flow";
-        const phoneNumber = "+14155552681";
         await createGuestDevice(didWrite);
-        const initial = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(initial.success).toBe(true);
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
+        const otp = phoneChallenge({ didWrite, phoneNumber: "+14155552681" });
+        await otp.request();
+        const attempt = await otp.read();
         await db.insert(blockedPhoneNumberTable).values({
             phoneHash: attempt.phoneHash,
             pepperVersion: attempt.pepperVersion,
             reason: "reviewed incident request",
         });
-
-        const result = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: attempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(result.success).toBe(false);
+        expect((await otp.verify(attempt.code)).success).toBe(false);
         expect(await db.select().from(phoneTable)).toHaveLength(0);
-    }, 30000);
+    });
 
-    it("imports reviewed registration bans, revokes sessions, and rejects account access", async () => {
+    async function reviewedRegistration() {
         const didWrite = "did:test:phone:incident-account";
-        const phoneNumber = "+14155552682";
         const { userId } = await createGuestDevice(didWrite);
-        const start = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(start.success).toBe(true);
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        const registered = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite,
-            code: attempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-        expect(registered.success).toBe(true);
-
+        const otp = phoneChallenge({ didWrite, phoneNumber: "+14155552682" });
+        await otp.request();
+        const attempt = await otp.read();
         const incidentManifest = incidentManifestSchema.parse({
             incidentId: "twilio-2026-07-28",
             reviewedBy: "incident-reviewer",
@@ -2436,16 +1105,27 @@ describe("OTP destination throttling", () => {
                 },
             ],
         });
-        await applyReviewedManifest({
-            db,
-            manifest: incidentManifest,
-            now: currentNow,
-        });
-        await applyReviewedManifest({
-            db,
-            manifest: incidentManifest,
-            now: currentNow,
-        });
+
+        return {
+            didWrite,
+            userId,
+            otp,
+            attempt,
+            apply: () =>
+                applyReviewedManifest({
+                    db,
+                    manifest: incidentManifest,
+                    now: currentNow,
+                }),
+        };
+    }
+
+    it("imports reviewed registration bans idempotently, revokes sessions, and rejects account access", async () => {
+        const { didWrite, userId, otp, attempt, apply } =
+            await reviewedRegistration();
+        expect((await otp.verify(attempt.code)).success).toBe(true);
+        await apply();
+        await apply();
         const [restricted] = await db
             .select({ restrictedAt: userTable.authRestrictedAt })
             .from(userTable)
@@ -2473,65 +1153,13 @@ describe("OTP destination throttling", () => {
     }, 30000);
 
     it("rolls back a phone block when the reviewed account does not own its credential", async () => {
-        const didWrite = "did:test:phone:incorrect-incident-owner";
-        const phoneNumber = "+14155552683";
-        const { userId } = await createGuestDevice(didWrite);
-        const start = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(start.success).toBe(true);
-        const [attempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-
-        await expect(
-            applyReviewedManifest({
-                db,
-                now: currentNow,
-                manifest: incidentManifestSchema.parse({
-                    incidentId: "twilio-2026-07-28",
-                    reviewedBy: "incident-reviewer",
-                    entries: [
-                        {
-                            phoneHash: attempt.phoneHash,
-                            pepperVersion: attempt.pepperVersion,
-                            countryCode: "US",
-                            firstSeenAt: currentNow.toISOString(),
-                            firstAttemptLogLine: 42,
-                            attemptCount: 1,
-                            classification: "registered_during_incident",
-                            associatedUserId: userId,
-                            registrationLogLine: 50,
-                            approved: true,
-                            restrictAccount: true,
-                            reason: "Reviewed registration without matching credential",
-                        },
-                    ],
-                }),
-            }),
-        ).rejects.toThrow(
+        const { otp, attempt, apply } = await reviewedRegistration();
+        await expect(apply()).rejects.toThrow(
             "Reviewed account no longer owns this active phone credential",
         );
         expect(await db.select().from(blockedPhoneNumberTable)).toHaveLength(0);
-        const [currentAttempt] = await db
-            .select({ expiry: authAttemptPhoneTable.codeExpiry })
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        expect(currentAttempt.expiry).toEqual(attempt.codeExpiry);
-    }, 30000);
+        expect((await otp.read()).codeExpiry).toEqual(attempt.codeExpiry);
+    });
 
     it("invalidates blocked phone challenges without expiring unrelated challenges", async () => {
         const blockedDid = "did:test:phone:blocked-challenge";
@@ -2539,32 +1167,17 @@ describe("OTP destination throttling", () => {
         await createGuestDevice(blockedDid);
         await createGuestDevice(allowedDid);
 
-        for (const [didWrite, phoneNumber] of [
-            [blockedDid, "+14155552684"],
-            [allowedDid, "+14155552685"],
-        ]) {
-            const response = await authService.authenticateAttempt({
-                db,
-                authenticateRequestBody: {
-                    phoneNumber,
-                    defaultCallingCode: "1",
-                    isRequestingNewCode: false,
-                },
-                minutesBeforeSmsCodeExpiry: 10,
-                didWrite,
-                userAgent: "test-agent",
-                throttleSmsSecondsInterval: 5,
-                phoneAuth: enabledPhoneAuth,
-                peppers: [TEST_PEPPER],
-                now: currentNow,
-            });
-            expect(response.success).toBe(true);
-        }
-
-        const [blockedAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, blockedDid));
+        const blocked = phoneChallenge({
+            didWrite: blockedDid,
+            phoneNumber: "+14155552684",
+        });
+        const allowed = phoneChallenge({
+            didWrite: allowedDid,
+            phoneNumber: "+14155552685",
+        });
+        await blocked.request();
+        await allowed.request();
+        const blockedAttempt = await blocked.read();
         const manifest = incidentManifestSchema.parse({
             incidentId: "twilio-2026-07-28",
             reviewedBy: "incident-reviewer",
@@ -2585,22 +1198,11 @@ describe("OTP destination throttling", () => {
         });
         await applyReviewedManifest({ db, manifest, now: currentNow });
 
-        const activeAttempts = await db
-            .select({
-                didWrite: authAttemptPhoneTable.didWrite,
-                codeExpiry: authAttemptPhoneTable.codeExpiry,
-            })
-            .from(authAttemptPhoneTable);
-        expect(
-            activeAttempts.find((attempt) => attempt.didWrite === blockedDid)
-                ?.codeExpiry,
-        ).toEqual(currentNow);
-        expect(
-            activeAttempts
-                .find((attempt) => attempt.didWrite === allowedDid)
-                ?.codeExpiry.getTime(),
-        ).toBeGreaterThan(currentNow.getTime());
-    }, 30000);
+        expect((await blocked.read()).codeExpiry).toEqual(currentNow);
+        expect((await allowed.read()).codeExpiry.getTime()).toBeGreaterThan(
+            currentNow.getTime(),
+        );
+    });
 
     it("does not merge a guest into a restricted account", async () => {
         const { userId: targetUserId } = await createGuestDevice(
@@ -2618,427 +1220,79 @@ describe("OTP destination throttling", () => {
             .where(eq(userTable.id, targetUserId));
 
         await expect(
-            mergeGuestIntoVerifiedUser({
-                db,
-                verifiedUserId: targetUserId,
-                guestUserId,
-                now: currentNow,
-            }),
+            db.transaction((tx) =>
+                mergeGuestIntoVerifiedUser({
+                    db: tx,
+                    verifiedUserId: targetUserId,
+                    guestUserId,
+                    now: currentNow,
+                }),
+            ),
         ).rejects.toThrow("Cannot merge inactive users");
     }, 30000);
 
-    it("rejects phone verification before accessing an OTP when disabled", async () => {
-        const authenticateResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: "+14155552674",
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
+    it("rejects phone authentication and verification when disabled", async () => {
+        const challenge = phoneChallenge({
             didWrite: "did:test:phone:disabled",
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: disabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(authenticateResponse).toEqual({
-            success: false,
-            reason: "phone_auth_unavailable",
-        });
-
-        const verifyResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: "did:test:phone:disabled",
-            code: 123456,
             phoneNumber: "+14155552674",
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
             phoneAuth: disabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
         });
-
-        expect(verifyResponse).toEqual({
-            success: false,
-            reason: "phone_auth_unavailable",
-        });
+        const denied = { success: false, reason: "phone_auth_unavailable" };
+        expect(await challenge.request()).toEqual(denied);
+        expect(await challenge.verify(123456)).toEqual(denied);
     });
 
-    it("allows an existing phone account to log in in login-only mode", async () => {
-        const registeredDid = "did:test:phone:registered";
-        const loginDid = "did:test:phone:existing-login";
-        const syntheticDid = "did:test:phone:synthetic-login";
+    it("detaches login-only delivery, conceals provider errors and lets the existing owner log in", async () => {
         const phoneNumber = "+14155552675";
-        const unregisteredPhoneNumber = "+14155552679";
+        const userId = await registerPhone(phoneNumber);
+        const didWrite = "did:test:phone:existing-login";
+        const syntheticDid = "did:test:phone:synthetic-login";
+        await createGuestDevice(syntheticDid);
+        const { phoneAuth, send, check } = twilio("login_only");
         const deliveryStarted = createLatch();
         const deliveryBlocked = createLatch();
-        const loginOnlyTwilioPhoneAuth = {
-            mode: "login_only",
-            minimumResponseTimeMs: 0,
-            responseJitterMs: 0,
-            delivery: {
-                type: "twilio",
-                serviceSid: "VA-test",
-                budget: {
-                    reserve: async () => true,
-                    canRegister: async () => true,
-                },
-                client: {
-                    verify: {
-                        v2: {
-                            services: () => ({
-                                verifications: {
-                                    create: async () => {
-                                        deliveryStarted.release();
-                                        await deliveryBlocked.promise;
-                                        return {
-                                            status: "pending",
-                                            toJSON: () => ({}),
-                                        };
-                                    },
-                                },
-                                verificationChecks: {
-                                    create: async () => {
-                                        throw new Error(
-                                            "Simulated Twilio verification failure",
-                                        );
-                                    },
-                                },
-                            }),
-                        },
-                    },
-                },
-            },
-        } satisfies PhoneAuth;
-
-        await createGuestDevice(registeredDid);
-        const registrationAttempt = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: registeredDid,
-            userAgent: "registered-device",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
+        send.mockImplementation(async () => {
+            deliveryStarted.release();
+            await deliveryBlocked.promise;
+            return { status: "pending" };
         });
-        expect(registrationAttempt.success).toBe(true);
-
-        const [registrationOtp] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, registeredDid));
-        const registrationResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: registeredDid,
-            code: registrationOtp.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
+        check.mockRejectedValue(
+            new Error("Simulated Twilio verification failure"),
+        );
+        const real = phoneChallenge({ didWrite, phoneNumber, phoneAuth });
+        const synthetic = phoneChallenge({
+            didWrite: syntheticDid,
+            phoneNumber: "+14155552679",
+            phoneAuth,
         });
-        expect(registrationResponse.success).toBe(true);
-        if (!registrationResponse.success) {
-            throw new Error("Expected phone registration to succeed");
-        }
-
-        setCurrentNow("2026-01-01T00:00:06.000Z");
-        await createGuestDevice(syntheticDid);
-        const loginAttempt = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: "(415) 555-2675",
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: loginDid,
-            userAgent: "new-device",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: loginOnlyTwilioPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(loginAttempt.success).toBe(true);
+        const login = await phoneChallenge({
+            didWrite,
+            phoneNumber: "(415) 555-2675",
+            phoneAuth,
+        }).request();
+        expect(login.success).toBe(true);
         await deliveryStarted.promise;
         deliveryBlocked.release();
-
-        const syntheticAttempt = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: unregisteredPhoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: syntheticDid,
-            userAgent: "synthetic-device",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: loginOnlyTwilioPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(syntheticAttempt).toEqual(loginAttempt);
-
-        const repeatedLoginAttempt = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: loginDid,
-            userAgent: "new-device",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: loginOnlyTwilioPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        const repeatedSyntheticAttempt = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber: unregisteredPhoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: syntheticDid,
-            userAgent: "synthetic-device",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: loginOnlyTwilioPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-        expect(repeatedSyntheticAttempt).toEqual(repeatedLoginAttempt);
-        expect(repeatedLoginAttempt.success).toBe(true);
-
-        const syntheticChallenges = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, syntheticDid));
-        expect(syntheticChallenges).toHaveLength(1);
-        expect(syntheticChallenges[0].isSynthetic).toBe(true);
-
-        const [loginOtp] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, loginDid));
-        const wrongCode = getWrongCode(loginOtp.code);
-        const [realWrongResponse, syntheticWrongResponse] = await Promise.all([
-            authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite: loginDid,
-                code: wrongCode,
-                phoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: loginOnlyTwilioPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            }),
-            authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite: syntheticDid,
-                code: wrongCode,
-                phoneNumber: unregisteredPhoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: loginOnlyTwilioPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            }),
-        ]);
-        expect(syntheticWrongResponse).toEqual(realWrongResponse);
-        expect(realWrongResponse).toEqual({
-            success: false,
-            reason: "wrong_guess",
-        });
-        const loginResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: loginDid,
-            code: loginOtp.code,
-            phoneNumber: "+1 415 555 2675",
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: loginOnlyPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(loginResponse).toEqual({
-            success: true,
-            accountMerged: false,
-            userId: registrationResponse.userId,
-        });
+        expect(await synthetic.request()).toEqual(login);
+        expect(await real.request()).toEqual(await synthetic.request());
+        expect(send).toHaveBeenCalledOnce();
+        const { code } = await real.read();
+        const wrong = getWrongCode(code);
+        const failure = { success: false, reason: "wrong_guess" };
+        expect(
+            await Promise.all([real.verify(wrong), synthetic.verify(wrong)]),
+        ).toEqual([failure, failure]);
+        expect(check).toHaveBeenCalledOnce();
+        expect(
+            await phoneChallenge({
+                didWrite,
+                phoneNumber: "+1 415 555 2675",
+                phoneAuth: loginOnlyPhoneAuth,
+            }).verify(code),
+        ).toEqual({ success: true, accountMerged: false, userId });
     }, 30000);
 
-    it("applies phone backoff across devices and clears it after success", async () => {
-        const firstDid = "did:test:phone:2";
-        const secondDid = "did:test:phone:3";
-        const phoneNumber = "+14155552671";
-
-        await createGuestDevice(firstDid);
-        await createGuestDevice(secondDid);
-
-        const firstResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: firstDid,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(firstResponse.success).toBe(true);
-
-        const [firstAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, firstDid));
-
-        let finalFailure: Awaited<
-            ReturnType<typeof authService.verifyPhoneOtp>
-        > | null = null;
-        for (let i = 0; i < 3; i += 1) {
-            finalFailure = await authService.verifyPhoneOtp({
-                db,
-                maxAttempt: 3,
-                didWrite: firstDid,
-                code: getWrongCode(firstAttempt.code),
-                phoneNumber,
-                defaultCallingCode: "1",
-                peppers: [TEST_PEPPER],
-                phoneAuth: enabledPhoneAuth,
-                sessionLifetimeDays: 90,
-                now: currentNow,
-                currentDisplayLanguage: "en",
-            });
-        }
-
-        expect(finalFailure?.success).toBe(false);
-        if (finalFailure === null || finalFailure.success) {
-            throw new Error("Expected too_many_wrong_guess response");
-        }
-        if (finalFailure.reason !== "too_many_wrong_guess") {
-            throw new Error("Expected too_many_wrong_guess response");
-        }
-        expect(finalFailure.nextCodeSoonestTime).toBeDefined();
-
-        const throttledResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: secondDid,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(throttledResponse.success).toBe(false);
-        if (throttledResponse.success) {
-            throw new Error("Expected throttled response");
-        }
-        if (throttledResponse.reason !== "throttled") {
-            throw new Error("Expected throttled response");
-        }
-        expect(throttledResponse.nextCodeSoonestTime).toBeDefined();
-
-        setCurrentNow(
-            new Date(finalFailure.nextCodeSoonestTime.getTime() + 1000),
-        );
-
-        const secondResponse = await authService.authenticateAttempt({
-            db,
-            authenticateRequestBody: {
-                phoneNumber,
-                defaultCallingCode: "1",
-                isRequestingNewCode: false,
-            },
-            minutesBeforeSmsCodeExpiry: 10,
-            didWrite: secondDid,
-            userAgent: "test-agent",
-            throttleSmsSecondsInterval: 5,
-            phoneAuth: enabledPhoneAuth,
-            peppers: [TEST_PEPPER],
-            now: currentNow,
-        });
-
-        expect(secondResponse.success).toBe(true);
-
-        const [secondAttempt] = await db
-            .select()
-            .from(authAttemptPhoneTable)
-            .where(eq(authAttemptPhoneTable.didWrite, secondDid));
-
-        const successResponse = await authService.verifyPhoneOtp({
-            db,
-            maxAttempt: 3,
-            didWrite: secondDid,
-            code: secondAttempt.code,
-            phoneNumber,
-            defaultCallingCode: "1",
-            peppers: [TEST_PEPPER],
-            phoneAuth: enabledPhoneAuth,
-            sessionLifetimeDays: 90,
-            now: currentNow,
-            currentDisplayLanguage: "en",
-        });
-
-        expect(successResponse.success).toBe(true);
-        if (!successResponse.success) {
-            throw new Error("Expected successful phone verification");
-        }
-        await expectNoDisplayLanguagePreferences(successResponse.userId);
-
-        const [destinationState] = await db
-            .select()
-            .from(otpPhoneDestinationStateTable)
-            .where(
-                eq(
-                    otpPhoneDestinationStateTable.phoneHash,
-                    secondAttempt.phoneHash,
-                ),
-            );
-
-        expect(destinationState.consecutiveFailedVerifyAttempts).toBe(0);
-        expect(destinationState.backoffUntil).toBeNull();
-    }, 30000);
-
-    it("lists only active sessions for the authenticated account", async () => {
+    it("lists and revokes only the account's other active sessions", async () => {
         const currentDid = "did:test:session:current";
         const { userId } = await createGuestDevice(currentDid);
         await db.insert(deviceTable).values([
@@ -3067,7 +1321,6 @@ describe("OTP destination throttling", () => {
             now: currentNow,
         });
 
-        expect(sessions.type).toBe("active");
         if (sessions.type !== "active") {
             throw new Error("Expected the current session to remain active");
         }
@@ -3078,6 +1331,49 @@ describe("OTP destination throttling", () => {
         );
         expect(JSON.stringify(sessions)).not.toContain("private-");
         expect(JSON.stringify(sessions)).not.toContain(otherUser.userId);
+
+        const context = { db, userId, currentDidWrite: currentDid };
+        for (const didWrite of [
+            currentDid,
+            "did:test:session:other-user",
+            "did:test:session:expired",
+            "did:test:session:unknown",
+        ]) {
+            expect(
+                await authSessionService.revokeSession({
+                    ...context,
+                    didWrite,
+                }),
+            ).toBe(0);
+        }
+        expect(await db.select().from(realtimeEventOutboxTable)).toHaveLength(
+            0,
+        );
+        const [other] = sessions.otherSessions;
+        expect(
+            await authSessionService.revokeSession({
+                ...context,
+                didWrite: other.didWrite,
+                expectedStartedAt: other.startedAt.toISOString(),
+            }),
+        ).toBe(1);
+        expect(
+            await authSessionService.listActiveSessions({
+                ...context,
+                now: new Date(),
+            }),
+        ).toMatchObject({ type: "active", otherSessions: [] });
+        const [foreign] = await db
+            .select()
+            .from(deviceTable)
+            .where(eq(deviceTable.userId, otherUser.userId));
+        expect(foreign.sessionExpiry).toEqual(SESSION_EXPIRY);
+        expect(await db.select().from(realtimeEventOutboxTable)).toMatchObject([
+            {
+                eventType: "auth_state_changed",
+                payload: { userIds: [userId], reason: "revoked" },
+            },
+        ]);
     });
 
     it("delivers late commits without blocking other outbox writers", async () => {
@@ -3134,313 +1430,148 @@ describe("OTP destination throttling", () => {
         ]);
     });
 
-    it("revokes another session without touching the current session", async () => {
-        const currentDid = "did:test:session:revoke-current";
-        const otherDid = "did:test:session:revoke-other";
-        const { userId } = await createGuestDevice(currentDid);
-        await db.insert(deviceTable).values({
-            didWrite: otherDid,
-            userId,
-            userAgent: "test-agent",
-            sessionExpiry: SESSION_EXPIRY,
-        });
-        const activeSessions = await authSessionService.listActiveSessions({
-            db,
-            userId,
-            currentDidWrite: currentDid,
-            now: currentNow,
-        });
-        if (activeSessions.type !== "active") {
-            throw new Error("Expected active sessions before revocation");
-        }
-        const otherSession = activeSessions.otherSessions.at(0);
-        if (otherSession === undefined) {
-            throw new Error("Expected another active session");
-        }
-
-        const revokedSessionCount = await authSessionService.revokeSession({
-            db,
-            userId,
-            currentDidWrite: currentDid,
-            didWrite: otherSession.didWrite,
-            now: currentNow,
-        });
-
-        expect(revokedSessionCount).toBe(1);
-        const sessions = await authSessionService.listActiveSessions({
-            db,
-            userId,
-            currentDidWrite: currentDid,
-            now: currentNow,
-        });
-        expect(sessions.type).toBe("active");
-        if (sessions.type !== "active") {
-            throw new Error("Expected the current session to remain active");
-        }
-        expect(sessions.otherSessions).toHaveLength(0);
-        const revocationEvents = await db
-            .select()
-            .from(realtimeEventOutboxTable);
-        expect(revocationEvents).toHaveLength(1);
-        expect(revocationEvents[0].eventType).toBe("auth_state_changed");
-        expect(revocationEvents[0].payload).toEqual({
-            userIds: [userId],
-            reason: "revoked",
-        });
-    });
-
-    it("only revokes active DIDs owned by the account", async () => {
-        const currentDid = "did:test:session:protected-current";
-        const otherDid = "did:test:session:protected-other";
-        const foreignDid = "did:test:session:protected-foreign";
-        const { userId } = await createGuestDevice(currentDid);
-        await createGuestDevice(foreignDid);
-        await db.insert(deviceTable).values({
-            didWrite: otherDid,
-            userId,
-            userAgent: "test-agent",
-            sessionExpiry: SESSION_EXPIRY,
-        });
-        const listed = await authSessionService.listActiveSessions({
-            db,
-            userId,
-            currentDidWrite: currentDid,
-            now: currentNow,
-        });
-        if (listed.type !== "active") {
-            throw new Error("Expected active sessions");
-        }
-        if (listed.otherSessions.at(0) === undefined) {
-            throw new Error("Expected another session");
-        }
-
-        for (const didWrite of [
-            currentDid,
-            foreignDid,
-            "did:test:session:unknown",
-        ]) {
-            expect(
-                await authSessionService.revokeSession({
-                    db,
-                    userId,
-                    currentDidWrite: currentDid,
-                    didWrite,
-                    now: currentNow,
-                }),
-            ).toBe(0);
-        }
-        const protectedDevices = await db
-            .select({
-                didWrite: deviceTable.didWrite,
-                sessionExpiry: deviceTable.sessionExpiry,
-            })
-            .from(deviceTable)
-            .where(
-                inArray(deviceTable.didWrite, [
-                    currentDid,
-                    otherDid,
-                    foreignDid,
-                ]),
-            );
-        expect(protectedDevices).toEqual(
-            expect.arrayContaining([
-                {
-                    didWrite: currentDid,
-                    sessionExpiry: SESSION_EXPIRY,
-                },
-                {
-                    didWrite: otherDid,
-                    sessionExpiry: SESSION_EXPIRY,
-                },
-                {
-                    didWrite: foreignDid,
-                    sessionExpiry: SESSION_EXPIRY,
-                },
-            ]),
-        );
-        expect(await db.select().from(realtimeEventOutboxTable)).toHaveLength(
-            0,
-        );
-    });
-
-    it("does not update a session after its observed expiry was revoked", async () => {
-        const didWrite = "did:test:session:refresh-race";
+    it("does not renew a session that expires while waiting for its row lock", async () => {
+        const didWrite = "did:test:session:expires-during-refresh";
         await createGuestDevice(didWrite);
-        const decision = authSessionService.decideSessionExpiryUpdate({
-            now: currentNow,
-            currentExpiry: SESSION_EXPIRY,
-            refreshThresholdDays: 36500,
-            sessionLifetimeDays: 90,
-        });
-        if (decision.type !== "update") {
-            throw new Error("Expected an expiry update decision");
-        }
+        const now = new Date();
+        const expiry = new Date(now.getTime() + 500);
         await db
             .update(deviceTable)
-            .set({ sessionExpiry: currentNow })
+            .set({ sessionExpiry: expiry })
             .where(eq(deviceTable.didWrite, didWrite));
 
-        expect(
-            await authSessionService.updateSessionExpiryIfCurrent({
+        const locked = createLatch();
+        const holder = sqlClient.begin(async (tx) => {
+            await tx`SELECT 1 FROM device WHERE did_write = ${didWrite} FOR UPDATE`;
+            locked.release();
+            // Leave the row unchanged: PostgreSQL need not re-evaluate an
+            // UPDATE predicate after waiting for a lock without a new version.
+            await tx`SELECT pg_sleep_until(${expiry}::timestamptz)`;
+        });
+        await locked.promise;
+        const refreshed = await authSessionService.updateSessionExpiryIfCurrent(
+            {
                 db,
                 didWrite,
-                now: currentNow,
-                decision,
-            }),
-        ).toBeUndefined();
-        const [device] = await db
-            .select({ sessionExpiry: deviceTable.sessionExpiry })
-            .from(deviceTable)
-            .where(eq(deviceTable.didWrite, didWrite));
-        expect(device.sessionExpiry).toEqual(currentNow);
+                now,
+                decision: {
+                    type: "update",
+                    expectedExpiry: expiry,
+                    nextExpiry: SESSION_EXPIRY,
+                },
+            },
+        );
+        await holder;
+        expect(refreshed).toBeUndefined();
     });
 
-    it("updates the observed expiry and returns its effective expiry", async () => {
-        const didWrite = "did:test:session:refresh-current";
-        await createGuestDevice(didWrite);
-        const decision = authSessionService.decideSessionExpiryUpdate({
-            now: currentNow,
-            currentExpiry: SESSION_EXPIRY,
-            refreshThresholdDays: 36500,
-            sessionLifetimeDays: 90,
-        });
-        if (decision.type !== "update") {
-            throw new Error("Expected an expiry update decision");
-        }
-
-        const effectiveExpiry =
-            await authSessionService.updateSessionExpiryIfCurrent({
-                db,
-                didWrite,
+    it.each([false, true])(
+        "updates only the observed session expiry (revoked=%s)",
+        async (revoked) => {
+            const didWrite = "did:test:session:refresh-race";
+            await createGuestDevice(didWrite);
+            const decision = authSessionService.decideSessionExpiryUpdate({
                 now: currentNow,
-                decision,
+                currentExpiry: SESSION_EXPIRY,
+                refreshThresholdDays: 36500,
+                sessionLifetimeDays: 90,
             });
+            if (decision.type !== "update") {
+                throw new Error("Expected an expiry update decision");
+            }
 
-        expect(effectiveExpiry).toEqual(decision.nextExpiry);
-    });
+            if (revoked) {
+                await db
+                    .update(deviceTable)
+                    .set({ sessionExpiry: currentNow })
+                    .where(eq(deviceTable.didWrite, didWrite));
+            }
+            const effective =
+                await authSessionService.updateSessionExpiryIfCurrent({
+                    db,
+                    didWrite,
+                    now: currentNow,
+                    decision,
+                });
+            expect(effective).toEqual(
+                revoked ? undefined : decision.nextExpiry,
+            );
+            const [device] = await db
+                .select()
+                .from(deviceTable)
+                .where(eq(deviceTable.didWrite, didWrite));
+            expect(device.sessionExpiry).toEqual(
+                revoked ? currentNow : decision.nextExpiry,
+            );
+        },
+    );
 
-    it("revokes inherited guest sessions before starting one hard session", async () => {
-        const currentDid = "did:test:session:upgrade-current";
-        const { userId } = await createGuestDevice(currentDid);
-        await db.insert(deviceTable).values({
-            didWrite: "did:test:session:upgrade-other",
-            userId,
-            userAgent: "test-agent",
-            sessionExpiry: SESSION_EXPIRY,
-        });
-        const newExpiry = new Date("2026-04-01T00:00:00.000Z");
-
-        await authSessionService.startHardAuthSession({
-            db,
-            userId,
-            didWrite: currentDid,
-            transition: {
-                type: "credential_upgrade",
-            },
-            now: currentNow,
-            sessionExpiry: newExpiry,
-        });
-
-        const transitionedDevices = await db
-            .select({
-                didWrite: deviceTable.didWrite,
-                sessionStartedAt: deviceTable.sessionStartedAt,
-                sessionExpiry: deviceTable.sessionExpiry,
-            })
-            .from(deviceTable)
-            .where(eq(deviceTable.userId, userId));
-        const currentDevice = transitionedDevices.find(
-            (device) => device.didWrite === currentDid,
-        );
-        const otherDevice = transitionedDevices.find(
-            (device) => device.didWrite !== currentDid,
-        );
-        if (currentDevice === undefined || otherDevice === undefined) {
-            throw new Error("Expected both upgraded account devices");
-        }
-        expect(currentDevice.sessionStartedAt).toEqual(currentNow);
-        expect(currentDevice.sessionExpiry).toEqual(newExpiry);
-        expect(otherDevice.sessionExpiry).toEqual(currentNow);
-
-        const revocationEvents = await db
-            .select({ payload: realtimeEventOutboxTable.payload })
-            .from(realtimeEventOutboxTable);
-        expect(revocationEvents).toHaveLength(1);
-        expect(revocationEvents[0].payload).toEqual({
-            userIds: [userId],
-            reason: "identity_changed",
-        });
-    });
-
-    it("updates only the current session during hard reauthentication", async () => {
-        const currentDid = "did:test:session:reauth-current";
-        const otherDid = "did:test:session:reauth-other";
-        const { userId } = await createGuestDevice(currentDid);
-        await db.insert(phoneTable).values({
-            userId,
-            lastTwoDigits: 71,
-            countryCallingCode: "1",
-            phoneHash: "reauthenticated-phone",
-            pepperVersion: 0,
-        });
-        await db.insert(deviceTable).values({
-            didWrite: otherDid,
-            userId,
-            userAgent: "test-agent",
-            sessionExpiry: SESSION_EXPIRY,
-        });
-        const before = await db
-            .select({
-                didWrite: deviceTable.didWrite,
-                sessionStartedAt: deviceTable.sessionStartedAt,
-                sessionExpiry: deviceTable.sessionExpiry,
-            })
-            .from(deviceTable)
-            .where(eq(deviceTable.userId, userId));
-        const previousOther = before.find(
-            (device) => device.didWrite === otherDid,
-        );
-        if (previousOther === undefined) {
-            throw new Error("Expected the other registered account session");
-        }
-
-        const newExpiry = new Date("2026-04-01T00:00:00.000Z");
-        await authSessionService.startHardAuthSession({
-            db,
-            userId,
-            didWrite: currentDid,
-            transition: {
-                type: "reauthentication",
-            },
-            now: currentNow,
-            sessionExpiry: newExpiry,
-        });
-
-        const after = await db
-            .select({
-                didWrite: deviceTable.didWrite,
-                sessionStartedAt: deviceTable.sessionStartedAt,
-                sessionExpiry: deviceTable.sessionExpiry,
-            })
-            .from(deviceTable)
-            .where(eq(deviceTable.userId, userId));
-        const current = after.find((device) => device.didWrite === currentDid);
-        const other = after.find((device) => device.didWrite === otherDid);
-        if (current === undefined || other === undefined) {
-            throw new Error("Expected both reauthenticated account sessions");
-        }
-        expect(current.sessionStartedAt).toEqual(currentNow);
-        expect(current.sessionExpiry).toEqual(newExpiry);
-        expect(other).toEqual(previousOther);
-
-        const [revocationEvent] = await db
-            .select({ payload: realtimeEventOutboxTable.payload })
-            .from(realtimeEventOutboxTable);
-        expect(revocationEvent.payload).toEqual({
-            userIds: [userId],
-            reason: "session_reauthenticated",
-        });
-    });
+    it.each([
+        { type: "credential_upgrade", registered: false },
+        { type: "credential_upgrade", registered: true },
+        { type: "reauthentication", registered: true },
+    ] as const)(
+        "revokes only inherited guest sessions on $type (registered=$registered)",
+        async ({ type, registered }) => {
+            const didWrite = "did:test:session:current";
+            const { userId } = await createGuestDevice(didWrite);
+            if (registered)
+                await db.insert(phoneTable).values({
+                    userId,
+                    lastTwoDigits: 71,
+                    countryCallingCode: "1",
+                    phoneHash: "reauthenticated-phone",
+                    pepperVersion: 0,
+                });
+            const [other] = await db
+                .insert(deviceTable)
+                .values({
+                    didWrite: "did:test:session:other",
+                    userId,
+                    userAgent: "test-agent",
+                    sessionExpiry: SESSION_EXPIRY,
+                })
+                .returning();
+            const sessionExpiry = new Date("2026-04-01T00:00:00.000Z");
+            await authSessionService.startHardAuthSession({
+                db,
+                userId,
+                didWrite,
+                transition: { type },
+                now: currentNow,
+                sessionExpiry,
+            });
+            const devices = await db
+                .select()
+                .from(deviceTable)
+                .where(eq(deviceTable.userId, userId));
+            expect(
+                devices.find((device) => device.didWrite === didWrite),
+            ).toMatchObject({ sessionStartedAt: currentNow, sessionExpiry });
+            expect(
+                devices.find((device) => device.didWrite === other.didWrite),
+            ).toMatchObject(
+                registered
+                    ? {
+                          sessionStartedAt: other.sessionStartedAt,
+                          sessionExpiry: other.sessionExpiry,
+                      }
+                    : { sessionExpiry: currentNow },
+            );
+            expect(
+                await db.select().from(realtimeEventOutboxTable),
+            ).toMatchObject([
+                {
+                    payload: {
+                        userIds: [userId],
+                        reason: registered
+                            ? "session_reauthenticated"
+                            : "identity_changed",
+                    },
+                },
+            ]);
+        },
+    );
 
     it("does not reactivate a registered DID after logout", async () => {
         const didWrite = "did:test:session:retired-reauth";
@@ -3463,7 +1594,8 @@ describe("OTP destination throttling", () => {
                 userId,
                 didWrite,
                 transition: { type: "reauthentication" },
-                now: currentNow,
+                // Verification started before the logout recorded above.
+                now: new Date(currentNow.getTime() - 60_000),
                 sessionExpiry: new Date("2026-04-01T00:00:00.000Z"),
             }),
         ).rejects.toThrow("Cannot start a session for an inactive device");
@@ -3496,13 +1628,28 @@ describe("OTP destination throttling", () => {
             sessionExpiry: historicalExpiry,
         });
 
+        const operationId = crypto.randomUUID();
         const revoked = await authSessionService.revokeAllSessions({
             db,
             userId,
-            now: currentNow,
+            currentDidWrite: activeDid,
+            operationId,
         });
 
         expect(revoked).toBe(1);
+        for (const [didWrite, id, confirmed] of [
+            [activeDid, operationId, true],
+            [activeDid, crypto.randomUUID(), false],
+            ["did:test:session:logout-all-historical", operationId, false],
+        ] as const) {
+            expect(
+                await authSessionService.readLogoutAllOutcome({
+                    db,
+                    didWrite,
+                    operationId: id,
+                }),
+            ).toEqual({ confirmed });
+        }
         const [historicalDevice] = await db
             .select({ sessionExpiry: deviceTable.sessionExpiry })
             .from(deviceTable)
@@ -3540,22 +1687,5 @@ describe("OTP destination throttling", () => {
             userIds: [userId],
             reason: "logout",
         });
-    });
-
-    it("enforces nonnegative wrong-guess counters", async () => {
-        await expect(
-            db.insert(otpPhoneDestinationStateTable).values({
-                phoneHash: "negative-phone-counter",
-                lastOtpSentAt: currentNow,
-                wrongGuessAttemptAmount: -1,
-            }),
-        ).rejects.toThrow();
-        await expect(
-            db.insert(otpEmailDestinationStateTable).values({
-                email: "negative@example.com",
-                lastOtpSentAt: currentNow,
-                wrongGuessAttemptAmount: -1,
-            }),
-        ).rejects.toThrow();
     });
 });

@@ -1,4 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
+import {
+    resolveDeliveryLinks,
+    type AuthorizedConversation,
+    type DeliveryLinkRow,
+} from "./deliveryLinks.js";
+import { z } from "zod";
+import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import {
     and,
     asc,
@@ -15,11 +23,16 @@ import {
     notExists,
     or,
     sql,
+    type SQL,
     type SQLWrapper,
 } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { buildConversationEmailParticipationQuery } from "@/shared-backend/conversationEmailUpdateParticipation.js";
+import { emailSubscribers } from "@/shared-backend/emailSubscribers.js";
+import { recentActivityVisits } from "@/shared-backend/participantVisits.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
+import { knownActivityIds } from "@/shared-backend/activityParticipation.js";
 import {
     buildConversationEmailGlobalPreferenceCondition,
     buildConversationEmailPreferenceCondition,
@@ -44,11 +57,10 @@ import {
     conversationTable,
     conversationContentTable,
     emailTable,
-    organizationMembershipAllProjectCapabilityTable,
     organizationMembershipTable,
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectOrganizationOwnershipTable,
+    projectPublicSlugTable,
     projectTable,
     projectContactTable,
     userDisplayLanguageTable,
@@ -59,6 +71,7 @@ import {
     type EmailBranding,
 } from "@/shared/branding/emailBranding.js";
 import { EMAIL_TEMPLATE_VERSION } from "@/generated/email/render.js";
+import { storedFailureCode } from "./observability.js";
 import type { ProviderResult } from "./provider.js";
 import {
     createRecipientActions,
@@ -75,6 +88,7 @@ import { decideTestProviderFinalization } from "./testAttemptTransition.js";
 const ENGLISH_DISPLAY_LANGUAGE: SupportedDisplayLanguageCodes = "en";
 const DAY_IN_MS = 24 * 60 * 60 * 1_000;
 const MATERIALIZATION_MAX_FAILURE_COUNT = 5;
+const HISTORY_BUDGET_MS = 500;
 const scopedUpdateConversationTable = alias(
     conversationEmailUpdateConversationTable,
     "scoped_update_conversation",
@@ -82,6 +96,34 @@ const scopedUpdateConversationTable = alias(
 const scopedDeliveryTable = alias(
     conversationEmailUpdateDeliveryTable,
     "scoped_delivery",
+);
+
+const messageSnapshotFields = {
+    subject: conversationEmailUpdateTable.subject,
+    bodyHtml: conversationEmailUpdateTable.bodyHtml,
+    bodyPlainText: conversationEmailUpdateTable.bodyPlainText,
+    projectTitle: conversationEmailUpdateTable.projectTitleSnapshot,
+    brandingSnapshot: conversationEmailUpdateTable.brandingSnapshot,
+    templateVersion: conversationEmailUpdateTable.templateVersion,
+    replyToName: conversationEmailUpdateTable.replyToNameSnapshot,
+    replyToEmail: conversationEmailUpdateTable.replyToEmailSnapshot,
+};
+
+const conversationLinkFields = {
+    title: conversationEmailUpdateConversationTable.conversationTitleSnapshot,
+    conversationUrlSnapshot:
+        conversationEmailUpdateConversationTable.conversationUrlSnapshot,
+    slugId: conversationTable.slugId,
+    publicSlug: projectPublicSlugTable.slug,
+    listed: projectTable.directoryVisibility,
+    autoProvisionedForOrganizationId:
+        projectTable.autoProvisionedForOrganizationId,
+};
+
+const currentProjectAddress = and(
+    eq(projectPublicSlugTable.projectId, projectTable.id),
+    eq(projectPublicSlugTable.isCurrent, true),
+    eq(projectPublicSlugTable.slug, projectTable.slug),
 );
 
 export interface ClaimedTestWork {
@@ -101,11 +143,6 @@ export interface ClaimedTestWork {
     replyToName: string;
     replyToEmail: string;
     language: SupportedDisplayLanguageCodes;
-}
-
-export interface ConversationLink {
-    title: string;
-    url: string;
 }
 
 export function parseConversationEmailBranding({
@@ -277,26 +314,16 @@ export function activeOwnerAuthorizationQuery({
                 isNull(projectOrganizationOwnershipTable.deletedAt),
             ),
         )
-        .innerJoin(
-            organizationMembershipAllProjectCapabilityTable,
-            and(
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.organizationMembershipId,
-                    organizationMembershipTable.id,
-                ),
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.capability,
-                    "conversation_email_update",
-                ),
-                isNull(
-                    organizationMembershipAllProjectCapabilityTable.deletedAt,
-                ),
-            ),
-        )
         .where(
             and(
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
+                inArray(
+                    organizationMembershipTable.role,
+                    organizationRolesWithCapability(
+                        "conversation_email_update",
+                    ),
+                ),
             ),
         )
         .limit(1);
@@ -384,14 +411,7 @@ export async function claimTestAttempts({
                     conversationEmailUpdateTestAttemptTable.destinationEmailCredentialId,
                 requestedByUserId:
                     conversationEmailUpdateTestAttemptTable.requestedByUserId,
-                subject: conversationEmailUpdateTable.subject,
-                bodyHtml: conversationEmailUpdateTable.bodyHtml,
-                bodyPlainText: conversationEmailUpdateTable.bodyPlainText,
-                projectTitle: conversationEmailUpdateTable.projectTitleSnapshot,
-                brandingSnapshot: conversationEmailUpdateTable.brandingSnapshot,
-                templateVersion: conversationEmailUpdateTable.templateVersion,
-                replyToName: conversationEmailUpdateTable.replyToNameSnapshot,
-                replyToEmail: conversationEmailUpdateTable.replyToEmailSnapshot,
+                ...messageSnapshotFields,
                 userLanguage: userDisplayLanguageTable.languageCode,
             })
             .from(conversationEmailUpdateTestAttemptTable)
@@ -425,8 +445,14 @@ export async function claimTestAttempts({
                 asc(conversationEmailUpdateTestAttemptTable.createdAt),
                 asc(conversationEmailUpdateTestAttemptTable.id),
             );
+        const senderSchema = z.object({
+            requestedByUserId: z.uuid(),
+            destinationEmail: z.string().min(1),
+            destinationEmailCredentialId: z.number().int(),
+        });
         return workRows.map(({ userLanguage, ...row }) => ({
             ...row,
+            ...senderSchema.parse(row),
             language: userLanguage ?? ENGLISH_DISPLAY_LANGUAGE,
             branding: parseConversationEmailBranding(row),
             leaseToken,
@@ -533,35 +559,9 @@ export async function recoverExpiredTestAttemptLeases({
 }
 
 function testReviewIsCurrent({ db }: { db: PostgresDatabase }) {
-    const identityOrganization = alias(
-        organizationTable,
-        "review_identity_organization",
-    );
-    const identityUser = alias(userTable, "review_identity_user");
-    const titleMatches = or(
-        and(
-            isNull(projectTable.autoProvisionedForOrganizationId),
-            eq(
-                projectTable.title,
-                conversationEmailUpdateTable.projectTitleSnapshot,
-            ),
-        ),
-        and(
-            isNotNull(projectTable.autoProvisionedForOrganizationId),
-            or(
-                eq(
-                    identityUser.username,
-                    conversationEmailUpdateTable.projectTitleSnapshot,
-                ),
-                and(
-                    isNull(identityUser.username),
-                    eq(
-                        identityOrganization.displayName,
-                        conversationEmailUpdateTable.projectTitleSnapshot,
-                    ),
-                ),
-            ),
-        ),
+    const titleMatches = eq(
+        projectTable.title,
+        conversationEmailUpdateTable.projectTitleSnapshot,
     );
     const contactName = sql<
         string | null
@@ -569,23 +569,6 @@ function testReviewIsCurrent({ db }: { db: PostgresDatabase }) {
     const contactBasis = db
         .select({ id: projectContactTable.id })
         .from(projectContactTable)
-        .leftJoin(
-            identityOrganization,
-            eq(
-                identityOrganization.id,
-                projectTable.autoProvisionedForOrganizationId,
-            ),
-        )
-        .leftJoin(
-            identityUser,
-            and(
-                eq(
-                    identityUser.id,
-                    identityOrganization.autoProvisionedForUserId,
-                ),
-                eq(identityOrganization.directoryVisibility, "unlisted"),
-            ),
-        )
         .where(
             and(
                 eq(
@@ -659,34 +642,12 @@ function testReviewIsCurrent({ db }: { db: PostgresDatabase }) {
                             false,
                         ),
                     ),
+                    ne(
+                        conversationEmailUpdateTable.participantPreferenceScopeSnapshot,
+                        "project",
+                    ),
                     isNull(
                         conversationEmailUpdateTable.participantPreferenceScopeSnapshot,
-                    ),
-                    and(
-                        isNull(projectTable.autoProvisionedForOrganizationId),
-                        eq(
-                            projectTable.conversationEmailUpdateDefaultEnabled,
-                            true,
-                        ),
-                        ne(
-                            conversationEmailUpdateTable.participantPreferenceScopeSnapshot,
-                            "project",
-                        ),
-                    ),
-                    and(
-                        or(
-                            isNotNull(
-                                projectTable.autoProvisionedForOrganizationId,
-                            ),
-                            eq(
-                                projectTable.conversationEmailUpdateDefaultEnabled,
-                                false,
-                            ),
-                        ),
-                        ne(
-                            conversationEmailUpdateTable.participantPreferenceScopeSnapshot,
-                            "conversation",
-                        ),
                     ),
                 ),
             ),
@@ -727,23 +688,7 @@ function testReviewIsCurrent({ db }: { db: PostgresDatabase }) {
                 conversationEmailUpdateTable.templateVersion,
                 EMAIL_TEMPLATE_VERSION,
             ),
-            or(
-                isNotNull(projectTable.autoProvisionedForOrganizationId),
-                eq(projectTable.directoryVisibility, "listed"),
-            ),
-            or(
-                and(
-                    isNull(projectTable.autoProvisionedForOrganizationId),
-                    eq(
-                        conversationEmailUpdateTable.scopeKind,
-                        "listed_project",
-                    ),
-                ),
-                and(
-                    isNotNull(projectTable.autoProvisionedForOrganizationId),
-                    eq(conversationEmailUpdateTable.scopeKind, "no_project"),
-                ),
-            ),
+            eq(conversationEmailUpdateTable.scopeKind, "listed_project"),
             exists(contactBasis),
             exists(
                 db
@@ -766,29 +711,15 @@ function testReviewIsCurrent({ db }: { db: PostgresDatabase }) {
 export async function authorizeTestAttempt({
     db,
     work,
+    linkedProjectSlug,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
+    linkedProjectSlug?: string;
 }): Promise<boolean> {
     const membershipCapability = db
         .select({ id: organizationMembershipTable.id })
         .from(organizationMembershipTable)
-        .innerJoin(
-            organizationMembershipAllProjectCapabilityTable,
-            and(
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.organizationMembershipId,
-                    organizationMembershipTable.id,
-                ),
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.capability,
-                    "conversation_email_update",
-                ),
-                isNull(
-                    organizationMembershipAllProjectCapabilityTable.deletedAt,
-                ),
-            ),
-        )
         .where(
             and(
                 eq(
@@ -800,6 +731,12 @@ export async function authorizeTestAttempt({
                     conversationEmailUpdateTestAttemptTable.requestedByUserId,
                 ),
                 isNull(organizationMembershipTable.deletedAt),
+                inArray(
+                    organizationMembershipTable.role,
+                    organizationRolesWithCapability(
+                        "conversation_email_update",
+                    ),
+                ),
             ),
         );
     const scopedConversation = db
@@ -930,35 +867,6 @@ export async function authorizeTestAttempt({
                 eq(userTable.isDeleted, false),
             ),
         )
-        .innerJoin(
-            premiumFeatureEntitlementTable,
-            and(
-                eq(
-                    premiumFeatureEntitlementTable.id,
-                    conversationEmailUpdateTable.authorizingPremiumFeatureId,
-                ),
-                eq(
-                    premiumFeatureEntitlementTable.organizationId,
-                    conversationEmailUpdateTable.authorizingOrganizationId,
-                ),
-                eq(
-                    premiumFeatureEntitlementTable.feature,
-                    "conversation_email_update",
-                ),
-                lte(
-                    premiumFeatureEntitlementTable.startsAt,
-                    sql<Date>`clock_timestamp()`,
-                ),
-                isNull(premiumFeatureEntitlementTable.revokedAt),
-                or(
-                    isNull(premiumFeatureEntitlementTable.expiresAt),
-                    gt(
-                        premiumFeatureEntitlementTable.expiresAt,
-                        sql<Date>`clock_timestamp()`,
-                    ),
-                ),
-            ),
-        )
         .where(
             and(
                 eq(
@@ -971,6 +879,20 @@ export async function authorizeTestAttempt({
                 ),
                 exists(membershipCapability),
                 notExists(activeSafetyBlock),
+                // Rendering happens before final authorization. A project
+                // link used in the rendered test must still belong to it.
+                linkedProjectSlug === undefined
+                    ? undefined
+                    : and(
+                          eq(projectTable.directoryVisibility, "listed"),
+                          eq(projectTable.slug, linkedProjectSlug),
+                          exists(
+                              db
+                                  .select({ slug: projectPublicSlugTable.slug })
+                                  .from(projectPublicSlugTable)
+                                  .where(currentProjectAddress),
+                          ),
+                      ),
                 testAttemptHasNoActiveSuppressions({ db }),
                 testReviewIsCurrent({ db }),
             ),
@@ -1004,7 +926,7 @@ export async function authorizeTestAttempt({
             errorCategory: "permanent",
             errorCode: "authorization_failed",
             errorDetails:
-                "The requester, entitlement, scope, or frozen credential is no longer authorized",
+                "The requester, scope, or frozen credential is no longer authorized",
             finishedAt: sql<Date>`clock_timestamp()`,
             leaseOwner: null,
             leaseToken: null,
@@ -1027,10 +949,12 @@ export async function markTestAttempting({
     db,
     work,
     leaseSeconds,
+    linkedProjectSlug,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
     leaseSeconds: number;
+    linkedProjectSlug?: string;
 }): Promise<boolean> {
     return await db.transaction(async (tx) => {
         // Cancellation takes this same lock. Once attempting commits, a send cannot be recalled.
@@ -1042,7 +966,7 @@ export async function markTestAttempting({
             .for("update");
         if (
             update.length === 0 ||
-            !(await authorizeTestAttempt({ db: tx, work }))
+            !(await authorizeTestAttempt({ db: tx, work, linkedProjectSlug }))
         )
             return false;
         const started = await tx
@@ -1140,14 +1064,9 @@ export async function finalizeTestAttempt({
     });
 }
 
-interface AuthorizedConversation extends ConversationLink {
-    conversationId: number;
-}
-
 type GetUpdateConversationLinksParams = {
     db: PostgresDatabase;
     updateId: number;
-    siteBaseUrl: string;
 } & (
     | { kind: "test" }
     | {
@@ -1158,9 +1077,8 @@ type GetUpdateConversationLinksParams = {
 
 export async function getUpdateConversationLinks(
     params: GetUpdateConversationLinksParams,
-): Promise<AuthorizedConversation[]> {
-    const { db, updateId, siteBaseUrl } = params;
-    const baseUrl = new URL(siteBaseUrl);
+): Promise<DeliveryLinkRow[]> {
+    const { db, updateId } = params;
     const recipientId =
         params.kind === "owner_copy" ? params.recipientId : undefined;
     const recipientScope = db
@@ -1183,27 +1101,13 @@ export async function getUpdateConversationLinks(
                 ),
             ),
         );
-    const rows = await db
+    return await db
         .select({
             conversationId:
                 conversationEmailUpdateConversationTable.conversationId,
-            title: conversationEmailUpdateConversationTable.conversationTitleSnapshot,
-            conversationUrlSnapshot:
-                conversationEmailUpdateConversationTable.conversationUrlSnapshot,
-            templateVersion: conversationEmailUpdateTable.templateVersion,
-            slugId: conversationTable.slugId,
-            projectSlug: projectTable.slug,
-            autoProvisionedForOrganizationId:
-                projectTable.autoProvisionedForOrganizationId,
+            ...conversationLinkFields,
         })
         .from(conversationEmailUpdateConversationTable)
-        .innerJoin(
-            conversationEmailUpdateTable,
-            eq(
-                conversationEmailUpdateTable.id,
-                conversationEmailUpdateConversationTable.updateId,
-            ),
-        )
         .innerJoin(
             conversationTable,
             eq(
@@ -1218,9 +1122,15 @@ export async function getUpdateConversationLinks(
                 conversationEmailUpdateConversationTable.projectId,
             ),
         )
+        .leftJoin(projectPublicSlugTable, currentProjectAddress)
         .where(
             and(
                 eq(conversationEmailUpdateConversationTable.updateId, updateId),
+                eq(conversationTable.projectId, projectTable.id),
+                isNull(projectTable.deletedAt),
+                isNull(conversationTable.deletedAt),
+                isNotNull(conversationTable.currentContentId),
+                eq(conversationTable.isImporting, false),
                 recipientId === undefined ? undefined : exists(recipientScope),
             ),
         )
@@ -1230,69 +1140,6 @@ export async function getUpdateConversationLinks(
             ),
             asc(conversationEmailUpdateConversationTable.conversationId),
         );
-    return rows.map((row) => toAuthorizedConversation({ ...row, baseUrl }));
-}
-
-export function toAuthorizedConversation({
-    conversationId,
-    title,
-    slugId,
-    projectSlug,
-    autoProvisionedForOrganizationId,
-    baseUrl,
-    conversationUrlSnapshot,
-    templateVersion,
-}: {
-    conversationId: number;
-    title: string;
-    slugId: string;
-    projectSlug: string;
-    autoProvisionedForOrganizationId: number | null;
-    baseUrl: URL;
-    conversationUrlSnapshot: string | null;
-    templateVersion: string | null;
-}): AuthorizedConversation {
-    if (templateVersion !== null && conversationUrlSnapshot === null) {
-        throw new Error("Reviewed conversation is missing its URL snapshot");
-    }
-    return {
-        conversationId,
-        title,
-        url:
-            conversationUrlSnapshot ??
-            buildConversationLinkUrl({
-                baseUrl,
-                conversationSlugId: slugId,
-                route:
-                    autoProvisionedForOrganizationId === null
-                        ? { kind: "project", projectSlug }
-                        : { kind: "conversation" },
-            }),
-    };
-}
-
-function toNonEmptyArray<Value>(
-    values: readonly Value[],
-): [Value, ...Value[]] | undefined {
-    const first = values.at(0);
-    return first === undefined ? undefined : [first, ...values.slice(1)];
-}
-
-export function buildConversationLinkUrl({
-    baseUrl,
-    conversationSlugId,
-    route,
-}: {
-    baseUrl: URL;
-    conversationSlugId: string;
-    route: { kind: "project"; projectSlug: string } | { kind: "conversation" };
-}): string {
-    const encodedConversationSlugId = encodeURIComponent(conversationSlugId);
-    const path =
-        route.kind === "project"
-            ? `/project/${encodeURIComponent(route.projectSlug)}/conversation/${encodedConversationSlugId}/`
-            : `/conversation/${encodedConversationSlugId}/`;
-    return new URL(path, baseUrl).toString();
 }
 
 export type MaterializationResult =
@@ -1343,7 +1190,7 @@ async function isScopeBlocked({
     updateId: number;
     projectId: number;
     organizationId: number;
-    facilitatorUserId: string;
+    facilitatorUserId: string | null;
 }): Promise<boolean> {
     const scopedConversation = db
         .select({
@@ -1390,16 +1237,18 @@ async function isScopeBlocked({
                             projectId,
                         ),
                     ),
-                    and(
-                        eq(
-                            conversationEmailUpdateScopeSafetyBlockTable.targetKind,
-                            "facilitator",
-                        ),
-                        eq(
-                            conversationEmailUpdateScopeSafetyBlockTable.facilitatorUserId,
-                            facilitatorUserId,
-                        ),
-                    ),
+                    facilitatorUserId === null
+                        ? undefined
+                        : and(
+                              eq(
+                                  conversationEmailUpdateScopeSafetyBlockTable.targetKind,
+                                  "facilitator",
+                              ),
+                              eq(
+                                  conversationEmailUpdateScopeSafetyBlockTable.facilitatorUserId,
+                                  facilitatorUserId,
+                              ),
+                          ),
                     and(
                         eq(
                             conversationEmailUpdateScopeSafetyBlockTable.targetKind,
@@ -1529,10 +1378,6 @@ async function recordMaterializationFailure({
       >
     | undefined
 > {
-    const details =
-        error instanceof Error
-            ? error.message
-            : "Unknown materialization error";
     return await db.transaction(async (tx) => {
         const delivery = (
             await tx
@@ -1559,22 +1404,18 @@ async function recordMaterializationFailure({
         });
         await tx
             .update(conversationEmailUpdateDeliveryTable)
-            .set(
-                decision.kind === "failed"
+            .set({
+                materializationAttemptCount: decision.failureCount,
+                materializationLastError: storedFailureCode(error),
+                updatedAt: currentTimestamp(),
+                ...(decision.kind === "failed"
                     ? {
                           status: "failed",
                           failureReason: "materialization_failed",
-                          materializationAttemptCount: decision.failureCount,
-                          materializationLastError: details,
                           failedAt: currentTimestamp(),
-                          updatedAt: currentTimestamp(),
                       }
-                    : {
-                          materializationAttemptCount: decision.failureCount,
-                          materializationLastError: details,
-                          updatedAt: currentTimestamp(),
-                      },
-            )
+                    : {}),
+            })
             .where(
                 and(
                     eq(conversationEmailUpdateDeliveryTable.id, deliveryId),
@@ -1622,6 +1463,8 @@ export async function materializeOneDeliveryPage({
                             conversationEmailUpdateDeliveryTable.materializationCursorUserId,
                         audienceCutoffAt:
                             conversationEmailUpdateDeliveryTable.audienceCutoffAt,
+                        templateVersion:
+                            conversationEmailUpdateTable.templateVersion,
                         participantPreferenceScope:
                             conversationEmailUpdateDeliveryTable.participantPreferenceScope,
                         materializedParticipantCount:
@@ -1727,7 +1570,12 @@ export async function materializeOneDeliveryPage({
                 }
             }
 
-            const participation = buildConversationEmailParticipationQuery({
+            // Pre-cutover deliveries must finish materializing their original audience.
+            const candidatesForDelivery =
+                delivery.templateVersion === EMAIL_TEMPLATE_VERSION
+                    ? emailSubscribers
+                    : buildConversationEmailParticipationQuery;
+            const participation = candidatesForDelivery({
                 db: tx,
                 cutoffAt: delivery.audienceCutoffAt,
                 scope: { kind: "update", updateId: delivery.updateId },
@@ -1992,58 +1840,39 @@ export async function materializeOneDeliveryPage({
                     insertedCount = inserted.length;
                 }
 
-                const qualifiedScopes = await tx
-                    .select({
-                        userId: qualified.userId,
-                        conversationId: qualified.conversationId,
-                    })
-                    .from(qualified)
-                    .where(inArray(qualified.userId, candidateUserIds));
-                const pageRecipients = await tx
-                    .select({
-                        id: conversationEmailUpdateRecipientTable.id,
-                        userId: conversationEmailUpdateRecipientTable.userId,
-                    })
-                    .from(conversationEmailUpdateRecipientTable)
-                    .where(
-                        and(
-                            eq(
-                                conversationEmailUpdateRecipientTable.deliveryId,
-                                delivery.deliveryId,
+                // Keep the subscriber × activity expansion in PostgreSQL. Even
+                // one ordinary page can exceed the protocol's bind limit.
+                const recipient = conversationEmailUpdateRecipientTable;
+                await tx
+                    .insert(conversationEmailUpdateRecipientConversationTable)
+                    .select(
+                        tx
+                            .select({
+                                recipientId: recipient.id,
+                                deliveryId: recipient.deliveryId,
+                                updateId:
+                                    sql<number>`${delivery.updateId}::integer`.as(
+                                        "update_id",
+                                    ),
+                                conversationId: qualified.conversationId,
+                            })
+                            .from(qualified)
+                            .innerJoin(
+                                recipient,
+                                eq(recipient.userId, qualified.userId),
+                            )
+                            .where(
+                                and(
+                                    eq(
+                                        recipient.deliveryId,
+                                        delivery.deliveryId,
+                                    ),
+                                    eq(recipient.kind, "participant"),
+                                    inArray(qualified.userId, candidateUserIds),
+                                ),
                             ),
-                            inArray(
-                                conversationEmailUpdateRecipientTable.userId,
-                                candidateUserIds,
-                            ),
-                        ),
-                    );
-                const recipientByUserId = new Map(
-                    pageRecipients.map((recipient) => [
-                        recipient.userId,
-                        recipient,
-                    ]),
-                );
-                const scopeValues = qualifiedScopes.flatMap((scope) => {
-                    const recipient = recipientByUserId.get(scope.userId);
-                    return recipient === undefined
-                        ? []
-                        : [
-                              {
-                                  recipientId: recipient.id,
-                                  deliveryId: delivery.deliveryId,
-                                  updateId: delivery.updateId,
-                                  conversationId: scope.conversationId,
-                              },
-                          ];
-                });
-                if (scopeValues.length > 0) {
-                    await tx
-                        .insert(
-                            conversationEmailUpdateRecipientConversationTable,
-                        )
-                        .values(scopeValues)
-                        .onConflictDoNothing();
-                }
+                    )
+                    .onConflictDoNothing();
             }
 
             const exhausted = candidateUserIds.length < pageSize;
@@ -2605,17 +2434,93 @@ interface AuthorizedRecipientCommon {
 export type AuthorizedRecipient = AuthorizedRecipientCommon &
     RecipientActionDetails;
 
-export async function authorizeRecipientSend({
+// History is optional disclosure evidence. Never wait for Valkey while holding
+// a delivery, account, or recipient lock. Authorization rechecks the live scope
+// and preferences below; a change can only make this lookup less useful.
+async function recentRecipientVisits({
     db,
     claimed,
-    siteBaseUrl,
-    leaseSeconds,
+    history,
 }: {
     db: PostgresDatabase;
     claimed: ClaimedRecipient;
+    history: Valkey | undefined;
+}) {
+    if (!history) return undefined;
+    const recipient = conversationEmailUpdateRecipientTable;
+    const scope = conversationEmailUpdateRecipientConversationTable;
+    const preference = conversationEmailUpdateUserConversationPreferenceTable;
+    const restricted = await db
+        .select({ userId: recipient.userId, slugId: conversationTable.slugId })
+        .from(recipient)
+        .innerJoin(scope, eq(scope.recipientId, recipient.id))
+        .innerJoin(
+            conversationTable,
+            eq(conversationTable.id, scope.conversationId),
+        )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .leftJoin(
+            preference,
+            and(
+                eq(preference.userId, recipient.userId),
+                eq(preference.conversationId, scope.conversationId),
+            ),
+        )
+        .where(
+            and(
+                eq(recipient.id, claimed.id),
+                eq(recipient.deliveryId, claimed.deliveryId),
+                eq(recipient.leaseToken, claimed.leaseToken),
+                eq(recipient.status, "claimed"),
+                eq(recipient.kind, "participant"),
+                gt(recipient.leaseExpiresAt, currentTimestamp()),
+                isNull(projectTable.deletedAt),
+                isNull(conversationTable.deletedAt),
+                isNotNull(conversationTable.currentContentId),
+                eq(conversationTable.isImporting, false),
+                or(
+                    eq(projectTable.directoryVisibility, "unlisted"),
+                    eq(conversationTable.isIndexed, false),
+                ),
+                isNull(preference.enabled),
+            ),
+        );
+    const userId = restricted.at(0)?.userId;
+    if (!userId) return undefined;
+    // A slow optional cache must not consume the whole batch's send leases.
+    // Glide bounds the underlying command independently of this wait.
+    const visits = await Promise.race([
+        recentActivityVisits({
+            valkey: history,
+            userId,
+            slugIds: restricted.map(({ slugId }) => slugId),
+        }),
+        setTimeout(HISTORY_BUDGET_MS, new Set<string>(), { ref: false }),
+    ]);
+    return { userId, visits };
+}
+
+export async function authorizeRecipientSend({
+    history,
+    db,
+    claimed,
+    siteBaseUrl,
+    managementSiteBaseUrl,
+    previousSiteBaseUrl,
+    leaseSeconds,
+}: {
+    history?: Valkey;
+    db: PostgresDatabase;
+    claimed: ClaimedRecipient;
     siteBaseUrl: string;
+    managementSiteBaseUrl?: string;
+    previousSiteBaseUrl?: string;
     leaseSeconds: number;
 }): Promise<AuthorizedRecipient | undefined> {
+    const evidence = await recentRecipientVisits({ db, claimed, history });
     return await db.transaction(async (tx) => {
         const deliveryLock = await tx
             .select({ id: conversationEmailUpdateDeliveryTable.id })
@@ -2649,22 +2554,11 @@ export async function authorizeRecipientSend({
                     kind: conversationEmailUpdateRecipientTable.kind,
                     attemptCount:
                         conversationEmailUpdateRecipientTable.attemptCount,
-                    subject: conversationEmailUpdateTable.subject,
-                    bodyHtml: conversationEmailUpdateTable.bodyHtml,
-                    bodyPlainText: conversationEmailUpdateTable.bodyPlainText,
-                    projectTitle:
-                        conversationEmailUpdateTable.projectTitleSnapshot,
-                    brandingSnapshot:
-                        conversationEmailUpdateTable.brandingSnapshot,
-                    templateVersion:
-                        conversationEmailUpdateTable.templateVersion,
-                    replyToName:
-                        conversationEmailUpdateTable.replyToNameSnapshot,
-                    replyToEmail:
-                        conversationEmailUpdateTable.replyToEmailSnapshot,
+                    ...messageSnapshotFields,
                     projectId: conversationEmailUpdateTable.projectId,
                     authorizingOrganizationId:
                         conversationEmailUpdateTable.authorizingOrganizationId,
+                    cutoff: conversationEmailUpdateDeliveryTable.audienceCutoffAt,
                     participantPreferenceScope:
                         conversationEmailUpdateDeliveryTable.participantPreferenceScope,
                     createdByUserId:
@@ -2692,6 +2586,14 @@ export async function authorizeRecipientSend({
                             claimed.id,
                         ),
                         eq(
+                            conversationEmailUpdateRecipientTable.deliveryId,
+                            claimed.deliveryId,
+                        ),
+                        gt(
+                            conversationEmailUpdateRecipientTable.leaseExpiresAt,
+                            sql<Date>`clock_timestamp()`,
+                        ),
+                        eq(
                             conversationEmailUpdateRecipientTable.leaseToken,
                             claimed.leaseToken,
                         ),
@@ -2708,6 +2610,16 @@ export async function authorizeRecipientSend({
                 .for("update", { of: conversationEmailUpdateRecipientTable })
         ).at(0);
         if (recipient === undefined) return undefined;
+        // Only terminal rows can lose their destination. Fail closed if a
+        // claimed row violates the database invariant.
+        if (
+            recipient.userId === null ||
+            recipient.emailCredentialId === null ||
+            recipient.to === null ||
+            recipient.language === null
+        ) {
+            throw new Error("Claimed recipient has no destination");
+        }
         const participantPreferenceScope = recipient.participantPreferenceScope;
 
         if (
@@ -2832,7 +2744,7 @@ export async function authorizeRecipientSend({
             return undefined;
         }
 
-        let eligibleConversations: AuthorizedConversation[];
+        let eligibleConversations: DeliveryLinkRow[];
         if (recipient.kind === "participant") {
             const globalPause = await tx
                 .select({
@@ -2861,15 +2773,11 @@ export async function authorizeRecipientSend({
             }
             const conversationPreference = await tx
                 .select({
+                    indexed: conversationTable.isIndexed,
+                    direct: conversationEmailUpdateUserConversationPreferenceTable.enabled,
                     conversationId:
                         conversationEmailUpdateRecipientConversationTable.conversationId,
-                    title: conversationEmailUpdateConversationTable.conversationTitleSnapshot,
-                    conversationUrlSnapshot:
-                        conversationEmailUpdateConversationTable.conversationUrlSnapshot,
-                    slugId: conversationTable.slugId,
-                    projectSlug: projectTable.slug,
-                    autoProvisionedForOrganizationId:
-                        projectTable.autoProvisionedForOrganizationId,
+                    ...conversationLinkFields,
                 })
                 .from(conversationEmailUpdateRecipientConversationTable)
                 .innerJoin(
@@ -2899,6 +2807,7 @@ export async function authorizeRecipientSend({
                         conversationEmailUpdateConversationTable.projectId,
                     ),
                 )
+                .leftJoin(projectPublicSlugTable, currentProjectAddress)
                 .leftJoin(
                     conversationEmailUpdateUserProjectPreferenceTable,
                     and(
@@ -2931,8 +2840,14 @@ export async function authorizeRecipientSend({
                             conversationEmailUpdateRecipientConversationTable.recipientId,
                             recipient.recipientId,
                         ),
+                        eq(conversationTable.projectId, recipient.projectId),
+                        isNull(conversationTable.deletedAt),
+                        isNotNull(conversationTable.currentContentId),
+                        eq(conversationTable.isImporting, false),
+                        isNull(projectTable.deletedAt),
                         buildConversationEmailPreferenceCondition({
                             preferenceScope: participantPreferenceScope,
+                            choiceAtOrBefore: recipient.cutoff,
                         }),
                     ),
                 )
@@ -2952,12 +2867,31 @@ export async function authorizeRecipientSend({
                 });
                 return undefined;
             }
-            const baseUrl = new URL(siteBaseUrl);
-            eligibleConversations = conversationPreference.map((conversation) =>
-                toAuthorizedConversation({
+            const restricted = conversationPreference.filter(
+                (c) => (c.listed !== "listed" || !c.indexed) && !c.direct,
+            );
+            const visits =
+                evidence?.userId === recipient.userId
+                    ? evidence.visits
+                    : new Set<string>();
+            const known = await knownActivityIds({
+                db: tx,
+                userId: recipient.userId,
+                ids: restricted
+                    .filter((c) => !visits.has(c.slugId))
+                    .map((c) => c.conversationId),
+            });
+            // Keep the full eligible scope for unsubscribe/report authorization.
+            // Only the rendered links depend on disclosure evidence.
+            eligibleConversations = conversationPreference.map(
+                (conversation) => ({
                     ...conversation,
-                    baseUrl,
-                    templateVersion: recipient.templateVersion,
+                    includeLink:
+                        (conversation.listed === "listed" &&
+                            conversation.indexed) ||
+                        conversation.direct === true ||
+                        visits.has(conversation.slugId) ||
+                        known.has(conversation.conversationId),
                 }),
             );
             const frequencyCapped = await tx
@@ -3010,19 +2944,18 @@ export async function authorizeRecipientSend({
                 updateId: recipient.updateId,
                 kind: "owner_copy",
                 recipientId: recipient.recipientId,
-                siteBaseUrl,
             });
         }
 
         const attemptNumber = recipient.attemptCount + 1;
         const attemptPublicId = randomUUID();
-        const actionDetails = createRecipientActions({
-            siteBaseUrl,
-            kind: recipient.kind,
-            participantPreferenceScope,
+        const links = resolveDeliveryLinks({
+            sites: { siteBaseUrl, managementSiteBaseUrl, previousSiteBaseUrl },
+            rows: eligibleConversations,
+            branding: parseConversationEmailBranding(recipient),
+            templateVersion: recipient.templateVersion,
         });
-        const nonEmptyConversations = toNonEmptyArray(eligibleConversations);
-        if (nonEmptyConversations === undefined) {
+        if (!links) {
             await skipClaimedRecipient({
                 tx,
                 claimed,
@@ -3030,6 +2963,11 @@ export async function authorizeRecipientSend({
             });
             return undefined;
         }
+        const actionDetails = createRecipientActions({
+            siteBaseUrl: links.origin,
+            kind: recipient.kind,
+            participantPreferenceScope,
+        });
         const authorized: AuthorizedRecipient = {
             recipientId: recipient.recipientId,
             deliveryId: recipient.deliveryId,
@@ -3042,7 +2980,7 @@ export async function authorizeRecipientSend({
             bodyHtml: recipient.bodyHtml,
             bodyPlainText: recipient.bodyPlainText,
             projectTitle: recipient.projectTitle,
-            branding: parseConversationEmailBranding(recipient),
+            branding: links.branding,
             templateVersion: recipient.templateVersion,
             replyToName: recipient.replyToName,
             replyToEmail: recipient.replyToEmail,
@@ -3050,7 +2988,7 @@ export async function authorizeRecipientSend({
             projectId: recipient.projectId,
             authorizingOrganizationId: recipient.authorizingOrganizationId,
             participantPreferenceScope,
-            conversations: nonEmptyConversations,
+            conversations: links.conversations,
             ...actionDetails,
         };
         if (
@@ -3085,7 +3023,8 @@ async function markRecipientAttempting({
             attemptingAt: currentTimestamp(),
             attemptCount: authorized.attemptNumber,
             nextAttemptAt: null,
-            leaseExpiresAt: leaseExpiryExpression(leaseSeconds),
+            // Locks and disclosure checks may have outlasted the original lease.
+            leaseExpiresAt: sql<Date>`clock_timestamp() + ${leaseSeconds} * interval '1 second'`,
             updatedAt: currentTimestamp(),
         })
         .where(
@@ -3102,7 +3041,7 @@ async function markRecipientAttempting({
                 ),
                 gt(
                     conversationEmailUpdateRecipientTable.leaseExpiresAt,
-                    currentTimestamp(),
+                    sql<Date>`clock_timestamp()`,
                 ),
             ),
         )
@@ -3123,6 +3062,7 @@ async function markRecipientAttempting({
         .insert(conversationEmailUpdateDeliveryAttemptConversationTable)
         .values(
             authorized.conversations.map((conversation) => ({
+                linkIncluded: conversation.includeLink !== false,
                 attemptPublicId: authorized.attemptPublicId,
                 recipientId: authorized.recipientId,
                 conversationId: conversation.conversationId,
@@ -3181,6 +3121,24 @@ async function skipClaimedRecipient({
                 eq(conversationEmailUpdateRecipientTable.status, "claimed"),
             ),
         );
+}
+
+export function acceptedRecipientValues(providerAcceptedAt: Date | SQL<Date>) {
+    return {
+        status: "provider_accepted",
+        providerAcceptedAt,
+        nextAttemptAt: null,
+        skipReason: null,
+        failureCode: null,
+        failureDetails: null,
+        skippedAt: null,
+        permanentFailedAt: null,
+        unknownAt: null,
+        leaseOwner: null,
+        leaseToken: null,
+        leaseExpiresAt: null,
+        updatedAt: currentTimestamp(),
+    } satisfies PgUpdateSetSource<typeof conversationEmailUpdateRecipientTable>;
 }
 
 export async function finalizeRecipientSend({
@@ -3275,21 +3233,7 @@ export async function finalizeRecipientSend({
             }
             await tx
                 .update(conversationEmailUpdateRecipientTable)
-                .set({
-                    status: "provider_accepted",
-                    providerAcceptedAt: currentTimestamp(),
-                    nextAttemptAt: null,
-                    skipReason: null,
-                    failureCode: null,
-                    failureDetails: null,
-                    skippedAt: null,
-                    permanentFailedAt: null,
-                    unknownAt: null,
-                    leaseOwner: null,
-                    leaseToken: null,
-                    leaseExpiresAt: null,
-                    updatedAt: currentTimestamp(),
-                })
+                .set(acceptedRecipientValues(currentTimestamp()))
                 .where(
                     and(
                         eq(
@@ -3302,70 +3246,33 @@ export async function finalizeRecipientSend({
                         ),
                     ),
                 );
-        } else if (decision.kind === "retry_wait") {
-            await finalizeFailedAttempt({
-                tx,
-                attemptId: attempt.id,
-                decision,
-            });
-            if (decision.updateRecipient) {
-                await tx
-                    .update(conversationEmailUpdateRecipientTable)
-                    .set({
-                        status: "retry_wait",
-                        nextAttemptAt: sql<Date>`now() + ${decision.delayMs} * interval '1 millisecond'`,
-                        failureCode: decision.code,
-                        failureDetails: decision.details,
-                        leaseOwner: null,
-                        leaseToken: null,
-                        leaseExpiresAt: null,
-                        updatedAt: currentTimestamp(),
-                    })
-                    .where(recipientAttemptFence({ claimed }));
-            }
-        } else if (decision.kind === "unknown") {
-            await finalizeFailedAttempt({
-                tx,
-                attemptId: attempt.id,
-                decision,
-            });
-            if (decision.updateRecipient) {
-                await tx
-                    .update(conversationEmailUpdateRecipientTable)
-                    .set({
-                        status: "unknown",
-                        unknownAt: currentTimestamp(),
-                        failureCode: decision.code,
-                        failureDetails: decision.details,
-                        leaseOwner: null,
-                        leaseToken: null,
-                        leaseExpiresAt: null,
-                        updatedAt: currentTimestamp(),
-                    })
-                    .where(recipientAttemptFence({ claimed }));
-            }
-        } else if (decision.kind === "permanent_failed") {
-            await finalizeFailedAttempt({
-                tx,
-                attemptId: attempt.id,
-                decision,
-            });
-            if (decision.updateRecipient) {
-                await tx
-                    .update(conversationEmailUpdateRecipientTable)
-                    .set({
-                        status: "permanent_failed",
-                        permanentFailedAt: currentTimestamp(),
-                        failureCode: decision.code,
-                        failureDetails: decision.details,
-                        leaseOwner: null,
-                        leaseToken: null,
-                        leaseExpiresAt: null,
-                        updatedAt: currentTimestamp(),
-                    })
-                    .where(recipientAttemptFence({ claimed }));
-            }
+            return;
         }
+        if (decision.kind === "no_change") return;
+
+        await finalizeFailedAttempt({ tx, attemptId: attempt.id, decision });
+        if (!decision.updateRecipient) return;
+        const timing =
+            decision.kind === "retry_wait"
+                ? {
+                      nextAttemptAt: sql<Date>`now() + ${decision.delayMs} * interval '1 millisecond'`,
+                  }
+                : decision.kind === "unknown"
+                  ? { unknownAt: currentTimestamp() }
+                  : { permanentFailedAt: currentTimestamp() };
+        await tx
+            .update(conversationEmailUpdateRecipientTable)
+            .set({
+                status: decision.kind,
+                ...timing,
+                failureCode: decision.code,
+                failureDetails: decision.details,
+                leaseOwner: null,
+                leaseToken: null,
+                leaseExpiresAt: null,
+                updatedAt: currentTimestamp(),
+            })
+            .where(recipientAttemptFence({ claimed }));
     });
 }
 

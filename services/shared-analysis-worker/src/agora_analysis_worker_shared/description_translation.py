@@ -27,6 +27,7 @@ from agora_analysis_worker_shared.bedrock_label_summary import (
     iter_llm_output_json_candidates,
 )
 from agora_analysis_worker_shared.description_language import CANONICAL_DESCRIPTION_LOCALE
+from agora_analysis_worker_shared.diagnostics import error_summary
 from agora_analysis_worker_shared.generated_shared_types import (
     SUPPORTED_TRANSLATION_TARGET_LANGUAGE_CODES,
 )
@@ -263,7 +264,7 @@ def translation_failure_error(failure: TranslationFailure) -> Exception:
 
 
 def _provider_failure(
-    *, provider: Literal["Bedrock", "Google"], error: Exception
+    *, provider: Literal["Bedrock", "Google"], error: Exception, region: str | None = None
 ) -> TranslationFailure:
     if is_provider_timeout_error(error):
         failure = TranslationFailure(reason="provider_timeout")
@@ -272,10 +273,10 @@ def _provider_failure(
     else:
         failure = TranslationFailure(reason="provider_error")
     log.warning(
-        "[DescriptionTranslator] Provider request failed provider=%s reason=%s error_type=%s",
+        "[DescriptionTranslator] Provider request failed provider=%s reason=%s %s",
         provider,
         failure.reason,
-        type(error).__name__,
+        error_summary(error, region=region),
     )
     return failure
 
@@ -518,10 +519,8 @@ def _translate_bedrock_locale(
     target_locale: str,
 ) -> TranslationResult:
     description_ids = [description.description_id for description in descriptions]
-    log.info(
-        "[DescriptionTranslator] Bedrock translation request "
-        "model_id=%s target_locale=%s description_ids=%s",
-        config.model_id,
+    log.debug(
+        "[DescriptionTranslator] Bedrock translation request target_locale=%s description_ids=%s",
         target_locale,
         description_ids,
     )
@@ -535,15 +534,14 @@ def _translate_bedrock_locale(
         return translation_result(
             description_ids=description_ids,
             target_language_codes=[target_locale],
-            failure=_provider_failure(provider="Bedrock", error=error),
+            failure=_provider_failure(provider="Bedrock", error=error, region=config.region),
         )
     text = extract_text_content_from_response(response)
     metadata = bedrock_response_metadata(response)
     log.info(
         "[DescriptionTranslator] Bedrock translation response "
-        "model_id=%s target_locale=%s description_ids=%s response_characters=%d "
+        "target_locale=%s description_ids=%s response_characters=%d "
         "stop_reason=%s input_tokens=%s output_tokens=%s",
-        config.model_id,
         target_locale,
         description_ids,
         len(text) if text is not None else 0,
@@ -574,10 +572,9 @@ def _translate_bedrock_locale(
         or len(descriptions) <= 1
         or not pending
     ):
-        log.info(
+        log.debug(
             "[DescriptionTranslator] Bedrock translation processed "
-            "model_id=%s target_locale=%s description_ids=%s output_count=%d missing_count=%d",
-            config.model_id,
+            "target_locale=%s description_ids=%s output_count=%d missing_count=%d",
             target_locale,
             description_ids,
             len(translations),
@@ -759,7 +756,9 @@ def parse_description_translation_output(
                 seen_description_ids=seen_description_ids,
             )
         except DescriptionTranslationOutputError as error:
-            log.warning("[DescriptionTranslator] Translation item rejected reason=%s", error)
+            log.warning(
+                "[DescriptionTranslator] Translation item rejected %s", error_summary(error)
+            )
             continue
         description_id = translation.description_id
         seen_description_ids.add(description_id)
@@ -1042,8 +1041,7 @@ def _translation_request_chunks(
             raise DescriptionTranslationError(msg)
         would_exceed_request = (
             current_items
-            and current_codepoints + item_codepoints
-            > GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS
+            and current_codepoints + item_codepoints > GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS
         )
         if would_exceed_request:
             chunks.append(_TranslationRequestChunk(items=current_items))

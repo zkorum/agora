@@ -40,8 +40,9 @@ function privateState(): Record<string, unknown> {
         title: "private title",
         content: "private body",
         seedOpinions: ["private statement"],
-        conversationType: "ranking",
-        rankingMode: "bws",
+        conversationType: "prioritizing",
+        prioritizationType: "comparisons",
+        comparisonMethod: "bws",
         isPrivate: true,
         participationMode: "account_required",
         aiLabelingEnabled: false,
@@ -66,17 +67,12 @@ function privateState(): Record<string, unknown> {
       notificationList: [{ message: "private notification" }],
       numNewNotifications: 1,
     },
-    topic: {
-      fullTopicList: [{ code: "public-topic" }],
-      followedTopicCodeSet: new Set(["private-followed-topic"]),
-    },
     conversationOnboarding: {
       conversationSlugId: "private-conversation",
       returnTarget: "/conversation/private-conversation",
       returnHistoryPosition: 4,
       routeContext: { kind: "project", projectSlug: "private-project" },
       isResumeMode: true,
-      emailUpdateConsentSkipped: false,
     },
     pageLayout: {
       config: {

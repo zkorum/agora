@@ -24,7 +24,6 @@ from agora_analysis_worker_shared.ai_description_work import (
     mark_non_retryable_ai_description_locale_work_item,
     process_description_translation_work_items_batch,
     process_lineage_description_work_items_batch,
-    queue_ai_description_content_updated_events,
     retry_ai_description_locale_work_item,
 )
 from agora_analysis_worker_shared.description_generation import description_failure_error
@@ -192,7 +191,7 @@ def process_ai_description_conversation_ids(
                 claim.conversation_slug_id,
                 claim.locale,
                 _claim_target_log(claim),
-                type(error).__name__,
+                "DescriptionInputError",
             )
             return mark_non_retryable_ai_description_locale_work_item(
                 primary_engine,
@@ -211,7 +210,7 @@ def process_ai_description_conversation_ids(
                 claim.conversation_slug_id,
                 claim.locale,
                 _claim_target_log(claim),
-                error,
+                worker_error_summary(error),
             )
         else:
             log_worker_error_summary(
@@ -219,8 +218,8 @@ def process_ai_description_conversation_ids(
                 message=f"{log_prefix} Retryable AI description work failure",
                 error=error,
                 context={
-                    "conversationSlugId": claim.conversation_slug_id,
-                    "locale": claim.locale,
+                    "conversation_id": claim.conversation_id,
+                    "attempt": claim.attempt_count,
                     **_claim_target_metadata(claim),
                 },
             )
@@ -238,7 +237,7 @@ def process_ai_description_conversation_ids(
         claims: list[ClaimedLineageDescriptionWorkItem],
         *,
         generate: DescriptionGenerator,
-    ) -> tuple[list[LineageRetryResult], set[int]]:
+    ) -> list[LineageRetryResult]:
         processable_claims: list[ClaimedLineageDescriptionWorkItem] = []
         retry_schedules: list[LineageRetryResult] = []
         for claim in claims:
@@ -253,7 +252,7 @@ def process_ai_description_conversation_ids(
                 retry_schedules.append((claim, process_claim_error(claim=claim, error=error)))
 
         if not processable_claims:
-            return retry_schedules, set()
+            return retry_schedules
         provider_started_at = time.perf_counter()
         log.info(
             "%s Starting lineage provider batch claim_count=%d conversationSlugIds=%s "
@@ -286,7 +285,7 @@ def process_ai_description_conversation_ids(
                 if failure is not None:
                     error = description_failure_error(failure)
                     retry_schedules.append((claim, process_claim_error(claim=claim, error=error)))
-            return retry_schedules, set(result.generated_lineage_ids)
+            return retry_schedules
         except Exception as error:
             log.warning(
                 "%s Failed lineage provider batch claim_count=%d elapsed_ms=%.1f "
@@ -300,7 +299,7 @@ def process_ai_description_conversation_ids(
             return [
                 (claim, process_claim_error(claim=claim, error=error))
                 for claim in processable_claims
-            ], set()
+            ]
 
     def process_translation_claims(
         claims: list[ClaimedDescriptionTranslationWorkItem],
@@ -384,7 +383,6 @@ def process_ai_description_conversation_ids(
     )
     try:
         processing_started_at = time.perf_counter()
-        lineage_ids_by_conversation_id: dict[int, set[int]] = {}
         lineage_claims = [
             claim for claim in claims if isinstance(claim, ClaimedLineageDescriptionWorkItem)
         ]
@@ -406,7 +404,7 @@ def process_ai_description_conversation_ids(
                 for future in as_completed(future_by_lineage_claims):
                     claims_for_candidate = future_by_lineage_claims[future]
                     try:
-                        retry_schedules, generated_lineage_ids = future.result()
+                        retry_schedules = future.result()
                         for claim, schedule in retry_schedules:
                             if schedule.retry_released_at is not None:
                                 emit_load_event(
@@ -422,23 +420,12 @@ def process_ai_description_conversation_ids(
                                         **_claim_target_metadata(claim),
                                     },
                                 )
-                        for claim in claims_for_candidate:
-                            if claim.lineage_id in generated_lineage_ids:
-                                lineage_ids_by_conversation_id.setdefault(
-                                    claim.conversation_id,
-                                    set(),
-                                ).add(claim.lineage_id)
                     except Exception as error:
                         log_worker_error_summary(
                             logger=log,
                             message=f"{log_prefix} Failed to finalize retry state",
                             error=error,
-                            context={
-                                "claims": ", ".join(
-                                    f"{claim.conversation_slug_id}:{claim.locale}:{claim.lineage_id}"
-                                    for claim in claims_for_candidate
-                                )
-                            },
+                            context={"claim_count": len(claims_for_candidate)},
                         )
 
         translation_claim_batches = description_translation_work_claim_batches(translation_claims)
@@ -476,30 +463,8 @@ def process_ai_description_conversation_ids(
                             logger=log,
                             message=f"{log_prefix} Translation retry finalization failed",
                             error=error,
-                            context={
-                                "claims": ", ".join(
-                                    f"{claim.conversation_slug_id}:{claim.locale}:{claim.description_id}"
-                                    for claim in claims_for_locale
-                                )
-                            },
+                            context={"claim_count": len(claims_for_locale)},
                         )
-
-        if lineage_ids_by_conversation_id:
-            try:
-                queue_ai_description_content_updated_events(
-                    primary_engine,
-                    lineage_ids_by_conversation_id={
-                        conversation_id: sorted(lineage_ids)
-                        for conversation_id, lineage_ids in lineage_ids_by_conversation_id.items()
-                    },
-                    translation_description_ids_by_conversation_locale={},
-                )
-            except Exception as error:
-                log_worker_error_summary(
-                    logger=log,
-                    message=f"{log_prefix} Failed to queue AI description content update events",
-                    error=error,
-                )
 
         log.info(
             "%s Finished AI description locale work count=%d process_ms=%.1f "

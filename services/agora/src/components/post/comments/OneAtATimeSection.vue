@@ -1,5 +1,5 @@
 <template>
-  <div class="one-at-a-time">
+  <div ref="deck" class="one-at-a-time">
     <VotingSessionToolbar
       :progress="{
         kind: 'count',
@@ -36,7 +36,7 @@
       :conversation-organization-name="props.conversationOrganizationName"
       :highlighted-opinion="editingOpinion ?? null"
       :editing-opinion-slug-id="editingOpinion?.opinionSlugId"
-      :voting-utilities="{ userVotes, castVote }"
+      :voting-utilities="{ userVotes, castVote, requestWithdrawal: undefined }"
       :on-view-analysis="props.onViewAnalysis"
       :is-voting-disabled="
         props.isVotingDisabled ||
@@ -50,7 +50,6 @@
       :show-vote-results="false"
       :conversation-route-context="props.conversationRouteContext"
       @edit-opinion="emit('editOpinion', $event)"
-      @muted-comment="handleMutedOpinion"
       @deleted="handleDeletedOpinion"
     />
 
@@ -99,10 +98,12 @@ import type { ConversationRouteContext } from "src/utils/router/conversationRout
 import { useNotify } from "src/utils/ui/notify";
 import {
   computed,
+  nextTick,
   onActivated,
   onDeactivated,
   onUnmounted,
   ref,
+  useTemplateRef,
   watch,
 } from "vue";
 
@@ -127,6 +128,7 @@ const emit = defineEmits<{ editOpinion: [request: OpinionEditRequest] }>();
 const { t } = useComponentI18n<OneAtATimeTranslations>(oneAtATimeTranslations);
 const { showNotifyMessage } = useNotify();
 const actionGuard = useVotingActionGuard();
+const deck = useTemplateRef<HTMLElement>("deck");
 const session = usePolisVotingSession();
 const { currentOpinion, remainingCount, fetchExcludedOpinionSlugIds, canUndo } =
   session;
@@ -383,15 +385,31 @@ async function castVote({
     ) {
       vote.reject("changed");
     } else if (response !== undefined && !response.success) {
-      vote.reject("blocked");
-      recordParticipationRejection(response.participationStatus);
-      if (isActive.value && participation.isCurrent()) {
+      vote.reject(response.participationStatus.status);
+      if (!participation.isCurrent()) return response;
+      if (
+        !isActive.value ||
+        response.participationStatus.status === "blocked"
+      ) {
+        recordParticipationRejection(response.participationStatus);
+        if (isActive.value) showNotifyMessage(t("votingUnavailable"));
+      } else {
+        // The optimistic turn unmounted the button. Give the routed sheet
+        // its return target on the restored statement.
+        await nextTick();
+        if (!isCurrent() || !participation.isCurrent() || !isActive.value)
+          return response;
+        const choice = voteAction === "cancel" ? previousVote : voteAction;
         if (
-          response.reason === "conversation_closed" ||
-          response.reason === "conversation_locked"
+          choice !== undefined &&
+          currentOpinion.value?.opinionSlugId === opinionSlugId
         )
-          showNotifyMessage(t("votingUnavailable"));
-        else await participation.handleBlockedReason(response);
+          deck.value
+            ?.querySelector<HTMLButtonElement>(
+              `button.voting-button--${choice}`
+            )
+            ?.focus({ preventScroll: true });
+        await participation.handleBlockedReason(response);
       }
     } else {
       vote.reject("unconfirmed");
@@ -476,22 +494,9 @@ async function refresh({
     await fetchUserVotingData();
 }
 
-function discardOpinions(
-  matches: (opinion: DisplayedOpinionItem) => boolean
-): void {
-  session.discard(matches);
-  reconciliation.restart();
-}
-
 async function handleDeletedOpinion(opinionSlugId: string): Promise<void> {
-  discardOpinions((opinion) => opinion.opinionSlugId === opinionSlugId);
-  await refresh();
-}
-
-async function handleMutedOpinion(): Promise<void> {
-  const username = displayedOpinion.value?.username;
-  if (username !== undefined)
-    discardOpinions((opinion) => opinion.username === username);
+  session.discard((opinion) => opinion.opinionSlugId === opinionSlugId);
+  reconciliation.restart();
   await refresh();
 }
 

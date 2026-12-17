@@ -1,0 +1,95 @@
+<script lang="ts">
+  import { RadioGroup } from "bits-ui";
+
+  import { formatAmount } from "$logic/shared/format-amount.js";
+
+  import type { SegmentedControlProps } from "./view-types.js";
+  let {
+    label,
+    items,
+    value,
+    onchange,
+    appearance = "pill",
+    disabled = false,
+    rootProps = {},
+    ref = $bindable(null),
+    itemContent,
+  }: SegmentedControlProps = $props();
+</script>
+
+<RadioGroup.Root
+  orientation="horizontal"
+  {...rootProps}
+  bind:ref
+  {disabled}
+  bind:value={() => value, onchange}
+  aria-label={label}
+  class={[
+    appearance !== "unstyled" &&
+      appearance !== "stretch" &&
+      "flex w-fit max-w-full flex-wrap items-center",
+    appearance === "stretch" &&
+      "flex w-full items-stretch rounded-full bg-sky-lighter p-0.5",
+    appearance === "underline" && "border-b border-sky-lighter",
+    (appearance === "filter" || appearance === "pill") && "gap-1",
+    appearance === "pill" && "rounded-full bg-sky-lighter p-0.75",
+    appearance === "icon" &&
+      "gap-0.5 rounded-lg border border-sky-lighter bg-sky-white p-1",
+    rootProps.class,
+  ]}
+>
+  {#each items as item (item.value)}
+    <RadioGroup.Item
+      value={item.value}
+      disabled={item.disabled}
+      title={appearance === "icon" ? item.label : undefined}
+      aria-label={appearance === "icon" ? item.label : undefined}
+      class={[
+        `
+          inline-flex cursor-pointer items-center justify-center gap-1.75
+          text-sm text-ink-light
+          focus-visible:outline-3 focus-visible:outline-offset-2
+          focus-visible:outline-primary-light
+          disabled:cursor-not-allowed disabled:opacity-60
+        `,
+        appearance === "stretch" &&
+          `
+            min-h-9 flex-1 rounded-full px-2 text-base
+            aria-checked:bg-sky-white aria-checked:text-ink-dark
+            aria-checked:shadow-sm
+          `,
+        appearance === "icon" &&
+          `
+            size-8 rounded-sm
+            hover:bg-sky-lightest
+            aria-checked:bg-sky-lightest aria-checked:text-ink-dark
+            pointer-coarse:size-11
+          `,
+        appearance === "underline" &&
+          `
+            border-b-2 border-transparent bg-transparent px-3 py-2.25
+            aria-checked:border-primary-base aria-checked:text-ink-dark
+          `,
+        appearance === "filter" &&
+          `
+            rounded-full bg-sky-lighter px-3.5 py-1.5
+            aria-checked:bg-primary-base aria-checked:text-sky-white
+            aria-checked:shadow-[0_1px_3px_#33323808]
+          `,
+        appearance === "pill" &&
+          `
+            rounded-full bg-transparent px-4.5 py-2.25
+            aria-checked:bg-sky-white aria-checked:text-ink-dark
+            aria-checked:shadow-[0_1px_3px_#33323808]
+            max-md:px-3
+          `,
+      ]}
+      >{#if itemContent}{@render itemContent(
+          item,
+        )}{:else}{item.label}{#if item.count !== undefined}<span
+            class="rounded-sm bg-sky-lighter px-1 text-[11px] text-ink-light"
+            >{formatAmount(item.count)}</span
+          >{/if}{/if}</RadioGroup.Item
+    >
+  {/each}
+</RadioGroup.Root>

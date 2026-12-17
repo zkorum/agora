@@ -1,7 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
-import type { Script } from "@valkey/valkey-glide";
 import { log } from "@/app.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
@@ -14,32 +13,34 @@ import {
     opinionModerationTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import type {
     SupportedDisplayLanguageCodes,
     SupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
 import { Dto } from "@/shared/types/dto.js";
-import { fetchOpinionsByOpinionSlugIdList } from "./comment.js";
+import {
+    fetchOpinionsByOpinionSlugIdList,
+    requirePolisConversation,
+} from "./comment.js";
+import { prepareParticipantStatement } from "./participantStatementAdmission.js";
 import {
     type ContentLanguageMetadata,
     contentLanguageMetadataUpdateValues,
     resolveContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
-import {
-    createEagerContentTranslationWorkForOpinion,
-    enqueueEagerContentTranslationWork,
-} from "./contentTranslation.js";
+import { createEagerContentTranslationWorkForOpinion } from "./contentTranslation.js";
+import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getConversationMultilingualSetting } from "./conversationMultilingual.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
 import {
-    canManageOpinion,
     getOpinionEditingAvailability,
     hasBlockingOpinionVotes,
 } from "./opinionPermissions.js";
-import { queueOpinionUpdatedEvent } from "./realtimeEventOutbox.js";
+import { queueOpinionSourceChangedEvent } from "./realtimeEventOutbox.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 import type { VoteBuffer } from "./voteBuffer.js";
+import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
 
 type EditOpinionResponse = z.infer<typeof Dto.editOpinionResponse>;
 type EditOpinionFailure = Extract<EditOpinionResponse, { success: false }>;
@@ -63,6 +64,7 @@ async function loadOpinion({
             conversationContentId: conversationTable.currentContentId,
             isImporting: conversationTable.isImporting,
             sourceVersion: opinionContentTable.publicId,
+            contentId: opinionContentTable.id,
             content: opinionContentTable.content,
             conversationLocked: conversationModerationTable.id,
             moderationAction: opinionModerationTable.moderationAction,
@@ -79,7 +81,7 @@ async function loadOpinion({
             conversationTable,
             eq(conversationTable.id, opinionTable.conversationId),
         )
-        .innerJoin(userTable, eq(userTable.id, opinionTable.authorId))
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .leftJoin(
             conversationModerationTable,
             and(
@@ -109,25 +111,52 @@ async function loadOpinion({
 
 type EditableOpinion = NonNullable<Awaited<ReturnType<typeof loadOpinion>>>;
 
+interface ParticipantEdit {
+    userId: string;
+    didWrite: string;
+    conversationSlugId: string;
+    newSourceVersion: string;
+}
+
 async function validateEdit({
     db,
     opinion,
-    userId,
     sourceVersion,
     voteBuffer,
-    lockAuthorization = false,
+    checkBufferedVotes = true,
+    participant,
 }: {
     db: PostgresJsDatabase;
     opinion: EditableOpinion;
-    userId: string;
     sourceVersion: string;
     voteBuffer: VoteBuffer;
-    lockAuthorization?: boolean;
+    checkBufferedVotes?: boolean;
+    participant?: ParticipantEdit;
 }): Promise<EditOpinionFailure | undefined> {
+    if (participant) {
+        if (
+            opinion.isSeed ||
+            opinion.authorId !== participant.userId ||
+            opinion.conversationSlugId !== participant.conversationSlugId
+        )
+            return { success: false, reason: "not_allowed" };
+        await requirePolisConversation({
+            db,
+            conversationSlugId: opinion.conversationSlugId,
+        });
+        const admission = await prepareParticipantStatement({
+            db,
+            conversationSlugId: opinion.conversationSlugId,
+            family: "polis",
+            didWrite: participant.didWrite,
+            expectedAuthorId: participant.userId,
+            now: new Date(),
+        });
+        if (!admission.success)
+            return { success: false, reason: "not_allowed" };
+    }
     if (opinion.conversationContentId === null || opinion.isImporting)
         return { success: false, reason: "not_found" };
-    if (!(await canManageOpinion({ db, opinion, userId, lockAuthorization })))
-        return { success: false, reason: "not_allowed" };
     if (opinion.sourceVersion !== sourceVersion)
         return { success: false, reason: "version_conflict" };
     const hasVotes =
@@ -136,7 +165,7 @@ async function validateEdit({
             opinionId: opinion.id,
             conversationId: opinion.conversationId,
         })) ||
-        (!lockAuthorization &&
+        (checkBufferedVotes &&
             (await voteBuffer.hasBlockingVotes({
                 db,
                 opinionId: opinion.id,
@@ -164,26 +193,135 @@ type PreparedChange =
     | { readonly kind: "unchanged" }
     | { readonly kind: "changed"; readonly language: ContentLanguageMetadata };
 
+export async function reviewedOpinionTarget({
+    db,
+    userId,
+    conversationId,
+    sourceVersion,
+    voteBuffer,
+}: {
+    db: PostgresTransaction;
+    userId: string;
+    conversationId: number;
+    sourceVersion: string;
+    voteBuffer: VoteBuffer;
+}) {
+    const target = (
+        await db
+            .select({ slugId: opinionTable.slugId })
+            .from(opinionTable)
+            .innerJoin(
+                opinionContentTable,
+                eq(opinionContentTable.id, opinionTable.currentContentId),
+            )
+            .where(
+                and(
+                    eq(opinionTable.authorId, userId),
+                    eq(opinionTable.conversationId, conversationId),
+                    eq(opinionTable.isSeed, false),
+                    isNull(opinionTable.deletedAt),
+                    isNull(opinionTable.accountHiddenAt),
+                    eq(opinionContentTable.publicId, sourceVersion),
+                ),
+            )
+            .for("update", { of: opinionTable })
+    ).at(0);
+    if (!target) return undefined;
+    const opinion = await loadOpinion({ db, opinionSlugId: target.slugId });
+    if (
+        !opinion ||
+        (await validateEdit({ db, opinion, sourceVersion, voteBuffer }))
+    )
+        return undefined;
+    return opinion;
+}
+
+/** Caller holds the activity and statement locks and has validated the current source and votes. */
+export async function publishOpinionRevision({
+    tx,
+    opinion,
+    userId,
+    content,
+    language,
+    publicId,
+}: {
+    tx: PostgresTransaction;
+    opinion: EditableOpinion;
+    userId: string;
+    content: { html: string; plainText: string };
+    language: ContentLanguageMetadata;
+    publicId?: string;
+}) {
+    if (opinion.conversationContentId === null)
+        throw new Error("Missing activity version");
+    const saved = (
+        await tx
+            .insert(opinionContentTable)
+            .values({
+                publicId,
+                opinionId: opinion.id,
+                conversationContentId: opinion.conversationContentId,
+                content: content.html,
+                contentPlainText: content.plainText,
+                isEdited: true,
+                editedByUserId: userId,
+                ...contentLanguageMetadataUpdateValues(language),
+            })
+            .returning({
+                id: opinionContentTable.id,
+                publicId: opinionContentTable.publicId,
+                createdAt: opinionContentTable.createdAt,
+            })
+    ).at(0);
+    if (!saved) throw new Error("Statement content insertion returned no row");
+    await tx
+        .update(opinionTable)
+        .set({ currentContentId: saved.id, updatedAt: saved.createdAt })
+        .where(eq(opinionTable.id, opinion.id));
+    await scheduleConversationAnalysisRefresh({
+        db: tx,
+        conversationId: opinion.conversationId,
+        log,
+    });
+    await createConversationViewSnapshotsFromCurrentState({
+        db: tx,
+        conversationId: opinion.conversationId,
+        viewReason: "conversation_content_updated",
+        emitCommentStatsRealtimeEvent: true,
+    });
+    await queueOpinionSourceChangedEvent({
+        db: tx,
+        data: {
+            conversationSlugId: opinion.conversationSlugId,
+            opinionSlugId: opinion.slugId,
+            previousSourceVersion: opinion.sourceVersion,
+            sourceVersion: saved.publicId,
+            timestamp: Date.now(),
+        },
+    });
+    return saved;
+}
+
 export async function editOpinion({
     db,
     request,
     userId,
     voteBuffer,
     googleCloudCredentials,
-    valkey,
-    translationQueueScript,
+    enqueueTranslationWork,
     displayLanguage,
     spokenLanguages,
+    participant,
 }: {
     db: PostgresJsDatabase;
     request: z.infer<typeof Dto.editOpinionRequest>;
     userId: string;
     voteBuffer: VoteBuffer;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
-    valkey: Valkey | undefined;
-    translationQueueScript: Script;
+    enqueueTranslationWork: (workIds: number[]) => Promise<void>;
     displayLanguage: SupportedDisplayLanguageCodes;
     spokenLanguages: SupportedSpokenLanguageCodes[];
+    participant?: Omit<ParticipantEdit, "userId">;
 }): Promise<EditOpinionResponse> {
     const normalized = normalizeUserRichTextInput({
         html: request.opinionBody,
@@ -197,14 +335,21 @@ export async function editOpinion({
         opinionSlugId: request.opinionSlugId,
     });
     if (initial === undefined) return { success: false, reason: "not_found" };
+    const author = participant && { ...participant, userId };
     const rejection = await validateEdit({
+        participant: author,
         db: writer,
         opinion: initial,
-        userId,
         sourceVersion: request.sourceVersion,
         voteBuffer,
     });
     if (rejection !== undefined) return rejection;
+    if (!initial.isSeed) {
+        await requireImmediateContributionPublication({
+            tx: writer,
+            conversationId: initial.conversationId,
+        });
+    }
 
     // Detection can call a provider. Prepare it without holding statement or
     // conversation locks; the immutable source version is checked again below.
@@ -262,12 +407,12 @@ export async function editOpinion({
                     translationWorkIds: [],
                 };
             const failure = await validateEdit({
+                participant: author,
                 db: tx,
                 opinion,
-                userId,
                 sourceVersion: request.sourceVersion,
                 voteBuffer,
-                lockAuthorization: true,
+                checkBufferedVotes: false,
             });
             if (failure !== undefined)
                 return { response: failure, translationWorkIds: [] };
@@ -281,36 +426,20 @@ export async function editOpinion({
                 };
             const translationWorkIds: number[] = [];
             if (prepared.kind === "changed") {
-                const inserted = await tx
-                    .insert(opinionContentTable)
-                    .values({
-                        opinionId: opinion.id,
-                        conversationContentId: opinion.conversationContentId,
-                        content: normalized.content.html,
-                        contentPlainText: normalized.content.plainText,
-                        isEdited: true,
-                        editedByUserId: userId,
-                        ...contentLanguageMetadataUpdateValues(
-                            prepared.language,
-                        ),
-                    })
-                    .returning({
-                        id: opinionContentTable.id,
-                        publicId: opinionContentTable.publicId,
-                        createdAt: opinionContentTable.createdAt,
+                if (!opinion.isSeed) {
+                    await requireImmediateContributionPublication({
+                        tx,
+                        conversationId: opinion.conversationId,
                     });
-                const content = inserted.at(0);
-                if (content === undefined)
-                    throw new Error(
-                        "Statement content insertion returned no row",
-                    );
-                await tx
-                    .update(opinionTable)
-                    .set({
-                        currentContentId: content.id,
-                        updatedAt: content.createdAt,
-                    })
-                    .where(eq(opinionTable.id, opinion.id));
+                }
+                const content = await publishOpinionRevision({
+                    tx,
+                    opinion,
+                    userId,
+                    content: normalized.content,
+                    language: prepared.language,
+                    publicId: participant?.newSourceVersion,
+                });
                 if (opinion.isSeed)
                     translationWorkIds.push(
                         ...(await createEagerContentTranslationWorkForOpinion({
@@ -328,30 +457,6 @@ export async function editOpinion({
                             log,
                         })),
                     );
-                await scheduleConversationAnalysisRefresh({
-                    db: tx,
-                    conversationId: opinion.conversationId,
-                    log,
-                });
-                await createConversationViewSnapshotsFromCurrentState({
-                    db: tx,
-                    conversationId: opinion.conversationId,
-                    viewReason: "conversation_content_updated",
-                    emitCommentStatsRealtimeEvent: true,
-                });
-                await queueOpinionUpdatedEvent({
-                    db: tx,
-                    data: {
-                        conversationSlugId: opinion.conversationSlugId,
-                        opinionSlugId: opinion.slugId,
-                        previousSourceVersion: opinion.sourceVersion,
-                        sourceVersion: content.publicId,
-                        opinion: normalized.content.html,
-                        sourceLanguageCode:
-                            prepared.language.sourceLanguageCode,
-                        timestamp: Date.now(),
-                    },
-                });
             }
             // Reuse the localized mapper in the write transaction, including its
             // policy-derived translation controls, without a replica follow-up.
@@ -391,13 +496,9 @@ export async function editOpinion({
             return { success: false, reason: "has_votes" };
         throw error;
     }
-    if (result.translationWorkIds.length > 0)
-        await enqueueEagerContentTranslationWork({
-            valkey,
-            queueScript: translationQueueScript,
-            workIds: result.translationWorkIds,
-            now: new Date(),
-            log,
-        });
+    await wakeTranslationWorker({
+        workIds: result.translationWorkIds,
+        enqueueTranslationWork,
+    });
     return result.response;
 }

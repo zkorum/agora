@@ -2,7 +2,6 @@
   <div class="innerContainer">
     <PostMetadata
       :poster-user-name="extendedPostData.metadata.authorUsername"
-      :author-username="extendedPostData.metadata.authorUsername"
       :created-at="new Date(extendedPostData.metadata.createdAt)"
       :is-edited="extendedPostData.metadata.isEdited"
       :post-slug-id="extendedPostData.metadata.conversationSlugId"
@@ -20,7 +19,6 @@
         extendedPostData.interaction.conversationCapabilities
       "
       @open-moderation-history="$emit('openModerationHistory')"
-      @conversation-deleted="$emit('conversationDeleted')"
     />
 
     <div class="postDiv">
@@ -120,7 +118,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openModerationHistory: [];
-  conversationDeleted: [];
   verified: [payload: { userIdChanged: boolean; needsCacheRefresh: boolean }];
   "update:contentTranslationMode": [mode: ContentTranslationDisplayMode];
 }>();

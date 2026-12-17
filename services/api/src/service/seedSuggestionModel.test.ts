@@ -1,6 +1,8 @@
+import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+    createBedrockConverse,
     createBedrockSeedSuggestionSource,
     type BedrockConverse,
     type BedrockConverseParams,
@@ -21,6 +23,59 @@ const answerText = JSON.stringify({
 });
 
 describe("Bedrock seed suggestion source", () => {
+    it.each(["credentials", "dns", "lost reply"])(
+        "charges only potentially dispatched attempts when failing at %s",
+        async (failure) => {
+            const timeout = Object.assign(new Error("timeout"), {
+                name: "TimeoutError",
+            });
+            const dns = Object.assign(new Error("no address"), {
+                code: "ENOTFOUND",
+                syscall: "getaddrinfo",
+            });
+            const handle = vi
+                .fn()
+                .mockRejectedValue(failure === "dns" ? dns : timeout);
+            const client = new BedrockRuntimeClient({
+                region: "us-east-1",
+                maxAttempts: 1,
+                credentials:
+                    failure === "credentials"
+                        ? () => Promise.reject(timeout)
+                        : { accessKeyId: "test", secretAccessKey: "test" },
+                requestHandler: { handle },
+            });
+            const settle = vi.fn().mockResolvedValue(undefined);
+            const converse = createBedrockConverse({
+                client,
+                reserve: () => Promise.resolve(settle),
+            });
+            try {
+                await expect(
+                    converse({
+                        modelId: "test",
+                        messages: { system: "System", user: "Question" },
+                        temperature: 0,
+                        signal: new AbortController().signal,
+                    }),
+                ).rejects.toThrow(failure === "dns" ? "no address" : "timeout");
+                expect(handle).toHaveBeenCalledTimes(
+                    failure === "credentials" ? 0 : 1,
+                );
+                if (failure === "lost reply")
+                    expect(settle).not.toHaveBeenCalled();
+                else
+                    expect(settle).toHaveBeenCalledExactlyOnceWith({
+                        inputTokens: 0,
+                        outputTokens: 0,
+                        totalTokens: 0,
+                    });
+            } finally {
+                client.destroy();
+            }
+        },
+    );
+
     it("does not retry when its caller cancels a request", async () => {
         const controller = new AbortController();
         let calls = 0;

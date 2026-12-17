@@ -21,6 +21,7 @@ from export_worker.jobs import (
     claim,
     failed,
     publish,
+    register_upload,
     renew,
 )
 
@@ -33,6 +34,7 @@ def engine(postgres_db: Engine) -> Engine:
             m.Base.metadata.tables[model.__tablename__]
             for model in (
                 m.ConversationExportGeneration,
+                m.ConversationExportObject,
                 m.ConversationExportArtifact,
                 m.ConversationExportRequest,
                 m.ConversationExportRequestFile,
@@ -83,6 +85,7 @@ def enqueue_export(conn: Connection, *, view_id: int) -> None:
             format="xlsx",
             view_snapshot_id=view_id,
             snapshot_pinned=True,
+            pinned_input_mode="closing",
             status="queued",
             next_attempt_at=now - timedelta(days=1),
             collecting_ends_at=now,
@@ -233,7 +236,7 @@ def test_snapshot_deletion_ends_only_its_job(engine, hard):
         enqueue_export(conn, view_id=2)
     # Capture aborts before contacting the object store.
     store = Mock()
-    run_job(engine, replica=None, job=job, s3=store, bucket="unused")
+    run_job(engine, replica=None, job=job, s3=store, bucket="unused", region="eu-west-1")
     store.upload_file.assert_not_called()
     with engine.connect() as conn:
         assert (
@@ -288,13 +291,23 @@ def seed_owner_access(engine: Engine, job: Job, *, revoked: bool) -> None:
         m.Organization,
         m.OrganizationMembership,
         m.ProjectOrganizationOwnership,
-        m.OrganizationMembershipAllProjectCapability,
+        m.Project,
     ]
     tables = [m.Base.metadata.tables[model.__tablename__] for model in models]
     m.Base.metadata.create_all(engine, tables=tables)
     now = datetime.now()
     timestamps = {"created_at": now, "updated_at": now}
     with engine.begin() as conn:
+        conn.execute(
+            insert(m.Project).values(
+                id=1,
+                title="Project",
+                slug="project",
+                directory_visibility="listed",
+                participation_mode="guest",
+                **timestamps,
+            )
+        )
         conn.execute(
             insert(m.User).values(
                 id=job.requester, polis_participant_id=1, username="requester", **timestamps
@@ -331,15 +344,10 @@ def seed_owner_access(engine: Engine, job: Job, *, revoked: bool) -> None:
         )
         conn.execute(
             insert(m.OrganizationMembership).values(
-                id=1, user_id=job.requester, organization_id=1, **timestamps
-            )
-        )
-        conn.execute(
-            insert(m.OrganizationMembershipAllProjectCapability).values(
-                organization_membership_id=1,
-                capability="conversation_edit",
-                deleted_at=now if revoked else None,
-                revoked_by_user_id=job.requester if revoked else None,
+                id=1,
+                user_id=job.requester,
+                organization_id=1,
+                role="moderator" if revoked else "manager",
                 **timestamps,
             )
         )
@@ -350,6 +358,7 @@ def test_publication_requires_current_owner_access(engine, revoked):
     job = claim(engine)
     assert isinstance(job, Job)
     seed_owner_access(engine, job, revoked=revoked)
+    register_upload(engine, job=job, key="attempt", bucket="private-test", region="eu-west-1")
     if revoked:
         with pytest.raises(AccessRevoked):
             publish(engine, job=job, key="attempt", filename="activity.xlsx", size=123)
@@ -417,16 +426,18 @@ def test_download_uses_checkpoint_title_and_date(
     monkeypatch.setattr("export_worker.__main__.spreadsheet", write_file)
     monkeypatch.setattr("export_worker.__main__.parquet_package", write_file)
     store = Mock()
-    run_job(engine, replica=None, job=job, s3=store, bucket="private")
+    run_job(engine, replica=None, job=job, s3=store, bucket="private", region="eu-west-1")
 
     upload = store.upload_file.call_args
-    assert upload.args[2].endswith(f"/{object_name}")
+    key = upload.args[2]
+    assert key.endswith(f"/{object_name}")
     disposition = upload.kwargs["ExtraArgs"]["ContentDisposition"]
     assert disposition.isascii()
     assert disposition.startswith(f'attachment; filename="{fallback}"; ')
     assert unquote(disposition.split("filename*=UTF-8''", 1)[1]) == download_name
     with engine.connect() as conn:
         assert conn.scalar(select(m.ConversationExportArtifact.file_name)) == download_name
+        assert conn.scalar(select(m.ConversationExportObject.s3_key)) == key
 
 
 @pytest.mark.parametrize("change", ["soft_delete", "hard_delete", "redact"])
@@ -438,7 +449,7 @@ def test_change_during_upload_discards_private_object(engine, monkeypatch, chang
         "export_worker.__main__.capture",
         Mock(
             return_value={
-                "title": "Activity",
+                "title": "Community priorities",
                 "computedAt": "2026-12-08T19:00:00+00:00",
                 "activityId": "activity",
             }
@@ -461,7 +472,7 @@ def test_change_during_upload_discards_private_object(engine, monkeypatch, chang
 
     store = Mock()
     store.upload_file.side_effect = change_during_upload
-    run_job(engine, replica=None, job=job, s3=store, bucket="private")
+    run_job(engine, replica=None, job=job, s3=store, bucket="private", region="eu-west-1")
     key = store.upload_file.call_args.args[2]
     store.delete_object.assert_called_once_with(Bucket="private", Key=key)
     with engine.begin() as conn:
@@ -478,5 +489,9 @@ def test_change_during_upload_discards_private_object(engine, monkeypatch, chang
     retry = claim(engine)
     assert isinstance(retry, Job)
     assert retry.snapshot_id == job.snapshot_id and retry.token != job.token
+    assert retry.input_mode == job.input_mode == m.AnalysisInputMode.closing
     assert retry.disclosure_revision == 1 and retry.attempt == job.attempt
-    publish(engine, job=retry, key="rerendered", filename="activity.xlsx", size=1)
+    store.upload_file.side_effect = None
+    run_job(engine, replica=None, job=retry, s3=store, bucket="private", region="eu-west-1")
+    with engine.connect() as conn:
+        assert conn.scalar(select(m.ConversationExportRequest.status)) == "completed"

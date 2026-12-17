@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib.util import find_spec
 from typing import Self
 
 from pydantic import AliasChoices, AnyUrl, Field, TypeAdapter, field_validator, model_validator
@@ -127,6 +128,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_provider_config(self) -> Self:
+        if (
+            self.agora_dev_mode
+            and find_spec("content_translation_worker.simulated_translation") is None
+        ):
+            raise ValueError("Development mode is unavailable in the release worker")
+        if self.translation_provider is ContentTranslationProvider.SIMULATED and (
+            not self.agora_dev_mode or self.google_application_credentials_path is not None
+        ):
+            raise ValueError(
+                "Simulated translation requires development mode without Google credentials"
+            )
         if self.heartbeat_interval_seconds >= self.lease_ttl_seconds:
             raise ValueError("heartbeat interval must be shorter than the lease TTL")
         if self.retry_initial_seconds > self.retry_maximum_seconds:

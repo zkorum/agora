@@ -5,20 +5,28 @@ import signal
 import sys
 import time
 import uuid
+from itertools import cycle
 from typing import TYPE_CHECKING, Protocol, TypeGuard
 
 import valkey as valkey_lib
 from pydantic import ValidationError
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from valkey.exceptions import ValkeyError
 
 from content_translation_worker.config import Settings
 from content_translation_worker.db import (
+    EAGER_VISIBLE_PRIORITY_RANK,
     claim_content_translation_work,
     recover_expired_leases,
     retry_failed_eager_work,
+)
+from content_translation_worker.generated_diagnostics import (
+    FailureStreak,
+    error_summary,
+    worker_boundary,
 )
 from content_translation_worker.processing import process_claimed_work
 from content_translation_worker.translation import (
@@ -27,19 +35,28 @@ from content_translation_worker.translation import (
 from content_translation_worker.translation_service import build_content_translation_service
 from content_translation_worker.valkey_client import (
     ContentTranslationValkey,
+    clear_claimed_wakeups,
     zpopmin_batch,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from psycopg import Connection
     from sqlalchemy.engine import Engine
 
     from content_translation_worker.models import ClaimedContentTranslationWork
 
 
 class ValkeyFromUrl(Protocol):
-    def __call__(self, url: str, *, decode_responses: bool) -> object: ...
+    def __call__(
+        self,
+        url: str,
+        *,
+        decode_responses: bool,
+        socket_connect_timeout: float,
+        socket_timeout: float,
+    ) -> object: ...
 
 
 class Closable(Protocol):
@@ -69,6 +86,11 @@ def _sleep_before_retry(seconds: float) -> None:
         if remaining <= 0:
             return
         time.sleep(min(0.5, remaining))
+
+
+def _set_session_utc(connection: Connection[tuple[object, ...]], _record: object) -> None:
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TIME ZONE 'UTC'")
 
 
 def _create_engine_with_retry(
@@ -115,6 +137,7 @@ def _create_engine_with_retry(
                 pool_timeout=10,
                 hide_parameters=True,
             )
+            event.listen(engine, "connect", _set_session_utc)
             with engine.connect() as connection:
                 connection.execute(select(1))
             log.info("[Worker] PostgreSQL %s connection verified", role)
@@ -123,9 +146,9 @@ def _create_engine_with_retry(
             if engine is not None:
                 engine.dispose()
             log.warning(
-                "[Worker] PostgreSQL %s unavailable errorType=%s; retrying in %.1fs",
+                "[Worker] PostgreSQL %s unavailable %s; retrying in %.1fs",
                 role,
-                type(error).__name__,
+                error_summary(error),
                 retry_interval_seconds,
             )
             _sleep_before_retry(retry_interval_seconds)
@@ -137,7 +160,10 @@ def _connect_to_valkey_with_retry(settings: Settings) -> ContentTranslationValke
     while _running:
         vk: object | None = None
         try:
-            vk = _get_valkey_from_url()(valkey_url, decode_responses=True)
+            # Wakeup cleanup runs after claim commit, before the first heartbeat.
+            vk = _get_valkey_from_url()(
+                valkey_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+            )
             if not _is_content_translation_valkey(vk):
                 msg = "Valkey client does not expose required synchronous methods"
                 raise TypeError(msg)
@@ -146,8 +172,8 @@ def _connect_to_valkey_with_retry(settings: Settings) -> ContentTranslationValke
             return vk
         except Exception as error:
             log.warning(
-                "[Worker] Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "[Worker] Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 settings.valkey_retry_interval_seconds,
             )
             if _is_closable(vk):
@@ -174,19 +200,23 @@ def create_work_poller(
     settings: Settings,
     worker_id: str,
 ) -> Callable[[], ClaimedContentTranslationWork | None]:
-    last_reconcile = time.monotonic() - settings.reconcile_interval_seconds
-    last_retry = time.monotonic() - settings.retry_initial_seconds
+    next_reconcile = next_retry = time.monotonic()
+    wakeups = FailureStreak(log, "translation_wakeup")
+    # Alternate wakeups with indexed FIFO scans. Give interactive work two turns
+    # per round, but service both lower ranks even under continuous demand.
+    ranks = cycle((0, None, EAGER_VISIBLE_PRIORITY_RANK, None, 0, None, 2, None))
 
     def poll() -> ClaimedContentTranslationWork | None:
-        nonlocal last_reconcile, last_retry
+        nonlocal next_reconcile, next_retry
         now = time.monotonic()
-        if now - last_reconcile >= settings.reconcile_interval_seconds:
+        if now >= next_reconcile:
             with Session(engine) as session, session.begin():
-                recovered = recover_expired_leases(session)
+                recovered = recover_expired_leases(session, limit=settings.batch_size)
             if recovered:
                 log.info("[Worker] Recovered %d expired lease(s)", recovered)
-            last_reconcile = now
-        if now - last_retry >= settings.retry_initial_seconds:
+            if recovered < settings.batch_size:
+                next_reconcile = now + settings.reconcile_interval_seconds
+        if now >= next_retry:
             with Session(engine) as session, session.begin():
                 retried = retry_failed_eager_work(
                     session,
@@ -196,19 +226,28 @@ def create_work_poller(
                 )
             if retried:
                 log.info("[Worker] Retrying %d failed eager work item(s)", retried)
-            last_retry = now
+            if retried < settings.batch_size:
+                next_retry = now + settings.retry_initial_seconds
 
-        work_ids = [item.work_id for item in zpopmin_batch(vk, count=1)]
+        rank = next(ranks)
+        work_ids: list[int] = []
+        if rank is None:
+            try:
+                work_ids = [item.work_id for item in zpopmin_batch(vk, count=1)]
+                wakeups.succeeded()
+            except ValkeyError as error:
+                wakeups.failed(error)
         with Session(engine) as session, session.begin():
             claim = claim_content_translation_work(
                 session,
                 worker_id=worker_id,
-                work_ids=work_ids if work_ids else None,
+                work_ids=work_ids or None,
+                priority_rank=rank,
                 candidate_limit=settings.batch_size,
                 lease_ttl_seconds=settings.lease_ttl_seconds,
             )
-            if claim is None and work_ids:
-                # A stale wakeup must not delay other durable database work.
+            if claim is None and (work_ids or rank is not None):
+                # Neither a stale wakeup nor an empty rank should cause an idle sleep.
                 claim = claim_content_translation_work(
                     session,
                     worker_id=worker_id,
@@ -216,7 +255,13 @@ def create_work_poller(
                     candidate_limit=settings.batch_size,
                     lease_ttl_seconds=settings.lease_ttl_seconds,
                 )
-            return claim
+        if claim is not None and (claim.id not in work_ids or len(claim.work_ids) > 1):
+            # Retire only hints for the committed lease, never pop an unrelated job.
+            try:
+                clear_claimed_wakeups(vk, work_ids=claim.work_ids)
+            except ValkeyError as error:
+                log.warning("[Worker] Wakeup cleanup failed %s", error_summary(error))
+        return claim
 
     return poll
 
@@ -240,7 +285,7 @@ def main() -> int:
     try:
         translation_service = build_content_translation_service(settings)
     except ContentTranslationProviderError as error:
-        log.error("[Worker] Translation provider initialization failed: %s", error)
+        log.error("[Worker] Translation provider initialization failed: %s", error_summary(error))
         return 1
 
     vk = _connect_to_valkey_with_retry(settings)
@@ -256,12 +301,11 @@ def main() -> int:
         vk.close()
         return 0
 
-    poll_work = create_work_poller(
-        engine=primary_engine, vk=vk, settings=settings, worker_id=worker_id
-    )
-    log.info("[Worker] Ready")
-
     try:
+        poll_work = create_work_poller(
+            engine=primary_engine, vk=vk, settings=settings, worker_id=worker_id
+        )
+        log.info("[Worker] Ready")
         while _running:
             try:
                 claim = poll_work()
@@ -269,7 +313,7 @@ def main() -> int:
                     _sleep_before_retry(settings.poll_interval_seconds)
                     continue
 
-                log.info(
+                log.debug(
                     "[Worker] Processing translation work_id=%d source_kind=%s "
                     "target_language=%s conversationSlugId=%s",
                     claim.id,
@@ -293,8 +337,8 @@ def main() -> int:
                 )
             except SQLAlchemyError as error:
                 log.error(
-                    "[Worker] Database operation failed errorType=%s; retrying in %.1fs",
-                    type(error).__name__,
+                    "[Worker] Database operation failed %s; retrying in %.1fs",
+                    error_summary(error),
                     settings.db_retry_interval_seconds,
                 )
                 _sleep_before_retry(settings.db_retry_interval_seconds)
@@ -310,6 +354,7 @@ def _is_content_translation_valkey(value: object) -> TypeGuard[ContentTranslatio
     return (
         callable(getattr(value, "zpopmin", None))
         and callable(getattr(value, "zadd", None))
+        and callable(getattr(value, "zrem", None))
         and callable(getattr(value, "zcard", None))
         and callable(getattr(value, "ping", None))
         and callable(getattr(value, "close", None))
@@ -333,4 +378,5 @@ def _is_valkey_from_url(value: object) -> TypeGuard[ValkeyFromUrl]:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with worker_boundary():
+        sys.exit(main())

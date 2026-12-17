@@ -45,7 +45,10 @@ export function useBackendProjectPageApi() {
     request: FetchProjectPageRequest;
     authenticated: boolean;
   }): Promise<FetchProjectPageResponse> {
-    const params = Dto.fetchProjectPageRequest.parse(request);
+    const params = Dto.fetchProjectPageRequest.parse({
+      ...request,
+      polisAndBwsOnly: true,
+    });
     const response = await postWithOptionalAuth({
       url: "/api/v1/project/page/fetch",
       params,
@@ -61,7 +64,10 @@ export function useBackendProjectPageApi() {
     request: FetchProjectPageActivitiesRequest;
     authenticated: boolean;
   }): Promise<FetchProjectPageActivitiesResponse> {
-    const params = Dto.fetchProjectPageActivitiesRequest.parse(request);
+    const params = Dto.fetchProjectPageActivitiesRequest.parse({
+      ...request,
+      polisAndBwsOnly: true,
+    });
     const response = await postWithOptionalAuth({
       url: "/api/v1/project/page/activities/fetch",
       params,
@@ -77,7 +83,10 @@ export function useBackendProjectPageApi() {
     request: FetchProjectConversationPageRequest;
     authenticated: boolean;
   }): Promise<FetchProjectConversationPageResponse> {
-    const params = Dto.fetchProjectConversationPageRequest.parse(request);
+    const params = Dto.fetchProjectConversationPageRequest.parse({
+      ...request,
+      polisAndBwsOnly: true,
+    });
     const response = await postWithOptionalAuth({
       url: "/api/v1/project/conversation/fetch",
       params,

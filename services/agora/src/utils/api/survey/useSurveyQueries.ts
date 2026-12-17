@@ -10,20 +10,19 @@ import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type {
   SurveyAnswerSaveRequest,
   SurveyFormSnapshot,
+  SurveyResponseWithdrawRequest,
 } from "src/shared/types/dto";
 import type {
   AnalysisView,
   SurveyAnswerDraft,
   SurveyConfig,
 } from "src/shared/types/zod";
-import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
 import { useLanguageStore } from "src/stores/language";
 import {
   getSurveyFormQueryKey,
   getSurveyStatusQueryKey,
 } from "src/utils/query/conversationQueryKeys";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
-import { buildSurveyAnswerSubmission } from "src/utils/survey/answer";
 import { useNotify } from "src/utils/ui/notify";
 import { computed, type MaybeRefOrGetter, toValue, watch } from "vue";
 
@@ -231,16 +230,12 @@ export function useSurveyResultsAggregatedQuery({
       displayLanguage,
       computed(() => [...spokenLanguages.value].sort()),
     ],
-    queryFn: async () => {
-      const response = await fetchSurveyResultsAggregated({
+    queryFn: () =>
+      fetchSurveyResultsAggregated({
         conversationSlugId: toValue(conversationSlugId),
         analysisView: toValue(analysisView),
         checkpointViewSnapshotId: toValue(checkpointViewSnapshotId),
-      });
-      if (response.status !== "success")
-        throw new Error("Failed to load survey results");
-      return response.data;
-    },
+      }),
     enabled: computed(
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
     ),
@@ -289,7 +284,6 @@ export function useSurveyAnswerSaveMutation({
   conversationSlugId: MaybeRefOrGetter<string>;
 }) {
   const { saveSurveyAnswer } = useBackendSurveyApi();
-  const onboarding = useConversationOnboardingStore();
   const writes = useSurveyWriteContext(conversationSlugId);
   const mutation = useMutation({
     scope: writes.scope,
@@ -302,13 +296,6 @@ export function useSurveyAnswerSaveMutation({
       const response = await saveSurveyAnswer({
         ...answer,
         conversationSlugId: context.conversationSlugId,
-        answer:
-          answer.answer === null
-            ? null
-            : buildSurveyAnswerSubmission(answer.answer),
-        skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(
-          context.conversationSlugId
-        ),
         isCurrent: context.isViewerCurrent,
       });
       if (response.status === "cancelled") return undefined;
@@ -342,22 +329,22 @@ export function useSurveyWithdrawMutation({
   conversationSlugId: MaybeRefOrGetter<string>;
 }) {
   const { withdrawSurveyResponse } = useBackendSurveyApi();
-  const onboarding = useConversationOnboardingStore();
   const writes = useSurveyWriteContext(conversationSlugId);
   const mutation = useMutation({
     scope: writes.scope,
     mutationKey: writes.mutationKey,
     mutationFn: async ({
       context,
+      expectedForm,
     }: {
       context: ReturnType<typeof writes.capture>;
+      expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>;
     }) => {
       if (!context.isViewerCurrent()) return undefined;
       const response = await withdrawSurveyResponse({
+        projectId: context.projectOnlyId,
         conversationSlugId: context.conversationSlugId,
-        skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(
-          context.conversationSlugId
-        ),
+        expectedForm,
         isCurrent: context.isViewerCurrent,
       });
       if (response.status === "cancelled") return undefined;
@@ -369,10 +356,12 @@ export function useSurveyWithdrawMutation({
       writes.reconcile({ response, context }),
     retry: false,
   });
-  async function mutateAsync() {
+  async function mutateAsync(
+    expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>
+  ) {
     const context = writes.capture();
     try {
-      const response = await mutation.mutateAsync({ context });
+      const response = await mutation.mutateAsync({ context, expectedForm });
       return writes.present({ response, context });
     } catch (error) {
       if (!context.isScreenCurrent() || !context.isViewerCurrent())

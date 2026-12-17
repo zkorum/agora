@@ -207,6 +207,7 @@ const surveyFillSuccessRate = new Rate("survey_fill_success_rate");
 
 // Test configuration - each VU executes one user flow.
 export const options = {
+    maxRedirects: 0,
     scenarios: {
         sequential_users: {
             executor: "shared-iterations",
@@ -302,7 +303,6 @@ interface FillSurveyResult {
     justCompleted: boolean;
     status?: string;
     skipReason?: string;
-    isOptional?: boolean;
     canParticipate?: boolean;
     error?: string;
 }
@@ -316,82 +316,30 @@ function buildSurveyAnswer({
 }):
     | { success: true; answer: SurveyAnswerSubmission }
     | { success: false; error: string } {
-    switch (question.questionType) {
-        case "choice": {
-            const optionSlugIds = [...question.options]
-                .sort((a, b) => a.displayOrder - b.displayOrder)
-                .map((option) => option.optionSlugId);
-            const selectionCount = Math.max(
-                question.constraints.minSelections,
-                1,
-            );
-            if (optionSlugIds.length < selectionCount) {
-                return {
-                    success: false,
-                    error: "Survey choice question has too few options",
-                };
-            }
-
-            const startIndex = iterationIndex % optionSlugIds.length;
-            const selectedOptionSlugIds = Array.from(
-                { length: selectionCount },
-                (_, index) =>
-                    optionSlugIds[(startIndex + index) % optionSlugIds.length],
-            );
-            return {
-                success: true,
-                answer: {
-                    questionType: "choice",
-                    optionSlugIds: selectedOptionSlugIds,
-                },
-            };
-        }
-        case "free_text": {
-            if (question.constraints.inputMode === "integer") {
-                if (
-                    question.constraints.maxValue !== undefined &&
-                    question.constraints.maxValue <
-                        question.constraints.minValue
-                ) {
-                    return {
-                        success: false,
-                        error: "Survey integer question has invalid bounds",
-                    };
-                }
-
-                return {
-                    success: true,
-                    answer: {
-                        questionType: "free_text",
-                        textValueHtml: String(question.constraints.minValue),
-                    },
-                };
-            }
-
-            const minPlainTextLength = Math.max(
-                question.constraints.minPlainTextLength ?? 1,
-                1,
-            );
-            const maxAllowedLength = Math.min(
-                question.constraints.maxPlainTextLength,
-                question.constraints.maxHtmlLength,
-            );
-            if (maxAllowedLength < minPlainTextLength) {
-                return {
-                    success: false,
-                    error: "Survey free-text question has impossible length bounds",
-                };
-            }
-
-            return {
-                success: true,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "x".repeat(minPlainTextLength),
-                },
-            };
-        }
+    const optionSlugIds = [...question.options]
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map((option) => option.optionSlugId);
+    const selectionCount = Math.max(question.constraints.minSelections, 1);
+    if (optionSlugIds.length < selectionCount) {
+        return {
+            success: false,
+            error: "Survey choice question has too few options",
+        };
     }
+
+    const startIndex = iterationIndex % optionSlugIds.length;
+    const selectedOptionSlugIds = Array.from(
+        { length: selectionCount },
+        (_, index) =>
+            optionSlugIds[(startIndex + index) % optionSlugIds.length],
+    );
+    return {
+        success: true,
+        answer: {
+            questionType: "choice",
+            optionSlugIds: selectedOptionSlugIds,
+        },
+    };
 }
 
 async function fillSurveyForConversation({
@@ -422,7 +370,6 @@ async function fillSurveyForConversation({
             justCompleted: false,
             status: "no_survey",
             skipReason: "no_survey",
-            isOptional: false,
             canParticipate: true,
         };
     }
@@ -473,7 +420,6 @@ async function fillSurveyForConversation({
         metadata: {
             hasSurvey: surveyGate.hasSurvey,
             status: surveyGate.status,
-            isOptional: surveyGate.isOptional,
             canParticipate: surveyGate.canParticipate,
         },
     });
@@ -500,7 +446,6 @@ async function fillSurveyForConversation({
             justCompleted: false,
             status: surveyGate.status,
             skipReason,
-            isOptional: surveyGate.isOptional,
             canParticipate: surveyGate.canParticipate,
         };
     }
@@ -520,7 +465,6 @@ async function fillSurveyForConversation({
                 responseTime,
                 justCompleted,
                 status: surveyGate.status,
-                isOptional: surveyGate.isOptional,
                 canParticipate: surveyGate.canParticipate,
                 error: answerResult.error,
             };
@@ -549,7 +493,6 @@ async function fillSurveyForConversation({
                 responseTime,
                 justCompleted,
                 status: surveyGate.status,
-                isOptional: surveyGate.isOptional,
                 canParticipate: surveyGate.canParticipate,
                 error: saveResult.error,
             };
@@ -588,7 +531,6 @@ async function fillSurveyForConversation({
         responseTime,
         justCompleted,
         status: surveyGate.status,
-        isOptional: surveyGate.isOptional,
         canParticipate: surveyGate.canParticipate,
     };
 }
@@ -621,7 +563,6 @@ function recordSurveyFillResult({
                 status: result.status ?? null,
                 skipReason: result.skipReason ?? null,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });
@@ -649,7 +590,6 @@ function recordSurveyFillResult({
                 status: result.status ?? null,
                 justCompleted: result.justCompleted,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });
@@ -671,7 +611,6 @@ function recordSurveyFillResult({
             metadata: {
                 status: result.status ?? null,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });
@@ -711,12 +650,6 @@ export function setup(): ScenarioSetupData {
             );
         }
 
-        if (metadataResult.requiresEventTicket !== undefined) {
-            throw new Error(
-                `Conversation ${conversationSlugId} requires event ticket ${metadataResult.requiresEventTicket}. Scenario 1 cannot satisfy event-ticket participation gates.`,
-            );
-        }
-
         conversations.push({
             conversationSlugId,
             hasSurvey: metadataResult.hasSurvey,
@@ -731,7 +664,6 @@ export function setup(): ScenarioSetupData {
             metadata: {
                 participationMode: metadataResult.participationMode,
                 hasSurvey: metadataResult.hasSurvey,
-                requiresEventTicket: null,
             },
         });
     }

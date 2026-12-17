@@ -76,10 +76,10 @@ const opinion: DisplayedOpinionItem = {
   sourceLanguageCode: "en",
   createdAt: new Date(),
   updatedAt: new Date(),
-  numParticipants: 0,
+  numParticipants: 1,
   numAgrees: 0,
   numDisagrees: 0,
-  numPasses: 0,
+  numPasses: 1,
   isSeed: false,
   moderation: { status: "unmoderated" },
   displayContent: {
@@ -204,6 +204,7 @@ function mountActionBar() {
           postSlugId: "conversation",
           votingUtilities: {
             userVotes: voting.userVotes.value,
+            requestWithdrawal: undefined,
             castVote: voting.castVote,
           },
           onViewAnalysis: () => undefined,
@@ -238,7 +239,7 @@ describe("immediate last-choice-wins voting", () => {
     "account_required",
     "strong_verification_required",
     "email_verification_required",
-    "event_ticket_required",
+    "email_update_choice_required",
   ] as const)(
     "rolls back a backend %s rejection before opening onboarding",
     async (reason) => {
@@ -299,7 +300,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 1,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.castVote).toHaveBeenCalledTimes(1);
 
@@ -416,7 +417,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(replacement.counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 1,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
@@ -435,7 +436,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.notify).not.toHaveBeenCalled();
   });
@@ -459,7 +460,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 1,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.notify).not.toHaveBeenCalled();
   });
@@ -545,7 +546,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
@@ -568,7 +569,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 1,
-      numPasses: 0,
+      numPasses: 1,
     });
   });
 
@@ -588,7 +589,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(
       mocks.castVote.mock.calls.map(([request]) => request.votingAction)
@@ -634,7 +635,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 0,
       numDisagrees: 0,
-      numPasses: 1,
+      numPasses: 2,
     });
     expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
@@ -787,7 +788,7 @@ describe("immediate last-choice-wins voting", () => {
     expect(counts()?.[0]).toEqual({
       numAgrees: 1,
       numDisagrees: 0,
-      numPasses: 0,
+      numPasses: 1,
     });
     expect(mocks.notify).toHaveBeenCalledExactlyOnceWith(
       "voteSavedSessionRefreshFailed"

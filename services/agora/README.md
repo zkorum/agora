@@ -1,4 +1,7 @@
-# Agora (@zkorum/agora-app)
+# Legacy Vue/Quasar application (`@zkorum/agora-app`)
+
+Use the [SvelteKit application](../app/README.md) for new frontend development.
+This service maintains the legacy client, including the published legal pages.
 
 ## Prepare the dependencies
 
@@ -55,8 +58,8 @@ and [MDN object-fit](https://developer.mozilla.org/en-US/docs/Web/CSS/object-fit
 
 ## Conversation indexing and browser translation
 
-Unlisted conversations (`isIndexed: false`) are excluded from search engines with
-`X-Robots-Tag: noindex, nofollow` on their HTML responses. The application nginx
+Conversations with effective `isIndexed: false` tell crawlers not to index their
+HTML responses via `X-Robots-Tag: noindex, nofollow`. The application nginx
 uses an internal POST subrequest to the API's `/api/v1/conversation/indexing`
 endpoint. Only a successful HTTP 200 response with an explicit
 `X-Conversation-Indexing: index` header permits indexing. The value must be exactly
@@ -78,6 +81,11 @@ independently. Until the API endpoint is available, conversation HTML defaults t
 noindex. Actual content authorization remains enforced by the API. This covers
 conversation subroutes and project-scoped URLs, including alternate-case paths.
 Conversation slug IDs retain their original case.
+
+An activity is eligible for indexing only when its project is listed and the
+activity has not opted out. Project HTML uses the same fail-closed lookup via
+`/api/v1/project/indexing` and `X-Project-Indexing`. Neither lookup gates direct
+links or grants participant access.
 
 `ConversationPageMetadata.vue`, mounted at the application root, passively
 observes the active conversation's shared query without initiating requests and
@@ -114,7 +122,16 @@ Copy `env.example` to create your local environment files:
 cp env.example .env.dev
 ```
 
-Edit the files with your configuration values. Environment variables are accessed via the typed `processEnv` export, which wraps `import.meta.env` at runtime.
+Edit the files with your configuration values. The typed `processEnv` export reads the values injected by Quasar at build time.
+
+Project, organization and conversation deletion reviews open in SvelteKit in a
+new tab. Set `VITE_MANAGEMENT_ORIGIN` to the SvelteKit origin serving the **same
+API** for custom deployments. Use a bare HTTPS origin without a trailing slash;
+local development also accepts HTTP on loopback. The defaults are
+`http://localhost:5173` in development or with a loopback API,
+`https://staging.agoracitizen.network` on staging, and
+`https://www.agoracitizen.network` in production. Run `make dev-app` alongside
+`make dev-legacy` locally. Users may need to sign in again on the other origin.
 
 **Build Process**:
 
@@ -159,7 +176,7 @@ Environment variables are validated using a multi-layer approach:
    - Env object generated dynamically from schema keys (line 247-249)
 
 4. **Runtime Access** ([src/utils/processEnv.ts](src/utils/processEnv.ts)):
-   - Exported `processEnv` object casts `import.meta.env` to `ProcessEnv` type
+   - Explicit `process.env.KEY` reads keep staging and production values separate
    - Provides typed access to environment variables in browser runtime
    - No validation at import time (validation already completed at build time)
 
@@ -168,9 +185,9 @@ For full documentation including variable descriptions and validation rules, see
 ## Start the app in development mode (hot-code reloading, error reporting, etc.)
 
 Start the app with:
-`pnpm dev` in the `services/agora` directory or running `make dev-app` at the root of this project.
+`pnpm dev` in `services/agora` or `make dev-legacy` at the repository root.
 
-`make dev-app` captures Quasar dev-server output in `.local/logs/latest/agora.log`. In dev mode, the frontend also forwards browser console calls, runtime errors, unhandled promise rejections, and route changes to `.local/logs/latest/agora-browser.jsonl` through the `devBrowserLogger` boot file. Use `logBrowserEvent` from `src/utils/devLogger.ts` for additional structured browser events while debugging.
+`make dev-legacy` captures Quasar dev-server output in `.local/logs/latest/agora.log`. In dev mode, the frontend also forwards browser console calls, runtime errors, unhandled promise rejections, and route changes to `.local/logs/latest/agora-browser.jsonl` through the `devBrowserLogger` boot file. Use `logBrowserEvent` from `src/utils/devLogger.ts` for additional structured browser events while debugging.
 
 Direct `pnpm dev` still works, but it does not create durable log files unless you wrap it with `scripts/dev-log-runner.mjs` from the repository root.
 
@@ -213,6 +230,8 @@ The legacy path is generated only by production builds. Browser compatibility mu
 Keystore operations prefer the native Web Locks API for cross-tab coordination. Supported browsers without Web Locks use the maintained `browser-tabs-lock` fallback without modifying browser globals.
 
 First-party frontend UUID generation uses Quasar's `uid()` helper with native WebCrypto, so these flows do not require the newer `crypto.randomUUID()` API. This covers draft correlation and client-generated idempotency keys. UUID validation still uses the shared Zod schemas.
+
+Startup loads FormatJS only when Segmenter is missing, preserving native locale prerequisites. Vite transpiles these lazy chunks; build scripts check all legacy bundles for ES2016 syntax. ESLint blocks direct UUID/Segmenter access outside approved boundaries; `pnpm lint:compat` audits frontend and canonical shared code for other compatibility gaps as warnings.
 
 ## Logos
 
@@ -271,9 +290,7 @@ Generate the actual icons:
 
 ## License
 
-[MPL-2.0](./COPYING) - See [COPYING-README.md](../../COPYING-README.md) for details.
-
-This frontend is intended to become the basis of a cross-platform app, including distribution through Apple's App Store. It remains MPL-2.0 because [Apple's distribution terms](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) have historically conflicted with GPL-family restrictions on additional terms ([FSF analysis](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement), [VLC precedent](https://www-test.videolan.org/news/2011-01-09-vlc-for-ios-removed-from-the-appstore/)); MPL keeps file-level copyleft while allowing compatible executable distribution ([Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)).
+[GPL-3.0-only](COPYING). See the [repository license guide](../../COPYING-README.md).
 
 ## Country Flags
 

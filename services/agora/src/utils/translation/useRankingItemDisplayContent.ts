@@ -10,8 +10,8 @@ import {
   isRequestedTranslationPreviewCurrent,
 } from "./contentTranslation";
 import {
+  getRankingItemDisplayHtml,
   resolveRankingItemDisplayedContent,
-  resolveRankingItemDisplayText,
 } from "./rankingItemDisplayText";
 import {
   type RankingItemContentTranslationPreview,
@@ -22,10 +22,12 @@ export function useRankingItemDisplayContent({
   conversationSlugId,
   itemSlugId,
   displayContent,
+  followPendingServerTranslation = true,
 }: {
   conversationSlugId: MaybeRefOrGetter<string>;
   itemSlugId: MaybeRefOrGetter<string | undefined>;
   displayContent: MaybeRefOrGetter<RankingItemDisplayedContent | undefined>;
+  followPendingServerTranslation?: MaybeRefOrGetter<boolean>;
 }) {
   const { displayLanguage, spokenLanguages } = storeToRefs(useLanguageStore());
   const requestedTranslationSourceVersion = ref<string | undefined>();
@@ -44,6 +46,7 @@ export function useRankingItemDisplayContent({
   const pendingServerTranslationMode = computed<
     ContentTranslationDisplayMode | undefined
   >(() => {
+    if (!toValue(followPendingServerTranslation)) return undefined;
     const translationControl = toValue(displayContent)?.translationControl;
     if (
       translationControl === undefined ||
@@ -139,14 +142,6 @@ export function useRankingItemDisplayContent({
     () => requestedTranslationPreview.value ?? initialTranslationPreview.value
   );
 
-  const displayedText = computed(() =>
-    resolveRankingItemDisplayText({
-      displayContent: toValue(displayContent),
-      translationPreview: translationPreview.value,
-    })
-  );
-  const displayedTitle = computed(() => displayedText.value.title);
-  const displayedBody = computed(() => displayedText.value.body ?? "");
   const resolvedDisplayContent = computed(() => {
     const currentDisplayContent = toValue(displayContent);
     if (currentDisplayContent === undefined) {
@@ -180,8 +175,9 @@ export function useRankingItemDisplayContent({
   );
 
   return {
-    displayedTitle,
-    displayedBody,
+    displayedHtml: computed(() =>
+      getRankingItemDisplayHtml(resolvedDisplayContent.value)
+    ),
     resolvedDisplayContent,
     translationPreview,
     setTranslationMode,

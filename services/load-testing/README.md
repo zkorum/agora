@@ -1,19 +1,162 @@
-# Load Testing for Agora Guest Voting and Ranking
+# Agora participation simulation and load testing
 
-k6 load testing infrastructure for stress testing guest voting and ranking scenarios with real-time monitoring.
+## Disposable workshop
+
+From the repository root, use one of these commands. Each invocation owns a
+fresh PostgreSQL database and Valkey container, applies Flyway, and starts
+Fastify, math-updater, scoring and credit voting locally. The workers run
+their normal numerical algorithms. With `DESCRIPTIONS` enabled, install the
+editable environments for both `ai-description-retry-worker` and
+`description-translation-retry-worker` too. They process later requests for
+group descriptions and translations after math-updater's first pass.
+Content translation and Email Updates are
+opt-in. There is no database URL, remote target or shared-stack cleanup option.
+Run on your machine or inside a [private staging sandbox](#private-staging-sandbox).
+The launcher rejects staging and production `NODE_ENV` values.
+
+```sh
+make sim-empty                            # Svelte + Fastify, no fixtures
+make sim                                  # inspect a populated workshop
+make sim PRESET=moderation PAUSE=1         # watch a submission and Move
+make sim-check PRESET=workshop FAULT=lost-reply CLOSE_QV=true
+make sim-check PRESET=analysis TRANSLATION=success DESCRIPTIONS=retryable_error_then_success
+make sim-check METHOD=gathering GENERATION=retry-then-success EMAIL_UPDATES=success
+make sim-check PRESET=workshop PEOPLE=2 EMAIL_UPDATES=retryable_rejected_then_success
+make sim-check METHOD=qv ACCOUNTS=phone TURNSTILE=reject-then-success
+make sim-check METHOD=gathering ACCOUNTS=phone TURNSTILE=success GENERATION=success
+make sim-load PRESET=analysis VUS=8 RATE=2
+make sim-load METHOD=mapping PEOPLE=50 VUS=5 STEPS=6
+make sim-load METHOD=qv PEOPLE=20 VUS=10 RATE=2 CLOSE_QV=true
+make sim-load PROJECTS=2 PEOPLE=10 SCOPE=all ACCOUNTS=true
+```
+
+Use the service development prerequisites: Node 26, pnpm, installed dependencies
+and generated code in `app`, `api` and `load-testing`, a built API email renderer
+(`pnpm --dir services/api email:build`), and the workers' editable `.venv`s.
+For Email Updates install its worker dependencies and run
+`pnpm --dir services/conversation-email-update-worker email:build` too.
+Load runs also need k6 with WebCrypto. Start local Podman (or set `ENGINE=docker`)
+with `docker.io/library/postgres:16-alpine`, `docker.io/valkey/valkey:8-alpine`
+and `docker.io/flyway/flyway:latest` available locally. Images are never pulled
+automatically. Flyway applies the repository scripts to the new container only.
+
+**Interactive use.** Follow the printed Svelte links. For a fresh registration,
+use `fresh@example.org` or `+12025550123` in the normal sign-in dialog. For an
+existing account use `owner@example.org` (then `owner2@example.org`, etc.) or
+`river0@example.org` with `ACCOUNTS=true` or `+12025550100` with `ACCOUNTS=phone`.
+Workshop OTP requests accept only `@example.org` and `+12025550100` through
+`+12025550199`. Read the current OTP with the
+printed command, substituting the exact lowercase email or E.164 number.
+The CLI consumes the private delivery file; normal cooldowns and expiration
+apply. Use independent browser profiles to exercise separate devices.
+Ctrl+C stops the foreground stack. Checks and load tests stop automatically.
+
+**Configuration.** `PRESET=showcase` defaults to one project, all five
+activities, one required project survey, five guests and three steps.
+`workshop` links Mapping statements to QV, uses accounts and six steps;
+`analysis` uses 20 people and ten steps. It checks Mapping and comparison
+reports for the selected methods and closes QV when present. Gathering is
+verified through persisted responses. For example, `PRESET=analysis METHOD=mapping`
+requires a successful opinion-group result without creating a QV activity.
+`multi-project` visits two projects in
+each of two organizations; `moderation` adds a participant statement and
+verifies a facilitator decision. Explicit options override the preset.
+
+| Option | Meaning |
+|---|---|
+| `METHOD` | `mixed`, `mapping`, `gathering`, `pairwise`, `bws` or `qv` |
+| `PEOPLE`, `SEED` | Distinct devices and reproducible preferences. Keys, IDs, timings and server task order are live. |
+| `PROJECTS`, `ORGANIZATIONS` | Projects per independently provisioned owner, and number of owners |
+| `SCOPE` | `one` concentrates everyone on the first project; `spread` distributes participants round-robin; `all` reuses each identity across every project |
+| `ACCOUNTS`, `SURVEY` | `false` (guest), `true` (email) or `phone` (up to 100 reserved US numbers). `SURVEY=false` omits the required project question. |
+| `STEPS`, `PAUSE` | Up to ten Mapping statements and up to 30 comparisons per activity; seconds to think before activities and between comparisons |
+| `RANKING_STRATEGY` | Reuse the Solidago voter: `cohorts` (default), `polarized`, `unanimous`, `majority`, `noisy` or `sparse`. Preferences follow the same wording across task shuffles. |
+| `LINKED`, `MODERATE`, `CLOSE_QV` | Use a real linked QV draft, exercise Mapping moderation outside k6, or close and wait for QV results |
+| `TRANSLATION`, `DESCRIPTIONS` | `off`, `success`, `retryable_error_then_success`, `retryable_error`, `non_retryable_error`. Translation defaults off; enabling it configures French and provisions dynamic translation. Descriptions default to simulated success when requested. |
+| `DETECTION` | `off` (local detection only), `success` (English) or `error` for the Google fallback when translation is enabled. |
+| `TURNSTILE` | `off`, `success` or `reject-then-success` for phone provisioning in checks and load runs. The latter requires a 403 for a wrong-action token before requesting the OTP. With `GENERATION`, the facilitator also answers the Mapping challenge after HTTP 428. |
+| `EMAIL_UPDATES` | `off`, `success`, `retryable_rejected`, `retryable_rejected_then_success`, `permanent_rejected` or `unknown`. Enables simulated SES/SNS, email-verified participation and consent. Interactive runs leave sending to the facilitator. |
+| `GENERATION` | `success`, `empty`, `slow`, `retry-then-success`, `unknown-outcome`, `always-retry`, `invalid-output`, `truncated` or `permanent-failure`. Explicit selection exercises a linked Mapping draft from the first project's Gathering responses after traffic. Interactive runs also support manual generation (default success). |
+| `FAULT=lost-reply` | Deliberately discard method submission responses and verify outcomes through participant reads. No submission replay. |
+| `VUS`, `RATE` | k6 concurrency and participant starts per second. Zero rate uses bounded shared iterations; a positive rate schedules new arrivals independently of completion. Set `PEOPLE > RATE` to allow a full second of arrivals. |
+
+Interactive media uploads use the AWS SDK against a loopback, memory-only
+image store (128 MiB per run). Project documents and exports are disabled.
+The local Reacher endpoint recognizes `unreachable@example.org`,
+`disposable@example.org` and `outage@example.org` for negative paths.
+Email and SMS codes go to the run's private inbox. The API still issues,
+throttles and verifies them. No cloud credentials are needed.
+
+With `EMAIL_UPDATES` enabled, `sim-check` and `sim-load` prepare an update for
+the first activity in the first project **after participation**. The owner
+checks the audience estimate and sends a test. Only `retryable_rejected_then_success`
+requests a second test after a confirmed rejection. Failed or ambiguous tests
+stop there. On acceptance the owner sends once. The runner checks completion,
+distinct participant deliveries and owner copies, then submits one simulated
+SNS delivery receipt twice and verifies deduplication and worker processing.
+The receipt uses the existing simulator directly, without granting site admin
+rights to the facilitator. It does not exercise AWS signature verification.
+
+**What passes.** Provisioning and key generation run before k6. Each iteration
+uses an independent RSA device, signs real HTTP calls, reads the project,
+honors onboarding and confirms each method. A Mapping confirmation measures
+a batch including polling, not individual vote latency. k6 rejects missed
+arrivals, missing participants and failed requests. After traffic stops the
+runner compares PostgreSQL counts and waits for analysis/scoring generations;
+QV closure checks the published participant count and net units separately.
+Small Mapping runs may legitimately report `insufficient_data`; the `analysis`
+preset also reads facilitator reports for each visited project after traffic.
+It checks Mapping counts, the number and combined size of returned groups,
+labels and summaries in success scenarios, and scored comparison reports
+against the number of confirmed answers. A collapsed grouping can fail the
+check even when the worker marked the generation successful. Explicit AI
+failure scenarios require a matching provider event; retry-then-success must
+recover the same lineage. `GENERATION=truncated` needs at least two people
+visiting the first project.
+
+Ordinary content translation and AI descriptions have separate settings.
+For example, `TRANSLATION=success` adds French to the English project.
+Open the printed Mapping URL with `/fr` before `/conversation` to see prepared
+French labels, or `/de` to exercise on-demand group translation. The simulated
+providers mark the output with its locale; they do not assess language quality.
+See [measuring participation](PERFORMANCE.md#measuring-participation).
+These small local runs
+are correctness checks, not a capacity claim. Start small and compare
+identical configurations while watching the generator as well as the API.
+
+The private run directory contains `settings.json`, `plan.json`, per-service
+logs, `outcomes.json` and, when applicable, `summary.json` (k6), `qv.json`,
+`email.json` and `generation.json`. A failed k6 threshold still produces database outcomes. Device keys
+and captured OTPs are removed on normal shutdown. If the launcher was killed
+abruptly, inspect the `agora.simulation` container label against the run's
+instance ID before removing that run's containers and private directory.
+
+## Private staging sandbox
+
+Use a dedicated, access-restricted machine with the prerequisites above, a
+development checkout, a local container engine and no shared service credentials
+or production network access. The sandbox runs the source stack on that machine.
+It does not connect to a deployed staging API or require public listeners.
+
+1. SSH to the sandbox and run `make sim PRESET=workshop` or `make sim-empty`
+   in the foreground from the repository root.
+2. In a second terminal on your workstation run the printed `ssh -N` command,
+   replacing `<sandbox-host>` with the same SSH destination. It forwards only
+   the Svelte and Fastify loopback ports. Both port numbers must match on the
+   two machines for CORS and signed requests. Restart the workshop if a local
+   port is busy.
+3. Open the printed `127.0.0.1` link locally. Read the OTP in a separate
+   interactive SSH shell on the sandbox as the user running the workshop.
+4. Stop the workshop and tunnel with Ctrl+C. The runner also handles `SIGHUP`
+   when its terminal disconnects. Check the run label after abrupt termination.
+
+Run `make sim-check` and `make sim-load` **on** the sandbox for the same
+isolated datasets without tunneling. Their HTTP timings exclude SSH.
 
 ## Monitoring Setup
 
-This repository provides **two monitoring configurations**:
-
-1. **Local Docker Setup** (this guide) - For local development and testing
-    - Uses docker-compose with Grafana, Prometheus, and postgres-exporter
-    - Monitors local PostgreSQL container
-
-2. **AWS RDS Production** (see AWS RDS Monitoring section below) - For production load testing
-    - Uses AWS RDS Performance Insights
-    - CloudWatch metrics
-    - Different configuration required
+The older focused benchmarks below target an existing **local** installation.
+Their Docker monitoring setup uses Grafana, Prometheus and postgres-exporter.
 
 ---
 
@@ -90,7 +233,7 @@ Precreate each conversation in the UI with:
 
 - Conversation type `ranking`, `rankingMode: "bws"`, and `participationMode: "guest"`.
 - At least 4 active ranking items.
-- No required survey and no event-ticket requirement.
+- No required survey.
 - Open participation and no moderation restrictions (open/unmoderated).
 
 Start the API and scoring worker against the same disposable environment, for example with root `make dev-api` and `make dev-scoring-worker`. Setup validates the fixtures before participant load starts; the scenario does not create them. Keep fixture items and participation settings unchanged during the run.
@@ -180,26 +323,6 @@ docker exec -it postgres_container grep "deadlock" /data/postgres/log/postgresql
 
 ---
 
-## AWS RDS Production Setup
-
-**TODO: AWS RDS monitoring configuration will be added here.**
-
-When load testing against AWS RDS (production), you will need:
-
-- AWS RDS Performance Insights (built-in, needs to be enabled)
-- CloudWatch metrics for RDS
-- Different connection configuration for k6
-- Security group configuration to allow k6 to connect
-
-This section will include:
-
-- How to enable RDS Performance Insights
-- How to view real-time query performance during load tests
-- How to export metrics from RDS Performance Insights
-- How to correlate k6 metrics with RDS metrics
-
----
-
 ## Test Scenarios
 
 ### Scenario 1: Conversation Voting Load
@@ -211,11 +334,13 @@ Tests voting load on one or more conversations:
 - Each user votes on 50-100% of fetched opinions
 - Users occasionally create new opinions while voting
 - Page fetches are mixed in to simulate realistic browsing behavior
-- Requires conversations with `participationMode: "guest"` and no event-ticket requirement. The scenario generates fresh guest identities and does not perform account registration, email verification, or strong verification.
+- Requires conversations with `participationMode: "guest"`. The scenario generates fresh guest identities and does not perform account registration, email verification, or strong verification.
 
 Setup captures survey presence from conversation metadata. Guests skip form requests for conversations without surveys, avoiding expected "Survey not found" 404s in `http_req_failed`; existing surveys are still completed separately by each guest. Skips without requests do not contribute latency samples. Keep survey configuration unchanged during the run. Unexpected HTTP errors, including a form disappearing after setup, remain failures.
 
-Page requests fetch HTML only; k6/http does not execute the frontend SPA or its JavaScript API requests. The scenario generates API traffic separately.
+Page requests fetch HTML only. k6/http does not execute browser JavaScript.
+SvelteKit can make server-side API reads while rendering a conversation, in
+addition to the scenario's own API requests. The legacy Vue shell does not.
 
 **What it tests:**
 
@@ -244,7 +369,7 @@ The scoring worker consumes the Valkey dirty set lightest-first. Dirty-set entri
 Set environment variables when invoking the runner:
 
 - `API_BASE_URL` (default: `http://127.0.0.1:8084`)
-- `FRONTEND_BASE_URL` (default: `http://127.0.0.1:3200`); conversation pages use `/conversation/:slug`.
+- `FRONTEND_BASE_URL` (default: `http://localhost:5173` for SvelteKit); conversation pages use `/conversation/:slug`. For Vue, pass `FRONTEND=vue` to the root `make load-test-scenario1` target or set `FRONTEND_BASE_URL=http://localhost:3200` directly.
 - `OPINION_CREATOR_COUNT` / `ADDITIONAL_VOTERS` (default: 50/50)
 - `LOAD_TEST_VUS` (default: the smaller of total users and 100)
 - `VOTING_PATTERN` (`random` by default; use `clustered` for Opinion Group testing)
@@ -270,11 +395,10 @@ Set these environment variables when invoking either Scenario 2 runner:
 | `RANKING_THINK_TIME_SECONDS`     | `0.5`                      | Think time between participant actions.                               |
 | `RANKING_COOLDOWN_SECONDS`       | `30`                       | Wait before reading final results, not a worker freshness guarantee.  |
 | `RANKING_MAX_DURATION_SECONDS`   | `1800`                     | Deadline per conversation pool; increase for larger/slower workloads. |
-| `RANKING_ALLOW_INSECURE_HTTP`    | `false`                    | Explicit opt-in to unencrypted HTTP outside loopback.                 |
 | `API_BASE_URL`                   | `http://127.0.0.1:8084`    | Existing local API default.                                           |
 | `BACKEND_DID`                    | `did:web:localhost%3A8084` | Must be explicitly set when overriding the API origin.                |
 
-`API_BASE_URL` must be an HTTP(S) origin without credentials, path, query, or fragment; one trailing slash is normalized away. HTTPS is required outside loopback unless `RANKING_ALLOW_INSECURE_HTTP=true` explicitly allows a disposable private-network target. UCAN audiences are not inferred from hostnames: set `BACKEND_DID` to the actual backend audience. API requests do not follow redirects.
+`API_BASE_URL` and `FRONTEND_BASE_URL` must be loopback HTTP(S) origins with an explicit port and no credentials, path, query, or fragment. Set `BACKEND_DID` to the actual backend audience. Requests do not follow redirects.
 
 ### Local Verification
 
@@ -380,7 +504,6 @@ docker-compose down -v
 - Identify bottleneck queries using Grafana dashboards
 - Optimize indexes and queries based on findings
 - Re-run tests to validate improvements
-- **Configure AWS RDS monitoring for production load testing**
 
 ## License
 

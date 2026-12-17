@@ -1,61 +1,69 @@
-import type { HandleClientError } from "@sveltejs/kit";
+import type { ClientCaughtError, HandleClientError } from "@sveltejs/kit/hooks";
+import { config } from "zod/v4/core";
 
-import { sentryEnabled } from "$lib/sentry-enabled";
+import { sentryEnabled } from "#lib/sentry-enabled.js";
+import { type ErrorRoute, sentryOptions } from "#lib/sentry-options.js";
+import { isMarketingPage } from "#lib/seo.js";
+import { page } from "$app/state";
 import { recoverFromDynamicImportError } from "$logic/shared/dynamic-import-error";
+import { initializeGraphemeSegmentation } from "$logic/shared/grapheme-compatibility.js";
 
-const isProduction =
-  sentryEnabled &&
-  typeof window !== "undefined" &&
-  !["localhost", "127.0.0.1"].includes(window.location.hostname) &&
-  !window.location.hostname.includes("staging") &&
-  !window.location.hostname.includes("dev");
+// Disable Zod's dynamic-code probe before route modules construct schemas.
+config({ jitless: true });
+
+export const init = initializeGraphemeSegmentation;
 
 let sentryPromise: ReturnType<typeof initializeSentry> | undefined;
 
-async function initSentry() {
-  if (!isProduction) return undefined;
-
-  sentryPromise ??= initializeSentry();
-  return await sentryPromise;
-}
-
 async function initializeSentry() {
-  const sentry = await import("@sentry/sveltekit");
-  sentry.init({
-    dsn: "https://763fc22c86934ac6b99980f7624eb9fb@o4510068006780928.ingest.de.sentry.io/4510772432994384",
-    tracesSampleRate: 0.1,
-    sendDefaultPii: false,
-  });
-  return sentry;
-}
-
-async function reportError(error: unknown): Promise<void> {
   try {
-    const sentry = await initSentry();
-    sentry?.captureException(error);
-  } catch (reportingError) {
-    console.error("[Sentry] Failed to report client error", reportingError);
+    const sentry = await import("@sentry/sveltekit");
+    sentry.init(sentryOptions);
+    return sentry;
+  } catch (error) {
+    // Share an in-flight attempt, but do not permanently cache a failed SDK load.
+    sentryPromise = undefined;
+    throw error;
   }
 }
 
-export const handleError: HandleClientError = async ({
+async function reportError({
   error,
-  event: _event,
-  status,
-  message,
-}) => {
-  if (recoverFromDynamicImportError(error)) {
-    return { message, status };
+  route,
+}: ErrorRoute & { error: unknown }): Promise<void> {
+  try {
+    sentryPromise ??= initializeSentry();
+    const sentry = await sentryPromise;
+    sentry.captureException(error, { tags: { kitRoute: route.id } });
+  } catch {
+    console.error("[Sentry] Failed to report client error", route.id);
+  }
+}
+
+export const handleError = (({
+  kind,
+  error,
+  event,
+}: ClientCaughtError & { event: ErrorRoute }) => {
+  if (kind !== "unknown") return;
+
+  // Kit also reports failed hover preloads here. Never reload a running
+  // workspace (including unsaved drafts) just because a link was hovered.
+  if (
+    (page.route.id === null || isMarketingPage(page.route.id)) &&
+    recoverFromDynamicImportError(error)
+  ) {
+    return;
   }
 
-  if (isProduction) {
-    await reportError(error);
+  if (sentryEnabled) {
+    // Rendering errors require a synchronous hook unless experimental async is enabled.
+    void reportError({ error, route: event.route });
   } else {
-    console.error("[Client Error]", error);
+    // Error messages and stacks can contain private links even with Sentry off.
+    console.error(
+      "[Client Error]",
+      import.meta.env.PROD ? event.route.id : error,
+    );
   }
-
-  return {
-    message,
-    status,
-  };
-};
+}) satisfies HandleClientError;

@@ -1,5 +1,6 @@
 <template>
   <ZKCard padding="1rem" class="question-card">
+    <SurveyScopeLabel :scope="props.question.surveyScope" />
     <div class="question-text">{{ displayedQuestionText }}</div>
 
     <ContentTranslationControl
@@ -51,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+import SurveyScopeLabel from "src/components/survey/SurveyScopeLabel.vue";
 import SurveySuppressedQuestionNotice from "src/components/survey/SurveySuppressedQuestionNotice.vue";
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import ZKCard from "src/components/ui-library/ZKCard.vue";

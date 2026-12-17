@@ -39,7 +39,6 @@ describe("notification request error handling", () => {
       "Background notification refresh failed",
       expect.objectContaining({
         name: "AxiosError",
-        message: "Network Error",
         axiosCode: AxiosError.ERR_NETWORK,
       })
     );

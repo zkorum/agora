@@ -10,6 +10,7 @@ import {
 import { api } from "./client";
 import type { AxiosErrorResponse, AxiosSuccessResponse } from "./common";
 import { useCommonApi } from "./common";
+import { getErrorLogContext } from "./errorLog";
 
 export function useBackendLanguageApi() {
   const {
@@ -59,7 +60,10 @@ export function useBackendLanguageApi() {
         data: parsed.data,
       };
     } catch (e) {
-      console.error("Failed to fetch language preferences:", e);
+      console.error(
+        "Failed to fetch language preferences:",
+        getErrorLogContext(e)
+      );
       // Don't show notification for language preference fetch failures
       // as this might be called on app initialization
       return createAxiosErrorResponse(e);
@@ -100,7 +104,10 @@ export function useBackendLanguageApi() {
         data: undefined,
       };
     } catch (e) {
-      console.error("Failed to update language preferences:", e);
+      console.error(
+        "Failed to update language preferences:",
+        getErrorLogContext(e)
+      );
       return createAxiosErrorResponse(e);
     }
   }

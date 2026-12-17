@@ -17,7 +17,6 @@ function buildRequest(
             dynamicTranslationEnabled: false,
         },
         seedOpinionList: [],
-        requiresEventTicket: undefined,
         conversationEmailUpdateEnabledOverride,
         conversationType: "polis",
         aiLabelingEnabled: true,
@@ -27,6 +26,66 @@ function buildRequest(
 }
 
 describe("conversation creation DTO", () => {
+    const qvRequest = {
+        conversationTitle: "Priorities",
+        isIndexed: true,
+        participationMode: "guest",
+        multilingualSetting: {
+            additionalLanguageCodes: [],
+            dynamicTranslationEnabled: false,
+        },
+        conversationType: "prioritizing",
+        prioritizationType: "qv",
+        creditPricing: "quadratic",
+        seedStatements: [{ content: "<p>A proposal</p><p>Details</p>" }],
+    };
+    it("defaults QV opposition on and keeps structured statement content", () => {
+        expect(Dto.createNewConversationRequest.parse(qvRequest)).toMatchObject(
+            {
+                allowOpposition: true,
+                seedOpinionList: [],
+                seedStatements: qvRequest.seedStatements,
+            },
+        );
+        expect(
+            Dto.createNewConversationRequest.parse({
+                ...qvRequest,
+                allowOpposition: false,
+            }),
+        ).toMatchObject({ allowOpposition: false });
+    });
+    it.each([
+        {},
+        { title: "" },
+        { title: "Legacy title", description: "Legacy description" },
+        { title: "   ", description: "Description alone" },
+        { content: "" },
+        { content: "Document", title: "Competing title" },
+        { content: "Document", description: "Competing description" },
+        { content: "Document", contentPlainText: "Spoofed text" },
+    ])("rejects an empty or ambiguous statement: %j", (statement) => {
+        expect(
+            Dto.createNewConversationRequest.safeParse({
+                ...qvRequest,
+                seedStatements: [statement],
+            }).success,
+        ).toBe(false);
+    });
+    it("rejects custom budgets, comparison settings and unstructured QV seed content", () => {
+        for (const fields of [
+            { creditBudget: 200 },
+            { comparisonMethod: "bws" },
+            { externalSourceConfig: null },
+            { seedOpinionList: ["Text only"] },
+        ]) {
+            expect(
+                Dto.createNewConversationRequest.safeParse({
+                    ...qvRequest,
+                    ...fields,
+                }).success,
+            ).toBe(false);
+        }
+    });
     it.each([undefined, true, false])(
         "preserves the Email Updates override %s",
         (conversationEmailUpdateEnabledOverride) => {
@@ -53,6 +112,7 @@ describe("conversation creation DTO", () => {
                     projectSlug: "public-plan",
                     canUseDynamicTranslation: false,
                     projectTitle: "Public Plan",
+                    participationMode: "strong_verification",
                     defaultLanguageCode: "en",
                     languageSettings: {
                         dynamicTranslationEnabled: false,
@@ -76,6 +136,7 @@ describe("conversation creation DTO", () => {
             },
             projectList: [
                 {
+                    participationMode: "strong_verification",
                     emailUpdates: {
                         canConfigure: true,
                         hasParticipantContactEmail: true,

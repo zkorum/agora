@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { NavigationMenu } from "bits-ui";
-
+  import agoraIcon from "#lib/assets/agora-icon.svg";
+  import agoraText from "#lib/assets/agora-text.svg";
+  import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
-  import agoraIcon from "$lib/assets/agora-icon.svg";
-  import agoraText from "$lib/assets/agora-text.svg";
-  import * as m from "$lib/paraglide/messages.js";
-  import { localizeHref } from "$lib/paraglide/runtime";
-  import Chip from "$ui/shared/chip.svelte";
+  import Button from "$ui/shared/button.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
   import TopBar from "$ui/shared/top-bar.svelte";
@@ -19,6 +17,7 @@
   let { hideOnScroll = false, variant = "default" }: Props = $props();
 
   let mobileMenuOpen = $state(false);
+  let logo: HTMLAnchorElement;
 
   const loginHref = "https://www.agoracitizen.app/welcome";
 
@@ -47,75 +46,63 @@
   );
 </script>
 
-<TopBar {hideOnScroll}>
+<TopBar {hideOnScroll} links={navLinks}>
   {#snippet start()}
     <!-- Logo -->
-    <a href={localizeHref("/")} class="flex shrink-0 items-center gap-3">
+    <a
+      bind:this={logo}
+      href={localizeHref("/")}
+      class="flex min-w-max items-center gap-3"
+    >
       <img src={agoraIcon} alt="" class="h-[29px] w-auto" />
       <img src={agoraText} alt={m.brand_name()} class="h-[25px] w-auto" />
     </a>
   {/snippet}
 
-  {#snippet nav()}
-    {#each navLinks as link (link.href)}
-      <NavigationMenu.Item>
-        <NavigationMenu.Link href={link.href}>
-          <Chip variant="nav">{link.label}</Chip>
-        </NavigationMenu.Link>
-      </NavigationMenu.Item>
-    {/each}
-  {/snippet}
-
   {#snippet end()}
-    {#if variant !== "resources"}
-      <div
-        class="
-          hidden
-          lg:block
-        "
-      >
-        <GradientButton href={loginHref} size="sm">
-          {m.nav_login()}
-        </GradientButton>
-      </div>
-    {/if}
-    <div
-      class="
-        hidden
-        lg:block
-      "
-    >
-      <LanguageSwitcher />
-    </div>
-
-    <!-- Mobile hamburger button -->
-    <button
-      type="button"
-      class="
-        inline-flex items-center justify-center rounded-md p-2
-        hover:bg-zinc-100
-        lg:hidden
-      "
-      onclick={() => (mobileMenuOpen = true)}
-      aria-label={m.nav_open_menu()}
-    >
-      <span class="icon-[lucide--menu] size-6 gradient-primary"></span>
-    </button>
-  {/snippet}
-</TopBar>
-
-<!-- Mobile drawer -->
-<MobileNavDrawer
-  bind:open={mobileMenuOpen}
-  links={navLinks}
-  onNavigate={() => (mobileMenuOpen = false)}
->
-  {#snippet action()}
     {#if variant !== "resources"}
       <GradientButton href={loginHref} size="sm">
         {m.nav_login()}
       </GradientButton>
     {/if}
+    <LanguageSwitcher />
   {/snippet}
-  <LanguageSwitcher />
-</MobileNavDrawer>
+
+  {#snippet menu(desktop)}
+    <Button
+      variant="unstyled"
+      type="button"
+      class="
+        inline-flex items-center justify-center rounded-md p-2
+        hover:bg-sky-lightest
+        focus-visible:outline-primary-base
+      "
+      onclick={() => (mobileMenuOpen = true)}
+      aria-label={m.nav_open_menu()}
+      aria-expanded={mobileMenuOpen}
+    >
+      <span class="icon-[lucide--menu] size-6 gradient-primary"></span>
+    </Button>
+    <MobileNavDrawer
+      bind:open={mobileMenuOpen}
+      {desktop}
+      links={navLinks}
+      contentProps={{
+        onCloseAutoFocus(event: Event) {
+          if (!desktop) return;
+          event.preventDefault();
+          logo.focus({ preventScroll: true });
+        },
+      }}
+    >
+      {#snippet action()}
+        {#if variant !== "resources"}
+          <GradientButton href={loginHref} size="sm">
+            {m.nav_login()}
+          </GradientButton>
+        {/if}
+      {/snippet}
+      <LanguageSwitcher />
+    </MobileNavDrawer>
+  {/snippet}
+</TopBar>

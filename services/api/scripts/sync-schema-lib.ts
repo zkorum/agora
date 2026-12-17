@@ -145,13 +145,23 @@ export function parseSqlTables(
     while ((match = tableRegex.exec(sql)) !== null) {
         const tableName = match[1];
         if (!allowedTables.has(tableName)) continue;
+        const compositePrimaryKeys = new Set(
+            [...match[2].matchAll(/PRIMARY KEY\s*\(([^)]+)\)/gi)].flatMap(
+                (constraint) =>
+                    [...constraint[1].matchAll(/"(\w+)"/g)].map(
+                        (column) => column[1],
+                    ),
+            ),
+        );
         const columns: Column[] = [];
         for (const line of match[2].split("\n")) {
             const trimmed = line.trim().replace(/,$/, "");
             if (!trimmed || trimmed.startsWith("CONSTRAINT")) continue;
             const colMatch = /^"(\w+)"\s+(.+?)$/.exec(trimmed);
             if (!colMatch) continue;
-            const rest = colMatch[2];
+            // Named inline constraints apply to the column, not its type or
+            // default expression. Strip them before parsing either attribute.
+            const rest = colMatch[2].replace(/\s+CONSTRAINT\s+.*$/i, "");
             const nullable = !rest.includes("NOT NULL");
             const hasDefault =
                 rest.includes("DEFAULT") || rest.includes("GENERATED");
@@ -160,7 +170,9 @@ export function parseSqlTables(
                 rest,
             );
             if (defaultMatch) defaultValue = defaultMatch[1].trim();
-            const isPrimaryKey = /PRIMARY KEY/i.test(rest);
+            const isPrimaryKey =
+                /PRIMARY KEY/i.test(rest) ||
+                compositePrimaryKeys.has(colMatch[1]);
             let sqlType = rest
                 .replace(/\s+NOT NULL/g, "")
                 .replace(/\s+NULL/g, "")
@@ -239,10 +251,22 @@ export function mapSqlType(
         const m = /varchar\((\d+)\)/.exec(lower);
         return { pyType: "str", saType: `String(${m ? m[1] : "255"})` };
     }
+    // Preserve native PostgreSQL arrays and their values in SQLite worker fixtures.
     if (lower === "text[]")
-        return { pyType: "list[str]", saType: "ARRAY(Text)" };
+        return {
+            pyType: "list[str]",
+            saType: 'ARRAY(Text).with_variant(JSON(), "sqlite")',
+        };
     if (lower === "integer[]")
-        return { pyType: "list[int]", saType: "ARRAY(Integer)" };
+        return {
+            pyType: "list[int]",
+            saType: 'ARRAY(Integer).with_variant(JSON(), "sqlite")',
+        };
+    if (lower === "uuid[]")
+        return {
+            pyType: "list[str]",
+            saType: 'ARRAY(Uuid(as_uuid=False)).with_variant(JSON(), "sqlite")',
+        };
     if (lower.startsWith("timestamp"))
         return { pyType: "datetime", saType: "DateTime" };
     if (lower === "uuid") return { pyType: "uuid_pkg.UUID", saType: "Uuid" };
@@ -302,6 +326,11 @@ function formatMappedColumnArg({
     return `${indent}${arg},\n`;
 }
 
+const randomSlugIdSqlDefault =
+    "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')";
+const randomShortSlugIdSqlDefault =
+    "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')";
+
 export function generateSqlAlchemyModels({
     tables,
     enums,
@@ -316,6 +345,7 @@ export function generateSqlAlchemyModels({
     let needsDatetime = false;
     let needsUuid = false;
     let needsAny = false;
+    let needsTokenUrlSafe = false;
 
     for (const columns of tables.values()) {
         for (const col of columns) {
@@ -338,6 +368,8 @@ export function generateSqlAlchemyModels({
             if (pyType === "datetime") needsDatetime = true;
             if (pyType.includes("uuid_pkg")) needsUuid = true;
             if (pyType === "Any") needsAny = true;
+            if (col.defaultValue === randomSlugIdSqlDefault || col.defaultValue === randomShortSlugIdSqlDefault)
+                needsTokenUrlSafe = true;
             if (
                 col.hasDefault &&
                 (col.defaultValue === "true" || col.defaultValue === "false")
@@ -366,6 +398,7 @@ export function generateSqlAlchemyModels({
     if (needsUuid) stdlib.push("import uuid as uuid_pkg");
     if (needsDatetime) stdlib.push("from datetime import datetime");
     if (usedEnums.size > 0) stdlib.push("from enum import StrEnum");
+    if (needsTokenUrlSafe) stdlib.push("from secrets import token_urlsafe");
     if (needsAny) stdlib.push("from typing import Any");
     out += stdlib.join("\n") + "\n\n";
 
@@ -414,7 +447,12 @@ export function generateSqlAlchemyModels({
         out += `    __tablename__ = "${tableName}"\n\n`;
         for (const col of columns) {
             const { pyType, saType } = mapSqlType(col.sqlType, enums);
-            const mcArgs: string[] = [saType];
+            // SQLite autogenerates rowids only for the exact INTEGER spelling.
+            const mcArgs: string[] = [
+                saType === "BigInteger" && col.isPrimaryKey && col.hasDefault
+                    ? 'BigInteger().with_variant(Integer, "sqlite")'
+                    : saType,
+            ];
             const isPk = col.isPrimaryKey;
             if (isPk) {
                 mcArgs.push("primary_key=True");
@@ -434,6 +472,22 @@ export function generateSqlAlchemyModels({
                     mcArgs.push(`server_default=text("${col.defaultValue}")`);
                 } else if (/^-?\d+$/.test(col.defaultValue)) {
                     mcArgs.push(`server_default="${col.defaultValue}"`);
+                } else if (col.defaultValue === randomShortSlugIdSqlDefault) {
+                    mcArgs.push("default=lambda: token_urlsafe(5)");
+                } else if (col.defaultValue === randomSlugIdSqlDefault) {
+                    // Like UUIDs, generate the same URL-safe format for ORM
+                    // inserts into SQLite fixtures, where this SQL is unavailable.
+                    mcArgs.push("default=lambda: token_urlsafe(16)");
+                } else if (pyType === "str") {
+                    // Preserve literal text defaults in schema-derived SQLite
+                    // fixtures too, without treating arbitrary SQL as a literal.
+                    const literal = /^'((?:[^']|'')*)'(?:::text)?$/.exec(
+                        col.defaultValue,
+                    )?.[1];
+                    if (literal !== undefined)
+                        mcArgs.push(
+                            `server_default=${JSON.stringify(literal.replaceAll("''", "'"))}`,
+                        );
                 } else if (
                     col.sqlType.toLowerCase() === "uuid" &&
                     col.defaultValue === "gen_random_uuid()"

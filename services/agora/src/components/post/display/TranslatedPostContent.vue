@@ -7,7 +7,6 @@
     :displayed-body="displayedBody"
     @update:content-translation-mode="setTranslationMode"
     @open-moderation-history="emit('openModerationHistory')"
-    @conversation-deleted="emit('conversationDeleted')"
     @verified="emit('verified', $event)"
   />
 </template>
@@ -31,7 +30,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openModerationHistory: [];
-  conversationDeleted: [];
   verified: [payload: { userIdChanged: boolean; needsCacheRefresh: boolean }];
 }>();
 

@@ -1,16 +1,18 @@
 minimumReleaseAge: 7200
-minimumReleaseAgeExclude:
-  - "@sveltejs/kit@2.60.1"
-  - devalue@5.8.1
-  - svelte@5.55.7
 
 allowBuilds:
-  "@sentry/cli": true
+  browser-tabs-lock: false
   esbuild: true
   sharp: true
   unrs-resolver: true
 
 overrides:
-  "eslint>ajv": "^6.14.0"
-  "@eslint/eslintrc>ajv": "^6.14.0"
-  cookie: ">=0.7.0"
+  # The upstream packages still request versions affected by GHSA-2883-xcg3-v3hh
+  # and GHSA-x3ff-w252-2g7j, respectively.
+  "@hey-api/json-schema-ref-parser>js-yaml": "4.3.2"
+  "@ucans/default-plugins>@stablelib/ed25519": "2.1.1"
+  # GHSA-rj75-hqrm-r3gf: typography still pins an affected parser release.
+  "@tailwindcss/typography>postcss-selector-parser": "6.1.6"
+  # GHSA-g3hv-75wg-m249: ESLint/config-array/TS-ESTree use the retained match APIs.
+  # Import-X needs 4.18.0 first: older versions import makeRe, removed in v11.
+  "minimatch@10": "11.0.9"

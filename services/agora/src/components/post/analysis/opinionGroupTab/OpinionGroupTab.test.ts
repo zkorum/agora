@@ -119,7 +119,9 @@ function mountGroups(clusters = createClusters()) {
   });
   const container = document.createElement("div");
   document.body.append(container);
-  const app = createApp({ render: () => h(OpinionGroupTab, props) });
+  const app = createApp({
+    render: () => h(OpinionGroupTab, { ...props, currentTab: "Groups" }),
+  });
   app.component("QIcon", { template: "<span />" });
   app.mount(container);
   unmountCallbacks.push(() => app.unmount());

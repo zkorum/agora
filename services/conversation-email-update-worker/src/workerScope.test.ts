@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as emailRenderer from "@/generated/email/render.js";
 import type { ConversationEmailWorkerConfig } from "./config.js";
+import type { DeliveryLinkRow } from "./deliveryLinks.js";
 import { normalizeError, structuredEventSchema } from "./observability.js";
 import type {
     ConversationEmailProvider,
@@ -32,9 +33,20 @@ const storeMocks = vi.hoisted(() => ({
     ),
     finalizeRecipientSend: vi.fn(() => Promise.resolve(undefined)),
     finalizeTestAttempt: vi.fn(() => Promise.resolve(undefined)),
-    getUpdateConversationLinks: vi.fn<
-        () => Promise<{ conversationId: number; title: string; url: string }[]>
-    >(() => Promise.resolve([])),
+    getUpdateConversationLinks: vi.fn<() => Promise<DeliveryLinkRow[]>>(() =>
+        Promise.resolve([
+            {
+                conversationId: 42,
+                title: "Test",
+                slugId: "test",
+                listed: "listed",
+                publicSlug: "project",
+                autoProvisionedForOrganizationId: null,
+                conversationUrlSnapshot:
+                    "https://reviewed.example/conversation/test/",
+            },
+        ]),
+    ),
     markTestAttempting: vi.fn(() => Promise.resolve(false)),
     materializeOneDeliveryPage: vi.fn<
         () => Promise<MaterializationResult | undefined>
@@ -87,6 +99,7 @@ function config(enabled: boolean): ConversationEmailWorkerConfig {
         leaseSeconds: 120,
         requestTimeoutMs: 20_000,
         siteBaseUrl: "http://127.0.0.1:8080",
+        managementSiteBaseUrl: "https://reviewed.example",
     };
 }
 
@@ -95,7 +108,7 @@ function database() {
         "postgresql://postgres@127.0.0.1:1/not-used-by-mocked-store",
     );
     clients.push(client);
-    return drizzle(client);
+    return drizzle({ client });
 }
 
 const log = {
@@ -304,14 +317,22 @@ describe("conversation-scoped worker", () => {
             {
                 conversationId: 42,
                 title: "Reviewed title",
-                url: "https://reviewed.example/exact/%2f/?a=1&b=2",
+                url: "https://reviewed.example/conversation/Ab-_12/",
             },
         ];
         storeMocks.claimTestAttempts.mockResolvedValueOnce([work]);
         storeMocks.authorizeTestAttempt.mockResolvedValueOnce(true);
         storeMocks.markTestAttempting.mockResolvedValueOnce(true);
         storeMocks.getUpdateConversationLinks.mockResolvedValueOnce(
-            conversations,
+            conversations.map(({ conversationId, title, url }) => ({
+                conversationId,
+                title,
+                slugId: "Ab-_12",
+                listed: "listed",
+                publicSlug: "project",
+                autoProvisionedForOrganizationId: null,
+                conversationUrlSnapshot: url,
+            })),
         );
         const renderFinished = deferredValue<undefined>();
         const render = emailRenderer.renderConversationEmail;
@@ -356,6 +377,91 @@ describe("conversation-scoped worker", () => {
             "https://images.example/reviewed.png",
         );
         expect(send.mock.calls[0]?.[0].text).toContain(conversations[0]?.url);
+    });
+
+    it.each(["invalid links", "render failure"])(
+        "settles a test without sending on %s",
+        async (failure) => {
+            const work = {
+                ...claimedTestWork(),
+                templateVersion: emailRenderer.EMAIL_TEMPLATE_VERSION,
+            };
+            storeMocks.claimTestAttempts.mockResolvedValueOnce([work]);
+            storeMocks.authorizeTestAttempt.mockResolvedValueOnce(true);
+            storeMocks.markTestAttempting.mockResolvedValueOnce(true);
+            if (failure === "invalid links") {
+                storeMocks.getUpdateConversationLinks.mockResolvedValueOnce([]);
+            } else {
+                vi.spyOn(
+                    emailRenderer,
+                    "renderConversationEmail",
+                ).mockRejectedValueOnce(new Error("private content"));
+            }
+            const send = vi.fn();
+            const worker = createConversationEmailUpdateWorker({
+                db: database(),
+                provider: { send },
+                config: config(true),
+                environment: "development",
+                log,
+            });
+            const running = worker.run();
+            try {
+                await vi.waitFor(() => {
+                    expect(
+                        storeMocks.finalizeTestAttempt.mock.calls,
+                    ).toMatchObject([
+                        [
+                            {
+                                work,
+                                result: {
+                                    kind: "permanent_rejected",
+                                    code:
+                                        failure === "invalid links"
+                                            ? "InvalidLinkSnapshot"
+                                            : "EmailRenderingFailed",
+                                },
+                            },
+                        ],
+                    ]);
+                });
+                expect(send).not.toHaveBeenCalled();
+            } finally {
+                await worker.shutdown();
+                await running;
+            }
+        },
+    );
+
+    it("settles an unexpected provider exception without retrying the send", async () => {
+        storeMocks.claimTestAttempts.mockResolvedValueOnce([claimedTestWork()]);
+        storeMocks.authorizeTestAttempt.mockResolvedValueOnce(true);
+        storeMocks.markTestAttempting.mockResolvedValueOnce(true);
+        const send = vi
+            .fn<ConversationEmailProvider["send"]>()
+            .mockRejectedValue(new Error("private provider detail"));
+        const worker = createConversationEmailUpdateWorker({
+            db: database(),
+            provider: { send },
+            config: config(true),
+            environment: "development",
+            log,
+        });
+        const running = worker.run();
+        try {
+            await vi.waitFor(() => {
+                expect(storeMocks.finalizeTestAttempt.mock.calls).toMatchObject(
+                    [[{ result: { kind: "unknown" } }]],
+                );
+            });
+            expect(send).toHaveBeenCalledOnce();
+            expect(JSON.stringify(log.warn.mock.calls)).not.toContain(
+                "private provider detail",
+            );
+        } finally {
+            await worker.shutdown();
+            await running;
+        }
     });
 
     it("skips SNS and propagates the exact scope to every work operation", async () => {
@@ -820,12 +926,12 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "manage_preferences",
                     tokenHash: "b".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
                 {
                     action: "report",
                     tokenHash: "c".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });
@@ -1064,12 +1170,12 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "manage_preferences",
                     tokenHash: "e".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
                 {
                     action: "report",
                     tokenHash: "f".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });
@@ -1181,7 +1287,7 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "report",
                     tokenHash: "c".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });

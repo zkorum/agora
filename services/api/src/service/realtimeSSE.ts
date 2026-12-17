@@ -4,7 +4,6 @@ import type { RegularNotificationItem } from "@/shared/types/zod.js";
 import { zodSlugId } from "@/shared/types/zod.js";
 import type {
     SSEConnectedData,
-    SSENotificationData,
     SSEShutdownData,
     SSEEventDataByType,
     SSEEventType,
@@ -15,8 +14,9 @@ import {
     buildRealtimeConversationTopic,
 } from "@/shared/types/dto.js";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { z } from "zod";
-import { formatRealtimeCursor } from "@/shared/utils/realtimeCursor.js";
+import { createRealtimeSSEWriter, realtimeFrame } from "./realtimeSSEWriter.js";
 
 export {
     buildContentTranslationTopic,
@@ -114,6 +114,21 @@ export function parseRealtimeSubscriptionRequest(
 type ConversationSubscriptionEvent =
     | {
           id: number | undefined;
+          event: "conversation_qv_calculation_updated";
+          data: SSEEventDataByType["conversation_qv_calculation_updated"];
+      }
+    | {
+          id: number | undefined;
+          event: "conversation_qv_stats_updated";
+          data: SSEEventDataByType["conversation_qv_stats_updated"];
+      }
+    | {
+          id: number | undefined;
+          event: "opinion_source_changed";
+          data: SSEEventDataByType["opinion_source_changed"];
+      }
+    | {
+          id: number | undefined;
           event: "opinion_vote_counts_updated";
           data: SSEEventDataByType["opinion_vote_counts_updated"];
       }
@@ -148,9 +163,23 @@ type ConversationSubscriptionEvent =
           data: SSEEventDataByType["conversation_settings_updated"];
       }
     | {
+          event: "comparison_items_updated";
+          data: SSEEventDataByType["comparison_items_updated"];
+          id?: number;
+      }
+    | {
           id: number | undefined;
           event: "conversation_survey_updated";
           data: SSEEventDataByType["conversation_survey_updated"];
+      }
+    | {
+          id: number;
+          event:
+              | "conversation_results_visibility_updated"
+              | "gathering_responses_updated";
+          data: SSEEventDataByType[
+              | "conversation_results_visibility_updated"
+              | "gathering_responses_updated"];
       }
     | {
           id: number | undefined;
@@ -187,12 +216,20 @@ export class RealtimeSSEManager {
     private authenticatedConnectionUserIds: Map<FastifyReply, string>;
     // Anonymous connections (no userId)
     private anonymousConnections: Set<FastifyReply>;
-    private connectionTimestamps: Map<FastifyReply, number>;
     private authenticatedConnectionExpiryTimers: Map<
         FastifyReply,
         NodeJS.Timeout
     >;
-    private connectionTopicSubscriptions: Map<FastifyReply, Set<string>>;
+    private readonly topicSubscribers = new Map<string, Set<FastifyReply>>();
+    private readonly writers = new Map<
+        FastifyReply,
+        {
+            writer: ReturnType<typeof createRealtimeSSEWriter>;
+            topics: readonly string[];
+            connectedAt: number;
+        }
+    >();
+    private readonly replayRequests = new WeakSet<FastifyReply>();
     private cleanupInterval: NodeJS.Timeout | null;
     private isShuttingDown: boolean;
     private readonly CONNECTION_TIMEOUT_MS = 3600000; // 1 hour
@@ -202,9 +239,7 @@ export class RealtimeSSEManager {
         this.connections = new Map();
         this.authenticatedConnectionUserIds = new Map();
         this.anonymousConnections = new Set();
-        this.connectionTimestamps = new Map();
         this.authenticatedConnectionExpiryTimers = new Map();
-        this.connectionTopicSubscriptions = new Map();
         this.cleanupInterval = null;
         this.isShuttingDown = false;
     }
@@ -222,9 +257,16 @@ export class RealtimeSSEManager {
         this.cleanupInterval.unref();
     }
 
-    /**
-     * Register a new authenticated SSE connection for a user
-     */
+    /** Call before connect/connectAnonymous to hold fanout beyond the handshake. */
+    public beginReplay(reply: FastifyReply): void {
+        this.replayRequests.add(reply);
+    }
+
+    /** Only release buffered live events after authorization and replay succeed. */
+    public async finishReplay(reply: FastifyReply): Promise<void> {
+        await this.writers.get(reply)?.writer.finishReplay();
+    }
+
     public async connect({
         access,
         reply,
@@ -243,11 +285,10 @@ export class RealtimeSSEManager {
         userConnections.add(reply);
         this.connections.set(access.userId, userConnections);
         this.authenticatedConnectionUserIds.set(reply, access.userId);
-        this.connectionTimestamps.set(reply, Date.now());
         if (access.kind === "registered") {
             const expiryTimer = setTimeout(
                 () => {
-                    this.closeAuthenticatedConnection(reply);
+                    this.close(reply);
                 },
                 Math.max(
                     0,
@@ -260,11 +301,6 @@ export class RealtimeSSEManager {
             expiryTimer.unref();
             this.authenticatedConnectionExpiryTimers.set(reply, expiryTimer);
         }
-        this.setConnectionTopicSubscriptions({
-            reply,
-            subscribedTopics,
-        });
-
         // Setup cleanup on connection close using @fastify/sse plugin's onClose method
         reply.sse.onClose(() => {
             this.disconnect(reply);
@@ -293,12 +329,6 @@ export class RealtimeSSEManager {
         }
 
         this.anonymousConnections.add(reply);
-        this.connectionTimestamps.set(reply, Date.now());
-        this.setConnectionTopicSubscriptions({
-            reply,
-            subscribedTopics,
-        });
-
         reply.sse.onClose(() => {
             this.disconnectAnonymous(reply);
         });
@@ -310,9 +340,7 @@ export class RealtimeSSEManager {
         });
     }
 
-    /**
-     * Unregister an authenticated SSE connection for a user
-     */
+    /** Unregister either kind of peer without closing its transport again. */
     public disconnect(reply: FastifyReply): void {
         const userId = this.authenticatedConnectionUserIds.get(reply);
         if (userId !== undefined) {
@@ -330,8 +358,8 @@ export class RealtimeSSEManager {
             clearTimeout(expiryTimer);
             this.authenticatedConnectionExpiryTimers.delete(reply);
         }
-        this.connectionTimestamps.delete(reply);
-        this.connectionTopicSubscriptions.delete(reply);
+        this.anonymousConnections.delete(reply);
+        this.removeWriter(reply);
     }
 
     public closeUsers({ userIds }: { userIds: readonly string[] }): void {
@@ -342,27 +370,33 @@ export class RealtimeSSEManager {
             }
         }
         for (const reply of replies) {
-            this.closeAuthenticatedConnection(reply);
+            this.close(reply);
         }
     }
 
     public close(reply: FastifyReply): void {
-        if (this.authenticatedConnectionUserIds.has(reply)) {
-            this.closeAuthenticatedConnection(reply);
-            return;
-        }
-        if (this.anonymousConnections.has(reply)) {
-            this.closeAnonymousConnection(reply);
-        }
+        if (!this.writers.has(reply)) return;
+        this.disconnect(reply);
+        this.closeStream(reply);
     }
 
     /**
      * Unregister an anonymous SSE connection
      */
     public disconnectAnonymous(reply: FastifyReply): void {
-        this.anonymousConnections.delete(reply);
-        this.connectionTimestamps.delete(reply);
-        this.connectionTopicSubscriptions.delete(reply);
+        this.disconnect(reply);
+    }
+
+    private removeWriter(reply: FastifyReply): void {
+        const connection = this.writers.get(reply);
+        if (connection === undefined) return;
+        this.writers.delete(reply);
+        connection.writer.dispose();
+        for (const topic of connection.topics) {
+            const subscribers = this.topicSubscribers.get(topic);
+            subscribers?.delete(reply);
+            if (subscribers?.size === 0) this.topicSubscribers.delete(topic);
+        }
     }
 
     public async sendToConnection<TEvent extends SSEEventType>({
@@ -376,7 +410,9 @@ export class RealtimeSSEManager {
         event: TEvent;
         data: SSEEventDataByType[TEvent];
     }): Promise<void> {
-        await reply.sse.send({ id: formatRealtimeCursor(id), event, data });
+        const writer = this.writers.get(reply)?.writer;
+        if (writer === undefined) throw new Error("SSE connection closed");
+        await writer.send(realtimeFrame({ id, event, data }));
     }
 
     public broadcastToConversationSubscribers({
@@ -406,29 +442,7 @@ export class RealtimeSSEManager {
         event: TEvent;
         data: SSEEventDataByType[TEvent];
     }): void {
-        for (const userConnections of this.connections.values()) {
-            for (const reply of userConnections) {
-                if (!this.isSubscribedToTopic({ reply, topic })) {
-                    continue;
-                }
-                reply.sse
-                    .send({ id: formatRealtimeCursor(id), event, data })
-                    .catch(() => {
-                        this.closeAuthenticatedConnection(reply);
-                    });
-            }
-        }
-
-        for (const reply of this.anonymousConnections) {
-            if (!this.isSubscribedToTopic({ reply, topic })) {
-                continue;
-            }
-            reply.sse
-                .send({ id: formatRealtimeCursor(id), event, data })
-                .catch(() => {
-                    this.closeAnonymousConnection(reply);
-                });
-        }
+        this.broadcast({ topic, frame: realtimeFrame({ id, event, data }) });
     }
 
     public broadcastToConversationSubscribersExcept({
@@ -441,46 +455,11 @@ export class RealtimeSSEManager {
         conversationSlugId: string;
         excludeUserId: string;
     }): void {
-        for (const [userId, userConnections] of this.connections) {
-            if (userId === excludeUserId) {
-                continue;
-            }
-            for (const reply of userConnections) {
-                if (
-                    !this.isSubscribedToTopic({
-                        reply,
-                        topic: buildRealtimeConversationTopic({
-                            conversationSlugId,
-                        }),
-                    })
-                ) {
-                    continue;
-                }
-                reply.sse
-                    .send({ id: formatRealtimeCursor(id), event, data })
-                    .catch(() => {
-                        this.closeAuthenticatedConnection(reply);
-                    });
-            }
-        }
-
-        for (const reply of this.anonymousConnections) {
-            if (
-                !this.isSubscribedToTopic({
-                    reply,
-                    topic: buildRealtimeConversationTopic({
-                        conversationSlugId,
-                    }),
-                })
-            ) {
-                continue;
-            }
-            reply.sse
-                .send({ id: formatRealtimeCursor(id), event, data })
-                .catch(() => {
-                    this.closeAnonymousConnection(reply);
-                });
-        }
+        this.broadcast({
+            topic: buildRealtimeConversationTopic({ conversationSlugId }),
+            excludeUserId,
+            frame: realtimeFrame({ id, event, data }),
+        });
     }
 
     /**
@@ -496,29 +475,20 @@ export class RealtimeSSEManager {
             return;
         }
 
-        const notificationData: SSENotificationData = {
-            notification: notification,
-        };
-
+        const frame = realtimeFrame({
+            event: "notification",
+            data: { notification },
+        });
         for (const reply of userConnections) {
-            reply.sse
-                .send({
-                    event: "notification",
-                    data: notificationData,
-                })
-                .catch((error: unknown) => {
-                    log.error(
-                        error,
-                        `Failed to send realtime notification to user ${userId}`,
-                    );
-                    this.closeAuthenticatedConnection(reply);
-                });
+            this.writers.get(reply)?.writer.broadcast(frame);
         }
     }
 
-    /**
-     * Broadcast a global event to ALL connected clients (both authenticated and anonymous)
-     */
+    public closeAllForResync(): void {
+        // Reconnect rechecks authorization, including auth events lost to pruning.
+        for (const reply of this.writers.keys()) this.close(reply);
+    }
+
     public broadcastToAll<TEvent extends SSEEventType>({
         event,
         data,
@@ -526,21 +496,7 @@ export class RealtimeSSEManager {
         event: TEvent;
         data: SSEEventDataByType[TEvent];
     }): void {
-        // Send to all authenticated connections
-        for (const userConnections of this.connections.values()) {
-            for (const reply of userConnections) {
-                reply.sse.send({ event, data }).catch(() => {
-                    this.closeAuthenticatedConnection(reply);
-                });
-            }
-        }
-
-        // Send to all anonymous connections
-        for (const reply of this.anonymousConnections) {
-            reply.sse.send({ event, data }).catch(() => {
-                this.closeAnonymousConnection(reply);
-            });
-        }
+        this.broadcast({ frame: realtimeFrame({ event, data }) });
     }
 
     /**
@@ -555,23 +511,33 @@ export class RealtimeSSEManager {
         data: SSEEventDataByType[TEvent];
         excludeUserId: string;
     }): void {
-        // Send to all authenticated connections except the excluded user
-        for (const [userId, userConnections] of this.connections) {
-            if (userId === excludeUserId) {
-                continue;
-            }
-            for (const reply of userConnections) {
-                reply.sse.send({ event, data }).catch(() => {
-                    this.closeAuthenticatedConnection(reply);
-                });
-            }
-        }
+        this.broadcast({
+            excludeUserId,
+            frame: realtimeFrame({ event, data }),
+        });
+    }
 
-        // Send to all anonymous connections
-        for (const reply of this.anonymousConnections) {
-            reply.sse.send({ event, data }).catch(() => {
-                this.closeAnonymousConnection(reply);
-            });
+    private broadcast({
+        frame,
+        topic,
+        excludeUserId,
+    }: {
+        frame: ReturnType<typeof realtimeFrame>;
+        topic?: string;
+        excludeUserId?: string;
+    }): void {
+        const subscribers =
+            topic === undefined
+                ? this.writers.keys()
+                : this.topicSubscribers.get(topic);
+        if (subscribers === undefined) return;
+        for (const reply of subscribers) {
+            if (
+                excludeUserId !== undefined &&
+                this.authenticatedConnectionUserIds.get(reply) === excludeUserId
+            )
+                continue;
+            this.writers.get(reply)?.writer.broadcast(frame);
         }
     }
 
@@ -580,37 +546,9 @@ export class RealtimeSSEManager {
      */
     private cleanupStaleConnections(): void {
         const now = Date.now();
-        const staleAuthenticated: FastifyReply[] = [];
-        const staleAnonymous: FastifyReply[] = [];
-
-        for (const userConnections of this.connections.values()) {
-            for (const reply of userConnections) {
-                const timestamp = this.connectionTimestamps.get(reply);
-                if (
-                    timestamp !== undefined &&
-                    now - timestamp > this.CONNECTION_TIMEOUT_MS
-                ) {
-                    staleAuthenticated.push(reply);
-                }
-            }
-        }
-
-        for (const reply of this.anonymousConnections) {
-            const timestamp = this.connectionTimestamps.get(reply);
-            if (
-                timestamp !== undefined &&
-                now - timestamp > this.CONNECTION_TIMEOUT_MS
-            ) {
-                staleAnonymous.push(reply);
-            }
-        }
-
-        for (const reply of staleAuthenticated) {
-            this.closeAuthenticatedConnection(reply);
-        }
-
-        for (const reply of staleAnonymous) {
-            this.closeAnonymousConnection(reply);
+        for (const [reply, { connectedAt }] of this.writers) {
+            if (now - connectedAt > this.CONNECTION_TIMEOUT_MS)
+                this.close(reply);
         }
     }
 
@@ -653,28 +591,14 @@ export class RealtimeSSEManager {
             this.cleanupInterval = null;
         }
 
-        const allConnections = new Set<FastifyReply>();
-        for (const userConnections of this.connections.values()) {
-            for (const reply of userConnections) {
-                allConnections.add(reply);
-            }
-        }
-        for (const reply of this.anonymousConnections) {
-            allConnections.add(reply);
-        }
-
-        this.connections.clear();
-        this.authenticatedConnectionUserIds.clear();
-        for (const expiryTimer of this.authenticatedConnectionExpiryTimers.values()) {
-            clearTimeout(expiryTimer);
-        }
-        this.authenticatedConnectionExpiryTimers.clear();
-        this.anonymousConnections.clear();
-        this.connectionTimestamps.clear();
-        this.connectionTopicSubscriptions.clear();
-
         await Promise.allSettled(
-            Array.from(allConnections, async (reply) => {
+            Array.from(this.writers, async ([reply, { writer }]) => {
+                // A shutdown notice must never create a second drain waiter.
+                if (writer.isWriting()) {
+                    this.close(reply);
+                    return;
+                }
+                this.disconnect(reply);
                 await this.sendShutdownAndClose(reply);
             }),
         );
@@ -683,33 +607,46 @@ export class RealtimeSSEManager {
     private async sendInitialConnectionEvents(
         connection: InitialConnection,
     ): Promise<void> {
+        const { reply, subscribedTopics } = connection;
+        const replayRequested = this.replayRequests.delete(reply);
+        const writer = createRealtimeSSEWriter({
+            reply,
+            close: () => {
+                this.close(reply);
+            },
+        });
+        const topics = [...subscribedTopics];
+        const connectedAt = Date.now();
+        this.writers.set(reply, { writer, topics, connectedAt });
+        for (const topic of topics) {
+            const subscribers =
+                this.topicSubscribers.get(topic) ?? new Set<FastifyReply>();
+            subscribers.add(reply);
+            this.topicSubscribers.set(topic, subscribers);
+        }
         const connectedData: SSEConnectedData = {
-            timestamp: Date.now(),
+            timestamp: connectedAt,
             ...(connection.kind === "authenticated"
                 ? { userId: connection.userId }
                 : {}),
         };
 
         try {
-            await connection.reply.sse.send({
-                event: "connected",
-                data: connectedData,
-            });
-            await this.sendSubscriptionReady(connection);
+            await writer.send(
+                realtimeFrame({
+                    event: "connected",
+                    data: connectedData,
+                }),
+            );
+            await writer.send(
+                realtimeFrame({
+                    event: "subscription_ready",
+                    data: { topics, timestamp: Date.now() },
+                }),
+            );
+            if (!replayRequested) await writer.finishReplay();
         } catch (error: unknown) {
-            if (connection.kind === "authenticated") {
-                log.error(
-                    error,
-                    `Failed to initialize realtime connection for user ${connection.userId}`,
-                );
-                this.closeAuthenticatedConnection(connection.reply);
-            } else {
-                log.error(
-                    error,
-                    "Failed to initialize anonymous realtime connection",
-                );
-                this.closeAnonymousConnection(connection.reply);
-            }
+            this.close(reply);
             throw error;
         }
     }
@@ -740,75 +677,26 @@ export class RealtimeSSEManager {
             if (timeout !== undefined) {
                 clearTimeout(timeout);
             }
+            this.closeStream(reply);
+        }
+    }
+
+    private closeStream(reply: FastifyReply): void {
+        try {
+            // The plugin calls end(), which can itself wait indefinitely
+            // for a stalled socket. Abort that socket on forced closure.
             try {
+                if (reply.raw.writableNeedDrain) reply.raw.destroy();
+            } finally {
                 reply.sse.close();
-            } catch (_error: unknown) {
-                // The peer may already have closed the stream.
             }
-        }
-    }
-
-    private async sendSubscriptionReady({
-        reply,
-        subscribedTopics,
-    }: {
-        reply: FastifyReply;
-        subscribedTopics: readonly string[];
-    }): Promise<void> {
-        await reply.sse.send({
-            event: "subscription_ready",
-            data: { topics: [...subscribedTopics], timestamp: Date.now() },
-        });
-    }
-
-    private setConnectionTopicSubscriptions({
-        reply,
-        subscribedTopics,
-    }: {
-        reply: FastifyReply;
-        subscribedTopics: readonly string[];
-    }): void {
-        if (subscribedTopics.length === 0) {
-            this.connectionTopicSubscriptions.delete(reply);
-            return;
-        }
-
-        this.connectionTopicSubscriptions.set(reply, new Set(subscribedTopics));
-    }
-
-    private isSubscribedToTopic({
-        reply,
-        topic,
-    }: {
-        reply: FastifyReply;
-        topic: string;
-    }): boolean {
-        return (
-            this.connectionTopicSubscriptions.get(reply)?.has(topic) ?? false
-        );
-    }
-
-    private closeAuthenticatedConnection(reply: FastifyReply): void {
-        const userId = this.authenticatedConnectionUserIds.get(reply);
-        this.disconnect(reply);
-        try {
-            reply.sse.close();
         } catch (error: unknown) {
-            log.error(
+            logApiError({
+                logger: log,
+                event: { event: "application_error" },
                 error,
-                userId === undefined
-                    ? "Error closing authenticated realtime connection"
-                    : `Error closing realtime connection for user ${userId}`,
-            );
-        }
-    }
-
-    private closeAnonymousConnection(reply: FastifyReply): void {
-        this.disconnectAnonymous(reply);
-        try {
-            reply.sse.close();
-        } catch (error: unknown) {
-            log.error(error, "Error closing anonymous realtime connection");
+                level: "error",
+            });
         }
     }
 }

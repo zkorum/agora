@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import type { TurnstileAction } from "@/shared/types/turnstile.js";
 
 const siteverifyResponse = z.object({
@@ -39,17 +40,24 @@ export function createTurnstileVerifier({
                     signal: AbortSignal.timeout(4000),
                 },
             );
-            if (!response.ok) return false;
+            if (!response.ok)
+                throw Object.assign(new Error(), { status: response.status });
             const parsed = siteverifyResponse.safeParse(await response.json());
+            if (!parsed.success) throw parsed.error;
             return (
-                parsed.success &&
                 parsed.data.success &&
                 parsed.data.action === action &&
                 parsed.data.hostname !== undefined &&
                 allowedHostnames.includes(parsed.data.hostname)
             );
         } catch (error) {
-            logError(error);
+            logError(
+                identifyFailure({
+                    error,
+                    dependency: "turnstile",
+                    operation: "Siteverify",
+                }),
+            );
             return false;
         }
     };

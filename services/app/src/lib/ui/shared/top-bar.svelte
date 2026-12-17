@@ -2,32 +2,32 @@
   import { NavigationMenu } from "bits-ui";
   import type { Snippet } from "svelte";
 
-  import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte";
+  import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte.js";
+
+  import Chip from "./chip.svelte";
 
   interface Props {
     hideOnScroll?: boolean;
     start?: Snippet;
     nav?: Snippet;
     end?: Snippet;
+    menu?: Snippet<[desktop: boolean]>;
+    links?: readonly { href: string; label: string }[];
   }
 
-  let { hideOnScroll = false, start, nav, end }: Props = $props();
+  let {
+    hideOnScroll = false,
+    start,
+    nav,
+    end,
+    menu,
+    links = [],
+  }: Props = $props();
 
   const scrollVisibility = createScrollVisibility();
-
-  $effect(() => {
-    if (!hideOnScroll) return;
-
-    function handleScroll() {
-      scrollVisibility.update(window.scrollY);
-    }
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  });
+  let availableWidth = $state(0);
+  let rowWidth = $state(0);
+  const overflowing = $derived(!!menu && rowWidth > availableWidth);
 
   const headerClass = $derived(
     hideOnScroll && scrollVisibility.hidden
@@ -36,30 +36,71 @@
   );
 </script>
 
+<svelte:window
+  onscroll={() => {
+    if (hideOnScroll) scrollVisibility.update(window.scrollY);
+  }}
+/>
+
 <header
   class="
-    fixed inset-x-0 top-0 z-50 transition-transform duration-300
+    fixed inset-x-0 top-0 z-50
+    focus-within:translate-y-0 focus-within:transition-none
+    motion-safe:transition-transform motion-safe:duration-300
     {headerClass}"
 >
-  <div
-    class="mx-auto flex max-w-[1440px] items-center justify-between px-8 py-6"
-  >
-    {@render start?.()}
-
-    <NavigationMenu.Root
-      orientation="horizontal"
-      class="
-        hidden items-center gap-1.5
-        lg:flex
-      "
+  <div class="mx-auto max-w-[1440px] px-8 py-6">
+    <div
+      class="relative flex items-center justify-between"
+      bind:clientWidth={availableWidth}
     >
-      <NavigationMenu.List class="flex items-center gap-1.5">
-        {@render nav?.()}
-      </NavigationMenu.List>
-    </NavigationMenu.Root>
-
-    <div class="flex items-center gap-3">
-      {@render end?.()}
+      <!-- Below lg, display: contents gives the row zero width. Above it,
+           keep the links measurable even when they don't fit. -->
+      <div
+        bind:offsetWidth={rowWidth}
+        class="
+          contents
+          lg:flex lg:w-full lg:min-w-min lg:items-center lg:justify-between
+        "
+      >
+        {@render start?.()}
+        <NavigationMenu.Root
+          orientation="horizontal"
+          class={[
+            `
+              hidden items-center gap-1.5
+              lg:flex
+            `,
+            overflowing && "invisible",
+          ]}
+        >
+          <NavigationMenu.List class="flex items-center gap-1.5">
+            {#if nav}{@render nav()}{:else}
+              {#each links as link (link.href)}
+                <NavigationMenu.Item>
+                  <NavigationMenu.Link href={link.href}>
+                    <Chip variant="nav">{link.label}</Chip>
+                  </NavigationMenu.Link>
+                </NavigationMenu.Item>
+              {/each}
+            {/if}
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+        <div
+          class={[
+            "flex items-center gap-3",
+            menu && "max-lg:hidden",
+            overflowing && "invisible",
+          ]}
+        >
+          {@render end?.()}
+        </div>
+      </div>
+      {#if menu}
+        <div class={["flex", overflowing ? "absolute inset-e-0" : "lg:hidden"]}>
+          {@render menu(rowWidth > 0 && !overflowing)}
+        </div>
+      {/if}
     </div>
   </div>
 </header>

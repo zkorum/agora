@@ -23,6 +23,7 @@ import {
 } from "./organizationEmailUpdates.js";
 
 describe("admin organization management and membership capabilities", () => {
+    const siteAdmin = "00000000-0000-4000-8000-000000000003";
     let container: StartedTestContainer | undefined;
     let sqlClient: postgres.Sql | undefined;
     let db: PostgresJsDatabase;
@@ -43,15 +44,19 @@ describe("admin organization management and membership capabilities", () => {
             username: "postgres",
             password: "postgres",
         });
-        db = drizzle(sqlClient);
+        db = drizzle({ client: sqlClient });
         await sqlClient.unsafe(`
             CREATE TABLE "user" (
                 "id" uuid PRIMARY KEY,
                 "username" varchar(50) NOT NULL,
+                "is_site_org_admin" boolean NOT NULL DEFAULT false,
+                "auth_restricted_at" timestamp,
                 "is_deleted" boolean NOT NULL DEFAULT false
             );
             CREATE TABLE "organization" (
                 "id" integer PRIMARY KEY,
+                "slug_id" text,
+                "created_at" timestamp DEFAULT now(),
                 "slug" varchar(100) NOT NULL,
                 "display_name" varchar(100) NOT NULL DEFAULT 'Zulu',
                 "default_language_code" text NOT NULL DEFAULT 'en',
@@ -91,9 +96,11 @@ describe("admin organization management and membership capabilities", () => {
                 "deleted_at" timestamp
             );
             CREATE TABLE "organization_membership" (
+                "slug_id" text,
                 "id" integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 "user_id" uuid NOT NULL,
                 "organization_id" integer NOT NULL,
+                "role" text NOT NULL,
                 "created_at" timestamp NOT NULL DEFAULT now(),
                 "updated_at" timestamp NOT NULL DEFAULT now(),
                 "deleted_at" timestamp
@@ -101,6 +108,14 @@ describe("admin organization management and membership capabilities", () => {
             CREATE UNIQUE INDEX "organization_membership_active_unique"
                 ON "organization_membership" ("user_id", "organization_id")
                 WHERE "deleted_at" IS NULL;
+            CREATE TABLE "organization_invitation" (
+                "organization_id" integer, "status" text, "recipient_email" text,
+                "inviting_ownership_id" integer,
+                "next_delivery_at" timestamp, "delivery_lease_token" uuid
+            );
+            CREATE TABLE "email" (
+                "user_id" uuid, "email" text, "is_deleted" boolean
+            );
             CREATE TABLE "organization_membership_capability" (
                 "id" integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 "organization_membership_id" integer NOT NULL,
@@ -139,7 +154,8 @@ describe("admin organization management and membership capabilities", () => {
             VALUES
                 ('00000000-0000-4000-8000-000000000001', 'author'),
                 ('00000000-0000-4000-8000-000000000002', 'organizer'),
-                ('00000000-0000-4000-8000-000000000003', 'promoted-owner');
+                ('${siteAdmin}', 'promoted-owner');
+            UPDATE "user" SET "is_site_org_admin" = true WHERE "id" = '${siteAdmin}';
             INSERT INTO "organization" ("id", "slug", "directory_visibility")
             VALUES (1, 'test-org', 'listed');
             INSERT INTO "organization" (
@@ -148,11 +164,11 @@ describe("admin organization management and membership capabilities", () => {
             ) VALUES
                 (2, 'user-personal', 'Aaron', 'unlisted',
                     '00000000-0000-4000-8000-000000000001', NULL),
-                (3, 'archived-org', 'Aardvark', 'listed', NULL, now()),
+                (3, 'deleted-org', 'Aardvark', 'listed', NULL, now()),
                 (4, 'other-org', 'Beta', 'listed', NULL, NULL),
                 (5, 'user-other-personal', 'Zoe', 'unlisted',
                     '00000000-0000-4000-8000-000000000002', NULL),
-                (6, 'archived-personal', 'Abby', 'unlisted', NULL, now()),
+                (6, 'deleted-personal', 'Abby', 'unlisted', NULL, now()),
                 (7, 'promoted-org', 'Alpha', 'listed',
                     '00000000-0000-4000-8000-000000000003', NULL);
             INSERT INTO "organization_localization" (
@@ -161,6 +177,7 @@ describe("admin organization management and membership capabilities", () => {
             INSERT INTO "project_organization_ownership" (
                 "project_id", "organization_id"
             ) VALUES (1, 1), (2, 2), (4, 4), (5, 5);
+            INSERT INTO "project" ("id") VALUES (1), (2), (4), (5);
         `);
     }, 60_000);
 
@@ -173,7 +190,7 @@ describe("admin organization management and membership capabilities", () => {
         }
     });
 
-    it("grants Email Updates when adding an organization member", async () => {
+    it("assigns an explicit role without creating capability grants", async () => {
         const client = sqlClient;
         if (client === undefined) {
             throw new Error("Test database client was not initialized");
@@ -182,13 +199,17 @@ describe("admin organization management and membership capabilities", () => {
         await Promise.all([
             addUserOrganizationMapping({
                 db,
+                userId: siteAdmin,
                 username: "author",
                 organizationName: "test-org",
+                role: "admin",
             }),
             addUserOrganizationMapping({
                 db,
+                userId: siteAdmin,
                 username: "author",
                 organizationName: "test-org",
+                role: "admin",
             }),
         ]);
 
@@ -198,30 +219,12 @@ describe("admin organization management and membership capabilities", () => {
             WHERE "capability" = 'conversation_email_update'
                 AND "deleted_at" IS NULL
         `;
-        expect(emailUpdateCapabilities).toHaveLength(1);
-        const now = new Date("2026-08-24T12:00:00.000Z");
+        expect(emailUpdateCapabilities).toHaveLength(0);
         await expect(
             canConfigureConversationEmailUpdatesForOrganization({
                 db,
                 userId: "00000000-0000-4000-8000-000000000001",
                 organizationId: 1,
-                now,
-            }),
-        ).resolves.toBe(false);
-
-        await client`
-            INSERT INTO "premium_feature_entitlement" (
-                "organization_id",
-                "feature",
-                "starts_at"
-            ) VALUES (1, 'conversation_email_update', '2026-08-01T00:00:00.000Z')
-        `;
-        await expect(
-            canConfigureConversationEmailUpdatesForOrganization({
-                db,
-                userId: "00000000-0000-4000-8000-000000000001",
-                organizationId: 1,
-                now,
             }),
         ).resolves.toBe(true);
         await expect(
@@ -229,10 +232,12 @@ describe("admin organization management and membership capabilities", () => {
                 db,
                 organizationName: "test-org",
             }),
-        ).resolves.toEqual({ memberList: [{ username: "author" }] });
+        ).resolves.toEqual({
+            memberList: [{ username: "author", role: "admin" }],
+        });
     });
 
-    it("lists personal organizations last without listing archived organizations", async () => {
+    it("lists personal organizations last without listing deleted organizations", async () => {
         const options = await getOrganizationOptions({ db });
         const allOrganizations = await getAllOrganizations({
             db,
@@ -279,13 +284,13 @@ describe("admin organization management and membership capabilities", () => {
         await expect(
             getAdminNoProjectEmailUpdates({
                 db,
+                userId: siteAdmin,
                 organizationSlug: "user-personal",
-                now: new Date(),
             }),
         ).resolves.toEqual({
             success: true,
             configuration: {
-                hasEntitlement: false,
+                hasEntitlement: true,
                 defaultEnabled: false,
                 contact: undefined,
                 canDeleteContact: true,
@@ -294,8 +299,8 @@ describe("admin organization management and membership capabilities", () => {
         await expect(
             getAdminNoProjectEmailUpdates({
                 db,
-                organizationSlug: "archived-personal",
-                now: new Date(),
+                userId: siteAdmin,
+                organizationSlug: "deleted-personal",
             }),
         ).resolves.toEqual({
             success: false,
@@ -303,18 +308,19 @@ describe("admin organization management and membership capabilities", () => {
         });
     });
 
-    it("still requires an entitlement to update personal organization Email Updates", async () => {
+    it("rejects a personal organization Email Updates write without membership", async () => {
         await expect(
             updateAdminNoProjectEmailUpdates({
                 db,
                 userId: "00000000-0000-4000-8000-000000000002",
                 request: {
                     organizationSlug: "user-personal",
+                    action: "set_default",
                     defaultEnabled: false,
                 },
                 now: new Date(),
             }),
-        ).resolves.toEqual({ success: false, reason: "entitlement_required" });
+        ).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("grants and revokes full personal conversation access through explicit membership", async () => {
@@ -341,8 +347,10 @@ describe("admin organization management and membership capabilities", () => {
         ).resolves.toBeUndefined();
         await addUserOrganizationMapping({
             db,
+            userId: siteAdmin,
             username: "organizer",
             organizationName: "user-personal",
+            role: "admin",
         });
         await expect(getPersonalConversationCapabilities()).resolves.toEqual(
             new Set(requestedCapabilities),
@@ -352,7 +360,9 @@ describe("admin organization management and membership capabilities", () => {
                 db,
                 organizationName: "user-personal",
             }),
-        ).resolves.toEqual({ memberList: [{ username: "organizer" }] });
+        ).resolves.toEqual({
+            memberList: [{ username: "organizer", role: "admin" }],
+        });
         await expect(
             hasProjectCapability({
                 db,
@@ -371,7 +381,7 @@ describe("admin organization management and membership capabilities", () => {
 
         await removeUserOrganizationMapping({
             db,
-            adminUserId: userId,
+            userId: siteAdmin,
             username: "organizer",
             organizationName: "user-personal",
         });
@@ -387,21 +397,25 @@ describe("admin organization management and membership capabilities", () => {
 
         await addUserOrganizationMapping({
             db,
+            userId: siteAdmin,
             username: "organizer",
             organizationName: "user-personal",
+            role: "admin",
         });
         await expect(getPersonalConversationCapabilities()).resolves.toEqual(
             new Set(requestedCapabilities),
         );
     });
 
-    it("does not allow adding members to archived organizations", async () => {
-        for (const organizationName of ["archived-org", "archived-personal"]) {
+    it("does not allow adding members to deleted organizations", async () => {
+        for (const organizationName of ["deleted-org", "deleted-personal"]) {
             await expect(
                 addUserOrganizationMapping({
                     db,
+                    userId: siteAdmin,
                     username: "organizer",
                     organizationName,
+                    role: "admin",
                 }),
             ).rejects.toMatchObject({ statusCode: 404 });
             await expect(
@@ -411,6 +425,47 @@ describe("admin organization management and membership capabilities", () => {
                     organizationSlug: organizationName,
                 }),
             ).resolves.toEqual({ organization: undefined });
+        }
+    });
+
+    it("changes effective permissions solely by changing the organization role", async () => {
+        for (const role of ["moderator", "manager", "admin"] as const) {
+            await addUserOrganizationMapping({
+                db,
+                userId: siteAdmin,
+                username: "organizer",
+                organizationName: "other-org",
+                role,
+            });
+            const capabilities = await getProjectCapabilitiesById({
+                db,
+                userId: "00000000-0000-4000-8000-000000000002",
+                projectIds: [4],
+                requestedCapabilities: [
+                    "conversation_moderate",
+                    "conversation_edit",
+                    "conversation_delete",
+                    "conversation_view_restricted_survey",
+                ],
+            });
+            expect(capabilities.get(4)).toEqual(
+                new Set(
+                    role === "admin"
+                        ? [
+                              "conversation_moderate",
+                              "conversation_edit",
+                              "conversation_delete",
+                              "conversation_view_restricted_survey",
+                          ]
+                        : role === "manager"
+                          ? [
+                                "conversation_moderate",
+                                "conversation_edit",
+                                "conversation_view_restricted_survey",
+                            ]
+                          : ["conversation_moderate"],
+                ),
+            );
         }
     });
 });

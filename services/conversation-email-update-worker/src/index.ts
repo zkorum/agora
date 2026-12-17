@@ -1,12 +1,19 @@
+import "./shared-backend/processFailure.js";
+import { createSimulatedConversationEmailProvider } from "./simulatedProvider.js";
 import { createManagedPostgresDatabase } from "@/shared-backend/db.js";
-import { databaseConfig, runtimeConfig, workerConfig } from "./config.js";
+import { initializeValkey } from "@/shared-backend/valkey.js";
+import {
+    databaseConfig,
+    queueValkeyUrl,
+    runtimeConfig,
+    workerConfig,
+} from "./config.js";
 import { log } from "./logger.js";
 import { writeStructuredLog } from "./observability.js";
 import {
     createConversationEmailProvider,
     type ConversationEmailProvider,
 } from "./provider.js";
-import { createSimulatedConversationEmailProvider } from "./simulatedProvider.js";
 import {
     CONVERSATION_EMAIL_UPDATE_WORK_CHANNEL,
     createConversationEmailUpdateWorker,
@@ -60,7 +67,16 @@ const createProvider = (): ConversationEmailProvider | undefined => {
 };
 
 const provider = createProvider();
+const history =
+    queueValkeyUrl && workerConfig.enabled
+        ? await initializeValkey({
+              valkeyUrl: queueValkeyUrl,
+              log,
+              type: "Queue",
+          })
+        : undefined;
 const worker = createConversationEmailUpdateWorker({
+    history,
     db: database.db,
     provider,
     config: workerConfig,
@@ -73,7 +89,15 @@ let forceShutdownTimer: NodeJS.Timeout | undefined;
 
 const shutdown = (signal: "SIGINT" | "SIGTERM"): void => {
     if (shutdownPromise !== undefined) {
-        log.error("Second shutdown signal received; forcing process exit");
+        writeStructuredLog({
+            log,
+            level: "error",
+            event: {
+                event: "forced_shutdown",
+                outcome: "failure",
+                reason: "second_signal",
+            },
+        });
         process.exit(1);
     }
     writeStructuredLog({
@@ -82,7 +106,15 @@ const shutdown = (signal: "SIGINT" | "SIGTERM"): void => {
         event: { event: "signal_received", outcome: "received", signal },
     });
     forceShutdownTimer = setTimeout(() => {
-        log.error("Graceful shutdown deadline exceeded; forcing process exit");
+        writeStructuredLog({
+            log,
+            level: "error",
+            event: {
+                event: "forced_shutdown",
+                outcome: "failure",
+                reason: "deadline",
+            },
+        });
         process.exit(1);
     }, FORCE_SHUTDOWN_AFTER_MS);
     forceShutdownTimer.unref();
@@ -114,6 +146,7 @@ try {
     process.removeListener("SIGTERM", handleSigterm);
     if (forceShutdownTimer !== undefined) clearTimeout(forceShutdownTimer);
     try {
+        history?.close();
         await provider?.close?.();
     } finally {
         await database.close();

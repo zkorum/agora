@@ -4,10 +4,7 @@ import type {
   SurveyQuestionOption,
 } from "src/shared/types/zod";
 
-import {
-  createChoiceSurveyQuestionConstraints,
-  createRichTextSurveyQuestionConstraints,
-} from "./config";
+import { createChoiceSurveyQuestionConstraints } from "./config";
 import {
   type SurveyTemplateTextTranslations,
   surveyTemplateTextTranslations,
@@ -96,18 +93,4 @@ export function createSurveyTemplateQuestion({
         }),
       };
   }
-}
-
-export function createManualFreeTextQuestion({
-  displayOrder,
-}: {
-  displayOrder: number;
-}): SurveyQuestionConfig {
-  return {
-    questionType: "free_text",
-    questionText: "",
-    isRequired: true,
-    displayOrder,
-    constraints: createRichTextSurveyQuestionConstraints(),
-  };
 }

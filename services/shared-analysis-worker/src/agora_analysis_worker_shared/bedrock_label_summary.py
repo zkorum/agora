@@ -154,24 +154,16 @@ def generate_label_summaries_with_bedrock(
         conversation=conversation,
         config=config,
     )
-    log.info(
-        "[DescriptionGenerator] Bedrock label/summary request "
-        "model_id=%s analysis_snapshot_id=%s group_count=%d correction_count=%d",
-        config.model_id,
-        conversation.analysis_snapshot_id,
-        len(conversation.groups),
-        sum(isinstance(group, GroupDescriptionCorrection) for group in conversation.groups),
-    )
-
     response = bedrock_client.converse(**command_payload)
     model_response_text = extract_text_content_from_response(response)
     metadata = bedrock_response_metadata(response)
     log.info(
         "[DescriptionGenerator] Bedrock label/summary response "
-        "model_id=%s analysis_snapshot_id=%s response_characters=%d "
+        "analysis_snapshot_id=%s group_count=%d correction_count=%d response_characters=%d "
         "stop_reason=%s input_tokens=%s output_tokens=%s",
-        config.model_id,
         conversation.analysis_snapshot_id,
+        len(conversation.groups),
+        sum(isinstance(group, GroupDescriptionCorrection) for group in conversation.groups),
         len(model_response_text) if model_response_text is not None else 0,
         metadata.stop_reason,
         metadata.input_tokens,
@@ -184,13 +176,12 @@ def generate_label_summaries_with_bedrock(
         model_response_text,
         expected_group_keys={group.group_key for group in conversation.groups},
     )
-    log.info(
+    log.debug(
         "[DescriptionGenerator] Bedrock label/summary parsed "
-        "model_id=%s analysis_snapshot_id=%s mode=%s group_keys=%s",
-        config.model_id,
+        "analysis_snapshot_id=%s mode=%s group_count=%d",
         conversation.analysis_snapshot_id,
         parsed.mode,
-        sorted(parsed.clusters),
+        len(parsed.clusters),
     )
     return parsed
 

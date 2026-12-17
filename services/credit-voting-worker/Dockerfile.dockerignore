@@ -1,0 +1,9 @@
+**
+!services/credit-voting-worker/pyproject.toml
+!services/credit-voting-worker/uv.lock
+!services/credit-voting-worker/src/**
+!services/shared-analysis-worker/pyproject.toml
+!services/shared-analysis-worker/src/**
+!services/shared-language/pyproject.toml
+!services/shared-language/src/**
+**/__pycache__/

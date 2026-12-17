@@ -8,6 +8,7 @@ import { useLanguageStore } from "src/stores/language";
 import { useBackendCommentApi } from "src/utils/api/comment/comment";
 import type { OpinionQueryScope } from "src/utils/api/comment/opinionQueryScope";
 import { getOpinionTargetQueryKey } from "src/utils/api/comment/opinionTargetQueryKey";
+import { onCommunityResultsReset } from "src/utils/api/communityResults";
 import { useNotify } from "src/utils/ui/notify";
 import {
   computed,
@@ -63,8 +64,10 @@ type TargetLookup =
 
 export function useTargetOpinion({
   conversationSlugId,
+  enabled = true,
 }: {
   conversationSlugId: MaybeRefOrGetter<string>;
+  enabled?: MaybeRefOrGetter<boolean>;
 }) {
   const route = useRoute();
   const queryClient = useQueryClient();
@@ -86,7 +89,7 @@ export function useTargetOpinion({
   );
   const linkRequest = computed<LinkRequest>(() => {
     const opinionSlugId = linkedSlugId.value;
-    if (!isActive.value || opinionSlugId === undefined)
+    if (!isActive.value || !toValue(enabled) || opinionSlugId === undefined)
       return { kind: "inactive" };
     const scope: OpinionQueryScope = {
       viewerUserId: userId.value,
@@ -102,7 +105,10 @@ export function useTargetOpinion({
       scope,
     };
   });
-  const linkRequestKey = computed(() => JSON.stringify(linkRequest.value));
+  const resultsRevision = ref(0);
+  const linkRequestKey = computed(() =>
+    JSON.stringify([linkRequest.value, resultsRevision.value])
+  );
   const highlightState = computed(() => highlight.value);
   const targetOpinion = computed(() =>
     highlight.value.kind === "none" ? null : highlight.value.opinion
@@ -113,6 +119,7 @@ export function useTargetOpinion({
 
   function queryKey(opinionSlugId: string) {
     return getOpinionTargetQueryKey({
+      conversationSlugId: toValue(conversationSlugId),
       opinionSlugId,
       viewerUserId: userId.value,
       displayLanguage: displayLanguage.value,
@@ -165,7 +172,8 @@ export function useTargetOpinion({
                 return result.target.opinion;
               },
         // Linked requests seed this cache; observe edits without issuing a duplicate read.
-        enabled: isActive.value && selected.kind === "local",
+        enabled:
+          isActive.value && toValue(enabled) && selected.kind === "local",
         staleTime: 30_000,
         retry: false,
       };
@@ -209,6 +217,13 @@ export function useTargetOpinion({
   }
 
   watch(userId, clearHighlight, { flush: "sync" });
+  onCommunityResultsReset({
+    conversationSlugId,
+    reset: () => {
+      clearHighlight();
+      resultsRevision.value++;
+    },
+  });
   watch(() => toValue(conversationSlugId), clearHighlight, { flush: "sync" });
 
   watch(
@@ -262,7 +277,11 @@ export function useTargetOpinion({
         }
         const target = result.target;
         queryClient.setQueryData(
-          getOpinionTargetQueryKey({ opinionSlugId, ...request.scope }),
+          getOpinionTargetQueryKey({
+            conversationSlugId: request.conversationSlugId,
+            opinionSlugId,
+            ...request.scope,
+          }),
           target.opinion
         );
         highlight.value = { kind: "linked", ...target, filterSelection };
@@ -302,7 +321,9 @@ export function useTargetOpinion({
 
   function captureHighlight(): () => void {
     const previous = highlight.value;
+    const revision = resultsRevision.value;
     return () => {
+      if (revision !== resultsRevision.value) return;
       highlight.value =
         previous.kind === "none"
           ? previous

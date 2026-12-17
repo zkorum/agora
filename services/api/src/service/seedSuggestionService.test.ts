@@ -5,7 +5,10 @@ import {
     type GenerateSeedSuggestionsRequest,
 } from "@/shared/types/dto.js";
 import { createSimulatedSeedSuggestionSource } from "./seedSuggestion.js";
-import { createSeedSuggestionService } from "./seedSuggestionService.js";
+import {
+    createMappingDraftSeedSuggestionService,
+    createSeedSuggestionService,
+} from "./seedSuggestionService.js";
 import {
     createSeedSuggestionUsageTracker,
     CONSUME_ISSUED_SEED_SUGGESTION_SCRIPT,
@@ -28,13 +31,11 @@ function setup({
     enabled = true,
     member = true,
     challenge = true,
-    allowedUsers = "",
     rateLimit = { isAllowed: true },
 }: {
     enabled?: boolean;
     member?: boolean;
     challenge?: boolean;
-    allowedUsers?: string;
     rateLimit?: SeedSuggestionRateLimitResult;
 } = {}) {
     const userId = crypto.randomUUID();
@@ -44,8 +45,7 @@ function setup({
     const consumeScript = new Script(CONSUME_ISSUED_SEED_SUGGESTION_SCRIPT);
     scripts.push(consumeScript);
     const service = createSeedSuggestionService({
-        source: enabled ? source : undefined,
-        access: { orgOnly: false, allowedOrgs: "", allowedUsers },
+        sourceFor: enabled ? () => source : undefined,
         isOrganizationMember: () => Promise.resolve(member),
         consumeRateLimit: () => Promise.resolve(rateLimit),
         verifyChallenge,
@@ -63,23 +63,16 @@ describe("seed suggestion service", () => {
         { settings: { enabled: false }, reason: "disabled" },
         { settings: { member: false }, reason: "organization_not_available" },
         { settings: { challenge: false }, reason: "security_challenge_failed" },
-        {
-            settings: { allowedUsers: crypto.randomUUID() },
-            reason: "not_available",
-        },
     ])(
         "refuses inaccessible requests before calling a model: $reason",
         async ({ settings, reason }) => {
             const { service, userId, generate } = setup(settings);
             const result = await service.generate({
                 userId,
-                request:
-                    settings.allowedUsers === undefined
-                        ? {
-                              ...request,
-                              postAsOrganization: "test-organization",
-                          }
-                        : request,
+                request: {
+                    ...request,
+                    postAsOrganization: "test-organization",
+                },
                 turnstileToken: undefined,
                 signal: new AbortController().signal,
             });
@@ -136,5 +129,41 @@ describe("seed suggestion service", () => {
                 },
             }),
         ).toEqual({ success: false, reason: "disabled" });
+    });
+
+    it("withholds suggestions if the Mapping draft changes during generation", async () => {
+        const { service, userId, generate } = setup();
+        let revision = 1;
+        const model = createSimulatedSeedSuggestionSource();
+        generate.mockImplementation(async (input) => {
+            revision++;
+            return await model.generate(input);
+        });
+        const mapping = createMappingDraftSeedSuggestionService({
+            suggestions: service,
+            drafts: {
+                readMappingSeedSuggestionDraft: () =>
+                    Promise.resolve({
+                        id: request.draftId,
+                        revision,
+                        content: {
+                            conversationType: "polis",
+                            conversationTitle: request.conversationTitle,
+                        },
+                    }),
+            },
+        });
+        await expect(
+            mapping.generate({
+                userId,
+                request: {
+                    draftSlugId: "qB-lWum",
+                    expectedRevision: 1,
+                    existingStatements: [],
+                },
+                turnstileToken: undefined,
+                signal: new AbortController().signal,
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
     });
 });

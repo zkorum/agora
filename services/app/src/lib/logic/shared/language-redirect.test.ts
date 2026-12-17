@@ -9,17 +9,13 @@ const html = readFileSync(
   new URL("../../../app.html", import.meta.url),
   "utf8",
 );
-const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(
+const source = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].find(
   (match) => match[1].includes("handleLanguageRedirect"),
 )?.[1];
 if (source === undefined) {
   throw new Error("Landing language redirect script not found");
 }
-const redirectScript = new Script(
-  source
-    .replaceAll("%locales%", settings.locales.join(","))
-    .replaceAll("%baseLocale%", settings.baseLocale),
-);
+const redirectScript = new Script(source);
 
 const desktop =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0.0.0 Safari/537.36";
@@ -82,7 +78,15 @@ function runLanguageRedirect({
       hash,
       replace: (url: string) => redirects.push(url),
     },
-    document: { referrer },
+    document: {
+      referrer,
+      currentScript: {
+        dataset: {
+          locales: settings.locales.join(","),
+          baseLocale: settings.baseLocale,
+        },
+      },
+    },
     URL,
   });
   return {

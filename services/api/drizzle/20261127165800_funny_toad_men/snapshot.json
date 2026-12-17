@@ -1,0 +1,428 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b96b31fc-e084-4a6a-a530-245de97a31cd",
+  "prevIds": [
+    "3a26c2d2-c6a3-43b9-98a3-0a47a530f296"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "activity_export_format"
+      ],
+      "writes": [
+        "s|enum|public.activity_export_format",
+        "n|enum|public.activity_export_format",
+        "e|enum|public.activity_export_format",
+        "n|type|public.activity_export_format"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analysis_input_snapshot",
+        "vote_revision_digest"
+      ],
+      "writes": [
+        "s|col|public.analysis_input_snapshot.vote_revision_digest",
+        "n|col|public.analysis_input_snapshot.vote_revision_digest",
+        "e|col|public.analysis_input_snapshot.vote_revision_digest"
+      ],
+      "reads": [
+        "n|tbl|public.analysis_input_snapshot",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "format"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.format",
+        "n|col|public.conversation_export_generation.format",
+        "e|col|public.conversation_export_generation.format"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|enum|public.activity_export_format"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "include_votes"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.include_votes",
+        "n|col|public.conversation_export_generation.include_votes",
+        "e|col|public.conversation_export_generation.include_votes"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "lease_token"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.lease_token",
+        "n|col|public.conversation_export_generation.lease_token",
+        "e|col|public.conversation_export_generation.lease_token"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "lease_expires_at"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.lease_expires_at",
+        "n|col|public.conversation_export_generation.lease_expires_at",
+        "e|col|public.conversation_export_generation.lease_expires_at"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_aggregate_result",
+        "respondent_count"
+      ],
+      "writes": [
+        "s|col|public.survey_aggregate_result.respondent_count",
+        "n|col|public.survey_aggregate_result.respondent_count",
+        "e|col|public.survey_aggregate_result.respondent_count"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_result",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_artifact",
+        "file_size"
+      ],
+      "writes": [
+        "s|colprop|public.conversation_export_artifact.file_size.type",
+        "s|colprop|public.conversation_export_artifact.file_size.default"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_artifact",
+        "n|sch|public",
+        "n|col|public.conversation_export_artifact.file_size"
+      ],
+      "sqlHash": "ee9b39e95fd34d03"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "conversation_export_generation_processing_unique"
+      ],
+      "writes": [
+        "s|idx|public.conversation_export_generation_processing_unique",
+        "n|idx|public.conversation_export_generation_processing_unique",
+        "e|idx|public.conversation_export_generation_processing_unique",
+        "n|rel|public.conversation_export_generation_processing_unique"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.conversation_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "21c119c7e55baa4c"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "native_export_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.native_export_due_idx",
+        "n|idx|public.native_export_due_idx",
+        "e|idx|public.native_export_due_idx",
+        "n|rel|public.native_export_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.next_attempt_at",
+        "n|col|public.conversation_export_generation.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "native_export_expired_lease_idx"
+      ],
+      "writes": [
+        "s|idx|public.native_export_expired_lease_idx",
+        "n|idx|public.native_export_expired_lease_idx",
+        "e|idx|public.native_export_expired_lease_idx",
+        "n|rel|public.native_export_expired_lease_idx"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.lease_expires_at"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_export_generation"
+      ],
+      "writes": [
+        "s|ck|public.conversation_export_generation.export_generation_lease_pair",
+        "n|ck|public.conversation_export_generation.export_generation_lease_pair",
+        "e|ck|public.conversation_export_generation.export_generation_lease_pair",
+        "n|con|public.conversation_export_generation.export_generation_lease_pair"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.lease_token",
+        "n|col|public.conversation_export_generation.lease_expires_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "activity_export_format",
+        "values": [
+          "xlsx",
+          "parquet"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analysis_input_snapshot",
+        "name": "vote_revision_digest",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "format",
+        "type": "activity_export_format",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "include_votes",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "lease_token",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "lease_expires_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_result",
+        "name": "respondent_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "native_export_due_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "next_attempt_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"conversation_export_generation\".\"format\" IS NOT NULL AND \"conversation_export_generation\".\"status\" = 'queued'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "native_export_expired_lease_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lease_expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"conversation_export_generation\".\"format\" IS NOT NULL AND \"conversation_export_generation\".\"status\" = 'processing'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "export_generation_lease_pair",
+        "value": "(\"conversation_export_generation\".\"lease_token\" IS NULL) = (\"conversation_export_generation\".\"lease_expires_at\" IS NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"conversation_export_artifact\",\"file_size\"]",
+      "set": {
+        "type": "bigint"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"conversation_export_generation_processing_unique\"]",
+      "set": {
+        "where": "\"conversation_export_generation\".\"status\" = 'processing' AND \"conversation_export_generation\".\"format\" IS NULL"
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   type UpdateConversationRequest,
   type UpdateConversationResponse,
 } from "src/shared/types/dto";
+import { isVueConversationType } from "src/utils/vueConversationType";
 
 import { api } from "../client";
 import { useCommonApi } from "../common";
@@ -34,7 +35,10 @@ export function useBackendPostEditApi() {
       createRawAxiosRequestConfig({ encodedUcan })
     );
 
-    return Dto.getConversationForEditResponse.parse(response.data);
+    const data = Dto.getConversationForEditResponse.parse(response.data);
+    return data.success && !isVueConversationType(data.conversationTypeConfig)
+      ? { success: false, reason: "not_found" }
+      : data;
   }
 
   /**
@@ -73,7 +77,10 @@ export function useBackendPostEditApi() {
       : undefined;
     const response = await api.post<unknown>(url, request, requestConfig);
     const parsed = Dto.getConversationResponse.parse(response.data);
-    return parsed.status === "ready" ? parsed.conversationData : undefined;
+    return parsed.status === "ready" &&
+      isVueConversationType(parsed.conversationData.metadata)
+      ? parsed.conversationData
+      : undefined;
   }
 
   return {

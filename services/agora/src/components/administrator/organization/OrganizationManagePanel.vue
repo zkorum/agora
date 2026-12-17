@@ -121,12 +121,17 @@
       </ZKCard>
 
       <OrganizationNoProjectEmailUpdates
+        v-if="selectedOrganization.permissions.canConfigureEmailUpdates"
         :key="selectedOrganization.slug"
         :organization-slug="selectedOrganization.slug"
         :organization-name="selectedOrganization.name"
       />
 
-      <ZKCard padding="1rem" class="cardBackground">
+      <ZKCard
+        v-if="selectedOrganization.permissions.canManageMembers"
+        padding="1rem"
+        class="cardBackground"
+      >
         <form class="section" @submit.prevent="submitAddMember">
           <AdminSectionHeader
             :title="t('addMemberTitle')"
@@ -141,6 +146,15 @@
               data-1p-ignore
               @update:model-value="setMemberUsername"
             />
+            <q-select
+              :model-value="memberRole"
+              :options="roleOptions"
+              :label="roleText.roleLabel"
+              outlined
+              emit-value
+              map-options
+              @update:model-value="setMemberRole"
+            />
           </div>
           <ZKButton
             button-type="largeButton"
@@ -153,7 +167,11 @@
         </form>
       </ZKCard>
 
-      <ZKCard padding="1rem" class="cardBackground">
+      <ZKCard
+        v-if="selectedOrganization.permissions.canManageMembers"
+        padding="1rem"
+        class="cardBackground"
+      >
         <div class="section memberListSection">
           <AdminSectionHeader
             :title="t('memberListTitle')"
@@ -178,7 +196,14 @@
             >
               <div class="member-summary">
                 <div class="summary-title">{{ member.username }}</div>
+                <div>{{ roleText[member.role] }}</div>
               </div>
+              <q-btn
+                flat
+                no-caps
+                :label="roleText.editRole"
+                @click="selectMemberRole(member)"
+              />
               <q-btn
                 flat
                 color="negative"
@@ -226,7 +251,10 @@
           />
         </form>
 
-        <div class="dangerZoneRow">
+        <div
+          v-if="selectedOrganization.permissions.canDelete"
+          class="dangerZoneRow"
+        >
           <div class="dangerZoneContent">
             <div class="dangerZoneRowTitle">{{ t("deleteDangerTitle") }}</div>
             <div class="dangerZoneDescription">
@@ -238,28 +266,19 @@
             color="negative"
             outline
             no-caps
-            :label="t('deleteButton')"
-            :loading="isDeleting"
-            @click="deleteButtonClicked"
+            :label="t('openOrganizations')"
+            icon-right="mdi-open-in-new"
+            v-bind="
+              deletionReviewLink({
+                language: languageStore.displayLanguage,
+                target: 'organization',
+              })
+            "
           />
         </div>
       </ZKCard>
     </template>
   </div>
-
-  <ZKConfirmDialog
-    v-model="showDeleteConfirmDialog"
-    :title="t('deleteButton')"
-    :message="t('deleteConfirmMessage')"
-    :actions="{
-      cancel: {
-        label: t('cancelButton'),
-        appearance: 'secondary-outlined',
-      },
-      confirm: { label: t('confirmDeleteButton'), appearance: 'danger' },
-    }"
-    @confirm="confirmDeleteOrganization"
-  />
 
   <ZKConfirmDialog
     v-model="showSlugConfirmDialog"
@@ -303,6 +322,12 @@ import {
   type SelectOption,
 } from "src/pages/settings/account/administrator/organization/organizationAdminForm";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
+import type { OrganizationManagementPermissions } from "src/shared/organizationAccess";
+import {
+  type OrganizationRole,
+  organizationRoleValues,
+  zodOrganizationRole,
+} from "src/shared/organizationAccess";
 import {
   type AdminOrganizationOption,
   type AdminOrganizationProperties,
@@ -312,7 +337,10 @@ import {
 import { useLanguageStore } from "src/stores/language";
 import { useBackendAdministratorOrganizationApi } from "src/utils/api/administrator/organization";
 import { isOptionalHttpsUrl } from "src/utils/url";
+import { deletionReviewLink } from "src/utils/url/deletionReviewUrl";
 import { computed, reactive, ref, watch } from "vue";
+
+import { organizationRoleTranslations } from "./organizationRoles.i18n";
 
 type EditTextField = "displayName" | "description" | "imagePath" | "websiteUrl";
 type ZKSelectModel = string | string[] | null;
@@ -320,13 +348,16 @@ type ZKSelectModel = string | string[] | null;
 const props = defineProps<{
   organizationList: AdminOrganizationOption[];
   selectedOrganizationSlug: string | undefined;
-  selectedOrganization: AdminOrganizationProperties | undefined;
+  selectedOrganization:
+    | (AdminOrganizationProperties & {
+        permissions: OrganizationManagementPermissions;
+      })
+    | undefined;
   isLoadingOrganizations: boolean;
 }>();
 
 const emit = defineEmits<{
   "update:selectedOrganizationSlug": [organizationSlug: string | undefined];
-  deleted: [];
   saved: [options?: { refreshSelectedDetails?: boolean }];
 }>();
 
@@ -336,7 +367,6 @@ const { t } = useComponentI18n<AdministratorOrganizationTranslations>(
 const languageStore = useLanguageStore();
 const {
   addUserOrganizationMapping,
-  deleteOrganization,
   getOrganizationMembers,
   removeUserOrganizationMapping,
   updateOrganizationLocalization,
@@ -348,16 +378,32 @@ const selectedLanguageCode = ref<SupportedDisplayLanguageCodes>(
 );
 const selectedOrganizationSlugDraft = ref("");
 const memberUsername = ref("");
+const memberRole = ref<OrganizationRole>("moderator");
+const roleText = computed(
+  () => organizationRoleTranslations[languageStore.displayLanguage]
+);
+const roleOptions = computed(() =>
+  organizationRoleValues.map((value) => ({
+    value,
+    label: roleText.value[value],
+  }))
+);
+function setMemberRole(value: unknown): void {
+  const parsed = zodOrganizationRole.safeParse(value);
+  if (parsed.success) memberRole.value = parsed.data;
+}
+function selectMemberRole(member: OrganizationMember): void {
+  memberUsername.value = member.username;
+  memberRole.value = member.role;
+}
 const organizationMembers = ref<OrganizationMember[]>([]);
 const hasLoadedMembers = ref(false);
 const removingMemberUsername = ref<string | undefined>(undefined);
-const showDeleteConfirmDialog = ref(false);
 const showSlugConfirmDialog = ref(false);
 const isSaving = ref(false);
 const isSavingSlug = ref(false);
 const isAddingMember = ref(false);
 const isLoadingMembers = ref(false);
-const isDeleting = ref(false);
 
 const editForm = reactive<OrganizationLocalizationFormState>({
   displayName: "",
@@ -510,7 +556,6 @@ function setSelectedOrganizationSlug(
   organizationSlug: string | undefined
 ): void {
   emit("update:selectedOrganizationSlug", organizationSlug);
-  showDeleteConfirmDialog.value = false;
   showSlugConfirmDialog.value = false;
 }
 
@@ -638,11 +683,13 @@ async function submitAddMember(): Promise<void> {
   const success = await addUserOrganizationMapping({
     username: memberUsername.value,
     organizationName: organization.slug,
+    role: memberRole.value,
   });
   isAddingMember.value = false;
 
   if (success) {
     memberUsername.value = "";
+    emit("saved");
     if (hasLoadedMembers.value) {
       await fetchMembers();
     }
@@ -681,33 +728,6 @@ async function removeFetchedMember(username: string): Promise<void> {
 
   if (success) {
     await fetchMembers();
-  }
-}
-
-function deleteButtonClicked(): void {
-  const organization = selectedOrganization.value;
-  if (organization === undefined || isDeleting.value) {
-    return;
-  }
-
-  showDeleteConfirmDialog.value = true;
-}
-
-async function confirmDeleteOrganization(): Promise<void> {
-  const organization = selectedOrganization.value;
-  if (organization === undefined || isDeleting.value) {
-    return;
-  }
-
-  isDeleting.value = true;
-  const success = await deleteOrganization({
-    organizationName: organization.slug,
-  });
-  isDeleting.value = false;
-
-  if (success) {
-    showDeleteConfirmDialog.value = false;
-    emit("deleted");
   }
 }
 </script>

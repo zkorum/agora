@@ -286,12 +286,13 @@ export async function createExerciseDatabase({
     close: () => Promise<void>;
 }> {
     const client = postgres(environment.CONNECTION_STRING, {
+        connection: { TimeZone: "UTC" },
         connect_timeout: 10,
         max: 10,
     });
     await client`select 1`;
     return {
-        db: drizzle(client),
+        db: drizzle({ client }),
         close: async () => {
             await client.end({ timeout: 5 });
         },

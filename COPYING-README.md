@@ -1,42 +1,47 @@
-- © 2024 ZKorum SAS <hello@zkorum.com>
-- 📦 This mono-repository contains a suite of services.
-- ⚖️: The mono-repository is released under the [AGPL v3 license](./COPYING). Note that the services themselves are released under their own license.
+# Licensing and attribution
 
-| Service                                       | License                                                                                                          | Docs                                                                                    | Description                                        |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| [`llm`](./services/llm)                       | [![License: MPL v2](https://img.shields.io/badge/license-MPL%202.0-cyan.svg)](./services/llm/COPYING)            | [![documentation](https://img.shields.io/badge/readme-cyan)](./services/llm)            | 🧠 LLM Prompts and Python scripts                  |
-| [`shared`](./services/shared)                 | [![License: MPL v2](https://img.shields.io/badge/license-MPL%202.0-cyan.svg)](./services/shared/COPYING)         | [![documentation](https://img.shields.io/badge/readme-cyan)](./services/shared)         | 🤝 Shared code for all services                    |
-| [`shared-app-api`](./services/shared-app-api) | [![License: MPL v2](https://img.shields.io/badge/license-MPL%202.0-cyan.svg)](./services/shared-app-api/COPYING) | [![documentation](https://img.shields.io/badge/readme-cyan)](./services/shared-app-api) | 🔗 Shared code for frontend and API                |
-| [`shared-backend`](./services/shared-backend) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/shared-backend/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/shared-backend) | Shared TypeScript backend source and schema       |
-| [`shared-analysis-worker`](./services/shared-analysis-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/shared-analysis-worker/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/shared-analysis-worker) | Shared Python analysis-worker package |
-| [`app`](./services/app)                       | [![License: MPL v2](https://img.shields.io/badge/license-MPL%202.0-cyan.svg)](./services/app/COPYING)            | [![documentation](https://img.shields.io/badge/readme-cyan)](./services/app)            | 🚀 Landing page (SvelteKit)                       |
-| [`agora`](./services/agora)                   | [![License: MPL v2](https://img.shields.io/badge/license-MPL%202.0-cyan.svg)](./services/agora/COPYING)          | [![documentation](https://img.shields.io/badge/readme-cyan)](./services/agora)          | 🐦 Main frontend (Vue/Quasar)                     |
-| [`api`](./services/api)                       | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/api/COPYING)           | [![documentation](https://img.shields.io/badge/readme-blue)](./services/api)            | 💭 Agora Backend API                               |
-| [`conversation-email-update-worker`](./services/conversation-email-update-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/conversation-email-update-worker/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/conversation-email-update-worker) | Conversation Email Updates delivery and SES event worker |
-| [`import-worker`](./services/import-worker)   | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/import-worker/COPYING)  | [![documentation](https://img.shields.io/badge/readme-blue)](./services/import-worker)   | 📥 Conversation import worker                      |
-| [`math-updater`](./services/math-updater)     | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/math-updater/COPYING)  | [![documentation](https://img.shields.io/badge/readme-blue)](./services/math-updater)   | 📊 Opinion-group analysis worker                   |
-| [`ai-description-retry-worker`](./services/ai-description-retry-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/ai-description-retry-worker/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/ai-description-retry-worker) | 🧠 AI label/summary retry worker                   |
-| [`description-translation-retry-worker`](./services/description-translation-retry-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/description-translation-retry-worker/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/description-translation-retry-worker) | 🌍 Label/summary translation retry worker          |
-| [`content-translation-worker`](./services/content-translation-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/content-translation-worker/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/content-translation-worker) | 🌍 Dynamic user-content translation worker          |
-| [`scoring-worker`](./services/scoring-worker) | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/scoring-worker/COPYING)| [![documentation](https://img.shields.io/badge/readme-blue)](./services/scoring-worker) | 🏆 Solidago scoring worker for MaxDiff rankings    |
-| [`x-analyzer`](./services/x-analyzer)         | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/x-analyzer/COPYING)    | [![documentation](https://img.shields.io/badge/readme-blue)](./services/x-analyzer)     | 🐦 X/Twitter reply and quote tweet analyzer        |
-| [`load-testing`](./services/load-testing)     | [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./services/load-testing/COPYING) | [![documentation](https://img.shields.io/badge/readme-blue)](./services/load-testing) | k6 load-testing suite |
+© 2024 ZKorum SAS <hello@zkorum.com>
 
-## Licensing rationale
+Agora's own code uses two licenses. The repository default is the
+[GNU Affero General Public License, version 3 only](COPYING) (`AGPL-3.0-only`).
+The following four directories use the GNU General Public License, version 3
+only (`GPL-3.0-only`):
 
-We default to the strongest practical copyleft: **AGPL-3.0**, including its requirement to offer corresponding source to users interacting with modified versions over a network. This keeps improvements to the platform available to the community even when the software is operated as a hosted service.
+| GPLv3 code | License text |
+| --- | --- |
+| SvelteKit application, including the public website | [app/COPYING](services/app/COPYING) |
+| Legacy Vue/Quasar application | [agora/COPYING](services/agora/COPYING) |
+| Shared TypeScript contracts and utilities | [shared/COPYING](services/shared/COPYING) |
+| Shared authentication and browser/API code | [shared-app-api/COPYING](services/shared-app-api/COPYING) |
 
-We use **MPL-2.0** where file-level copyleft better fits distribution or reuse needs:
+The AGPLv3 default covers the following [services and packages](services/README.md):
 
-- **Frontends and code shared with them:** Apple's App Store distribution terms have historically conflicted with GPL-family restrictions on additional terms. MPL preserves copyleft for covered source files while allowing compatible executable distribution. The [`agora`](./services/agora) frontend is the basis of the cross-platform app, including planned Apple App Store distribution; its [README](./services/agora/README.md#license) records the rationale and sources. The SvelteKit [`app`](./services/app) service is the landing page; the planned full frontend migration to Svelte was not completed. Frontend-shared code such as [`shared`](./services/shared) and [`shared-app-api`](./services/shared-app-api) also uses MPL-2.0 so it can be included in these frontends.
-- **Standalone reusable libraries:** We use MPL-2.0 to allow adoption by projects with different licenses while requiring distributed changes to covered files to remain open. These standalone libraries are maintained in separate repositories; sharing backend code within this monorepo does not itself justify an exception to AGPL-3.0.
+| AGPLv3 code | License text |
+| --- | --- |
+| API and its worker entry points | [api](services/api/COPYING) |
+| Backend libraries | [shared-backend](services/shared-backend/COPYING), [shared-analysis-worker](services/shared-analysis-worker/COPYING), [shared-language](services/shared-language/COPYING) |
+| Analysis and ranking | [math-updater](services/math-updater/COPYING), [scoring-worker](services/scoring-worker/COPYING), [credit-voting-worker](services/credit-voting-worker/COPYING) |
+| Descriptions and translation | [ai-description-retry-worker](services/ai-description-retry-worker/COPYING), [description-translation-retry-worker](services/description-translation-retry-worker/COPYING), [content-translation-worker](services/content-translation-worker/COPYING) |
+| Import, export and cleanup | [import-worker](services/import-worker/COPYING), [export-worker](services/export-worker/COPYING), [deletion-worker](services/deletion-worker/COPYING) |
+| Email delivery | [conversation-email-update-worker](services/conversation-email-update-worker/COPYING) |
+| Tools and research | [llm](services/llm/COPYING), [load-testing](services/load-testing/COPYING), [x-analyzer](services/x-analyzer/COPYING) |
 
-The service licenses listed above and their respective `COPYING` files record the current licenses; this rationale does not relicense existing code.
+The GPLv3 applies to the browser applications and the code they share with
+the API. Copies synchronized into other services retain their source license.
+For the backend, AGPLv3 also requires operators of modified versions to offer
+corresponding source to users who interact with those versions over a network.
 
 ## Attribution and trademarks
 
-Attribution information for Agora Citizen Network is contained in the [AUTHORS](AUTHORS) file.
+See [AUTHORS](AUTHORS) for contributor attribution. The
+[Fiduciary Licensing Agreement (FLA)](https://cla-assistant.io/zkorum/zkorum)
+names [ZKorum SAS](https://annuaire-entreprises.data.gouv.fr/entreprise/zkorum-984736173)
+as the Trustee.
 
-The [Fiduciary Licensing Agreement (FLA)](https://cla-assistant.io/zkorum/zkorum) names [ZKorum SAS](https://annuaire-entreprises.data.gouv.fr/entreprise/zkorum-984736173) as the Trustee.
+Third-party code and assets retain their own licenses, including the
+[Albert Sans fonts](services/app/src/lib/assets/fonts/albert-sans/OFL.txt).
 
-Note that ZKORUM and AGORA CITIZEN NETWORK are registered trademarks. The logos, custom icons and other assets are all rights reserved © 2024 ZKorum SAS <hello@zkorum.com>. These assets cannot be used without written consent from ZKorum SAS.
+ZKORUM and AGORA CITIZEN NETWORK are registered trademarks. The logos,
+custom icons and other ZKorum assets are all rights reserved © 2024 ZKorum SAS
+<hello@zkorum.com>. These assets cannot be used without written consent from
+ZKorum SAS.

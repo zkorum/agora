@@ -20,7 +20,7 @@
       :initial-display-content="loadedConversationDisplayContent"
       :language-options="projectConversationData.languageOptions"
       :access-document="accessProjectDocument"
-      @conversation-deleted="handleConversationDeleted"
+      :take-project-translation-request="takeProjectTranslationRequest"
     >
       <template #conversation-actions>
         <ConversationStickyActionBar
@@ -43,7 +43,6 @@
               loadedConversationData.metadata.conversationSlugId
             "
             :conversation-title="displayedConversationTitle"
-            :author-username="loadedConversationData.metadata.authorUsername"
             :on-same-tab-click="handleSameTabActionBarClick"
             :conversation-type-config="loadedConversationData.metadata"
             :has-survey="
@@ -57,7 +56,7 @@
 
       <template #conversation-toolbar>
         <CommentSortingSelector
-          v-if="currentTab === 'comment' && !isMaxDiffConversation"
+          v-if="currentTab === 'comment' && !isPrioritizingConversation"
           :filter-value="commentFilter"
           :moderated-opinion-count="
             loadedConversationData.metadata.moderatedOpinionCount
@@ -77,8 +76,7 @@
                 :is="Component"
                 :key="route.path"
                 :conversation-data="loadedConversationData"
-                :moderation-history-trigger="moderationHistoryTrigger"
-                :comment-filter="commentFilter"
+                :opinion-state="opinionState"
                 :on-view-analysis="onViewAnalysis"
                 :navigate-to-discover-tab="navigateToDiscoverTab"
                 :conversation-route-context="conversationRouteContext"
@@ -86,11 +84,6 @@
                 v-bind="analysisRouteProps"
                 @edit-opinion="beginEditOpinion"
                 @analysis-live-pause-stats="setAnalysisLivePauseStats"
-                @update:comment-filter="
-                  (filter: CommentFilterOptions) => {
-                    commentFilter = filter;
-                  }
-                "
               />
             </KeepAlive>
           </router-view>
@@ -102,12 +95,14 @@
       v-if="
         hasConversationData &&
         projectConversationData !== undefined &&
-        !isMaxDiffConversation
+        !isPrioritizingConversation
       "
       :anchor-element="actionBarElement ?? undefined"
-      :respect-drawer-offset="false"
     >
       <CommentComposer
+        :participant-statements="
+          loadedConversationData.metadata.participantStatements
+        "
         :editing-target="editingTarget"
         :action-bar-element="
           conversationScrollContext.actionBarElement ?? undefined
@@ -123,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
 import { storeToRefs } from "pinia";
 import FloatingBottomContainer from "src/components/navigation/FloatingBottomContainer.vue";
@@ -150,7 +145,6 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
 import { useBackendProjectPageApi } from "src/utils/api/projectPage";
-import type { CommentFilterOptions } from "src/utils/component/opinion";
 import { getScrollTop } from "src/utils/html/scroll";
 import { getConversationEditReturnPath } from "src/utils/router/conversationEditReturn";
 import type { ConversationRouteContext } from "src/utils/router/conversationRouteContext";
@@ -174,7 +168,6 @@ usePageLayout({
 });
 const route = useRoute();
 const router = useRouter();
-const queryClient = useQueryClient();
 const { fetchProjectConversationPage, accessProjectDocument } =
   useBackendProjectPageApi();
 const { isAuthInitialized, isGuestOrLoggedIn, userId } = storeToRefs(
@@ -186,12 +179,30 @@ const { changeDisplayLanguage } = languageStore;
 const pausedAnalysisActionBarStats = ref<
   ConversationActionBarStats | undefined
 >();
+// The language change can remount the view. Carry only the explicit choice
+// across that read, and consume it before sending, even if the reply is lost.
+let projectTranslationRequest: string | undefined;
+function projectTranslationIdentity(language: SupportedDisplayLanguageCodes) {
+  return JSON.stringify([
+    projectSlug.value,
+    conversationSlugId.value,
+    projectConversationData.value?.project.displayContent.sourceVersion,
+    userId.value,
+    language,
+  ]);
+}
+function takeProjectTranslationRequest() {
+  const requested = projectTranslationRequest;
+  projectTranslationRequest = undefined;
+  return requested === projectTranslationIdentity(displayLanguage.value);
+}
 const selectedLanguage = computed<SupportedDisplayLanguageCodes>({
   get: () => displayLanguage.value,
   set: (newLanguage) => {
     if (newLanguage === displayLanguage.value) {
       return;
     }
+    projectTranslationRequest = projectTranslationIdentity(newLanguage);
     void changeDisplayLanguage({ newLanguage });
   },
 });
@@ -237,7 +248,7 @@ const {
   finishEditOpinion,
   handleEditedOpinion,
   isCurrentTabLoading,
-  moderationHistoryTrigger,
+  opinionState,
   commentFilter,
   selectCommentFilter,
   actionBarElement,
@@ -343,11 +354,9 @@ const isActionBarLoading = computed(
     isLoadingCheckpointStats.value ||
     isLoadingCommentStats.value
 );
-const isMaxDiffConversation = computed(() => {
+const isPrioritizingConversation = computed(() => {
   const metadata = loadedConversationData.value.metadata;
-  return (
-    metadata.conversationType === "ranking" && metadata.rankingMode === "bws"
-  );
+  return metadata.conversationType === "prioritizing";
 });
 const isInitialLoading = computed(
   () =>
@@ -427,12 +436,6 @@ function handleSameTabActionBarClick(): void {
   if (currentTab.value === "comment") {
     void refetchCommentStats();
   }
-}
-
-function handleConversationDeleted(): void {
-  void queryClient.invalidateQueries({
-    queryKey: ["projectPage", projectSlug.value],
-  });
 }
 
 function canStartConversationRefresh(): boolean {

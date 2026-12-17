@@ -6,6 +6,7 @@ import type {
 } from "@/shared/languages.js";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
+import { getReplicaDatabase } from "@/shared-backend/db.js";
 import { useCommonPost } from "./common.js";
 import { fetchConversationFeedDisplayContentBySlugId } from "./conversationFeedDisplayContent.js";
 import type {
@@ -59,7 +60,7 @@ export async function getPostSlugIdLastCursor({
     let lastCursor;
 
     if (lastSlugId) {
-        const selectResponse = await db
+        const selectResponse = await getReplicaDatabase(db)
             .select({
                 conversationId: conversationTable.id,
                 createdAt: conversationTable.createdAt,
@@ -101,7 +102,6 @@ export async function fetchFeedPage({
 }: FetchFeedPageProps): Promise<FetchFeedResponse> {
     const selection = await selectFeedCandidates({
         db,
-        viewerId,
         request,
         purpose: "page",
     });
@@ -121,7 +121,7 @@ export async function fetchFeedPage({
         limit: FEED_PAGE_SIZE,
         where: selectedFeedConversations({
             db,
-            viewerId,
+            polisAndBwsOnly: request.polisAndBwsOnly,
             conversationIds: candidates.map((row) => row.conversationId),
         }),
         enableCompactBody: true,
@@ -193,12 +193,12 @@ export async function fetchFeedPage({
 
 export async function fetchFeedHead({
     db,
-    viewerId,
     sortAlgorithm,
+    polisAndBwsOnly,
 }: {
     db: PostgresDatabase;
-    viewerId: string | undefined;
     sortAlgorithm: FeedSortAlgorithm;
+    polisAndBwsOnly?: boolean;
 }): Promise<FetchFeedHeadResponse> {
     const request: FetchFeedRequest =
         sortAlgorithm === "new"
@@ -206,8 +206,7 @@ export async function fetchFeedHead({
             : { sortAlgorithm: "following", cursor: null };
     const { rows } = await selectFeedCandidates({
         db,
-        viewerId,
-        request,
+        request: { ...request, polisAndBwsOnly },
         purpose: "head",
     });
     return { topConversationSlugIdList: rows.map((row) => row.slugId) };

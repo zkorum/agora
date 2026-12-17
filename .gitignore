@@ -18,8 +18,10 @@ private-keys/
 services/app-native
 services/python-bridge/
 
-# doc
-doc/.*
+# User-facing documentation: allowlist published guides.
+/doc/*
+!/doc/README.md
+!/doc/embed.md
 
 # local
 .local*

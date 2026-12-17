@@ -3,12 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy import insert as sqlalchemy_insert
 from sqlalchemy.orm import Session
 
 from agora_analysis_worker_shared.ai_description_work import schedule_repaired_description_updates
 from agora_analysis_worker_shared.bedrock_label_summary import LabelSummary
+from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.description_input import (
     ConversationDescriptionInput,
     GroupDescriptionCorrection,
@@ -105,7 +106,6 @@ def _live_description_query(
             Conversation.id.label("conversation_id"),
             AnalysisSnapshotResult.id.label("result_id"),
             AnalysisSnapshotResult.outcome,
-            AnalysisSnapshotResult.variants_enabled,
         )
         .select_from(Conversation)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
@@ -137,16 +137,6 @@ def _live_description_query(
     candidates = (
         select(
             OpinionGroupCandidate.id.label("candidate_id"),
-            views.c.variants_enabled,
-            func.row_number()
-            .over(
-                partition_by=views.c.conversation_id,
-                order_by=(
-                    OpinionGroupCandidateAssessment.selection_score.desc(),
-                    OpinionGroupVariant.group_count.desc(),
-                ),
-            )
-            .label("candidate_rank"),
         )
         .join(views, views.c.result_id == OpinionGroupCandidate.snapshot_result_id)
         .join(
@@ -159,9 +149,7 @@ def _live_description_query(
         )
         .where(
             views.c.outcome == AnalysisResultOutcomeEnum.success,
-            OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-            OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-            OpinionGroupCandidateAssessment.selection_score.is_not(None),
+            displayable_candidate_condition(),
         )
         .subquery()
     )
@@ -184,7 +172,6 @@ def _live_description_query(
             AnalysisSnapshotResult.id == OpinionGroupCandidate.snapshot_result_id,
         )
         .join(Conversation, Conversation.id == AnalysisSnapshotResult.conversation_id)
-        .where(or_(candidates.c.variants_enabled.is_(True), candidates.c.candidate_rank == 1))
         .distinct()
     )
 

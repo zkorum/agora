@@ -22,14 +22,7 @@
         v-if="showConversationUpdatesPreference"
         v-model="conversationUpdatesChecked"
         :scope-kind="scopeKind"
-      />
-      <ZKButton
-        v-if="continueWithoutSavingLabel !== undefined"
-        button-type="compactButton"
-        flat
-        color="primary"
-        :label="continueWithoutSavingLabel"
-        @click="emit('continueWithoutSaving')"
+        :disabled="isSaving"
       />
     </template>
   </StepperLayout>
@@ -40,12 +33,10 @@ import ConversationUpdateOnboardingConsent from "src/components/conversationUpda
 import type { ConversationUpdateScopeSummary } from "src/components/conversationUpdates/conversationUpdateTypes";
 import StepperLayout from "src/components/onboarding/layouts/StepperLayout.vue";
 import InfoHeader from "src/components/onboarding/ui/InfoHeader.vue";
-import ZKButton from "src/components/ui-library/ZKButton.vue";
 
 defineProps<{
   title: string;
   description: string;
-  continueWithoutSavingLabel: string | undefined;
   showConversationUpdatesPreference: boolean;
   scopeKind: ConversationUpdateScopeSummary["kind"];
   isSaving: boolean;
@@ -53,7 +44,6 @@ defineProps<{
 
 const emit = defineEmits<{
   continue: [];
-  continueWithoutSaving: [];
 }>();
 
 const conversationUpdatesChecked = defineModel<boolean>(

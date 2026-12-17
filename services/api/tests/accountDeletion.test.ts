@@ -1,0 +1,736 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { pushSchema } from "drizzle-kit/api-postgres";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Pool } from "pg";
+import postgres from "postgres";
+import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
+import * as schema from "../src/shared-backend/schema.js";
+import { findAccountParticipationSource } from "../src/shared-backend/accountParticipationSources.js";
+import { deleteUserAccount } from "../src/service/account.js";
+import { hashWithSalt } from "../src/crypto.js";
+import { base64Decode, base64Encode } from "../src/shared-app-api/base64.js";
+import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+
+function first<T>(rows: T[]): T {
+    const row = rows.at(0);
+    if (row === undefined) throw new Error("Missing deletion fixture");
+    return row;
+}
+
+describe("account deletion and guest participation", () => {
+    let container: StartedTestContainer;
+    let client: postgres.Sql;
+    let db: PostgresJsDatabase;
+    beforeAll(async () => {
+        container = await new GenericContainer("postgres:16-alpine")
+            .withEnvironment({
+                POSTGRES_USER: "postgres",
+                POSTGRES_PASSWORD: "postgres",
+                POSTGRES_DB: "deletion_test",
+            })
+            .withExposedPorts(5432)
+            .start();
+        const connection = {
+            host: container.getHost(),
+            port: container.getMappedPort(5432),
+            user: "postgres",
+            password: "postgres",
+            database: "deletion_test",
+        };
+        client = postgres({ ...connection, onnotice: () => undefined });
+        db = drizzle({ client });
+        const pool = new Pool(connection);
+        try {
+            await (
+                await pushSchema(schema, drizzlePg({ client: pool }))
+            ).apply();
+        } finally {
+            await pool.end();
+        }
+        await client.unsafe(
+            readFileSync(
+                new URL(
+                    "../scripts/prepare-ranking-account-source-contract.sql",
+                    import.meta.url,
+                ),
+                "utf8",
+            ),
+        );
+        await client.unsafe(
+            readFileSync(
+                new URL(
+                    "../scripts/prepare-device-retirement-contract.sql",
+                    import.meta.url,
+                ),
+                "utf8",
+            ),
+        );
+    }, 120_000);
+    beforeEach(async () => {
+        await client.unsafe(
+            'TRUNCATE "user", project RESTART IDENTITY CASCADE',
+        );
+    });
+    afterAll(async () => {
+        await client?.end({ timeout: 5 });
+        await container?.stop();
+    });
+
+    async function seed(
+        method: "guest_device" | "email" | "phone" | "passport" = "email",
+    ) {
+        const userId = randomUUID();
+        const oldKey = `did:key:zOld${userId}`;
+        const email = `${userId}@example.org`;
+        await db
+            .insert(schema.userTable)
+            .values({ id: userId, username: userId.slice(0, 20) });
+        await db.insert(schema.deviceTable).values({
+            didWrite: oldKey,
+            userId,
+            userAgent: "original",
+            sessionExpiry: new Date(Date.now() + 86_400_000),
+        });
+        if (method === "email") {
+            await db
+                .insert(schema.emailTable)
+                .values({ email, type: "primary", userId });
+        } else if (method === "phone") {
+            const phoneHash = base64Encode(
+                await hashWithSalt({
+                    value: "+33612345678",
+                    salt: base64Decode("test"),
+                }),
+            );
+            await db.insert(schema.phoneTable).values({
+                userId,
+                phoneHash,
+                lastTwoDigits: 78,
+                countryCallingCode: "33",
+                pepperVersion: 0,
+            });
+        } else if (method === "passport") {
+            await db.insert(schema.zkPassportTable).values({
+                userId,
+                nullifier: "1",
+                citizenship: "FR",
+                sex: "F",
+            });
+        }
+        const project = first(
+            await db
+                .insert(schema.projectTable)
+                .values({
+                    slug: userId,
+                    title: "Deletion",
+                    directoryVisibility: "unlisted",
+                })
+                .returning(),
+        );
+        const config = first(
+            await db
+                .insert(schema.polisConversationConfigTable)
+                .values({})
+                .returning(),
+        );
+        const conversation = first(
+            await db
+                .insert(schema.conversationTable)
+                .values({
+                    slugId: "delete01",
+                    projectId: project.id,
+                    polisConfigId: config.id,
+                })
+                .returning(),
+        );
+        const content = first(
+            await db
+                .insert(schema.conversationContentTable)
+                .values({ conversationId: conversation.id, title: "Deletion" })
+                .returning(),
+        );
+        await db
+            .update(schema.conversationTable)
+            .set({ currentContentId: content.id })
+            .where(eq(schema.conversationTable.id, conversation.id));
+        const opinion = first(
+            await db
+                .insert(schema.opinionTable)
+                .values({
+                    slugId: "delete02",
+                    authorId: userId,
+                    conversationId: conversation.id,
+                })
+                .returning(),
+        );
+        const source = first(
+            await db
+                .insert(schema.opinionContentTable)
+                .values({
+                    opinionId: opinion.id,
+                    conversationContentId: content.id,
+                    content: "Retained private text",
+                })
+                .returning(),
+        );
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: source.id })
+            .where(eq(schema.opinionTable.id, opinion.id));
+        return {
+            userId,
+            oldKey,
+            projectId: project.id,
+            email,
+            opinionId: opinion.id,
+            conversationId: conversation.id,
+            configId: config.id,
+        };
+    }
+    it("moves whole guest project responses into empty slots without reviving withdrawn answers", async () => {
+        const guest = await seed("guest_device");
+        const userId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: userId, username: "destination" });
+        const other = first(
+            await db
+                .insert(schema.projectTable)
+                .values({
+                    slug: "other-project",
+                    title: "Other",
+                    directoryVisibility: "unlisted",
+                })
+                .returning(),
+        );
+        const moved = { projectId: guest.projectId, questionId: randomUUID() };
+        const withheld = { projectId: other.id, questionId: randomUUID() };
+        const withdrawn = { projectId: other.id, questionId: randomUUID() };
+        await db
+            .insert(schema.projectSurveyQuestionIdentityTable)
+            .values([moved, withheld, withdrawn]);
+        const now = new Date();
+        await db.insert(schema.projectSurveyAnswerTable).values([
+            {
+                ...moved,
+                userId: guest.userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+            },
+            {
+                ...withheld,
+                userId: guest.userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+            },
+            {
+                ...withdrawn,
+                userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+                deletedAt: now,
+            },
+        ]);
+        expect(
+            await db.transaction((tx) =>
+                findAccountParticipationSource({ db: tx, userId }),
+            ),
+        ).toBe("survey_response");
+        await db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId: guest.userId,
+                verifiedUserId: userId,
+                now,
+            }),
+        );
+        const answers = await db
+            .select({
+                questionId: schema.projectSurveyAnswerTable.questionId,
+                deletedAt: schema.projectSurveyAnswerTable.deletedAt,
+            })
+            .from(schema.projectSurveyAnswerTable)
+            .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+        expect(answers).toHaveLength(3);
+        expect(answers).toEqual(
+            expect.arrayContaining([
+                { questionId: moved.questionId, deletedAt: null },
+                { questionId: withheld.questionId, deletedAt: null },
+                { questionId: withdrawn.questionId, deletedAt: now },
+            ]),
+        );
+    });
+
+    async function seedPrioritizationParticipation({
+        method,
+        isClosed,
+    }: {
+        method: "bws" | "pairwise" | "qv";
+        isClosed: boolean;
+    }) {
+        const actor = await seed();
+        const project = first(await db.select().from(schema.projectTable));
+        const config =
+            method === "qv"
+                ? first(
+                      await db
+                          .insert(schema.qvConfigTable)
+                          .values({
+                              statementsLockedAt: new Date(),
+                          })
+                          .returning(),
+                  )
+                : first(
+                      await db
+                          .insert(schema.rankingConversationConfigTable)
+                          .values({
+                              rankingMode: method,
+                          })
+                          .returning(),
+                  );
+        const conversation = first(
+            await db
+                .insert(schema.conversationTable)
+                .values({
+                    slugId: randomUUID().slice(0, 8),
+                    projectId: project.id,
+                    conversationType: "prioritizing",
+                    prioritizationType: method === "qv" ? "qv" : "comparisons",
+                    creditVotingConfigId:
+                        method === "qv" ? config.id : undefined,
+                    rankingConfigId: method === "qv" ? undefined : config.id,
+                    isClosed,
+                    closingTargetRevision:
+                        isClosed && method !== "qv" ? 0 : undefined,
+                    closedFinalizedAt:
+                        isClosed && method !== "qv" ? new Date() : undefined,
+                })
+                .returning(),
+        );
+        const content = first(
+            await db
+                .insert(schema.conversationContentTable)
+                .values({
+                    conversationId: conversation.id,
+                    title: "Retained numerical participation",
+                })
+                .returning(),
+        );
+        await db
+            .update(schema.conversationTable)
+            .set({ currentContentId: content.id })
+            .where(eq(schema.conversationTable.id, conversation.id));
+        const participant = first(
+            await db
+                .insert(schema.conversationParticipantTable)
+                .values({
+                    conversationId: conversation.id,
+                    userId: actor.userId,
+                })
+                .returning(),
+        );
+        const items = await db
+            .insert(schema.rankingItemTable)
+            .values(
+                [0, 1].map((position) => ({
+                    conversationId: conversation.id,
+                    slugId: randomUUID().slice(0, 8),
+                    isSeed: true,
+                    authorId: actor.userId,
+                    position,
+                })),
+            )
+            .returning();
+        const itemContents = await db
+            .insert(schema.rankingItemContentTable)
+            .values(
+                items.map((item) => ({
+                    rankingItemId: item.id,
+                    conversationContentId: content.id,
+                    title: `Statement ${item.position}`,
+                })),
+            )
+            .returning();
+        for (const itemContent of itemContents)
+            await db
+                .update(schema.rankingItemTable)
+                .set({ currentContentId: itemContent.id })
+                .where(
+                    eq(schema.rankingItemTable.id, itemContent.rankingItemId),
+                );
+        if (method === "qv") {
+            const response = first(
+                await db
+                    .insert(schema.qvResponseTable)
+                    .values({
+                        conversationId: conversation.id,
+                        participantId: participant.id,
+                        revision: 1,
+                    })
+                    .returning(),
+            );
+            const version = first(
+                await db
+                    .insert(schema.qvResponseVersionTable)
+                    .values({
+                        responseId: response.id,
+                        conversationId: conversation.id,
+                        statementSetRevision: 0,
+                        allowOpposition: true,
+                        creditsSpent: 9,
+                    })
+                    .returning(),
+            );
+            await db.insert(schema.qvAllocationTable).values({
+                versionId: version.id,
+                conversationId: conversation.id,
+                itemId: first(itemContents).rankingItemId,
+                contentId: first(itemContents).id,
+                votes: 3,
+            });
+            await db
+                .update(schema.qvResponseTable)
+                .set({ currentVersionId: version.id })
+                .where(eq(schema.qvResponseTable.id, response.id));
+            await db.insert(schema.qvResponseCommandTable).values({
+                responseId: response.id,
+                commandId: randomUUID(),
+                requestHash: "a".repeat(64),
+                resultRevision: 1,
+                resultVersionId: version.id,
+            });
+        } else {
+            const choice = {
+                best: first(items).slugId,
+                worst: first(items.slice(1)).slugId,
+                set: items.map((item) => item.slugId),
+            };
+            const response = first(
+                await db
+                    .insert(schema.comparisonResponseTable)
+                    .values({
+                        conversationId: conversation.id,
+                        participantId: actor.userId,
+                        comparisons: [choice],
+                    })
+                    .returning(),
+            );
+            await db.insert(schema.comparisonAnswerTable).values({
+                comparisonResponseId: response.id,
+                position: 0,
+                bestSlugId: choice.best,
+                worstSlugId: choice.worst,
+                candidateSet: choice.set,
+            });
+            await db.insert(schema.comparisonUserEntityScoreTable).values({
+                comparisonResponseId: response.id,
+                entitySlugId: choice.best,
+                score: 0.5,
+                displayScore: 0.5,
+                uncertaintyLeft: 0.1,
+                uncertaintyRight: 0.1,
+            });
+        }
+        const readNumericalState = async () => ({
+            comparisonResponses: await db
+                .select()
+                .from(schema.comparisonResponseTable)
+                .where(
+                    eq(
+                        schema.comparisonResponseTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+            comparisonAnswers: await db
+                .select({ answer: schema.comparisonAnswerTable })
+                .from(schema.comparisonAnswerTable)
+                .innerJoin(
+                    schema.comparisonResponseTable,
+                    eq(
+                        schema.comparisonResponseTable.id,
+                        schema.comparisonAnswerTable.comparisonResponseId,
+                    ),
+                )
+                .where(
+                    eq(
+                        schema.comparisonResponseTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+            personalScores: await db
+                .select({ score: schema.comparisonUserEntityScoreTable })
+                .from(schema.comparisonUserEntityScoreTable)
+                .innerJoin(
+                    schema.comparisonResponseTable,
+                    eq(
+                        schema.comparisonResponseTable.id,
+                        schema.comparisonUserEntityScoreTable
+                            .comparisonResponseId,
+                    ),
+                )
+                .where(
+                    eq(
+                        schema.comparisonResponseTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+            qvResponses: await db
+                .select({
+                    id: schema.qvResponseTable.id,
+                    revision: schema.qvResponseTable.revision,
+                    currentVersionId: schema.qvResponseTable.currentVersionId,
+                    deletedAt: schema.qvResponseTable.deletedAt,
+                })
+                .from(schema.qvResponseTable)
+                .where(
+                    eq(schema.qvResponseTable.conversationId, conversation.id),
+                ),
+            qvVersions: await db
+                .select()
+                .from(schema.qvResponseVersionTable)
+                .where(
+                    eq(
+                        schema.qvResponseVersionTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+            qvAllocations: await db
+                .select()
+                .from(schema.qvAllocationTable)
+                .where(
+                    eq(
+                        schema.qvAllocationTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+            qvCommands: await db
+                .select({ command: schema.qvResponseCommandTable })
+                .from(schema.qvResponseCommandTable)
+                .innerJoin(
+                    schema.qvResponseTable,
+                    eq(
+                        schema.qvResponseTable.id,
+                        schema.qvResponseCommandTable.responseId,
+                    ),
+                )
+                .where(
+                    eq(schema.qvResponseTable.conversationId, conversation.id),
+                ),
+        });
+        return { actor, conversation, participant, readNumericalState };
+    }
+
+    it.each([
+        { method: "bws", isClosed: false },
+        { method: "bws", isClosed: true },
+        { method: "pairwise", isClosed: false },
+        { method: "pairwise", isClosed: true },
+        { method: "qv", isClosed: false },
+        { method: "qv", isClosed: true },
+    ] satisfies { method: "bws" | "pairwise" | "qv"; isClosed: boolean }[])(
+        "preserves $method numerical sources through logical deletion (closed=$isClosed)",
+        async ({ method, isClosed }) => {
+            const f = await seedPrioritizationParticipation({
+                method,
+                isClosed,
+            });
+            const before = await f.readNumericalState();
+            await deleteUserAccount({ db, userId: f.actor.userId });
+            expect(await f.readNumericalState()).toEqual(before);
+            const account = first(
+                await db
+                    .select()
+                    .from(schema.userTable)
+                    .where(eq(schema.userTable.id, f.actor.userId)),
+            );
+            expect(account.isDeleted).toBe(true);
+            expect(
+                await db.transaction(async (tx) => {
+                    await tx
+                        .select({ id: schema.userTable.id })
+                        .from(schema.userTable)
+                        .where(eq(schema.userTable.id, f.actor.userId))
+                        .for("no key update");
+                    return await findAccountParticipationSource({
+                        db: tx,
+                        userId: f.actor.userId,
+                    });
+                }),
+            ).toBe(method === "qv" ? "qv_response" : "comparison_response");
+            expect(
+                first(
+                    await db
+                        .select()
+                        .from(schema.conversationParticipantTable)
+                        .where(
+                            eq(
+                                schema.conversationParticipantTable.id,
+                                f.participant.id,
+                            ),
+                        ),
+                ).userId,
+            ).toBe(f.actor.userId);
+            if (method === "qv")
+                expect(
+                    first(
+                        await db
+                            .select()
+                            .from(schema.qvResponseTable)
+                            .where(
+                                eq(
+                                    schema.qvResponseTable.conversationId,
+                                    f.conversation.id,
+                                ),
+                            ),
+                    ).accountHiddenAt,
+                ).toEqual(account.deletionRequestedAt);
+            const seeds = await db
+                .select()
+                .from(schema.rankingItemTable)
+                .where(
+                    eq(
+                        schema.rankingItemTable.conversationId,
+                        f.conversation.id,
+                    ),
+                );
+            expect(
+                seeds.every(
+                    (item) =>
+                        item.accountHiddenAt === null &&
+                        item.currentContentId !== null,
+                ),
+            ).toBe(true);
+        },
+    );
+    it("does not restore independently deleted statements or withdrawn votes", async () => {
+        const fixture = await seed();
+        const participant = first(
+            await db
+                .insert(schema.conversationParticipantTable)
+                .values({
+                    conversationId: first(
+                        await db.select().from(schema.conversationTable),
+                    ).id,
+                    userId: fixture.userId,
+                })
+                .returning(),
+        );
+        await db.insert(schema.voteTable).values({
+            authorId: fixture.userId,
+            opinionId: fixture.opinionId,
+            participantId: participant.id,
+            withdrawnAt: new Date(),
+            currentContentId: null,
+        });
+        await deleteUserAccount({ db, userId: fixture.userId });
+        await db
+            .update(schema.opinionTable)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(schema.opinionTable.id, fixture.opinionId));
+        expect(
+            first(await db.select().from(schema.opinionTable)).accountHiddenAt,
+        ).not.toBeNull();
+        expect(
+            first(await db.select().from(schema.voteTable)).withdrawnAt,
+        ).not.toBeNull();
+    });
+
+    it("preserves frozen numerical inputs and finalized math across deletion", async () => {
+        const fixture = await seed();
+        const conversation = first(
+            await db.select().from(schema.conversationTable),
+        );
+        const matrix = first(
+            await db
+                .insert(schema.analysisInputSnapshotTable)
+                .values({
+                    conversationId: conversation.id,
+                    dataGeneration: 0,
+                    inputHash: "a".repeat(64),
+                    opinionCount: 1,
+                    participantCount: 2,
+                    voteCount: 2,
+                    compression: "zstd",
+                    payload: "AQIDBA==",
+                })
+                .returning(),
+        );
+        const snapshot = first(
+            await db
+                .insert(schema.analysisSnapshotTable)
+                .values({
+                    conversationId: conversation.id,
+                    conversationContentId: conversation.currentContentId,
+                    inputSnapshotId: matrix.id,
+                    dataGeneration: 0,
+                    computedAt: new Date(),
+                })
+                .returning(),
+        );
+        await db
+            .update(schema.conversationTable)
+            .set({
+                isClosed: true,
+                closedFinalizedAt: new Date(),
+                closingTargetRevision: 0,
+            })
+            .where(eq(schema.conversationTable.id, conversation.id));
+        const before = first(
+            await db.select().from(schema.polisConversationConfigTable),
+        );
+        await deleteUserAccount({ db, userId: fixture.userId });
+        expect(
+            first(await db.select().from(schema.analysisInputSnapshotTable)),
+        ).toEqual(matrix);
+        expect(
+            first(await db.select().from(schema.analysisSnapshotTable)),
+        ).toEqual(snapshot);
+        expect(
+            first(await db.select().from(schema.polisConversationConfigTable)),
+        ).toEqual(before);
+    });
+
+    it.each(["email", "phone", "passport"] as const)(
+        "releases the %s credential immediately for a fresh identity",
+        async (method) => {
+            const fixture = await seed(method);
+            expect(
+                await deleteUserAccount({ db, userId: fixture.userId }),
+            ).toEqual({ success: true });
+            const userId = randomUUID();
+            await db
+                .insert(schema.userTable)
+                .values({ id: userId, username: userId.slice(0, 20) });
+            if (method === "phone") {
+                const { phoneHash } = first(
+                    await db.select().from(schema.phoneTable),
+                );
+                await db.insert(schema.phoneTable).values({
+                    userId,
+                    phoneHash,
+                    lastTwoDigits: 78,
+                    countryCallingCode: "33",
+                    pepperVersion: 0,
+                });
+            } else if (method === "passport") {
+                await db.insert(schema.zkPassportTable).values({
+                    userId,
+                    nullifier: "1",
+                    citizenship: "FR",
+                    sex: "F",
+                });
+            } else {
+                await db
+                    .insert(schema.emailTable)
+                    .values({ userId, email: fixture.email, type: "primary" });
+            }
+            const opinion = first(await db.select().from(schema.opinionTable));
+            expect(opinion.authorId).toBe(fixture.userId);
+            expect(opinion.accountHiddenAt).not.toBeNull();
+        },
+    );
+});

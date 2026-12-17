@@ -1,11 +1,14 @@
-import { and, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { legacyEmailAccess } from "../legacyFeatureAccess.js";
+import { and, eq, exists, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
-    conversationTable,
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
+import {
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
+    projectOrganizationOwnershipTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 import type {
@@ -15,56 +18,26 @@ import type {
     UpdateAdminNoProjectEmailUpdatesResponse,
 } from "@/shared/types/dto.js";
 import { normalizeEmail } from "@/shared/types/zod-email.js";
+import { authorizeOrganizationManagement } from "../organizationAuthorization.js";
+import { lockActor } from "../projectOwnership.js";
 import { getOrCreateDefaultProjectForOrganization } from "../projectAccess.js";
+import { explicitlyEnabledConversations } from "../projectEmailContact.js";
 import { canDeleteConversationEmailUpdateContact } from "./organizationEmailUpdatesLogic.js";
 
-interface OrganizationEmailUpdateContext {
-    organizationId: number;
-    hasEntitlement: boolean;
-}
+type NoProjectContainer = Awaited<ReturnType<typeof getNoProjectContainer>>;
 
-interface NoProjectContainer {
-    projectId: number;
-    defaultEnabled: boolean;
-    contactId: number | null;
-    contactName: string | null;
-    contactEmail: string | null;
-}
-
-async function getOrganizationEmailUpdateContext({
+function buildOrganizationEmailUpdateContextQuery({
     db,
     organizationSlug,
-    now,
 }: {
     db: PostgresJsDatabase;
     organizationSlug: string;
-    now: Date;
-}): Promise<OrganizationEmailUpdateContext | undefined> {
-    const rows = await db
+}) {
+    return db
         .select({
             organizationId: organizationTable.id,
-            entitlementId: premiumFeatureEntitlementTable.id,
         })
         .from(organizationTable)
-        .leftJoin(
-            premiumFeatureEntitlementTable,
-            and(
-                eq(
-                    premiumFeatureEntitlementTable.organizationId,
-                    organizationTable.id,
-                ),
-                eq(
-                    premiumFeatureEntitlementTable.feature,
-                    "conversation_email_update",
-                ),
-                lte(premiumFeatureEntitlementTable.startsAt, now),
-                isNull(premiumFeatureEntitlementTable.revokedAt),
-                or(
-                    isNull(premiumFeatureEntitlementTable.expiresAt),
-                    gt(premiumFeatureEntitlementTable.expiresAt, now),
-                ),
-            ),
-        )
         .where(
             and(
                 eq(organizationTable.slug, organizationSlug),
@@ -72,31 +45,44 @@ async function getOrganizationEmailUpdateContext({
             ),
         )
         .limit(1);
-    const row = rows.at(0);
-    return row === undefined
-        ? undefined
-        : {
-              organizationId: row.organizationId,
-              hasEntitlement: row.entitlementId !== null,
-          };
 }
 
-function buildNoProjectContainerQuery({
+async function getNoProjectContainer({
     db,
     organizationId,
 }: {
     db: PostgresJsDatabase;
     organizationId: number;
 }) {
-    return db
+    const rows = await db
         .select({
             projectId: projectTable.id,
             defaultEnabled: projectTable.conversationEmailUpdateDefaultEnabled,
+            hasExplicitlyEnabledConversation: exists(
+                explicitlyEnabledConversations({
+                    db,
+                    projectId: projectTable.id,
+                }),
+            ).mapWith(Boolean),
             contactId: projectContactTable.id,
             contactName: projectContactTable.firstName,
             contactEmail: projectContactTable.email,
         })
         .from(projectTable)
+        .innerJoin(
+            projectOrganizationOwnershipTable,
+            and(
+                eq(
+                    projectOrganizationOwnershipTable.projectId,
+                    projectTable.id,
+                ),
+                eq(
+                    projectOrganizationOwnershipTable.organizationId,
+                    organizationId,
+                ),
+                isNull(projectOrganizationOwnershipTable.deletedAt),
+            ),
+        )
         .leftJoin(
             projectContactTable,
             and(
@@ -114,16 +100,6 @@ function buildNoProjectContainerQuery({
             ),
         )
         .limit(1);
-}
-
-async function getNoProjectContainer({
-    db,
-    organizationId,
-}: {
-    db: PostgresJsDatabase;
-    organizationId: number;
-}): Promise<NoProjectContainer | undefined> {
-    const rows = await buildNoProjectContainerQuery({ db, organizationId });
     return rows.at(0);
 }
 
@@ -131,13 +107,12 @@ async function lockNoProjectContainer({
     db,
     organizationId,
 }: {
-    db: PostgresJsDatabase;
+    db: PostgresTransaction;
     organizationId: number;
-}): Promise<NoProjectContainer | undefined> {
+}): Promise<NoProjectContainer> {
     const projectRows = await db
         .select({
             projectId: projectTable.id,
-            defaultEnabled: projectTable.conversationEmailUpdateDefaultEnabled,
         })
         .from(projectTable)
         .where(
@@ -155,121 +130,73 @@ async function lockNoProjectContainer({
     if (project === undefined) {
         return undefined;
     }
-    const contactRows = await db
-        .select({
-            contactId: projectContactTable.id,
-            contactName: projectContactTable.firstName,
-            contactEmail: projectContactTable.email,
-        })
-        .from(projectContactTable)
-        .where(
-            and(
-                eq(projectContactTable.projectId, project.projectId),
-                isNull(projectContactTable.deletedAt),
-            ),
-        )
-        .limit(1);
-    const contact = contactRows.at(0);
-    return {
-        ...project,
-        contactId: contact?.contactId ?? null,
-        contactName: contact?.contactName ?? null,
-        contactEmail: contact?.contactEmail ?? null,
-    };
+    // Read ownership/contact with a fresh snapshot after the project lock wait.
+    return await getNoProjectContainer({ db, organizationId });
 }
 
-async function hasExplicitlyEnabledConversation({
-    db,
-    projectId,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-}): Promise<boolean> {
-    const rows = await db
-        .select({ conversationId: conversationTable.id })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.projectId, projectId),
-                eq(
-                    conversationTable.conversationEmailUpdateEnabledOverride,
-                    true,
-                ),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-    return rows.length === 1;
-}
-
-async function buildConfiguration({
-    db,
-    hasEntitlement,
-    container,
-}: {
-    db: PostgresJsDatabase;
-    hasEntitlement: boolean;
-    container: NoProjectContainer | undefined;
-}): Promise<AdminNoProjectEmailUpdatesConfiguration> {
+function buildConfiguration(
+    container: NoProjectContainer,
+): AdminNoProjectEmailUpdatesConfiguration {
     if (container === undefined) {
         return {
-            hasEntitlement,
+            ...legacyEmailAccess,
             defaultEnabled: false,
             contact: undefined,
             canDeleteContact: true,
         };
     }
-    const explicitlyEnabled = await hasExplicitlyEnabledConversation({
-        db,
-        projectId: container.projectId,
-    });
     const contact =
-        container.contactName === null || container.contactEmail === null
+        container.contactEmail === null
             ? undefined
             : {
-                  name: container.contactName,
+                  name: container.contactName ?? undefined,
                   email: container.contactEmail,
               };
     return {
-        hasEntitlement,
+        ...legacyEmailAccess,
         defaultEnabled: container.defaultEnabled,
         contact,
-        canDeleteContact: canDeleteConversationEmailUpdateContact({
-            defaultEnabled: container.defaultEnabled,
-            hasExplicitlyEnabledConversation: explicitlyEnabled,
-        }),
+        canDeleteContact: canDeleteConversationEmailUpdateContact(container),
     };
 }
 
 export async function getAdminNoProjectEmailUpdates({
     db,
+    userId,
     organizationSlug,
-    now,
 }: {
     db: PostgresJsDatabase;
+    userId: string;
     organizationSlug: string;
-    now: Date;
 }): Promise<GetAdminNoProjectEmailUpdatesResponse> {
-    const context = await getOrganizationEmailUpdateContext({
-        db,
-        organizationSlug,
-        now,
-    });
-    if (context === undefined) {
-        return { success: false, reason: "organization_not_found" };
-    }
-    const container = await getNoProjectContainer({
-        db,
-        organizationId: context.organizationId,
-    });
-    return {
-        success: true,
-        configuration: await buildConfiguration({
-            db,
-            hasEntitlement: context.hasEntitlement,
-            container,
-        }),
-    };
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            await authorizeOrganizationManagement({
+                db: tx,
+                userId,
+                organizationSlug,
+                capability: "conversation_email_update",
+            });
+            const context = (
+                await buildOrganizationEmailUpdateContextQuery({
+                    db: tx,
+                    organizationSlug,
+                })
+            ).at(0);
+            if (context === undefined) {
+                return { success: false, reason: "organization_not_found" };
+            }
+            const container = await getNoProjectContainer({
+                db: tx,
+                organizationId: context.organizationId,
+            });
+            return {
+                success: true,
+                configuration: buildConfiguration(container),
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function updateAdminNoProjectEmailUpdates({
@@ -284,33 +211,35 @@ export async function updateAdminNoProjectEmailUpdates({
     now: Date;
 }): Promise<UpdateAdminNoProjectEmailUpdatesResponse> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const context = await getOrganizationEmailUpdateContext({
-            db: tx,
-            organizationSlug: request.organizationSlug,
-            now,
-        });
+        await lockActor({ db: tx, userId });
+        const context = (
+            await buildOrganizationEmailUpdateContextQuery({
+                db: tx,
+                organizationSlug: request.organizationSlug,
+            }).for("update", { of: organizationTable })
+        ).at(0);
         if (context === undefined) {
             return { success: false, reason: "organization_not_found" };
         }
-        if (!context.hasEntitlement) {
-            return { success: false, reason: "entitlement_required" };
-        }
+        await authorizeOrganizationManagement({
+            db: tx,
+            userId,
+            organizationSlug: request.organizationSlug,
+            capability: "conversation_email_update",
+        });
         let container = await lockNoProjectContainer({
             db: tx,
             organizationId: context.organizationId,
         });
-        if (
-            container === undefined &&
-            request.contact === undefined &&
-            !request.defaultEnabled
-        ) {
+        if (container === undefined && request.action !== "save_contact") {
+            if (request.action === "set_default" && request.defaultEnabled)
+                return {
+                    success: false,
+                    reason: "missing_participant_contact_email",
+                };
             return {
                 success: true,
-                configuration: await buildConfiguration({
-                    db: tx,
-                    hasEntitlement: true,
-                    container: undefined,
-                }),
+                configuration: buildConfiguration(undefined),
             };
         }
         if (container === undefined) {
@@ -327,45 +256,27 @@ export async function updateAdminNoProjectEmailUpdates({
             }
         }
 
-        const hasEnabledConversation = await hasExplicitlyEnabledConversation({
-            db: tx,
-            projectId: container.projectId,
-        });
-        const canDeleteContact = canDeleteConversationEmailUpdateContact({
-            defaultEnabled: request.defaultEnabled,
-            hasExplicitlyEnabledConversation: hasEnabledConversation,
-        });
-        const savedContact =
-            request.contact === undefined
-                ? undefined
-                : {
-                      name: request.contact.name,
-                      email: normalizeEmail(request.contact.email),
-                  };
-        if (savedContact === undefined && container.contactId !== null) {
-            if (!canDeleteContact) {
+        if (request.action === "delete_contact") {
+            if (!canDeleteConversationEmailUpdateContact(container)) {
                 return { success: false, reason: "contact_in_use" };
             }
-            await tx
-                .update(projectContactTable)
-                .set({ deletedAt: now, updatedAt: now })
-                .where(eq(projectContactTable.id, container.contactId));
-        } else if (savedContact !== undefined) {
+            if (container.contactId !== null)
+                await tx
+                    .update(projectContactTable)
+                    .set({ deletedAt: now, updatedAt: now })
+                    .where(eq(projectContactTable.id, container.contactId));
+            container.contactName = null;
+            container.contactEmail = null;
+        } else if (request.action === "save_contact") {
             const contactValues = {
-                firstName: savedContact.name,
-                lastName: null,
-                roleLabel: null,
-                email: savedContact.email,
-                websiteUrl: null,
-                imagePath: null,
-                isFullImagePath: false,
-                organizationId: null,
-                externalOrganizationId: null,
+                firstName: request.contact.name ?? null,
+                email: normalizeEmail(request.contact.email),
                 updatedAt: now,
             };
             if (container.contactId === null) {
                 await tx.insert(projectContactTable).values({
                     projectId: container.projectId,
+                    isFullImagePath: false,
                     ...contactValues,
                 });
             } else {
@@ -374,26 +285,32 @@ export async function updateAdminNoProjectEmailUpdates({
                     .set(contactValues)
                     .where(eq(projectContactTable.id, container.contactId));
             }
+            container.contactName = contactValues.firstName;
+            container.contactEmail = contactValues.email;
+        } else {
+            if (request.defaultEnabled && !container.contactEmail)
+                return {
+                    success: false,
+                    reason: "missing_participant_contact_email",
+                };
+            container.defaultEnabled = request.defaultEnabled;
         }
-
         await tx
             .update(projectTable)
             .set({
-                conversationEmailUpdateDefaultEnabled: request.defaultEnabled,
-                conversationEmailUpdateDefaultUpdatedAt: now,
-                conversationEmailUpdateDefaultUpdatedByUserId: userId,
+                ...(request.action === "set_default" && {
+                    conversationEmailUpdateDefaultEnabled:
+                        request.defaultEnabled,
+                    conversationEmailUpdateDefaultUpdatedAt: now,
+                    conversationEmailUpdateDefaultUpdatedByUserId: userId,
+                }),
                 updatedAt: now,
             })
             .where(eq(projectTable.id, container.projectId));
 
         return {
             success: true,
-            configuration: {
-                hasEntitlement: true,
-                defaultEnabled: request.defaultEnabled,
-                contact: savedContact,
-                canDeleteContact,
-            },
+            configuration: buildConfiguration(container),
         };
     });
 }

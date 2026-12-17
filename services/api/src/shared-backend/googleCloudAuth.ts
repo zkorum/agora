@@ -5,6 +5,7 @@
  */
 
 import { v3 } from "@google-cloud/translate";
+import { dependencyCall } from "./dependencyDiagnostics.js";
 import {
     GetSecretValueCommand,
     SecretsManagerClient,
@@ -123,19 +124,29 @@ export async function initializeGoogleCloudCredentials({
         googleCloudServiceAccountAwsSecretKey !== undefined &&
         awsSecretRegion !== undefined
     ) {
-        log.info(
-            `[Google Cloud Auth] Using AWS Secrets Manager for service account credentials (secret key: ${googleCloudServiceAccountAwsSecretKey})`,
-        );
+        log.info("[Google Cloud Auth] Using AWS Secrets Manager");
 
         const awsSecretsManagerClient = new SecretsManagerClient({
             region: awsSecretRegion,
         });
 
-        const response = await awsSecretsManagerClient.send(
-            new GetSecretValueCommand({
-                SecretId: googleCloudServiceAccountAwsSecretKey,
-            }),
-        );
+        const response = await dependencyCall({
+            dependency: "secretsmanager",
+            operation: "GetSecretValue",
+            region: awsSecretRegion,
+            purpose: "google_credentials",
+            run: async () => {
+                try {
+                    return await awsSecretsManagerClient.send(
+                        new GetSecretValueCommand({
+                            SecretId: googleCloudServiceAccountAwsSecretKey,
+                        }),
+                    );
+                } finally {
+                    awsSecretsManagerClient.destroy();
+                }
+            },
+        });
 
         if (!response.SecretString) {
             throw new Error(
@@ -146,9 +157,7 @@ export async function initializeGoogleCloudCredentials({
         serviceAccount = parseServiceAccountJson(response.SecretString);
     } else if (googleApplicationCredentialsPath !== undefined) {
         // Local development: use service account file
-        log.info(
-            `[Google Cloud Auth] Using service account file: ${googleApplicationCredentialsPath}`,
-        );
+        log.info("[Google Cloud Auth] Using service account file");
 
         const serviceAccountJson = await readFile(
             googleApplicationCredentialsPath,
@@ -171,10 +180,6 @@ export async function initializeGoogleCloudCredentials({
             apiEndpoint: googleCloudTranslationEndpoint,
         }),
     });
-
-    log.info(
-        `[Google Cloud Auth] Initialized Translation client for project: ${serviceAccount.project_id}${googleCloudTranslationEndpoint ? ` with endpoint: ${googleCloudTranslationEndpoint}` : ""}`,
-    );
 
     return {
         client,

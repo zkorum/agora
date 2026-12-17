@@ -63,7 +63,7 @@ describe("translation language settings", () => {
         });
     });
 
-    it("derives premium language settings from project manual targets only", () => {
+    it("derives manual language settings from project targets only", () => {
         const setting = getManualMultilingualSettingsFromProjectLanguageSettings({
             languageSettings: {
                 dynamicTranslationEnabled: false,
@@ -101,7 +101,6 @@ describe("translation language settings", () => {
                 dynamicTranslationEnabled: true,
                 targetLanguageCodes: ["en", "fr", "en"],
             },
-            canUseDynamicTranslation: true,
         });
 
         expect(setting).toEqual({
@@ -116,7 +115,6 @@ describe("translation language settings", () => {
                 dynamicTranslationEnabled: true,
                 additionalLanguageCodes: ["en", "fr", "en"],
             },
-            canUseDynamicTranslation: true,
         });
 
         expect(setting).toEqual({

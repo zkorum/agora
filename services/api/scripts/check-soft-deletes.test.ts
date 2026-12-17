@@ -4,6 +4,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
     getHistoricalMigrationFinding,
+    getApprovedRetirementFinding,
     inspectPython,
     inspectTypeScript,
     isProductionSource,
@@ -45,6 +46,44 @@ function analyzeTypeScript(source: string): SourceFinding[] {
 }
 
 describe("database hard-delete source policy", () => {
+    it.each([
+        ["V0119__retire_zupass.sql", "SQL DELETE"],
+        [
+            "V0121__20261208232956_retire_user_mute_preference.sql",
+            "SQL DROP TABLE",
+        ],
+    ])("pins the exact approved retirement %s", async (file, operation) => {
+        const source = await readFile(
+            new URL(`../database/flyway/${file}`, import.meta.url),
+            "utf8",
+        );
+        const migration = {
+            path: `services/api/database/flyway/${file}`,
+            source,
+        };
+        expect(inspectSql(source).map((finding) => finding.operation)).toEqual([
+            operation,
+        ]);
+        expect(getApprovedRetirementFinding(migration)).toBeUndefined();
+        expect(
+            getApprovedRetirementFinding({
+                ...migration,
+                path: "services/api/database/flyway/V0112.2__unapproved.sql",
+            }),
+        ).toEqual({
+            line: 1,
+            operation: "Approved retirement migration modified",
+        });
+        expect(
+            getApprovedRetirementFinding({
+                ...migration,
+                source: `${source}\nDELETE FROM conversation;`,
+            }),
+        ).toEqual({
+            line: 1,
+            operation: "Approved retirement migration modified",
+        });
+    });
     it("detects real Drizzle deletes and method aliases while allowing updates and collections keyed by tables", () => {
         expect(
             analyzeTypeScript(`
@@ -59,16 +98,21 @@ describe("database hard-delete source policy", () => {
         ).toEqual(["Drizzle delete", "Drizzle delete"]);
     });
 
-    it.each([
-        `const query = "DELE" + "TE FROM ranking_score";`,
-        `const prefix = "DELE"; const query = prefix + "TE FROM ranking_score";`,
-        'const query = `DELE${"TE"} FROM ranking_score`;',
-        "const query = `DELETE FROM ${table}`;",
-    ])("detects SQL constructed from literals: %s", (source) => {
+    it("detects constructed SQL and executed literals, not a string used only for comparison", () => {
+        const findings = analyzeTypeScript(`
+            const prefix = "DELE";
+            const statements = [
+                "DELE" + "TE FROM ranking_score",
+                prefix + "TE FROM ranking_score",
+                \`DELE\${"TE"} FROM ranking_score\`,
+                \`DELETE FROM \${table}\`,
+            ];
+            if (input === "DROP TABLE retired;") throw new Error();
+            const match = execute("DELETE FROM ranking_score") === true;
+        `);
+        expect(findings).toHaveLength(5);
         expect(
-            analyzeTypeScript(source).some(
-                (finding) => finding.operation === "SQL DELETE",
-            ),
+            findings.every(({ operation }) => operation === "SQL DELETE"),
         ).toBe(true);
     });
 
@@ -123,6 +167,12 @@ queue.delete("queue:imports")
         ],
         ["services/api/src/devExercise/live.ts", true],
         ["services/api/src/drizzle/live.ts", true],
+        ["services/app/build/_app/immutable/app.js", false],
+        ["services/app/.netlify/functions/handler.js", false],
+        ["services/app/.local/vite/deps/localforage.js", false],
+        ["services/app/storybook-static/assets/preview.js", false],
+        ["services/app/playwright-report/trace/index.js", false],
+        ["services/app/src/lib/build/cleanup.ts", true],
         ["services/deletion-worker/src/purge/ranking.ts", false],
     ])("scopes exceptions explicitly: %s", (path, production) => {
         expect(isProductionSource(path)).toBe(production);

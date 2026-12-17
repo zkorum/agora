@@ -9,13 +9,8 @@ import {
     validateRichTextInput,
 } from "@/shared/richText.js";
 import { Dto } from "@/shared/types/dto.js";
-import {
-    zodSurveyAnswerDraft,
-    zodSurveyConfig,
-    zodSurveyConfigInput,
-} from "@/shared/types/zod.js";
+import { zodSurveyConfig, zodSurveyConfigInput } from "@/shared/types/zod.js";
 import { normalizeUserRichTextInput } from "./richText.js";
-import { normalizeProviderRankingItemContent } from "./rankingItem.js";
 
 describe("rich-text normalization", () => {
     it("counts visible grapheme clusters instead of UTF-16 code units", () => {
@@ -43,6 +38,23 @@ describe("rich-text normalization", () => {
                 plainText: "- A\n- B",
             },
         });
+    });
+
+    it("requires authored text in Prioritizing lists, even when the renderer supplies list markers", () => {
+        for (const tag of ["ol", "ul"]) {
+            expect(
+                normalizeUserRichTextInput({
+                    html: `<${tag}><li><p><br></p></li></${tag}>`,
+                    validationMode: "ranking_item",
+                }),
+            ).toMatchObject({ success: false, reason: "plain_text_empty" });
+        }
+        expect(
+            normalizeUserRichTextInput({
+                html: "<ul><li>-</li></ul>",
+                validationMode: "ranking_item",
+            }),
+        ).toMatchObject({ success: true, content: { plainText: "- -" } });
     });
 
     it("preserves paragraphs and ordered nested lists", () => {
@@ -224,42 +236,23 @@ describe("rich-text normalization", () => {
         });
     });
 
-    it("removes bidi controls from provider ranking titles", async () => {
-        const content = await normalizeProviderRankingItemContent({
-            title: "safe\u202Etxt",
-        });
-
-        expect(content.title).toBe("safetxt");
-    });
-
-    it("leaves survey character limits to the question configuration", () => {
-        const text = "a".repeat(1_001);
+    it("counts the whole comparison document including its block boundary", () => {
+        const html = `<div>${"😀".repeat(2500)}</div>${"B".repeat(2499)}`;
         expect(
             normalizeUserRichTextInput({
-                html: `<p>${text}</p>`,
-                validationMode: "survey",
+                html,
+                validationMode: "ranking_item",
             }),
-        ).toEqual({
-            success: true,
-            content: {
-                html: `<p>${text}</p>`,
-                plainText: text,
-            },
-        });
-    });
-
-    it("allows grapheme-valid survey drafts across the DTO boundary", () => {
-        const text = "😀".repeat(1_000);
+        ).toMatchObject({ success: true, content: { html } });
         expect(
-            zodSurveyAnswerDraft.parse({
-                questionType: "free_text",
-                textValueHtml: `<p>${text}</p>`,
-                textValuePlainText: text,
+            normalizeUserRichTextInput({
+                html: html + "x",
+                validationMode: "ranking_item",
             }),
-        ).toEqual({
-            questionType: "free_text",
-            textValueHtml: `<p>${text}</p>`,
-            textValuePlainText: text,
+        ).toMatchObject({
+            success: false,
+            reason: "plain_text_too_long",
+            count: 5001,
         });
     });
 
@@ -383,7 +376,7 @@ describe("rich-text normalization", () => {
         ).toBe("");
     });
 
-    it("accepts legacy survey limits for reads but rejects them for new input", () => {
+    it("rejects retired survey questions on both reads and writes", () => {
         const legacyConfig = {
             questions: [
                 {
@@ -401,8 +394,40 @@ describe("rich-text normalization", () => {
             ],
         };
 
-        expect(zodSurveyConfig.parse(legacyConfig).questions).toHaveLength(1);
-        expect(() => zodSurveyConfigInput.parse(legacyConfig)).toThrow();
+        expect(zodSurveyConfig.safeParse(legacyConfig).success).toBe(false);
+        expect(zodSurveyConfigInput.safeParse(legacyConfig).success).toBe(
+            false,
+        );
+    });
+
+    it("reads a saved draft with the retired survey flag without changing its questions", () => {
+        const surveyConfig = {
+            questions: [
+                {
+                    questionType: "choice",
+                    questionText: "Which route?",
+                    choiceDisplay: "auto",
+                    displayOrder: 0,
+                    isRequired: true,
+                    constraints: {
+                        type: "choice",
+                        minSelections: 1,
+                        maxSelections: 1,
+                    },
+                    options: [
+                        { optionText: "North", displayOrder: 0 },
+                        { optionText: "South", displayOrder: 1 },
+                    ],
+                },
+            ],
+        };
+        const content = { conversationType: "polis", surveyConfig };
+        expect(
+            Dto.conversationDraftContent.parse({
+                ...content,
+                surveyConfig: { ...surveyConfig, isOptional: true },
+            }),
+        ).toEqual(Dto.conversationDraftContent.parse(content));
     });
 
     it("requires creation failure location and limit metadata", () => {

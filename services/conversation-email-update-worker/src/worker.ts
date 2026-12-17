@@ -1,8 +1,15 @@
 import type { BaseLogger } from "pino";
+import { decideRetryState } from "./retry.js";
+import { resolveDeliveryLinks } from "./deliveryLinks.js";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { setTimeout } from "node:timers/promises";
 import type { ConversationEmailWorkerConfig } from "./config.js";
-import type { ConversationEmailProvider, ProviderFailure } from "./provider.js";
+import type {
+    ConversationEmailProvider,
+    ConversationEmailProviderMessage,
+    ProviderFailure,
+    ProviderResult,
+} from "./provider.js";
 import {
     EMAIL_TEMPLATE_VERSION,
     renderConversationEmail,
@@ -76,6 +83,7 @@ export function parseConversationEmailUpdateWorkWake(
 }
 
 interface CreateConversationEmailUpdateWorkerParams {
+    history?: import("@/shared-backend/valkey.js").Valkey;
     db: PostgresDatabase;
     provider: ConversationEmailProvider | undefined;
     config: ConversationEmailWorkerConfig;
@@ -152,7 +160,50 @@ function tickHadFailure(counts: TickCounts): boolean {
 }
 
 function providerError(result: ProviderFailure) {
-    return normalizeProviderError({ code: result.code, outcome: result.kind });
+    return normalizeProviderError({
+        code: result.code,
+        outcome: result.kind,
+        exception: result.exception,
+    });
+}
+
+async function sendOnce({
+    provider,
+    message,
+}: {
+    provider: ConversationEmailProvider;
+    message: ConversationEmailProviderMessage;
+}): Promise<ProviderResult> {
+    try {
+        return await provider.send(message);
+    } catch (error) {
+        // An unexpected exception cannot prove that the provider did not send.
+        return {
+            kind: "unknown",
+            exception: normalizeError(error).diagnostics.error,
+            code: "UnknownProviderError",
+            details: "Provider did not return a send outcome",
+        };
+    }
+}
+
+async function renderForDelivery(
+    input: Parameters<typeof renderConversationEmail>[0],
+) {
+    try {
+        return {
+            kind: "rendered",
+            ...(await renderConversationEmail(input)),
+        } as const;
+    } catch {
+        // No provider request has been made. Settle the attempt rather than
+        // repeatedly reclaiming a test or reporting an ambiguous send.
+        return {
+            kind: "permanent_rejected",
+            code: "EmailRenderingFailed",
+            details: "Stored email could not be rendered",
+        } satisfies ProviderFailure;
+    }
 }
 
 export function resolveStoredEmailRenderer({
@@ -172,11 +223,12 @@ export function resolveStoredEmailRenderer({
     // Keep this dispatcher explicit when adding templates; accepted deliveries retain their version.
     switch (templateVersion) {
         case null:
+        case "vue-email-v1":
         case EMAIL_TEMPLATE_VERSION:
             return {
                 kind: "ready",
                 branding,
-                render: renderConversationEmail,
+                render: renderForDelivery,
             } as const;
     }
     return {
@@ -222,6 +274,7 @@ export async function runWithConcurrency<T>({
 }
 
 export function createConversationEmailUpdateWorker({
+    history,
     db,
     provider,
     config,
@@ -328,34 +381,40 @@ export function createConversationEmailUpdateWorker({
             return;
         }
         if (!(await authorizeTestAttempt({ db, work }))) return;
-        const conversations = await getUpdateConversationLinks({
+        const rows = await getUpdateConversationLinks({
             db,
             updateId: work.updateId,
             kind: "test",
-            siteBaseUrl: config.siteBaseUrl,
         });
-        const renderer = resolveStoredEmailRenderer(work);
-        if (renderer.kind !== "ready") {
-            if (
-                await markTestAttempting({
-                    db,
-                    work,
-                    leaseSeconds: config.leaseSeconds,
-                })
-            ) {
-                await finalizeTestAttempt({ db, work, result: renderer });
-            }
-            return;
-        }
-        const rendered = await renderer.render({
-            subject: work.subject,
-            bodyHtml: work.bodyHtml,
-            bodyPlainText: work.bodyPlainText,
-            branding: renderer.branding,
-            conversations,
-            language: work.language,
-            variant: "test",
+        const links = resolveDeliveryLinks({
+            sites: {
+                siteBaseUrl: config.siteBaseUrl,
+                managementSiteBaseUrl: config.managementSiteBaseUrl,
+                previousSiteBaseUrl: config.previousSiteBaseUrl,
+            },
+            rows,
+            branding: work.branding,
+            templateVersion: work.templateVersion,
         });
+        const renderer = links
+            ? resolveStoredEmailRenderer({ ...work, branding: links.branding })
+            : ({
+                  kind: "permanent_rejected",
+                  code: "InvalidLinkSnapshot",
+                  details: "Stored email links are invalid",
+              } satisfies ProviderFailure);
+        const rendered =
+            renderer.kind !== "ready"
+                ? renderer
+                : await renderer.render({
+                      subject: work.subject,
+                      bodyHtml: work.bodyHtml,
+                      bodyPlainText: work.bodyPlainText,
+                      branding: renderer.branding,
+                      conversations: links?.conversations ?? [],
+                      language: work.language,
+                      variant: "test",
+                  });
         if (!canAdmit()) {
             await releaseClaimedTestAttempt({ db, work });
             return;
@@ -365,24 +424,38 @@ export function createConversationEmailUpdateWorker({
                 db,
                 work,
                 leaseSeconds: config.leaseSeconds,
+                linkedProjectSlug: links?.linkedProjectSlug,
             }))
         )
             return;
+        if (rendered.kind !== "rendered") {
+            await finalizeProviderOutcome({
+                failureEvent: "test_finalization_failed",
+                testAttemptId: work.publicId,
+                finalize: async () => {
+                    await finalizeTestAttempt({ db, work, result: rendered });
+                },
+            });
+            return;
+        }
         const sendStartedAt = Date.now();
-        const result = await provider.send({
-            to: work.destinationEmail,
-            senderName: work.projectTitle,
-            subject: rendered.subject,
-            html: rendered.html,
-            text: rendered.text,
-            replyToName: work.replyToName,
-            replyToEmail: work.replyToEmail,
-            unsubscribeUrl: undefined,
-            tags: {
-                conversation_update_id: String(work.updateId),
-                conversation_update_test_id: work.publicId,
-                message_type: "conversation_update_test",
-                environment,
+        const result = await sendOnce({
+            provider,
+            message: {
+                to: work.destinationEmail,
+                senderName: work.projectTitle,
+                subject: rendered.subject,
+                html: rendered.html,
+                text: rendered.text,
+                replyToName: work.replyToName,
+                replyToEmail: work.replyToEmail,
+                unsubscribeUrl: undefined,
+                tags: {
+                    conversation_update_id: String(work.updateId),
+                    conversation_update_test_id: work.publicId,
+                    message_type: "conversation_update_test",
+                    environment,
+                },
             },
         });
         if (result.kind === "provider_accepted") {
@@ -422,14 +495,39 @@ export function createConversationEmailUpdateWorker({
             return;
         }
         const authorized = await authorizeRecipientSend({
+            history,
             db,
             claimed,
             siteBaseUrl: config.siteBaseUrl,
+            managementSiteBaseUrl: config.managementSiteBaseUrl,
+            previousSiteBaseUrl: config.previousSiteBaseUrl,
             leaseSeconds: config.leaseSeconds,
         });
         if (authorized === undefined) return;
         const renderer = resolveStoredEmailRenderer(authorized);
-        if (renderer.kind !== "ready") {
+        const rendered =
+            renderer.kind !== "ready"
+                ? renderer
+                : await renderer.render({
+                      subject: authorized.subject,
+                      bodyHtml: authorized.bodyHtml,
+                      bodyPlainText: authorized.bodyPlainText,
+                      branding: renderer.branding,
+                      conversations: authorized.conversations.filter(
+                          (item) => item.includeLink !== false,
+                      ),
+                      language: authorized.language,
+                      ...(authorized.kind === "participant"
+                          ? {
+                                variant: "participant",
+                                actions: authorized.actions,
+                            }
+                          : {
+                                variant: "owner_copy",
+                                actions: authorized.actions,
+                            }),
+                  });
+        if (rendered.kind !== "rendered") {
             await finalizeProviderOutcome({
                 failureEvent: "recipient_finalization_failed",
                 attemptId: authorized.attemptPublicId,
@@ -440,45 +538,37 @@ export function createConversationEmailUpdateWorker({
                         db,
                         claimed,
                         authorized,
-                        result: renderer,
+                        result: rendered,
                     });
                 },
             });
             return;
         }
-        const rendered = await renderer.render({
-            subject: authorized.subject,
-            bodyHtml: authorized.bodyHtml,
-            bodyPlainText: authorized.bodyPlainText,
-            branding: renderer.branding,
-            conversations: authorized.conversations,
-            language: authorized.language,
-            ...(authorized.kind === "participant"
-                ? { variant: "participant", actions: authorized.actions }
-                : { variant: "owner_copy", actions: authorized.actions }),
-        });
         const sendStartedAt = Date.now();
-        const result = await provider.send({
-            to: authorized.to,
-            senderName: authorized.projectTitle,
-            subject: rendered.subject,
-            html: rendered.html,
-            text: rendered.text,
-            replyToName: authorized.replyToName,
-            replyToEmail: authorized.replyToEmail,
-            unsubscribeUrl: authorized.unsubscribeUrl,
-            tags: {
-                conversation_update_attempt_id: authorized.attemptPublicId,
-                conversation_update_id: String(authorized.updateId),
-                conversation_update_recipient_id: String(
-                    authorized.recipientId,
-                ),
-                project_id: String(authorized.projectId),
-                authorizing_organization_id: String(
-                    authorized.authorizingOrganizationId,
-                ),
-                message_type: "conversation_update",
-                environment,
+        const result = await sendOnce({
+            provider,
+            message: {
+                to: authorized.to,
+                senderName: authorized.projectTitle,
+                subject: rendered.subject,
+                html: rendered.html,
+                text: rendered.text,
+                replyToName: authorized.replyToName,
+                replyToEmail: authorized.replyToEmail,
+                unsubscribeUrl: authorized.unsubscribeUrl,
+                tags: {
+                    conversation_update_attempt_id: authorized.attemptPublicId,
+                    conversation_update_id: String(authorized.updateId),
+                    conversation_update_recipient_id: String(
+                        authorized.recipientId,
+                    ),
+                    project_id: String(authorized.projectId),
+                    authorizing_organization_id: String(
+                        authorized.authorizingOrganizationId,
+                    ),
+                    message_type: "conversation_update",
+                    environment,
+                },
             },
         });
         const recipientKind =
@@ -486,10 +576,18 @@ export function createConversationEmailUpdateWorker({
         if (result.kind === "provider_accepted") {
             onProviderAccepted();
         } else {
+            const retry = decideRetryState({
+                outcome: result.kind,
+                attemptNumber: authorized.attemptNumber,
+            });
             emit({
                 level: "warn",
                 event: {
                     event: "recipient_provider_outcome",
+                    attemptNumber: authorized.attemptNumber,
+                    retryDecision: retry.kind,
+                    retryDelayMs:
+                        retry.kind === "retry_wait" ? retry.delayMs : undefined,
                     outcome: result.kind,
                     attemptId: authorized.attemptPublicId,
                     recipientKind,
@@ -514,15 +612,19 @@ export function createConversationEmailUpdateWorker({
         });
     };
 
-    const processSns = async (
-        item: ClaimedSnsInboxItem,
-    ): Promise<{
+    const processSns = async ({
+        item,
+        onApplied,
+    }: {
+        item: ClaimedSnsInboxItem;
+        onApplied: Parameters<typeof applySnsInboxItem>[0]["onApplied"];
+    }): Promise<{
         outcome: SnsInboxItemOutcome;
         processingError: boolean;
     }> => {
         try {
             return {
-                outcome: await applySnsInboxItem({ db, item }),
+                outcome: await applySnsInboxItem({ db, item, onApplied }),
                 processingError: false,
             };
         } catch (error: unknown) {
@@ -675,11 +777,40 @@ export function createConversationEmailUpdateWorker({
             leaseSeconds: config.leaseSeconds,
         });
         counts.snsClaimed = snsItems.length;
+        const feedback = {
+            snsDelivered: 0,
+            snsBounced: 0,
+            snsComplaints: 0,
+            snsDelayed: 0,
+            snsRejected: 0,
+        };
         await runWithConcurrency({
             items: snsItems,
             concurrency: config.concurrency,
             process: async (item) => {
-                const result = await processSns(item);
+                const result = await processSns({
+                    item,
+                    onApplied(kind) {
+                        switch (kind) {
+                            case "Delivery":
+                                feedback.snsDelivered++;
+                                break;
+                            case "Bounce":
+                                feedback.snsBounced++;
+                                break;
+                            case "Complaint":
+                                feedback.snsComplaints++;
+                                break;
+                            case "DeliveryDelay":
+                                feedback.snsDelayed++;
+                                break;
+                            case "Reject":
+                            case "Rendering Failure":
+                                feedback.snsRejected++;
+                                break;
+                        }
+                    },
+                });
                 if (result.processingError) counts.snsProcessingErrors += 1;
                 switch (result.outcome) {
                     case "applied":
@@ -712,6 +843,11 @@ export function createConversationEmailUpdateWorker({
                     event: "sns_batch",
                     outcome,
                     counts: {
+                        ...Object.fromEntries(
+                            Object.entries(feedback).filter(
+                                ([, count]) => count > 0,
+                            ),
+                        ),
                         snsClaimed: counts.snsClaimed,
                         snsApplied: counts.snsApplied,
                         snsRetryWait: counts.snsRetryWait,

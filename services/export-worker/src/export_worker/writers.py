@@ -23,6 +23,7 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 from .tables import DEFINITIONS, Capture, CapturedRow, CellValue, ExportMetadata
 
+FORMAT_VERSION = 2
 ARROW_TYPES = {
     "string": pa.string(),
     "integer": pa.int64(),
@@ -128,6 +129,7 @@ def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> No
             "resources": resources,
             "agora": {
                 **metadata,
+                "formatVersion": FORMAT_VERSION,
                 "participantLinkage": DEFINITIONS["participant_id"],
                 "voteSemantics": "effective_state",
             },
@@ -340,6 +342,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ("Facilitator preference", metadata["facilitatorPreference"] or "Auto"),
         ("Audience", metadata["audience"]),
         ("Individual vote rows", metadata["voteRows"]),
+        ("Format version", FORMAT_VERSION),
     ]:
         overview.append([excel_cell(overview, label), excel_cell(overview, value)])
     overview.append(["Project credits", "Role"])
@@ -519,7 +522,6 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Question ID",
                 "Question",
                 "Answer",
-                "Other text",
                 "Skipped",
                 "Survey completion recorded",
             ],
@@ -533,7 +535,6 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                     r["question_id"],
                     r["question"],
                     r["answer"],
-                    r["other_text"],
                     r["skipped"],
                     r["completion_recorded"],
                 )

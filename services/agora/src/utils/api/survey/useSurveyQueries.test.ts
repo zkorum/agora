@@ -99,7 +99,6 @@ const formKey = getSurveyFormQueryKey({
 });
 const completedGate: SurveyGateSummary = {
   hasSurvey: true,
-  isOptional: false,
   canParticipate: true,
   status: "complete_valid",
 };
@@ -183,10 +182,10 @@ function withdrawnResponse({
         surveyGate: gate,
         questions: form.questions.map((question) => ({
           ...question,
-          isRequired: !gate.isOptional && question.isRequired,
+          isRequired: question.isRequired,
           currentAnswer: undefined,
           isPassed: false,
-          isMissingRequired: !gate.isOptional && question.isRequired,
+          isMissingRequired: question.isRequired,
           isStale: false,
           isCurrentAnswerValid: false,
           answeredQuestionSemanticVersion: undefined,
@@ -220,7 +219,7 @@ function mountWithdrawal({
   const activeViewerScope = ref<ViewerQueryScope>(viewerScope);
   viewerScopeMock.mockReturnValue(computed(() => activeViewerScope.value));
   let withdraw:
-    | ReturnType<typeof useSurveyWithdrawMutation>["mutateAsync"]
+    | (() => Promise<SurveyResponseWithdrawResponse | undefined>)
     | undefined;
   let save:
     | ReturnType<typeof useSurveyAnswerSaveMutation>["mutateAsync"]
@@ -231,7 +230,11 @@ function mountWithdrawal({
         const mutation = useSurveyWithdrawMutation({
           conversationSlugId: activeConversationSlugId,
         });
-        withdraw = mutation.mutateAsync;
+        withdraw = () =>
+          mutation.mutateAsync({
+            surveyConfigId: completedForm.surveyConfigId,
+            currentRevision: completedForm.currentRevision,
+          });
         save = useSurveyAnswerSaveMutation({
           conversationSlugId: activeConversationSlugId,
         }).mutateAsync;
@@ -684,7 +687,6 @@ describe("survey lookahead and writer recovery", () => {
     const canonical = {
       questionType: "choice",
       optionSlugIds: ["bicycle"],
-      optionTextValues: { bicycle: { textValueHtml: "<p>Bike</p>" } },
     } satisfies NonNullable<
       SurveyFormData["questions"][number]["currentAnswer"]
     >;
@@ -701,7 +703,7 @@ describe("survey lookahead and writer recovery", () => {
       knownSurveyRevision: 1,
       answer: {
         ...canonical,
-        optionTextValues: { bicycle: { textValueHtml: "<p>  Bike  </p>" } },
+        optionSlugIds: ["other"],
       },
     });
     expect(
@@ -833,7 +835,6 @@ describe("survey lookahead and writer recovery", () => {
           kind: "no_survey",
           surveyGate: {
             hasSurvey: false,
-            isOptional: false,
             canParticipate: true,
             status: "no_survey",
           },
@@ -1006,7 +1007,10 @@ describe("survey withdrawal cache", () => {
 
     expect(api.withdrawSurveyResponse).toHaveBeenCalledWith({
       conversationSlugId,
-      skipEmailUpdateConsent: false,
+      expectedForm: {
+        surveyConfigId: completedForm.surveyConfigId,
+        currentRevision: completedForm.currentRevision,
+      },
       isCurrent: expect.any(Function),
     });
     expect(
@@ -1023,6 +1027,50 @@ describe("survey withdrawal cache", () => {
     );
   });
 
+  it("refreshes other activities after project withdrawal even when the originating form has advanced", async () => {
+    const { queryClient, withdraw } = mountWithdrawal();
+    const projectForm: SurveyFormData = {
+      ...completedForm,
+      projectSurvey: { projectId: 23, revision: 1 },
+      questions: completedForm.questions.map((q) => ({
+        ...q,
+        scope: "project",
+      })),
+    };
+    queryClient.setQueryData(formKey, projectForm);
+    const otherStatus = getSurveyStatusQueryKey({
+      conversationSlugId: "other",
+      viewerScope,
+    });
+    const otherAccount = getSurveyStatusQueryKey({
+      conversationSlugId: "other",
+      viewerScope: { kind: "viewer", userId: "other-viewer" },
+    });
+    for (const key of [otherStatus, otherAccount])
+      queryClient.setQueryData(key, completedStatus);
+    const pending = Promise.withResolvers<{
+      status: "success";
+      data: SurveyResponseWithdrawResponse;
+    }>();
+    api.withdrawSurveyResponse.mockReturnValue(pending.promise);
+    const result = withdraw();
+    await vi.waitFor(() =>
+      expect(api.withdrawSurveyResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 23 })
+      )
+    );
+    const newer = { ...projectForm, currentRevision: 2 };
+    queryClient.setQueryData(formKey, newer);
+    pending.resolve({
+      status: "success",
+      data: withdrawnResponse({ form: projectForm }),
+    });
+    await result;
+    expect(queryClient.getQueryData(formKey)).toEqual(newer);
+    expect(queryClient.getQueryState(otherStatus)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(otherAccount)?.isInvalidated).toBe(false);
+  });
+
   it("clears passed optional questions in every cached language for this viewer only", async () => {
     const { queryClient, withdraw } = mountWithdrawal();
     const translatedKey = getSurveyFormQueryKey({
@@ -1037,17 +1085,14 @@ describe("survey withdrawal cache", () => {
       displayLanguage: "en",
       spokenLanguages: [],
     });
-    const optionalGate: SurveyGateSummary = {
-      ...completedGate,
-      isOptional: true,
-    };
     const optionalWithdrawnGate: SurveyGateSummary = {
-      ...optionalGate,
+      ...completedGate,
+      canParticipate: false,
       status: "not_started",
     };
     const passedForm: SurveyFormData = {
       ...completedForm,
-      surveyGate: optionalGate,
+      surveyGate: completedGate,
       questions: completedForm.questions.map((question) => ({
         ...question,
         isRequired: false,
@@ -1060,7 +1105,7 @@ describe("survey withdrawal cache", () => {
     queryClient.setQueryData(translatedKey, passedForm);
     queryClient.setQueryData(otherViewerKey, completedForm);
     queryClient.setQueryData<SurveyStatusCheckResponse>(statusKey, {
-      surveyGate: optionalGate,
+      surveyGate: completedGate,
       routeResolution: { kind: "summary" },
     });
     api.withdrawSurveyResponse.mockResolvedValue({

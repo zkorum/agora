@@ -37,7 +37,6 @@ class ResourceAvailability(TypedDict):
 
 
 class ExportMetadata(ActivityMetadata):
-    formatVersion: int
     inputMode: str
     computedAt: str
     countedVoters: int
@@ -132,7 +131,7 @@ RESOURCES = {
     "survey-answers": resource(
         "Disclosable checkpoint responses from counted participants.",
         columns="answer_id:integer participant_id:integer question_id:string "
-        "option_id:string question:string answer:string other_text:string "
+        "option_id:string question:string answer:string "
         "skipped:boolean completion_recorded:boolean",
         key="answer_id",
     ),
@@ -153,7 +152,7 @@ RESOURCES = {
     ),
 }
 DEFINITIONS = {
-    "skipped": "An optional question was saved without an answer. Unvisited questions have no row.",
+    "skipped": "A blank answer was recorded for a question that could be skipped.",
     "completion_recorded": "Survey completion was recorded. Repeated on answer rows; "
     "a completion with no current answers has one row with no question or skip.",
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",

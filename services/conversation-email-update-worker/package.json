@@ -11,7 +11,7 @@
         "email:build": "node src/shared-backend/email/build.mjs",
         "build": "rm -rf dist && pnpm email:build && tsc --sourceMap -p tsconfig.build.json && node src/shared-backend/email/build.mjs --copy-dist && node assertProductionBuild.mjs",
         "start": "node --loader esm-module-alias/loader --no-warnings dist/index.js",
-        "start:dev": "node src/shared-backend/email/build.mjs --dev",
+        "start:dev": "AGORA_DEV_MODE=true node src/shared-backend/email/build.mjs --dev",
         "dev:exercise": "./run-dev-exercise.sh",
         "typecheck": "pnpm email:build && tsc -p tsconfig.json",
         "lint": "eslint .",
@@ -26,15 +26,16 @@
         "image:push": "sh -c 'tag=${TAG:-${1:-latest}}; tag=${tag#TAG=}; TAG=\"$tag\" pnpm run image:tag && docker image push quay.io/zkorum/agora-conversation-email-update-worker:$tag' --"
     },
     "author": "ZKorum SAS <hello@zkorum.com>",
-    "license": "AGPL-3.0",
+    "license": "AGPL-3.0-only",
     "aliases": {
         "@": "./dist"
     },
     "dependencies": {
         "@aws-sdk/client-secrets-manager": "^3.1024.0",
         "@aws-sdk/client-sesv2": "^3.1024.0",
+        "@valkey/valkey-glide": "^2.3.1",
         "dotenv": "^17.4.1",
-        "drizzle-orm": "^0.45.2",
+        "drizzle-orm": "1.0.0-rc.5",
         "esm-module-alias": "^2.2.1",
         "html-to-text": "9.0.5",
         "linkedom": "^0.18.13",
@@ -50,7 +51,6 @@
         "@types/html-to-text": "9.0.4",
         "@types/node": "^25.5.2",
         "@types/sanitize-html": "^2.16.1",
-        "@valkey/valkey-glide": "^2.3.1",
         "@vitejs/plugin-vue": "^6.0.8",
         "eslint": "^10.2.0",
         "eslint-config-prettier": "^10.1.8",

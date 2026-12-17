@@ -1,21 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     conversationContentTable,
     conversationEmailUpdateUserConversationPreferenceTable,
     conversationEmailUpdateUserProjectPreferenceTable,
     conversationTable,
-    maxdiffComparisonTable,
-    maxdiffResultTable,
+    comparisonAnswerTable,
+    comparisonResponseTable,
     opinionContentTable,
     opinionTable,
     organizationTable,
     organizationMembershipTable,
-    premiumFeatureEntitlementTable,
     polisConversationConfigTable,
     projectTable,
     projectContactTable,
@@ -30,6 +27,7 @@ import {
     queryPreferenceGroupPage,
 } from "../src/service/conversationEmailUpdate.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
@@ -37,8 +35,7 @@ const USER_ID = "00000000-0000-4000-8000-000000000001";
 const NOW = new Date("2026-08-26T12:00:00.000Z");
 
 describe("conversation Email Update preference pagination", () => {
-    let container: StartedTestContainer;
-    let sqlClient: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let firstProjectId: number;
     let secondProjectId: number;
@@ -46,23 +43,8 @@ describe("conversation Email Update preference pagination", () => {
     let organizationId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 8,
-        });
-        db = drizzle(sqlClient);
+        const { client } = await pg.start({ max: 8 });
+        db = drizzle({ client });
         await db.execute(
             sql.raw(
                 readDbFixtureSql(
@@ -127,13 +109,6 @@ describe("conversation Email Update preference pagination", () => {
             db.insert(projectOrganizationOwnershipTable).values({
                 projectId: firstProject.id,
                 organizationId: organization.id,
-            }),
-            db.insert(premiumFeatureEntitlementTable).values({
-                organizationId: organization.id,
-                feature: "conversation_email_update",
-                startsAt: new Date("2026-08-01T00:00:00.000Z"),
-                createdByUserId: USER_ID,
-                updatedByUserId: USER_ID,
             }),
             db.insert(projectContactTable).values({
                 projectId: firstProject.id,
@@ -213,10 +188,7 @@ describe("conversation Email Update preference pagination", () => {
         }
     }, 120_000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     async function addConversation({
         projectId,
@@ -265,20 +237,19 @@ describe("conversation Email Update preference pagination", () => {
     }: {
         userId: string;
         conversationId: number;
-        kind: "vote" | "opinion" | "maxdiff";
+        kind: "vote" | "opinion" | "comparison";
     }): Promise<() => Promise<void>> {
-        if (kind === "maxdiff") {
+        if (kind === "comparison") {
             const [result] = await db
-                .insert(maxdiffResultTable)
+                .insert(comparisonResponseTable)
                 .values({
                     participantId: userId,
                     conversationId,
                     comparisons: [],
                 })
-                .returning({ id: maxdiffResultTable.id });
-            if (result === undefined) throw new Error("Failed to seed ranking");
-            await db.insert(maxdiffComparisonTable).values({
-                maxdiffResultId: result.id,
+                .returning({ id: comparisonResponseTable.id });
+            await db.insert(comparisonAnswerTable).values({
+                comparisonResponseId: result.id,
                 position: 0,
                 bestSlugId: "best0001",
                 worstSlugId: "worst001",
@@ -287,19 +258,23 @@ describe("conversation Email Update preference pagination", () => {
             });
             return async () => {
                 await db
-                    .update(maxdiffComparisonTable)
+                    .update(comparisonAnswerTable)
                     .set({ deletedAt: NOW })
                     .where(
-                        eq(maxdiffComparisonTable.maxdiffResultId, result.id),
+                        eq(
+                            comparisonAnswerTable.comparisonResponseId,
+                            result.id,
+                        ),
                     );
             };
         }
-        const [conversation] = await db
+        const conversations = await db
             .select({
                 contentId: conversationTable.currentContentId,
             })
             .from(conversationTable)
             .where(eq(conversationTable.id, conversationId));
+        const conversation = conversations.at(0);
         if (conversation?.contentId == null)
             throw new Error("Missing conversation content");
         const [opinion] = await db
@@ -311,7 +286,6 @@ describe("conversation Email Update preference pagination", () => {
                 createdAt: NOW,
             })
             .returning({ id: opinionTable.id });
-        if (opinion === undefined) throw new Error("Failed to seed statement");
         const [content] = await db
             .insert(opinionContentTable)
             .values({
@@ -320,8 +294,6 @@ describe("conversation Email Update preference pagination", () => {
                 content: "A statement",
             })
             .returning({ id: opinionContentTable.id });
-        if (content === undefined)
-            throw new Error("Failed to seed statement content");
         await db
             .update(opinionTable)
             .set({ currentContentId: content.id })
@@ -341,7 +313,6 @@ describe("conversation Email Update preference pagination", () => {
                 opinionId: opinion.id,
             })
             .returning({ id: voteTable.id });
-        if (vote === undefined) throw new Error("Failed to seed vote");
         const [voteContent] = await db
             .insert(voteContentTable)
             .values({
@@ -351,8 +322,6 @@ describe("conversation Email Update preference pagination", () => {
                 createdAt: NOW,
             })
             .returning({ id: voteContentTable.id });
-        if (voteContent === undefined)
-            throw new Error("Failed to seed vote content");
         await db
             .update(voteTable)
             .set({ currentContentId: voteContent.id })
@@ -385,9 +354,9 @@ describe("conversation Email Update preference pagination", () => {
                     projectSlug: "second-project",
                 },
             ],
-            nextCursor: expect.any(String),
         });
-        if (!firstPage.success || firstPage.nextCursor === undefined) return;
+        if (!firstPage.success || firstPage.nextCursor === undefined)
+            throw new Error("Expected a second preference page");
 
         await expect(
             queryPreferenceGroupPage({
@@ -673,6 +642,55 @@ describe("conversation Email Update preference pagination", () => {
         });
     });
 
+    it("unlisting preserves saved choices without exposing the project or sibling activities to strangers", async () => {
+        await db.transaction(async (tx) => {
+            await tx
+                .update(projectTable)
+                .set({ directoryVisibility: "unlisted" })
+                .where(eq(projectTable.id, firstProjectId));
+            const stranger = randomUUID();
+            await tx
+                .insert(userTable)
+                .values({ id: stranger, username: "stranger" });
+            const readGroups = (userId: string, search: string) =>
+                queryPreferenceGroupPage({
+                    db: tx,
+                    now: NOW,
+                    userId,
+                    request: { mode: "browse", limit: 20, search },
+                });
+            expect(await readGroups(stranger, "First Project")).toMatchObject({
+                groupKeys: [],
+            });
+            expect(
+                await readGroups(stranger, "Child conversation"),
+            ).toMatchObject({ groupKeys: [] });
+            expect(await readGroups(USER_ID, "First Project")).toMatchObject({
+                groupKeys: [{ kind: "project", projectId: firstProjectId }],
+            });
+            const page = await queryPreferenceConversationPage({
+                db: tx,
+                now: NOW,
+                userId: USER_ID,
+                group: {
+                    kind: "project",
+                    projectId: firstProjectId,
+                    projectSlug: "first-project",
+                },
+                search: undefined,
+                focusConversationSlugId: undefined,
+                cursor: undefined,
+            });
+            expect(page).toMatchObject({
+                rows: [{ conversation_slug_id: "percent1", available: true }],
+            });
+            await tx
+                .update(projectTable)
+                .set({ directoryVisibility: "listed" })
+                .where(eq(projectTable.id, firstProjectId));
+        });
+    });
+
     it("only searches undisclosed No Project conversations available to the user", async () => {
         const request = {
             mode: "browse",
@@ -736,6 +754,7 @@ describe("conversation Email Update preference pagination", () => {
         expect(inaccessibleBatch.nextCursorByGroup.size).toBe(0);
 
         await db.insert(organizationMembershipTable).values({
+            role: "admin",
             organizationId,
             userId: USER_ID,
         });
@@ -793,6 +812,22 @@ describe("conversation Email Update preference pagination", () => {
             }),
         ).resolves.toEqual({
             success: true,
+            groupKeys: [],
+            nextCursor: undefined,
+        });
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "listed" })
+            .where(eq(projectTable.id, noProjectContainerId));
+        await expect(
+            queryPreferenceGroupPage({
+                db,
+                userId: USER_ID,
+                request,
+                now: NOW,
+            }),
+        ).resolves.toEqual({
+            success: true,
             groupKeys: [{ kind: "no_project" }],
             nextCursor: undefined,
         });
@@ -820,12 +855,12 @@ describe("conversation Email Update preference pagination", () => {
     it.each([
         { kind: "vote", scope: "project" },
         { kind: "opinion", scope: "project" },
-        { kind: "maxdiff", scope: "project" },
+        { kind: "comparison", scope: "project" },
         { kind: "vote", scope: "no_project" },
         { kind: "opinion", scope: "no_project" },
-        { kind: "maxdiff", scope: "no_project" },
+        { kind: "comparison", scope: "no_project" },
     ] satisfies {
-        kind: "vote" | "opinion" | "maxdiff";
+        kind: "vote" | "opinion" | "comparison";
         scope: "project" | "no_project";
     }[])(
         "lists private $scope conversations after $kind participation without a saved preference",

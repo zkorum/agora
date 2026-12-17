@@ -1,7 +1,3 @@
-import {
-  getSurveyOptionText,
-  type SurveyOptionText,
-} from "src/shared/surveyChoiceText";
 import type { SurveyQuestionFormItem } from "src/shared/types/zod";
 import {
   areSurveyAnswersEqual,
@@ -26,17 +22,11 @@ export function useSurveyAnswerDraft({
 }) {
   const selectedSingleOptionSlugId = ref<string | null>(null);
   const selectedMultiOptionSlugIds = ref<string[]>([]);
-  const optionTextValues = ref<Record<string, SurveyOptionText>>({});
-  const textValueHtml = ref("");
-  const textValuePlain = ref("");
   const hydratedQuestion = shallowRef<SurveyQuestionFormItem>();
 
   function clearDraft(): void {
     selectedSingleOptionSlugId.value = null;
     selectedMultiOptionSlugIds.value = [];
-    optionTextValues.value = {};
-    textValueHtml.value = "";
-    textValuePlain.value = "";
   }
 
   function buildDraft(currentQuestion: SurveyQuestionFormItem) {
@@ -44,9 +34,6 @@ export function useSurveyAnswerDraft({
       question: currentQuestion,
       selectedSingleOptionSlugId: selectedSingleOptionSlugId.value,
       selectedMultiOptionSlugIds: selectedMultiOptionSlugIds.value,
-      textValueHtml: textValueHtml.value,
-      textValuePlainText: textValuePlain.value,
-      optionTextValues: optionTextValues.value,
     });
   }
   const draftAnswer = computed(() => {
@@ -89,7 +76,6 @@ export function useSurveyAnswerDraft({
         currentQuestion !== undefined &&
         previousQuestion !== undefined &&
         currentQuestion.questionSlugId === previousQuestion.questionSlugId &&
-        currentQuestion.questionType === previousQuestion.questionType &&
         currentQuestion.currentSemanticVersion ===
           previousQuestion.currentSemanticVersion &&
         !areSurveyAnswersEqual({
@@ -101,23 +87,7 @@ export function useSurveyAnswerDraft({
           right: buildDraft(currentQuestion),
         })
       ) {
-        // Keep local edits during background refreshes, but do not keep newly disallowed text.
-        if (currentQuestion.questionType === "choice") {
-          const savedTextValues =
-            currentQuestion.currentAnswer?.questionType === "choice"
-              ? currentQuestion.currentAnswer.optionTextValues
-              : undefined;
-          for (const option of currentQuestion.options) {
-            if (option.allowsText !== true) {
-              optionTextValues.value[option.optionSlugId] = getSurveyOptionText(
-                {
-                  values: savedTextValues,
-                  optionSlugId: option.optionSlugId,
-                }
-              ) ?? { textValueHtml: "" };
-            }
-          }
-        }
+        // Keep local choices through a refresh of the same question.
         return;
       }
 
@@ -125,23 +95,13 @@ export function useSurveyAnswerDraft({
       hydratedQuestion.value = currentQuestion;
       if (currentQuestion === undefined) return;
       const savedAnswer = currentQuestion.currentAnswer;
-      if (
-        currentQuestion.questionType === "choice" &&
-        savedAnswer?.questionType === "choice"
-      ) {
+      if (savedAnswer !== undefined) {
         selectedSingleOptionSlugId.value = isSingleSelectionChoiceQuestion({
           question: currentQuestion,
         })
           ? (savedAnswer.optionSlugIds[0] ?? null)
           : null;
         selectedMultiOptionSlugIds.value = [...savedAnswer.optionSlugIds];
-        optionTextValues.value = { ...savedAnswer.optionTextValues };
-      } else if (
-        currentQuestion.questionType === "free_text" &&
-        savedAnswer?.questionType === "free_text"
-      ) {
-        textValueHtml.value = savedAnswer.textValueHtml;
-        textValuePlain.value = savedAnswer.textValuePlainText;
       }
     },
     { immediate: true }
@@ -150,9 +110,6 @@ export function useSurveyAnswerDraft({
   return {
     selectedSingleOptionSlugId,
     selectedMultiOptionSlugIds,
-    optionTextValues,
-    textValueHtml,
-    textValuePlain,
     draftAnswer,
     hasDraftChanged,
     isDraftReady,

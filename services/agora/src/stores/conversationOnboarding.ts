@@ -1,5 +1,4 @@
 import { defineStore } from "pinia";
-import { useAuthenticationStore } from "src/stores/authentication";
 import {
   type ConversationRouteContext,
   normalConversationRouteContext,
@@ -10,7 +9,6 @@ import { ref } from "vue";
 export const useConversationOnboardingStore = defineStore(
   "conversationOnboarding",
   () => {
-    const auth = useAuthenticationStore();
     let sessionGeneration = 0;
     function captureSession(): () => boolean {
       const generation = sessionGeneration;
@@ -23,14 +21,6 @@ export const useConversationOnboardingStore = defineStore(
       normalConversationRouteContext
     );
     const isResumeMode = ref(false);
-    const emailUpdateConsentSkipped = ref(false);
-    const skippedEmailUpdateConsents = ref(new Set<string>());
-
-    function hasSkippedEmailUpdateConsent(slugId: string): boolean {
-      return skippedEmailUpdateConsents.value.has(
-        JSON.stringify([slugId, auth.userId])
-      );
-    }
 
     function startManualEntry({
       conversationSlugId: nextConversationSlugId,
@@ -54,7 +44,6 @@ export const useConversationOnboardingStore = defineStore(
         });
       returnHistoryPosition.value = nextReturnHistoryPosition ?? null;
       isResumeMode.value = false;
-      emailUpdateConsentSkipped.value = false;
     }
 
     function startResumeEntry({
@@ -79,16 +68,6 @@ export const useConversationOnboardingStore = defineStore(
         });
       returnHistoryPosition.value = nextReturnHistoryPosition ?? null;
       isResumeMode.value = true;
-      emailUpdateConsentSkipped.value = false;
-    }
-
-    function markEmailUpdateConsentSkipped(): void {
-      emailUpdateConsentSkipped.value = true;
-      if (conversationSlugId.value !== null) {
-        skippedEmailUpdateConsents.value.add(
-          JSON.stringify([conversationSlugId.value, auth.userId])
-        );
-      }
     }
 
     function clearForConversation({
@@ -106,7 +85,6 @@ export const useConversationOnboardingStore = defineStore(
       returnHistoryPosition.value = null;
       routeContext.value = normalConversationRouteContext;
       isResumeMode.value = false;
-      emailUpdateConsentSkipped.value = false;
     }
 
     return {
@@ -116,11 +94,8 @@ export const useConversationOnboardingStore = defineStore(
       returnHistoryPosition,
       routeContext,
       isResumeMode,
-      emailUpdateConsentSkipped,
-      hasSkippedEmailUpdateConsent,
       startManualEntry,
       startResumeEntry,
-      markEmailUpdateConsentSkipped,
       clearForConversation,
     };
   }

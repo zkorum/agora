@@ -7,7 +7,6 @@ import type {
 } from "@/shared/types/dto.js";
 import {
     type LinkType,
-    type RarimoStatusAttributes,
     zodZKProof,
     zodStatusResponse,
 } from "@/shared/types/zod.js";
@@ -18,25 +17,16 @@ import { and, eq } from "drizzle-orm";
 import { nowZeroMs } from "@/shared/util.js";
 import {
     getZKPAuthenticationType,
-    loginKnownDeviceWithZKP,
-    loginNewDeviceWithZKP,
-    registerWithZKP,
+    startVerifiedSession,
 } from "@/service/auth.js";
+import { z } from "zod";
 import * as authUtilService from "@/service/authUtil.js";
-import { decimalToHex, hexToUtf8 } from "@/utils/dataStructure.js";
 import { log } from "@/app.js";
-import { mergeGuestIntoVerifiedUser } from "./merge.js";
-import { startHardAuthSession } from "./authSession.js";
+import { beginGuestSignIn } from "./guestSignIn.js";
 import { ensureAddEmailSecurityNotification } from "./notification.js";
 import { httpErrors } from "@fastify/sensible";
 import { isUserLoggedIn } from "@/shared-backend/util.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
-
-interface IsLoggedInOrExistsAndAssociatedWithNoNullifierProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    now: Date;
-}
 
 interface GenerateVerificationLinkProps {
     db: PostgresDatabase;
@@ -46,49 +36,15 @@ interface GenerateVerificationLinkProps {
     linkType: LinkType;
 }
 
-// Representing the LinksAttributes structure
-interface LinksAttributes {
-    // Returns proof-parameters and callback_url
-    get_proof_params: string;
-}
+const verificationLinkResponse = z.object({
+    data: z.object({
+        attributes: z.object({ get_proof_params: z.string().min(1) }),
+    }),
+});
 
-// Representing the Links structure
-interface Links {
-    key: string; // Assuming "Key" maps to a string or could be replaced with a more specific type.
-    attributes: LinksAttributes;
-}
-
-// Representing the VerificationLinksResponse structure
-export interface VerificationLinksResponse {
-    data: Links;
-}
-
-// ProofData represents the SnarkJS library result of proof generation
-interface ProofData {
-    pi_a: string[];
-    pi_b: string[][];
-    pi_c: string[];
-    protocol: string;
-}
-
-// ZKProof is proof data with public signals
-interface ZKProof {
-    proof: ProofData;
-    pub_signals: string[];
-}
-
-interface UserParamsAttributes {
-    // Lower user age limit
-    proof: ZKProof;
-}
-
-interface UserParams {
-    attributes: UserParamsAttributes;
-}
-
-interface UserParamsRequest {
-    data: UserParams;
-}
+const proofResponse = z.object({
+    data: z.object({ attributes: z.object({ proof: zodZKProof }) }),
+});
 
 interface GetUserProofProps {
     didWrite: string;
@@ -101,18 +57,6 @@ interface GetUserProofReturn {
     sex: string;
 }
 
-interface StatusAttributes {
-    status: RarimoStatusAttributes;
-}
-
-interface Status {
-    attributes: StatusAttributes;
-}
-
-interface StatusResponse {
-    data: Status;
-}
-
 interface VerifyUserStatusProps {
     db: PostgresDatabase;
     didWrite: string;
@@ -122,21 +66,21 @@ interface VerifyUserStatusProps {
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }
 
-export async function isLoggedInOrExistsAndAssociatedWithNoNullifier({
+async function hasActivePassportSession({
     db,
     didWrite,
     now,
-}: IsLoggedInOrExistsAndAssociatedWithNoNullifierProps): Promise<
-    "already_has_credential" | undefined
-> {
+}: {
+    db: PostgresDatabase;
+    didWrite: string;
+    now: Date;
+}): Promise<boolean> {
     const result = await db
         .select({
-            userId: deviceTable.userId,
             sessionExpiry: deviceTable.sessionExpiry,
-            nullifier: zkPassportTable.nullifier,
         })
         .from(deviceTable)
-        .leftJoin(
+        .innerJoin(
             zkPassportTable,
             and(
                 eq(deviceTable.userId, zkPassportTable.userId),
@@ -145,27 +89,8 @@ export async function isLoggedInOrExistsAndAssociatedWithNoNullifier({
         )
         .where(eq(deviceTable.didWrite, didWrite));
 
-    if (result.length !== 0) {
-        const deviceMetadata = result[0];
-        const hasActiveNullifier = deviceMetadata.nullifier !== null;
-        const isLoggedIn = isUserLoggedIn({
-            now,
-            sessionExpiry: deviceMetadata.sessionExpiry,
-        });
-        if (hasActiveNullifier && isLoggedIn) {
-            log.info(
-                `[Rarimo] Device already has an active Rarimo credential - returning already_has_credential`,
-            );
-            return "already_has_credential";
-        }
-        // NOTE: Removed the "associated_with_another_user" check here to allow guest users
-        // (with no nullifier) to proceed with ZKP verification. The proper authentication
-        // type determination (including merge logic) will happen in getZKPAuthenticationType.
-        // The "associated_with_another_user" case is properly handled later in the flow when
-        // we detect a genuine conflict between two verified users.
-    }
-    log.info(
-        `[Rarimo] Returning undefined - proceeding with authentication flow`,
+    return result.some(({ sessionExpiry }) =>
+        isUserLoggedIn({ now, sessionExpiry }),
     );
 }
 
@@ -177,24 +102,14 @@ export async function generateVerificationLink({
     linkType,
 }: GenerateVerificationLinkProps): Promise<GenerateVerificationLink200> {
     const now = nowZeroMs();
-    //TODO: move this to controller's verifyUCAN
-    const deviceStatus = await isLoggedInOrExistsAndAssociatedWithNoNullifier({
-        db,
-        didWrite,
-        now,
-    });
-    if (deviceStatus !== undefined) {
-        return {
-            success: false,
-            reason: deviceStatus,
-        };
+    if (await hasActivePassportSession({ db, didWrite, now })) {
+        return { success: false, reason: "already_has_credential" };
     }
     const getVerificationLinkUrl =
         "/integrations/verificator-svc/private/verification-link";
-    const userId = didWrite;
     const body = {
         data: {
-            id: userId,
+            id: didWrite,
             type: "user",
             attributes: {
                 age_lower_bound: 16,
@@ -205,7 +120,7 @@ export async function generateVerificationLink({
             },
         },
     };
-    const response = await axiosVerificatorSvc.post<VerificationLinksResponse>(
+    const response = await axiosVerificatorSvc.post<unknown>(
         getVerificationLinkUrl,
         body,
         {
@@ -216,37 +131,15 @@ export async function generateVerificationLink({
     );
     const protocolType =
         linkType === "deep" ? "rarime://" : "https://app.rarime.com/";
-    const proofParams = response.data.data.attributes.get_proof_params;
+    const { data } = verificationLinkResponse.parse(response.data);
     return {
         success: true,
-        verificationLink: `${protocolType}external?type=proof-request&proof_params_url=${proofParams}`,
+        verificationLink: `${protocolType}external?type=proof-request&proof_params_url=${data.attributes.get_proof_params}`,
     };
 }
 
-// see https://github.com/rarimo/passport-zk-circuits?tab=readme-ov-file#query-circuit-public-signals
-function extractDataFromPubSignals(pubSignals: string[]): GetUserProofReturn {
-    // Validate array bounds before accessing elements
-    // Based on Rarimo circuit spec: requires at least 8 elements
-    const REQUIRED_PUB_SIGNALS_LENGTH = 8;
-
-    if (pubSignals.length < REQUIRED_PUB_SIGNALS_LENGTH) {
-        log.error(
-            {
-                actualLength: pubSignals.length,
-                requiredLength: REQUIRED_PUB_SIGNALS_LENGTH,
-            },
-            "[Rarimo] Invalid pub_signals array - insufficient elements",
-        );
-        throw httpErrors.badRequest(
-            `Invalid proof: pub_signals array has ${String(pubSignals.length)} elements, expected at least ${String(REQUIRED_PUB_SIGNALS_LENGTH)}`,
-        );
-    }
-
-    return {
-        nationality: hexToUtf8(decimalToHex(pubSignals[6])),
-        nullifier: decimalToHex(pubSignals[0]),
-        sex: hexToUtf8(decimalToHex(pubSignals[7])),
-    };
+function decodeTextSignal(signal: string): string {
+    return Buffer.from(BigInt(signal).toString(16), "hex").toString("utf8");
 }
 
 async function getUserProof({
@@ -254,14 +147,8 @@ async function getUserProof({
     axiosVerificatorSvc,
 }: GetUserProofProps): Promise<GetUserProofReturn> {
     const getUserProofUrl = `/integrations/verificator-svc/private/proof/${didWrite}`;
-    const response =
-        await axiosVerificatorSvc.get<UserParamsRequest>(getUserProofUrl);
-    const userParamsRequest: UserParamsRequest = response.data;
-
-    // Validate proof structure with Zod before processing
-    const validationResult = zodZKProof.safeParse(
-        userParamsRequest.data.attributes.proof,
-    );
+    const response = await axiosVerificatorSvc.get<unknown>(getUserProofUrl);
+    const validationResult = proofResponse.safeParse(response.data);
     if (!validationResult.success) {
         log.error(
             { error: validationResult.error, didWrite },
@@ -272,10 +159,14 @@ async function getUserProof({
         );
     }
 
-    const extractedData = extractDataFromPubSignals(
-        validationResult.data.pub_signals,
-    );
-    return extractedData;
+    // zodZKProof requires the eight public signals of the Rarimo query circuit.
+    // https://github.com/rarimo/passport-zk-circuits#query-circuit-public-signals
+    const pubSignals = validationResult.data.data.attributes.proof.pub_signals;
+    return {
+        nationality: decodeTextSignal(pubSignals[6]),
+        nullifier: BigInt(pubSignals[0]).toString(16),
+        sex: decodeTextSignal(pubSignals[7]),
+    };
 }
 
 export async function verifyUserStatusAndAuthenticate({
@@ -288,22 +179,12 @@ export async function verifyUserStatusAndAuthenticate({
 }: VerifyUserStatusProps): Promise<VerifyUserStatusAndAuthenticate200> {
     const now = nowZeroMs();
     const primaryDb = getPrimaryDatabase(db);
-    // TODO: move this check to verifyUCAN directly in the controller:
-    const badStatusReason =
-        await isLoggedInOrExistsAndAssociatedWithNoNullifier({
-            db: primaryDb,
-            didWrite,
-            now,
-        });
-    if (badStatusReason !== undefined) {
-        return {
-            success: false,
-            reason: badStatusReason,
-        };
+    if (await hasActivePassportSession({ db: primaryDb, didWrite, now })) {
+        return { success: false, reason: "already_has_credential" };
     }
     const verifyUserStatusUrl = `/integrations/verificator-svc/private/verification-status/${didWrite}`;
     const response =
-        await axiosVerificatorSvc.get<StatusResponse>(verifyUserStatusUrl);
+        await axiosVerificatorSvc.get<unknown>(verifyUserStatusUrl);
 
     // Validate status response structure with Zod before processing
     const validationResult = zodStatusResponse.safeParse(response.data);
@@ -337,15 +218,23 @@ export async function verifyUserStatusAndAuthenticate({
     const authResult = await getZKPAuthenticationType({
         db: primaryDb,
         nullifier,
-        didWrite,
         deviceStatus,
     });
-    // log-in or register depending on the state
-    const loginSessionExpiry = new Date(now);
-    loginSessionExpiry.setDate(
-        loginSessionExpiry.getDate() + sessionLifetimeDays,
-    );
-    let accountMerged = false;
+    if (authResult.type === "associated_with_another_user") {
+        return { success: false, reason: "associated_with_another_user" };
+    }
+    if (authResult.type === "merge")
+        return await primaryDb.transaction(
+            async (tx) =>
+                await beginGuestSignIn({
+                    db: tx,
+                    didWrite,
+                    guestUserId: authResult.fromUserId,
+                    userId: authResult.toUserId,
+                    proof: { method: "passport", nullifier },
+                    now,
+                }),
+        );
 
     // Prevent duplicate credential: if auth type is "register", check user doesn't already
     // have an active Rarimo passport before proceeding with the transaction
@@ -369,91 +258,40 @@ export async function verifyUserStatusAndAuthenticate({
         }
     }
 
-    // Wrap all operations in transaction to ensure atomicity
-    // This prevents session corruption if device update fails after merge
+    const { type, userId } = authResult;
     await primaryDb.transaction(async (tx) => {
-        switch (authResult.type) {
-            case "associated_with_another_user":
-                // No database operations needed, handled outside transaction
-                break;
-            case "register":
-                await registerWithZKP({
-                    db: tx,
-                    didWrite,
-                    citizenship: nationality,
-                    nullifier,
-                    sex: sex,
-                    userAgent,
-                    userId: authResult.userId,
-                    now,
-                    sessionExpiry: loginSessionExpiry,
-                    currentDisplayLanguage,
-                });
-                break;
-            case "login_known_device":
-                await loginKnownDeviceWithZKP({
-                    db: tx,
-                    didWrite,
-                    userId: authResult.userId,
-                    now,
-                    sessionExpiry: loginSessionExpiry,
-                });
-                break;
-            case "login_new_device":
-                await loginNewDeviceWithZKP({
-                    db: tx,
-                    didWrite,
-                    userId: authResult.userId,
-                    userAgent,
-                    now,
-                    sessionExpiry: loginSessionExpiry,
-                });
-                break;
-            case "merge":
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    verifiedUserId: authResult.toUserId,
-                    guestUserId: authResult.fromUserId,
-                    now,
-                });
-                await startHardAuthSession({
-                    db: tx,
-                    userId: authResult.toUserId,
-                    didWrite,
-                    transition: {
-                        type: "guest_merge",
-                    },
-                    now,
-                    sessionExpiry: loginSessionExpiry,
-                });
-                log.info(
-                    {
-                        toUserId: authResult.toUserId,
-                        fromUserId: authResult.fromUserId,
-                    },
-                    "[Rarimo] Merged guest into target user and updated device",
-                );
-                accountMerged = true;
-                break;
+        if (type === "register") {
+            log.info("Register with ZKP");
+        } else if (type === "login_new_device") {
+            log.info("Logging-in new device with ZKP");
+        } else {
+            log.info("Logging-in known device with ZKP");
         }
-        if (authResult.type !== "associated_with_another_user") {
-            await ensureAddEmailSecurityNotification({
-                db: tx,
-                userId:
-                    authResult.type === "merge"
-                        ? authResult.toUserId
-                        : authResult.userId,
+        await startVerifiedSession({
+            db: tx,
+            type,
+            didWrite,
+            userId,
+            userAgent,
+            now,
+            sessionLifetimeDays,
+            currentDisplayLanguage,
+        });
+        if (type === "register") {
+            await tx.insert(zkPassportTable).values({
+                userId,
+                citizenship: nationality,
+                nullifier,
+                sex,
             });
         }
+        await ensureAddEmailSecurityNotification({ db: tx, userId });
     });
 
-    if (authResult.type === "associated_with_another_user") {
-        return { success: false, reason: "associated_with_another_user" };
-    }
-
-    // Extract userId based on auth result type
-    const userId =
-        authResult.type === "merge" ? authResult.toUserId : authResult.userId;
-
-    return { success: true, rarimoStatus, accountMerged, userId };
+    return {
+        success: true,
+        rarimoStatus,
+        accountMerged: false,
+        userId,
+    };
 }

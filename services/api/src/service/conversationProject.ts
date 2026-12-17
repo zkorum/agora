@@ -1,10 +1,9 @@
-import { and, eq, gt, inArray, isNull, isNotNull, lte, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, isNotNull, or } from "drizzle-orm";
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
-    organizationMembershipAllProjectCapabilityTable,
     organizationMembershipTable,
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
@@ -13,19 +12,21 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import type { GetConversationForEditResponse } from "@/shared/types/dto.js";
-import type {
-    ConversationProjectTarget,
-    PremiumFeature,
-} from "@/shared/types/zod.js";
+import type { ConversationProjectTarget } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
+import { legacyPremiumFeatures } from "./legacyFeatureAccess.js";
 import {
     getOrCreateDefaultProjectForOrganization,
     getOrCreatePersonalOrganization,
 } from "./projectAccess.js";
 import {
     type AllProjectCapability,
-    isAllProjectCapability,
+    getConversationCreateEmailUpdateConfiguration,
 } from "./projectAccessLogic.js";
+import {
+    organizationRoleCapabilities,
+    projectCapabilityValues,
+} from "@/shared/organizationAccess.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import { sourceLanguageToDisplayLanguage } from "./translationLanguageSetting.js";
 
@@ -37,7 +38,7 @@ type ProjectOption = Extract<
 function createUnprovisionedPersonalOption(): ProjectOption {
     return {
         target: { kind: "no_project", organizationSlug: undefined },
-        premiumFeatures: [],
+        premiumFeatures: legacyPremiumFeatures(),
         emailUpdates: {
             canConfigure: false,
             hasParticipantContactEmail: false,
@@ -59,8 +60,7 @@ async function getDestinationOrganizations({
             slug: organizationTable.slug,
             autoProvisionedForUserId:
                 organizationTable.autoProvisionedForUserId,
-            capability:
-                organizationMembershipAllProjectCapabilityTable.capability,
+            role: organizationMembershipTable.role,
         })
         .from(organizationTable)
         .innerJoin(
@@ -77,31 +77,11 @@ async function getDestinationOrganizations({
                 eq(userTable.isDeleted, false),
             ),
         )
-        .leftJoin(
-            organizationMembershipAllProjectCapabilityTable,
-            and(
-                eq(
-                    organizationMembershipAllProjectCapabilityTable.organizationMembershipId,
-                    organizationMembershipTable.id,
-                ),
-                isNull(
-                    organizationMembershipAllProjectCapabilityTable.deletedAt,
-                ),
-                inArray(
-                    organizationMembershipAllProjectCapabilityTable.capability,
-                    [
-                        "conversation_create",
-                        "conversation_edit",
-                        "conversation_email_update",
-                    ],
-                ),
-            ),
-        )
         .where(
             and(
                 eq(organizationMembershipTable.userId, userId),
                 or(
-                    isNull(organizationTable.autoProvisionedForUserId),
+                    notAutoProvisioned(),
                     eq(organizationTable.autoProvisionedForUserId, userId),
                 ),
                 isNull(organizationTable.deletedAt),
@@ -110,17 +90,19 @@ async function getDestinationOrganizations({
         );
     const organizations = new Map<
         number,
-        Omit<(typeof rows)[number], "capability"> & {
+        (typeof rows)[number] & {
             capabilities: Set<AllProjectCapability>;
         }
     >();
-    for (const { capability, ...row } of rows) {
-        const organization = organizations.get(row.id) ?? {
+    for (const row of rows) {
+        const organization = {
             ...row,
-            capabilities: new Set<AllProjectCapability>(),
+            capabilities: new Set<AllProjectCapability>(
+                projectCapabilityValues.filter((capability) =>
+                    organizationRoleCapabilities[row.role].includes(capability),
+                ),
+            ),
         };
-        if (capability !== null && isAllProjectCapability(capability))
-            organization.capabilities.add(capability);
         organizations.set(row.id, organization);
     }
     return organizations;
@@ -137,28 +119,7 @@ export async function getConversationProjectOptions({
     const organizationIds = [...organizations.keys()];
     if (organizationIds.length === 0)
         return [createUnprovisionedPersonalOption()];
-    const now = new Date();
-    const [entitlements, defaults, projects] = await Promise.all([
-        db
-            .select({
-                organizationId: premiumFeatureEntitlementTable.organizationId,
-                feature: premiumFeatureEntitlementTable.feature,
-            })
-            .from(premiumFeatureEntitlementTable)
-            .where(
-                and(
-                    inArray(
-                        premiumFeatureEntitlementTable.organizationId,
-                        organizationIds,
-                    ),
-                    isNull(premiumFeatureEntitlementTable.revokedAt),
-                    lte(premiumFeatureEntitlementTable.startsAt, now),
-                    or(
-                        isNull(premiumFeatureEntitlementTable.expiresAt),
-                        gt(premiumFeatureEntitlementTable.expiresAt, now),
-                    ),
-                ),
-            ),
+    const [defaults, projects] = await Promise.all([
         db
             .select({
                 organizationId: projectTable.autoProvisionedForOrganizationId,
@@ -167,6 +128,20 @@ export async function getConversationProjectOptions({
                 email: projectContactTable.email,
             })
             .from(projectTable)
+            .innerJoin(
+                projectOrganizationOwnershipTable,
+                and(
+                    eq(
+                        projectOrganizationOwnershipTable.projectId,
+                        projectTable.id,
+                    ),
+                    eq(
+                        projectOrganizationOwnershipTable.organizationId,
+                        projectTable.autoProvisionedForOrganizationId,
+                    ),
+                    isNull(projectOrganizationOwnershipTable.deletedAt),
+                ),
+            )
             .leftJoin(
                 projectContactTable,
                 and(
@@ -188,6 +163,7 @@ export async function getConversationProjectOptions({
                 id: projectTable.id,
                 slug: projectTable.slug,
                 title: projectTable.title,
+                participationMode: projectTable.participationMode,
                 defaultOrganizationId:
                     projectTable.autoProvisionedForOrganizationId,
                 organizationId:
@@ -236,14 +212,6 @@ export async function getConversationProjectOptions({
                 ),
             ),
     ]);
-    const featuresByOrganization = new Map<number, Set<PremiumFeature>>();
-    for (const row of entitlements) {
-        const features =
-            featuresByOrganization.get(row.organizationId) ??
-            new Set<PremiumFeature>();
-        features.add(row.feature);
-        featuresByOrganization.set(row.organizationId, features);
-    }
     const defaultsByOrganization = new Map(
         defaults.map((row) => [row.organizationId, row]),
     );
@@ -252,8 +220,6 @@ export async function getConversationProjectOptions({
         {
             project: (typeof projects)[number];
             capabilities: Set<AllProjectCapability>;
-            premiumFeatures: Set<PremiumFeature>;
-            canConfigureEmailUpdates: boolean;
             organizationSlugs: Set<string>;
         }
     >();
@@ -263,20 +229,11 @@ export async function getConversationProjectOptions({
         const entry = projectsById.get(project.id) ?? {
             project,
             capabilities: new Set<AllProjectCapability>(),
-            premiumFeatures: new Set<PremiumFeature>(),
-            canConfigureEmailUpdates: false,
             organizationSlugs: new Set<string>(),
         };
         entry.organizationSlugs.add(owner.slug);
         for (const capability of owner.capabilities)
             entry.capabilities.add(capability);
-        for (const feature of featuresByOrganization.get(owner.id) ?? [])
-            entry.premiumFeatures.add(feature);
-        entry.canConfigureEmailUpdates ||=
-            owner.capabilities.has("conversation_email_update") &&
-            featuresByOrganization
-                .get(owner.id)
-                ?.has("conversation_email_update") === true;
         projectsById.set(project.id, entry);
     }
     const destinations = [...projectsById.values()].filter(
@@ -334,23 +291,14 @@ export async function getConversationProjectOptions({
                         ? organization.slug
                         : undefined,
             },
-            premiumFeatures: [
-                ...(scopeProject?.premiumFeatures ??
-                    featuresByOrganization.get(organization.id) ??
-                    []),
-            ],
-            emailUpdates: {
-                canConfigure:
-                    scopeProject?.canConfigureEmailUpdates ??
-                    (organization.capabilities.has(
-                        "conversation_email_update",
-                    ) &&
-                        featuresByOrganization
-                            .get(organization.id)
-                            ?.has("conversation_email_update") === true),
-                hasParticipantContactEmail: scope?.email != null,
-                scopeDefaultEnabled: scope?.enabled ?? false,
-            },
+            premiumFeatures: legacyPremiumFeatures(),
+            emailUpdates: getConversationCreateEmailUpdateConfiguration({
+                canConfigure: (scopeProject ?? organization).capabilities.has(
+                    "conversation_email_update",
+                ),
+                participantContactEmail: scope?.email,
+                scopeDefaultEnabled: scope?.enabled,
+            }),
         });
     }
     if (
@@ -360,17 +308,13 @@ export async function getConversationProjectOptions({
     ) {
         options.unshift(createUnprovisionedPersonalOption());
     }
-    for (const {
-        project,
-        canConfigureEmailUpdates,
-        premiumFeatures,
-        organizationSlugs,
-    } of destinations) {
+    for (const { project, capabilities, organizationSlugs } of destinations) {
         options.push({
             target: { kind: "project", projectSlug: project.slug },
             title: project.title,
+            participationMode: project.participationMode,
             organizationSlugs: [...organizationSlugs],
-            premiumFeatures: [...premiumFeatures],
+            premiumFeatures: legacyPremiumFeatures(),
             defaultLanguageCode:
                 sourceLanguageToDisplayLanguage({
                     sourceLanguageCode: project.sourceLanguageCode,
@@ -379,14 +323,56 @@ export async function getConversationProjectOptions({
                 dynamicTranslationEnabled: project.dynamicTranslationEnabled,
                 targetLanguageCodes: languagesByProject.get(project.id) ?? [],
             },
-            emailUpdates: {
-                canConfigure: canConfigureEmailUpdates,
-                hasParticipantContactEmail: project.email !== null,
+            emailUpdates: getConversationCreateEmailUpdateConfiguration({
+                canConfigure: capabilities.has("conversation_email_update"),
+                participantContactEmail: project.email,
                 scopeDefaultEnabled: project.enabled,
-            },
+            }),
         });
     }
     return options;
+}
+
+// Recheck the Vue selection after locking the destination: a transfer can
+// release the shortcut while the editor is preparing content.
+export function matchesConversationProjectTarget({
+    db,
+    target,
+    userId,
+}: {
+    db: PostgresJsDatabase;
+    target: ConversationProjectTarget;
+    userId: string;
+}) {
+    if (target.kind === "project")
+        return and(
+            eq(projectTable.slug, target.projectSlug),
+            isNull(projectTable.autoProvisionedForOrganizationId),
+        );
+    const owner = projectOrganizationOwnershipTable;
+    return exists(
+        db
+            .select({ id: owner.id })
+            .from(owner)
+            .innerJoin(
+                organizationTable,
+                eq(organizationTable.id, owner.organizationId),
+            )
+            .where(
+                and(
+                    eq(owner.projectId, projectTable.id),
+                    eq(
+                        owner.organizationId,
+                        projectTable.autoProvisionedForOrganizationId,
+                    ),
+                    isNull(owner.deletedAt),
+                    isNull(organizationTable.deletedAt),
+                    target.organizationSlug === undefined
+                        ? eq(organizationTable.autoProvisionedForUserId, userId)
+                        : eq(organizationTable.slug, target.organizationSlug),
+                ),
+            ),
+    );
 }
 
 export async function resolveConversationProjectTarget({
@@ -411,9 +397,11 @@ export async function resolveConversationProjectTarget({
                 .from(projectTable)
                 .where(
                     and(
-                        eq(projectTable.slug, target.projectSlug),
-                        eq(projectTable.directoryVisibility, "listed"),
-                        isNull(projectTable.autoProvisionedForOrganizationId),
+                        matchesConversationProjectTarget({
+                            db,
+                            target,
+                            userId,
+                        }),
                         isNull(projectTable.deletedAt),
                     ),
                 )
@@ -474,13 +462,17 @@ export async function resolveConversationProjectTarget({
             });
         });
     }
-    const organizations = await getDestinationOrganizations({ db, userId });
-    const organization = [...organizations.values()].find(
-        (row) =>
-            row.slug === target.organizationSlug &&
-            row.capabilities.has("conversation_create") &&
-            row.capabilities.has("conversation_edit"),
-    );
+    const organization = (
+        await db
+            .select({ id: organizationTable.id })
+            .from(organizationTable)
+            .where(
+                and(
+                    eq(organizationTable.slug, target.organizationSlug),
+                    isNull(organizationTable.deletedAt),
+                ),
+            )
+    ).at(0);
     if (organization === undefined) return undefined;
     // Existing scopes need no provisioning locks; moves lock projects before owners.
     const existing = (

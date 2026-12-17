@@ -1,0 +1,184 @@
+<script lang="ts">
+  import { replaceEqualDeep } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
+
+  import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { resolve } from "$app/paths";
+  import Icon from "$ui/shared/icon.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
+  import { desktopMediaQueries } from "$ui/shared/responsive.js";
+  import SegmentedControl from "$ui/shared/segmented-control.svelte";
+  import type { SegmentedControlItem } from "$ui/shared/view-types.js";
+
+  import { connectActivityPreviewFrame } from "./activity-preview-frame.js";
+  import type { ActivityPreviewInput } from "./activity-preview-input.js";
+  import type {
+    PreviewPreparation,
+    PreviewRetry,
+  } from "./activity-preview-visit.svelte.js";
+  import EditorDialog from "./editor-dialog.svelte";
+
+  let {
+    open = $bindable(),
+    opener,
+    getInput,
+    preparation,
+    retryRefresh,
+    dir,
+  }: {
+    getInput: () => ActivityPreviewInput | undefined;
+    preparation?: PreviewPreparation;
+    retryRefresh?: PreviewRetry;
+    dir: "ltr" | "rtl";
+    open: boolean;
+    opener: HTMLElement | null;
+  } = $props();
+  const desktopViewport = new MediaQuery(desktopMediaQueries.md);
+  let preferMobile = $state(false);
+  const mobile = $derived(!desktopViewport.current || preferMobile);
+  // Editors re-project ordinary objects after background reads. Only a
+  // participant-visible change should remount the isolated practice session.
+  let previous: ActivityPreviewInput | undefined;
+  function snapshot(next: ActivityPreviewInput | undefined) {
+    const shared = replaceEqualDeep(previous, next);
+    // Wait for all reads before starting practice, including on re-entry.
+    // During a refresh only an unchanged, already admitted frame can remain.
+    previous =
+      preparation?.kind === "refreshing" && shared !== previous
+        ? undefined
+        : shared;
+    return previous;
+  }
+  const input = $derived(
+    snapshot(
+      open && (!preparation || preparation.kind === "refreshing")
+        ? getInput()
+        : undefined,
+    ),
+  );
+  let connection = $state<"loading" | "ready" | "unavailable" | "retrying">(
+    "loading",
+  );
+  const failure = $derived(
+    preparation?.kind === "unavailable"
+      ? preparation
+      : !preparation &&
+          (connection === "unavailable" || connection === "retrying")
+        ? {
+            message: m.authoring_action_failed(),
+            recovery: {
+              loading: connection === "retrying",
+              retry: (): void => {
+                connection = "retrying";
+              },
+            },
+          }
+        : undefined,
+  );
+
+  function connectFrame(frame: HTMLIFrameElement) {
+    // Ready must not re-run the attachment and restart the handshake.
+    if (untrack(() => connection) !== "retrying") connection = "loading";
+    return connectActivityPreviewFrame({
+      frame,
+      getInput: () => $state.snapshot(input),
+      exit: () => (open = false),
+      ready: () => (connection = "ready"),
+      unavailable: () => (connection = "unavailable"),
+    });
+  }
+</script>
+
+{#snippet toolbar()}
+  <SegmentedControl
+    label={m.activity_preview_title()}
+    items={[
+      {
+        value: "desktop",
+        label: m.activity_preview_desktop(),
+        disabled: !desktopViewport.current,
+      },
+      { value: "mobile", label: m.activity_preview_mobile() },
+    ]}
+    value={mobile ? "mobile" : "desktop"}
+    onchange={(value) => (preferMobile = value === "mobile")}
+  >
+    {#snippet itemContent(item: SegmentedControlItem)}
+      <Icon name={item.value === "desktop" ? "desktop" : "mobile"} />
+      <span class="max-md:sr-only">{item.label}</span>
+    {/snippet}
+  </SegmentedControl>
+{/snippet}
+
+{#snippet exit()}
+  <Icon name="eye" />{m.activity_preview_exit()}
+{/snippet}
+
+<EditorDialog
+  bind:open
+  dirty={false}
+  {dir}
+  variant={{ toolbar, exit }}
+  title={m.activity_preview_title()}
+  contentProps={{
+    onCloseAutoFocus: (event: Event) => {
+      previous = undefined;
+      preferMobile = false;
+      connection = "loading";
+      if (opener?.isConnected) {
+        event.preventDefault();
+        opener.focus({ preventScroll: true });
+      }
+    },
+  }}
+>
+  {#if open}
+    {#if retryRefresh}
+      <div class="flex items-center justify-center gap-2 p-2">
+        <ReadRetry message={m.authoring_action_failed()} {...retryRefresh} />
+      </div>
+    {/if}
+    <div
+      class={[
+        "relative mx-auto w-full min-w-0 flex-1 bg-sky-off-white",
+        mobile && "max-w-[390px] border-x border-sky-lighter",
+      ]}
+    >
+      {#if input && connection !== "unavailable"}
+        {#key input}
+          <iframe
+            {@attach connectFrame}
+            src={localizeHref(resolve("/activity-preview"))}
+            referrerpolicy="no-referrer"
+            title={m.activity_preview_title()}
+            inert={connection !== "ready"}
+            class="absolute inset-0 size-full border-0"
+          ></iframe>
+        {/key}
+      {/if}
+      {#if !input || connection !== "ready"}
+        <div class="absolute inset-0 bg-sky-off-white">
+          {#if failure}
+            <div class="grid justify-items-center gap-2 p-4">
+              {#if failure.recovery}
+                <ReadRetry message={failure.message} {...failure.recovery} />
+              {:else}
+                <p role="alert">{failure.message}</p>
+              {/if}
+            </div>
+          {:else}
+            <div class="flex justify-center p-4">
+              <LoadingStatus
+                label={m.participant_conversation_loading()}
+                delayMs={200}
+              />
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</EditorDialog>

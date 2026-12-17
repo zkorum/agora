@@ -99,10 +99,10 @@ export function useAuthEmailApi() {
     }
 
     try {
-      const params: ApiV1AuthEmailVerifyOtpPostRequest = {
+      const params = {
         code: code,
         email: canonicalEmail,
-      };
+      } satisfies ApiV1AuthEmailVerifyOtpPostRequest;
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1AuthEmailVerifyOtpPost(params);
       const encodedUcan = await buildEncodedUcan(url, options);

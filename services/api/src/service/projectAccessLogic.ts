@@ -1,19 +1,7 @@
-import { projectCapabilityValues } from "@/shared-backend/schema.js";
-import type { PremiumFeature } from "@/shared/types/zod.js";
+import type { projectCapabilityValues } from "@/shared/organizationAccess.js";
+import { normalizeContactEmail } from "./projectEmailContact.js";
 
 export type AllProjectCapability = (typeof projectCapabilityValues)[number];
-
-export function isAllProjectCapability(
-    value: string,
-): value is AllProjectCapability {
-    return projectCapabilityValues.some((capability) => capability === value);
-}
-
-export interface PremiumEntitlementGrant {
-    organizationId: number;
-    feature: PremiumFeature;
-    expiresAt: Date | null;
-}
 
 export function getConversationCreateEmailUpdateConfiguration({
     canConfigure,
@@ -30,29 +18,8 @@ export function getConversationCreateEmailUpdateConfiguration({
 } {
     return {
         canConfigure,
-        hasParticipantContactEmail: participantContactEmail != null,
+        hasParticipantContactEmail:
+            normalizeContactEmail(participantContactEmail) !== undefined,
         scopeDefaultEnabled: scopeDefaultEnabled ?? false,
     };
-}
-
-export function hasActivePremiumFeatureEntitlement({
-    grants,
-    feature,
-    now,
-}: {
-    grants: readonly PremiumEntitlementGrant[];
-    feature: PremiumFeature;
-    now: Date;
-}): boolean {
-    for (const grant of grants) {
-        if (
-            grant.feature === feature &&
-            (grant.expiresAt === null ||
-                grant.expiresAt.getTime() > now.getTime())
-        ) {
-            return true;
-        }
-    }
-
-    return false;
 }

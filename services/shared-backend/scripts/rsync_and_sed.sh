@@ -44,14 +44,20 @@ if [ -d "$SERVICES_DIR/conversation-email-update-worker" ]; then
     rsync -av --delete --delete-excluded \
         --include='/config.ts' \
         --include='/conversationEmailUpdateParticipation.ts' \
+        --include='/emailSubscribers.ts' \
+        --include='/participantVisits.ts' \
+        --include='/activityParticipation.ts' \
         --include='/conversationEmailUpdatePreference.ts' \
         --include='/conversationEmailUpdatePreferencePolicy.ts' \
         --include='/conversationEmailUpdateSnsIngress.ts' \
         --include='/db.ts' \
+        --include='/dbTypes.ts' \
         --include='/databaseResources.ts' \
         --include='/email/***' \
         --include='/logger.ts' \
         --include='/logPrivacy.ts' \
+        --include='/dependencyDiagnostics.ts' \
+        --include='/processFailure.ts' \
         --include='/schema.ts' \
         --include='/valkey.ts' \
         --exclude='*' \
@@ -68,5 +74,30 @@ if [ -d "$SERVICES_DIR/load-testing" ]; then
         "$SHARED_BACKEND_DIR/src/" "$LOAD_TEST_TARGET/"
     add_warning_headers "$LOAD_TEST_TARGET"
 fi
+
+DELETION_TARGET="$SERVICES_DIR/deletion-worker/src/shared-backend"
+mkdir -p "$DELETION_TARGET"
+rsync -a --delete --delete-excluded \
+    --include='/accountContributions.ts' \
+    --include='/accountLifecycle.ts' \
+    --include='/accountParticipationSources.ts' \
+    --include='/accountPurgeEligibility.ts' \
+    --include='/comparisonAccountLifecycle.ts' \
+    --include='/comparisonRetention.ts' \
+    --include='/dbTypes.ts' \
+    --include='/deletionIdentity.ts' \
+    --include='/deletionProvenance.ts' \
+    --include='/deletionRestoreJournal.ts' \
+    --include='/dependencyDiagnostics.ts' \
+    --include='/logPrivacy.ts' \
+    --include='/processFailure.ts' \
+    --include='/managedImageStorage.ts' \
+    --include='/qvAccountLifecycle.ts' \
+    --include='/qvStatsRefresh.ts' \
+    --include='/retainedParticipantEligibility.ts' \
+    --include='/schema.ts' \
+    --exclude='*' \
+    "$SHARED_BACKEND_DIR/src/" "$DELETION_TARGET/"
+add_warning_headers "$DELETION_TARGET"
 
 echo "Shared-backend sync complete."

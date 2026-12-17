@@ -1,5 +1,11 @@
 <template>
-  <div>
+  <GuestReview
+    v-if="guestAttempt"
+    :attempt-id="guestAttempt"
+    @cancel="emit('changeIdentifier')"
+    @signed-in="completeGuest"
+  />
+  <div v-else>
     <div>
       {{ t("instructions") }}
       <span class="emailStyle">{{ displayedVerificationEmail }}</span
@@ -60,7 +66,7 @@ import { authenticateEmail200, verifyOtp200 } from "src/shared/types/dto-auth";
 import { emailVerificationStore } from "src/stores/onboarding/email";
 import { useAuthEmailApi } from "src/utils/api/auth-email";
 import { useNotify } from "src/utils/ui/notify";
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import ZKButton from "../ui-library/ZKButton.vue";
 import ZKInputOtp from "../ui-library/ZKInputOtp.vue";
@@ -68,12 +74,12 @@ import {
   type EmailOtpFormTranslations,
   emailOtpFormTranslations,
 } from "./EmailOtpForm.i18n";
+import GuestReview from "./GuestReview.vue";
 
 const emit = defineEmits<{
   verified: [accountMerged: boolean];
   changeIdentifier: [];
 }>();
-
 const { t } = useComponentI18n<EmailOtpFormTranslations>(
   emailOtpFormTranslations
 );
@@ -183,6 +189,10 @@ async function nextButtonClicked() {
         await finishVerification();
       } else {
         switch (data.reason) {
+          case "guest_review":
+            guestAttempt.value = data.attemptId;
+            codeExpired();
+            break;
           case "expired_code":
             codeExpired();
             showNotifyMessage(t("codeExpiredResend"));
@@ -283,6 +293,13 @@ async function finishVerification(): Promise<void> {
   } catch {
     showNotifyMessage(t("somethingWrong"));
   }
+}
+const guestAttempt = ref<string>();
+async function completeGuest({ kind }: { kind: "merged" | "deleted" }) {
+  guestAttempt.value = undefined;
+  requestGate.terminate();
+  emit("verified", kind === "merged");
+  await finishVerification();
 }
 </script>
 

@@ -1,6 +1,7 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import nodemailer, { type Transporter } from "nodemailer";
 import { config, log } from "@/app.js";
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 import { codeToString } from "@/crypto.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 
@@ -21,6 +22,7 @@ function getTransporter(): Transporter {
 }
 
 interface SendEmailProps {
+    purpose: "otp" | "budget_alert";
     to: string;
     subject: string;
     text: string;
@@ -28,19 +30,31 @@ interface SendEmailProps {
 }
 
 export async function sendEmail({
+    purpose,
     to,
     subject,
     text,
     html,
 }: SendEmailProps): Promise<void> {
-    await getTransporter().sendMail({
-        from: `"Agora Citizen Network" <${config.EMAIL_FROM_ADDRESS}>`,
-        to,
-        subject,
-        text,
-        html,
+    await dependencyCall({
+        dependency: "ses",
+        operation: "SendEmail",
+        region: config.AWS_SES_REGION,
+        purpose,
+        contentMode: "raw",
+        run: () =>
+            getTransporter().sendMail({
+                from: `"Agora Citizen Network" <${config.EMAIL_FROM_ADDRESS}>`,
+                to,
+                subject,
+                text,
+                html,
+            }),
     });
-    log.info("[Email] Email sent successfully");
+    log.info(
+        { event: "email_accepted", provider: "ses", purpose },
+        "SES accepted email",
+    );
 }
 
 interface OtpEmailTranslation {
@@ -133,6 +147,7 @@ export async function sendOtpEmail({
     const code = codeToString(otp);
     const translation = otpEmailTranslations[languageCode];
     await sendEmail({
+        purpose: "otp",
         to: email,
         subject: translation.subject,
         text: translation.text(code),

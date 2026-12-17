@@ -66,7 +66,7 @@
     <SpaLink to="/dev/maxdiff-translation" class="route-card">
       <div class="route-card-header">
         <i class="pi pi-language section-icon"></i>
-        <span>MaxDiff translation</span>
+        <span>Comparison translation</span>
       </div>
       <p class="route-card-description">
         Test ranking-item display content, translated result updates, item

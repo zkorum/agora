@@ -14,6 +14,7 @@ from agora_analysis_worker_shared.description_language import (
     EnglishDescription,
     check_description_language,
 )
+from agora_analysis_worker_shared.diagnostics import error_summary, error_type
 from agora_analysis_worker_shared.provider_errors import (
     is_provider_output_error,
     is_provider_timeout_error,
@@ -115,19 +116,21 @@ def generate_english_descriptions(
                 reason = "provider_error"
             failure = DescriptionProviderFailure(
                 reason=reason,
-                error_type=type(error).__name__,
+                error_type=error_type(error),
             )
             for key, state in pending.items():
                 states[key] = replace(state, failure=failure)
             log.warning(
                 "[DescriptionGenerator] Provider attempt %d/%d failed snapshot=%s groups=%s "
-                "reason=%s error_type=%s",
+                "reason=%s error_type=%s retrying=%s %s",
                 attempt,
                 MAX_DESCRIPTION_REQUESTS,
                 conversation.analysis_snapshot_id,
                 sorted(pending),
                 failure.reason,
                 failure.error_type,
+                not timed_out and attempt < MAX_DESCRIPTION_REQUESTS,
+                error_summary(error),
             )
             if timed_out or attempt == MAX_DESCRIPTION_REQUESTS:
                 if not any(isinstance(state, EnglishDescription) for state in states.values()):

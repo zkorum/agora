@@ -54,6 +54,7 @@ from agora_analysis_worker_shared.ai_description_work import (
     materialize_requested_lineage_description_work,
     process_ai_description_locale_work_item,
     process_description_translation_work_items_batch,
+    process_lineage_description_work_items_batch,
     queue_ai_description_content_updated_events,
     recover_expired_ai_description_work,
     retry_ai_description_locale_work_item,
@@ -123,6 +124,7 @@ from agora_analysis_worker_shared.generated_models import (
     ConversationViewSnapshotCheckpointReasonEnum,
     ConversationViewSnapshotReasonEnum,
     DisplayLanguageCode,
+    ModerationReasonEnum,
     Opinion,
     OpinionContent,
     OpinionGroup,
@@ -141,7 +143,11 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionGroupSelectionPolicyEnum,
     OpinionGroupSpec,
     OpinionGroupVariant,
+    OpinionModeration,
+    OpinionModerationAction,
     ParticipationMode,
+    PolisAnalysisClose,
+    PolisAnalysisCloseGeneration,
     PolisConversationConfig,
     PolisVotingPresentation,
     RealtimeEventOutbox,
@@ -1025,6 +1031,87 @@ def test_translation_discovery_preserves_checkpoint_and_latest_scope(
     assert _scan_translation_work(lineage_scan_engine) == expected
 
 
+@pytest.mark.parametrize("view_kind", ["live", "staged", "published"])
+def test_staging_does_not_replace_live_or_published_checkpoint_demand(
+    lineage_scan_engine: Engine, view_kind: str
+) -> None:
+    engine = lineage_scan_engine
+    with Session(engine) as session:
+        _seed_translation_locale_correlation_case(session, eager=False)
+        session.get_one(OpinionGroupDescriptionTranslationWork, 202).locale = DisplayLanguageCode.fr
+        view = session.get_one(ConversationViewSnapshot, 20)
+        if view_kind != "live":
+            view.activated_at = None
+            view.close_replacement_generation = 3
+            session.add(
+                PolisAnalysisCloseGeneration(
+                    conversation_id=10,
+                    close_id=7,
+                    data_generation=3,
+                    published_at=NOW if view_kind == "published" else None,
+                )
+            )
+        session.add(
+            PolisAnalysisClose(
+                close_id=7,
+                conversation_id=10,
+                opinion_group_spec_id=1,
+                original_view_snapshot_id=15,
+            )
+        )
+        session.add(PolisAnalysisCloseGeneration(conversation_id=10, close_id=7, data_generation=5))
+        session.add(
+            ConversationViewSnapshot(
+                id=21,
+                conversation_id=10,
+                opinion_group_spec_id=1,
+                analysis_snapshot_id=31,
+                conversation_content_id=40,
+                close_replacement_generation=5,
+                view_reason=ConversationViewSnapshotReasonEnum.analysis_completed,
+                is_closed=True,
+                opinion_count=2,
+                vote_count=2,
+                participant_count=2,
+                total_opinion_count=2,
+                total_vote_count=2,
+                total_participant_count=2,
+                moderated_opinion_count=0,
+                hidden_opinion_count=0,
+                created_at=NOW + timedelta(seconds=1),
+            )
+        )
+        session.commit()
+
+    assert _scan_translation_work(engine) == ([] if view_kind == "staged" else [10])
+    claims = claim_ai_description_locale_work_items_batch(
+        engine,
+        worker_id="test",
+        conversation_ids=[10],
+        lease_ttl_seconds=60,
+        limit=1,
+        ai_description_epoch=1,
+        translation_enabled=True,
+        claim_lineage_descriptions=False,
+        require_activated_view_snapshot=True,
+    )
+    assert [claim.locale for claim in claims] == ([] if view_kind == "staged" else ["fr"])
+    queue_ai_description_content_updated_events(
+        engine,
+        lineage_ids_by_conversation_id={10: [301]},
+        translation_description_ids_by_conversation_locale={},
+    )
+    with Session(engine) as session:
+        events = session.scalars(select(RealtimeEventOutbox)).all()
+        if view_kind == "staged":
+            assert events == []
+        else:
+            assert len(events) == 1
+            assert events[0].payload["conversationViewSnapshotId"] == 20
+            if view_kind == "published":
+                assert events[0].payload["closingCheckpointIds"] == [15]
+
+
 @pytest.mark.parametrize("state", ["leased", "translated"])
 def test_idle_translation_discovery_skips_candidate_history(
     lineage_scan_engine: Engine,
@@ -1181,6 +1268,17 @@ def test_obsolete_translation_work_does_not_starve_later_live_work(
 
 def _seed_live_description_repair(session: Session) -> None:
     _insert_non_processable_ai_work_state(session)
+    session.add(
+        OpinionGroup(
+            id=803,
+            candidate_id=401,
+            scope_id=701,
+            key="1",
+            external_id=1,
+            num_users=1,
+            created_at=NOW,
+        )
+    )
     session.execute(select(ConversationViewSnapshot)).scalar_one().activated_at = NOW
     session.add(
         AnalysisSpec(id=1, analysis_family=AnalysisFamilyEnum.opinion_groups, created_at=NOW)
@@ -1221,7 +1319,9 @@ def _seed_live_description_repair(session: Session) -> None:
         session.commit()
 
 
-@pytest.mark.parametrize("excluded", ["disabled", "deleted", "hidden", "unactivated", "unscored"])
+@pytest.mark.parametrize(
+    "excluded", ["disabled", "deleted", "hidden", "unactivated", "unscored", "incomplete"]
+)
 def test_live_repair_excludes_ineligible_descriptions(
     lineage_scan_engine: Engine,
     excluded: str,
@@ -1240,6 +1340,8 @@ def test_live_repair_excludes_ineligible_descriptions(
             ).scalar_one().hidden_reason = (
                 OpinionGroupCandidateHiddenReasonEnum.invalid_candidate_output
             )
+        elif excluded == "incomplete":
+            session.execute(select(OpinionGroupVariant)).scalar_one().group_count = 3
         elif excluded == "unscored":
             session.execute(
                 select(OpinionGroupCandidateAssessment)
@@ -1469,25 +1571,24 @@ def test_live_repair_matches_selectable_variant_scope(
         session.add(
             OpinionGroupLineage(id=302, scope_id=702, system_description_id=502, created_at=NOW)
         )
-        session.add(
-            OpinionGroup(
-                id=802,
-                candidate_id=402,
-                scope_id=702,
-                lineage_id=302,
-                key="0",
-                external_id=0,
-                num_users=1,
-                created_at=NOW,
+        for number in range(3):
+            session.add(
+                OpinionGroup(
+                    id=804 + number,
+                    candidate_id=402,
+                    scope_id=702,
+                    lineage_id=302 if number == 0 else None,
+                    key=str(number),
+                    external_id=number,
+                    num_users=1,
+                    created_at=NOW,
+                )
             )
-        )
         session.commit()
         descriptions = fetch_live_descriptions(
             session, conversation_slug_id=None, after_description_id=0, limit=10
         )
-        assert [description.description_id for description in descriptions] == (
-            [501, 502] if variants_enabled else [502]
-        )
+        assert [description.description_id for description in descriptions] == [501, 502]
 
 
 @pytest.mark.parametrize("change", ["text", "locale", "pointer"])
@@ -5250,11 +5351,7 @@ def test_recover_expired_persisted_analysis_work_keeps_resume_state() -> None:
     assert recovered_state.lease_token == "analysis-token"
 
 
-@pytest.mark.parametrize(
-    "source_state", ["visible", "deleted", "account_hidden", "deleted_in_flight"]
-)
-def test_generation_requires_permitted_representatives_in_every_group(source_state: str) -> None:
-    engine = _create_engine()
+def _seed_description_sources(engine: Engine, *, source_state: str) -> None:
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session, leased_lineage_work=True)
         session.execute(update(OpinionGroupLineage).values(system_description_id=None))
@@ -5328,10 +5425,98 @@ def test_generation_requires_permitted_representatives_in_every_group(source_sta
                 )
             )
         session.commit()
+
+
+def test_english_retry_commits_notification_atomically(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = _create_engine()
+    _seed_description_sources(engine, source_state="visible")
+    claim = ClaimedLineageDescriptionWorkItem(
+        id=201,
+        conversation_id=10,
+        conversation_slug_id="abc12345",
+        lineage_id=301,
+        source_candidate_id=401,
+        locale="en",
+        attempt_count=1,
+        lease_token="token-1",
+    )
+
+    def generate(_conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
+        return DescriptionGenerationResult(
+            groups={"0": EnglishDescription(label="Transit", summary="Supports transit.")}
+        )
+
+    def retry() -> None:
+        process_lineage_description_work_items_batch(
+            engine,
+            claims=[claim],
+            generate_descriptions=generate,
+            require_activated_view_snapshot=True,
+        )
+
+    def fail_notification(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("outbox unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ai_description_work, "queue_analysis_updates", fail_notification)
+        with pytest.raises(RuntimeError, match="outbox unavailable"):
+            retry()
+    with Session(engine) as session:
+        assert session.get_one(OpinionGroupLineage, 301).system_description_id is None
+        assert session.get_one(OpinionGroupLineageDescriptionWork, 201).lease_token == "token-1"
+        assert session.scalar(select(OpinionGroupDescription.id)) is None
+    retry()
+    with Session(engine) as session:
+        assert session.get_one(OpinionGroupLineage, 301).system_description_id is not None
+        assert session.get_one(OpinionGroupLineageDescriptionWork, 201).lease_token is None
+        event = session.scalars(select(RealtimeEventOutbox)).one()
+        assert event.payload["locales"] == ["en"]
+        assert event.payload["candidateIds"] == [401]
+
+
+@pytest.mark.parametrize(
+    "source_state",
+    [
+        "visible",
+        "moved",
+        "hidden",
+        "hidden_in_flight",
+        "deleted",
+        "account_hidden",
+        "deleted_in_flight",
+    ],
+)
+def test_generation_requires_permitted_representatives_in_every_group(source_state: str) -> None:
+    engine = _create_engine()
+
+    def moderate(session: Session, action: OpinionModerationAction) -> None:
+        session.add(
+            OpinionModeration(
+                opinion_id=2,
+                moderation_action=action,
+                moderation_reason=ModerationReasonEnum.other,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
+    _seed_description_sources(engine, source_state=source_state)
+    with Session(engine) as session:
+        if source_state in {"moved", "hidden"}:
+            moderate(
+                session,
+                OpinionModerationAction.move
+                if source_state == "moved"
+                else OpinionModerationAction.hide,
+            )
+        session.commit()
     calls: list[ConversationDescriptionInput] = []
 
     def generate(conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
         calls.append(conversation)
+        if source_state == "hidden_in_flight":
+            with Session(engine) as hiding, hiding.begin():
+                moderate(hiding, OpinionModerationAction.hide)
         if source_state == "deleted_in_flight":
             with Session(engine) as deleting:
                 deleting.execute(
@@ -5357,13 +5542,16 @@ def test_generation_requires_permitted_representatives_in_every_group(source_sta
         generate_descriptions=generate,
         translate_descriptions=None,
     )
-    assert len(calls) == (1 if source_state in {"visible", "deleted_in_flight"} else 0)
+    assert len(calls) == (
+        1 if source_state in {"visible", "moved", "deleted_in_flight", "hidden_in_flight"} else 0
+    )
     with Session(engine) as session:
         description_id = session.scalar(
             select(OpinionGroupLineage.system_description_id).where(OpinionGroupLineage.id == 301)
         )
-    assert (description_id is not None) == (source_state == "visible")
-    if source_state != "visible":
+    published = source_state in {"visible", "moved"}
+    assert (description_id is not None) == published
+    if not published:
         with Session(engine) as session:
             work = session.get(OpinionGroupLineageDescriptionWork, 201)
             assert work is not None and work.sources_blocked
@@ -5446,6 +5634,20 @@ def test_closing_accepts_only_current_complete_frames(lineage_scan_engine: Engin
         assert conversation.closed_finalized_at is None
         assert activatable_analysis_view_ids(session, view_ids=[21], conversation_ids=[10]) == []
         conversation.vote_buffer_drained = True
+        session.flush()
+        finalize_closed_analysis(session, conversation_ids=[10])
+        session.refresh(conversation)
+        assert conversation.closed_finalized_at is None
+        session.add(
+            AnalysisSnapshotResult(
+                id=32,
+                conversation_id=10,
+                analysis_snapshot_id=31,
+                opinion_group_spec_id=1,
+                outcome=AnalysisResultOutcomeEnum.success,
+                created_at=NOW,
+            )
+        )
         session.flush()
         finalize_closed_analysis(session, conversation_ids=[10])
         session.refresh(conversation)

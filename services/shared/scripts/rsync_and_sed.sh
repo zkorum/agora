@@ -12,7 +12,7 @@ SERVICES_DIR="$(dirname "$SHARED_DIR")"
 
 # List of TypeScript services to sync to. Python services consume generated
 # artifacts instead of synced TypeScript source.
-ALL_SERVICES=("agora" "api" "conversation-email-update-worker" "load-testing")
+ALL_SERVICES=("agora" "api" "conversation-email-update-worker" "load-testing" "deletion-worker")
 
 # Warning comment to add to synced files
 COMMENT="/** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/"
@@ -32,7 +32,13 @@ for service in "${ALL_SERVICES[@]}"; do
     echo "  → Syncing to $service..."
 
     # Use rsync to copy files
-    rsync -av --delete "$SHARED_DIR/src/" "$TARGET_DIR/"
+    if [ "$service" = "deletion-worker" ]; then
+        # This one-shot policy only consumes the schema's contracts.
+        mkdir -p "$TARGET_DIR"
+        (cd "$SHARED_DIR/src" && rsync -aR {branding/emailBranding,gatheringLimits,gatheringToPolisGeneration,languages,organizationAccess,participationMode,projectDocument,projectSurvey,shared,types/project,utils/qv}.ts "$TARGET_DIR/")
+    else
+        rsync -av --delete "$SHARED_DIR/src/" "$TARGET_DIR/"
+    fi
 
     # Add warning comment to all TypeScript files
     find "$TARGET_DIR" -name "*.ts" -print0 | while read -r -d $'\0' file; do

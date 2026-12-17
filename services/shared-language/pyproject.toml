@@ -2,6 +2,7 @@
 name = "agora-shared-language"
 version = "0.1.0"
 description = "Language detection primitives shared by Agora Python workers"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = ["lingua-language-detector>=2.1"]
 

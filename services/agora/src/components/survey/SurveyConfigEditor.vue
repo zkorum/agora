@@ -6,7 +6,7 @@
         {{ texts.description }}
       </div>
       <div v-if="hasSurveyQuestions" class="survey-config-editor__description">
-        {{ texts.requiredSurveyToggleHint }}
+        {{ texts.surveyParticipationHint }}
       </div>
     </div>
 
@@ -53,18 +53,6 @@
         </div>
 
         <ZKSearchableBottomSheetSelect
-          :model-value="question.questionType"
-          :label="texts.questionTypeLabel"
-          :options="questionTypeOptions"
-          :disable="props.readOnly"
-          @selected="
-            (questionType) =>
-              updateQuestionType({ questionIndex, questionType })
-          "
-        />
-
-        <ZKSearchableBottomSheetSelect
-          v-if="question.questionType !== 'free_text'"
           :model-value="question.choiceDisplay"
           :label="texts.choiceDisplayLabel"
           :options="choiceDisplayOptions"
@@ -125,10 +113,7 @@
           "
         />
 
-        <div
-          v-if="question.questionType === 'choice'"
-          class="survey-config-editor__help-block"
-        >
+        <div class="survey-config-editor__help-block">
           <q-toggle
             :model-value="question.isPublicAggregateSuppressionEnabled"
             :label="publicAggregateSuppressionLabel"
@@ -154,10 +139,7 @@
           </div>
         </div>
 
-        <div
-          v-if="question.questionType === 'choice'"
-          class="survey-config-editor__constraints-grid"
-        >
+        <div class="survey-config-editor__constraints-grid">
           <q-input
             :model-value="question.constraints.minSelections"
             v-bind="
@@ -201,134 +183,9 @@
           />
         </div>
 
-        <div
-          v-else-if="question.questionType === 'free_text'"
-          class="survey-config-editor__constraints-stack"
-        >
-          <ZKSearchableBottomSheetSelect
-            :model-value="
-              question.constraints.type === 'free_text'
-                ? question.constraints.inputMode
-                : 'rich_text'
-            "
-            :label="templateTexts.answerFormatLabel"
-            :options="freeTextInputModeOptions"
-            :disable="props.readOnly"
-            @selected="
-              (inputMode) =>
-                updateFreeTextInputMode({ questionIndex, inputMode })
-            "
-          />
-
+        <div class="survey-config-editor__options-list">
           <div
-            v-if="
-              question.constraints.type === 'free_text' &&
-              question.constraints.inputMode === 'integer'
-            "
-            class="survey-config-editor__constraints-grid"
-          >
-            <q-input
-              :model-value="
-                getIntegerConstraints({ constraints: question.constraints })
-                  ?.minValue ?? 1
-              "
-              outlined
-              type="number"
-              :label="templateTexts.minValueLabel"
-              :disable="props.readOnly"
-              @update:model-value="
-                (value) =>
-                  updateIntegerConstraints({
-                    questionIndex,
-                    minValue: value,
-                    maxValue: getIntegerConstraints({
-                      constraints: question.constraints,
-                    })?.maxValue,
-                  })
-              "
-            />
-
-            <q-input
-              :model-value="
-                getIntegerConstraints({ constraints: question.constraints })
-                  ?.maxValue ?? ''
-              "
-              outlined
-              type="number"
-              :label="templateTexts.maxValueLabel"
-              :disable="props.readOnly"
-              @update:model-value="
-                (value) =>
-                  updateIntegerConstraints({
-                    questionIndex,
-                    minValue: getIntegerConstraints({
-                      constraints: question.constraints,
-                    })?.minValue,
-                    maxValue: value,
-                  })
-              "
-            />
-          </div>
-
-          <div v-else class="survey-config-editor__constraints-grid">
-            <q-input
-              :model-value="
-                getRichTextConstraints({ constraints: question.constraints })
-                  ?.minPlainTextLength ?? ''
-              "
-              outlined
-              type="number"
-              :label="texts.minTextLengthLabel"
-              :disable="props.readOnly"
-              @update:model-value="
-                (value) =>
-                  updateRichTextConstraints({
-                    questionIndex,
-                    minPlainTextLength: value,
-                    maxPlainTextLength:
-                      getRichTextConstraints({
-                        constraints: question.constraints,
-                      })?.maxPlainTextLength ?? 300,
-                  })
-              "
-            />
-
-            <q-input
-              :model-value="
-                getRichTextConstraints({ constraints: question.constraints })
-                  ?.maxPlainTextLength ?? 300
-              "
-              outlined
-              type="number"
-              :label="texts.maxTextLengthLabel"
-              :disable="props.readOnly"
-              @update:model-value="
-                (value) =>
-                  updateRichTextConstraints({
-                    questionIndex,
-                    minPlainTextLength: getRichTextConstraints({
-                      constraints: question.constraints,
-                    })?.minPlainTextLength,
-                    maxPlainTextLength: value,
-                  })
-              "
-            />
-          </div>
-
-          <div
-            v-if="getFreeTextHelp({ constraints: question.constraints }) !== ''"
-            class="survey-config-editor__help"
-          >
-            {{ getFreeTextHelp({ constraints: question.constraints }) }}
-          </div>
-        </div>
-
-        <div
-          v-if="question.questionType !== 'free_text'"
-          class="survey-config-editor__options-list"
-        >
-          <div
-            v-for="(option, optionIndex) in question.options ?? []"
+            v-for="(option, optionIndex) in question.options"
             :id="getOptionInputId({ questionIndex, optionIndex })"
             :key="optionIndex"
             class="survey-config-editor__option-editor"
@@ -340,7 +197,7 @@
               :model-value="option.optionText"
               outlined
               :maxlength="200"
-              :error="shouldShowOptionTextError({ question, option })"
+              :error="shouldShowOptionTextError({ option })"
               :label="texts.optionLabel({ number: optionIndex + 1 })"
               :disable="props.readOnly"
               @update:model-value="
@@ -354,7 +211,7 @@
             >
               <template #append>
                 <q-btn
-                  v-if="(question.options?.length ?? 0) > 2"
+                  v-if="question.options.length > 2"
                   flat
                   round
                   dense
@@ -366,20 +223,6 @@
                 />
               </template>
             </q-input>
-
-            <q-toggle
-              :model-value="option.allowsText === true"
-              :label="surveyConfigEditorTexts.allowOptionalTextLabel"
-              :disable="props.readOnly"
-              @update:model-value="
-                (value) =>
-                  updateOptionAllowsText({
-                    questionIndex,
-                    optionIndex,
-                    allowsText: value === true,
-                  })
-              "
-            />
 
             <div
               v-if="shouldShowOptionSemanticToggle({ question, option })"
@@ -417,12 +260,12 @@
             v-if="
               shouldShowLargeOptionWarning({
                 choiceDisplay: question.choiceDisplay,
-                optionCount: question.options?.length ?? 0,
+                optionCount: question.options.length,
               })
             "
             :message="
               texts.largeOptionCountWarning({
-                count: question.options?.length ?? 0,
+                count: question.options.length,
                 threshold: largeOptionWarningThreshold,
               })
             "
@@ -430,7 +273,7 @@
         </div>
       </div>
 
-      <div v-if="showActions" class="survey-config-editor__actions">
+      <div class="survey-config-editor__actions">
         <q-btn
           flat
           no-caps
@@ -533,21 +376,15 @@ import {
   type SupportedDisplayLanguageCodes,
   ZodSupportedDisplayLanguageCodes,
 } from "src/shared/languages";
-import { MAX_LENGTH_BODY_HTML } from "src/shared/shared";
 import type {
   SurveyChoiceDisplay,
   SurveyConfig,
   SurveyQuestionConfig,
-  SurveyQuestionConstraints,
   SurveyQuestionOption,
-  SurveyQuestionType,
 } from "src/shared/types/zod";
 import {
-  createChoiceSurveyQuestionConstraints,
   createEmptySurveyOption,
   createEmptySurveyQuestion,
-  createIntegerSurveyQuestionConstraints,
-  createRichTextSurveyQuestionConstraints,
   normalizeChoiceSurveyQuestionConstraints,
   PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
   shouldWarnAboutLargeSurveyOptionSet,
@@ -565,16 +402,13 @@ import { surveyConfigEditorTranslations } from "./SurveyConfigEditor.i18n";
 interface SurveyConfigEditorTexts {
   title: string;
   description: string;
-  requiredSurveyToggleHint: string;
+  surveyParticipationHint: string;
   noQuestionsTitle: string;
   noQuestionsDescription: string;
   questionTitle: ({ number }: { number: number }) => string;
   optionalLabel: string;
   requiredLabel: string;
   removeQuestionLabel: string;
-  questionTypeLabel: string;
-  typeChoice: string;
-  typeFreeText: string;
   choiceDisplayLabel: string;
   choiceDisplayAuto: string;
   choiceDisplayList: string;
@@ -582,9 +416,6 @@ interface SurveyConfigEditorTexts {
   questionPromptLabel: string;
   minSelectionsLabel: string;
   maxSelectionsLabel: string;
-  minTextLengthLabel: string;
-  maxTextLengthLabel: string;
-  freeTextHelp?: string;
   optionLabel: ({ number }: { number: number }) => string;
   addOptionLabel: string;
   addQuestionLabel: string;
@@ -610,7 +441,6 @@ interface Props {
   texts: SurveyConfigEditorTexts;
   displayLanguage: string;
   bodyCard?: boolean;
-  showActions?: boolean;
   showValidationErrors?: boolean;
   originalSurveyConfig?: SurveyConfig | null;
   readOnly?: boolean;
@@ -618,7 +448,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   bodyCard: false,
-  showActions: true,
   showValidationErrors: false,
   originalSurveyConfig: null,
   readOnly: false,
@@ -657,50 +486,18 @@ const surveyConfigEditorTexts = computed(() => {
   return surveyConfigEditorTranslations[currentLocale.value];
 });
 
-function updateOptionAllowsText({
-  questionIndex,
-  optionIndex,
-  allowsText,
-}: {
-  questionIndex: number;
-  optionIndex: number;
-  allowsText: boolean;
-}): void {
-  const question = surveyConfig.value?.questions[questionIndex];
-  if (props.readOnly || question?.questionType !== "choice") {
-    return;
-  }
-  const option = question.options[optionIndex];
-  if (option === undefined) {
-    return;
-  }
-  option.allowsText = allowsText;
-  emit("clearValidationError");
-}
 const surveyQuestions = computed(() => {
   return surveyConfig.value?.questions ?? [];
 });
 const hasSurveyQuestions = computed(() => {
   return surveyQuestions.value.length > 0;
 });
-const questionTypeOptions = computed<
-  Array<{ label: string; value: SurveyQuestionType }>
->(() => [
-  { label: props.texts.typeChoice, value: "choice" },
-  { label: props.texts.typeFreeText, value: "free_text" },
-]);
 const choiceDisplayOptions = computed<
   Array<{ label: string; value: SurveyChoiceDisplay }>
 >(() => [
   { label: props.texts.choiceDisplayAuto, value: "auto" },
   { label: props.texts.choiceDisplayList, value: "list" },
   { label: props.texts.choiceDisplayDropdown, value: "dropdown" },
-]);
-const freeTextInputModeOptions = computed<
-  Array<{ label: string; value: "rich_text" | "integer" }>
->(() => [
-  { label: templateTexts.value.answerFormatRichText, value: "rich_text" },
-  { label: templateTexts.value.answerFormatNumber, value: "integer" },
 ]);
 const publicAggregateSuppressionThresholdParams = computed(() => ({
   maxHiddenResponses: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD - 1,
@@ -793,7 +590,6 @@ function addQuestion(): void {
   const currentSurveyConfig = surveyConfig.value;
   if (currentSurveyConfig === null) {
     surveyConfig.value = {
-      isOptional: false,
       questions: [createEmptySurveyQuestion({ displayOrder: 0 })],
     };
     return;
@@ -815,7 +611,6 @@ function addTemplateQuestion({
   const currentSurveyConfig = surveyConfig.value;
   if (currentSurveyConfig === null) {
     surveyConfig.value = {
-      isOptional: false,
       questions: [
         createSurveyTemplateQuestion({
           templateId,
@@ -845,17 +640,11 @@ function shouldShowQuestionTextError({
 }
 
 function shouldShowOptionTextError({
-  question,
   option,
 }: {
-  question: SurveyQuestionConfig;
   option: SurveyQuestionOption;
 }): boolean {
-  return (
-    props.showValidationErrors &&
-    question.questionType === "choice" &&
-    option.optionText.trim() === ""
-  );
+  return props.showValidationErrors && option.optionText.trim() === "";
 }
 
 function shouldShowLargeOptionWarning({
@@ -920,48 +709,6 @@ async function focusOptionInput({
   input?.focus();
 }
 
-function getIntegerConstraints({
-  constraints,
-}: {
-  constraints: SurveyQuestionConstraints;
-}):
-  | Extract<
-      SurveyQuestionConstraints,
-      { type: "free_text"; inputMode: "integer" }
-    >
-  | undefined {
-  return constraints.type === "free_text" && constraints.inputMode === "integer"
-    ? constraints
-    : undefined;
-}
-
-function getRichTextConstraints({
-  constraints,
-}: {
-  constraints: SurveyQuestionConstraints;
-}):
-  | Extract<
-      SurveyQuestionConstraints,
-      { type: "free_text"; inputMode: "rich_text" }
-    >
-  | undefined {
-  return constraints.type === "free_text" && constraints.inputMode !== "integer"
-    ? constraints
-    : undefined;
-}
-
-function getFreeTextHelp({
-  constraints,
-}: {
-  constraints: SurveyQuestionConstraints;
-}): string {
-  if (constraints.type === "free_text" && constraints.inputMode === "integer") {
-    return templateTexts.value.numericInputHelp;
-  }
-
-  return props.texts.freeTextHelp ?? "";
-}
-
 function getOriginalQuestion({
   question,
 }: {
@@ -988,14 +735,7 @@ function getOriginalOption({
   }
 
   const originalQuestion = getOriginalQuestion({ question });
-  if (
-    originalQuestion === undefined ||
-    originalQuestion.questionType === "free_text"
-  ) {
-    return undefined;
-  }
-
-  return originalQuestion.options.find((candidate) => {
+  return originalQuestion?.options.find((candidate) => {
     return candidate.optionSlugId === option.optionSlugId;
   });
 }
@@ -1065,7 +805,7 @@ function syncOptionSemanticChangeFlag({
   optionIndex: number;
 }): void {
   const question = surveyConfig.value?.questions[questionIndex];
-  if (question === undefined || question.questionType === "free_text") {
+  if (question === undefined) {
     return;
   }
 
@@ -1104,7 +844,7 @@ function updateOptionSemanticChange({
   isSemantic: boolean;
 }): void {
   const question = surveyConfig.value?.questions[questionIndex];
-  if (question === undefined || question.questionType === "free_text") {
+  if (question === undefined) {
     return;
   }
 
@@ -1123,13 +863,6 @@ function reindexSurveyQuestion({
   question: SurveyQuestionConfig;
   displayOrder: number;
 }): SurveyQuestionConfig {
-  if (question.questionType === "free_text") {
-    return {
-      ...question,
-      displayOrder,
-    };
-  }
-
   return {
     ...question,
     displayOrder,
@@ -1208,7 +941,7 @@ function updateQuestionPublicAggregateSuppression({
 }): void {
   clearSurveyValidationError();
   const question = surveyConfig.value?.questions[questionIndex];
-  if (question === undefined || question.questionType !== "choice") {
+  if (question === undefined) {
     return;
   }
 
@@ -1230,7 +963,7 @@ function confirmPublicAggregateSuppression(): void {
   }
 
   const question = surveyConfig.value?.questions[pendingQuestionIndex];
-  if (question === undefined || question.questionType !== "choice") {
+  if (question === undefined) {
     return;
   }
 
@@ -1242,79 +975,17 @@ function isPublicAggregateSuppressionLocked({
 }: {
   question: SurveyQuestionConfig;
 }): boolean {
-  if (
-    question.questionType !== "choice" ||
-    question.questionSlugId === undefined
-  ) {
+  if (question.questionSlugId === undefined) {
     return false;
   }
 
   return (
     props.originalSurveyConfig?.questions.some(
       (originalQuestion) =>
-        originalQuestion.questionType === "choice" &&
         originalQuestion.questionSlugId === question.questionSlugId &&
         originalQuestion.isPublicAggregateSuppressionEnabled
     ) === true
   );
-}
-
-function updateQuestionType({
-  questionIndex,
-  questionType,
-}: {
-  questionIndex: number;
-  questionType: SurveyQuestionType | null;
-}): void {
-  clearSurveyValidationError();
-  if (surveyConfig.value === null || questionType === null) {
-    return;
-  }
-
-  const currentQuestion = surveyConfig.value.questions[questionIndex];
-  const questionBase = {
-    questionSlugId: currentQuestion.questionSlugId,
-    questionText: currentQuestion.questionText,
-    isRequired: currentQuestion.isRequired,
-    displayOrder: currentQuestion.displayOrder,
-    textChangeIsSemantic: currentQuestion.textChangeIsSemantic,
-  };
-  const currentChoiceDisplay =
-    currentQuestion.questionType === "free_text"
-      ? "auto"
-      : currentQuestion.choiceDisplay;
-  const currentPublicAggregateSuppressionEnabled =
-    currentQuestion.questionType === "free_text"
-      ? false
-      : currentQuestion.isPublicAggregateSuppressionEnabled;
-  const currentOptions =
-    currentQuestion.questionType === "free_text" ? [] : currentQuestion.options;
-  const nextOptions =
-    currentOptions.length >= 2
-      ? currentOptions
-      : [
-          createEmptySurveyOption({ displayOrder: 0 }),
-          createEmptySurveyOption({ displayOrder: 1 }),
-        ];
-
-  if (questionType === "free_text") {
-    surveyConfig.value.questions[questionIndex] = {
-      ...questionBase,
-      questionType: "free_text",
-      constraints: createRichTextSurveyQuestionConstraints(),
-    };
-    return;
-  }
-
-  surveyConfig.value.questions[questionIndex] = {
-    ...questionBase,
-    questionType: "choice",
-    choiceDisplay: currentChoiceDisplay,
-    isPublicAggregateSuppressionEnabled:
-      currentPublicAggregateSuppressionEnabled,
-    constraints: createChoiceSurveyQuestionConstraints(),
-    options: nextOptions,
-  };
 }
 
 function updateQuestionChoiceDisplay({
@@ -1326,11 +997,7 @@ function updateQuestionChoiceDisplay({
 }): void {
   clearSurveyValidationError();
   const question = surveyConfig.value?.questions[questionIndex];
-  if (
-    question === undefined ||
-    question.questionType === "free_text" ||
-    choiceDisplay === null
-  ) {
+  if (question === undefined || choiceDisplay === null) {
     return;
   }
 
@@ -1348,9 +1015,6 @@ async function addOption({
   }
 
   const question = surveyConfig.value.questions[questionIndex];
-  if (question.questionType === "free_text") {
-    return;
-  }
 
   question.options.push(
     createEmptySurveyOption({ displayOrder: question.options.length })
@@ -1384,7 +1048,7 @@ function removeOption({
   }
 
   const question = surveyConfig.value.questions[questionIndex];
-  if (question.questionType === "free_text" || question.options.length <= 2) {
+  if (question.options.length <= 2) {
     return;
   }
 
@@ -1411,7 +1075,7 @@ function updateOptionText({
 }): void {
   clearSurveyValidationError();
   const question = surveyConfig.value?.questions[questionIndex];
-  if (question === undefined || question.questionType === "free_text") {
+  if (question === undefined) {
     return;
   }
 
@@ -1450,7 +1114,7 @@ function updateChoiceConstraints({
 }): void {
   clearSurveyValidationError();
   const question = surveyConfig.value?.questions[questionIndex];
-  if (question === undefined || question.questionType !== "choice") {
+  if (question === undefined) {
     return;
   }
 
@@ -1464,93 +1128,6 @@ function updateChoiceConstraints({
     maxSelections: parsedMaxSelections,
     optionCount: question.options.length,
   });
-}
-
-function updateFreeTextInputMode({
-  questionIndex,
-  inputMode,
-}: {
-  questionIndex: number;
-  inputMode: "rich_text" | "integer" | null;
-}): void {
-  clearSurveyValidationError();
-  const question = surveyConfig.value?.questions[questionIndex];
-  if (
-    question === undefined ||
-    question.questionType !== "free_text" ||
-    inputMode === null
-  ) {
-    return;
-  }
-
-  question.constraints =
-    inputMode === "integer"
-      ? createIntegerSurveyQuestionConstraints()
-      : createRichTextSurveyQuestionConstraints();
-}
-
-function updateRichTextConstraints({
-  questionIndex,
-  minPlainTextLength,
-  maxPlainTextLength,
-}: {
-  questionIndex: number;
-  minPlainTextLength: string | number | null | undefined;
-  maxPlainTextLength: string | number | null;
-}): void {
-  clearSurveyValidationError();
-  const question = surveyConfig.value?.questions[questionIndex];
-  if (
-    question === undefined ||
-    question.questionType !== "free_text" ||
-    question.constraints.type !== "free_text" ||
-    question.constraints.inputMode === "integer"
-  ) {
-    return;
-  }
-
-  const parsedMaxPlainTextLength = Math.min(
-    Math.max(parseOptionalInteger(maxPlainTextLength) ?? 300, 1),
-    MAX_LENGTH_BODY_HTML
-  );
-  question.constraints = {
-    type: "free_text",
-    inputMode: "rich_text",
-    minPlainTextLength: parseOptionalInteger(minPlainTextLength ?? null),
-    maxPlainTextLength: parsedMaxPlainTextLength,
-    maxHtmlLength: Math.min(
-      parsedMaxPlainTextLength * 10,
-      MAX_LENGTH_BODY_HTML
-    ),
-  };
-}
-
-function updateIntegerConstraints({
-  questionIndex,
-  minValue,
-  maxValue,
-}: {
-  questionIndex: number;
-  minValue: string | number | null | undefined;
-  maxValue: string | number | null | undefined;
-}): void {
-  clearSurveyValidationError();
-  const question = surveyConfig.value?.questions[questionIndex];
-  if (
-    question === undefined ||
-    question.questionType !== "free_text" ||
-    question.constraints.type !== "free_text" ||
-    question.constraints.inputMode !== "integer"
-  ) {
-    return;
-  }
-
-  question.constraints = {
-    type: "free_text",
-    inputMode: "integer",
-    minValue: Math.max(parseOptionalInteger(minValue ?? null) ?? 1, 1),
-    maxValue: parseOptionalInteger(maxValue ?? null),
-  };
 }
 
 function handleConfirmRemoval(): void {
@@ -1633,16 +1210,11 @@ function handleConfirmRemoval(): void {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.survey-config-editor__constraints-stack,
 .survey-config-editor__options-list,
 .survey-config-editor__option-editor,
 .survey-config-editor__help-block {
   display: flex;
   flex-direction: column;
-}
-
-.survey-config-editor__constraints-stack {
-  gap: 1rem;
 }
 
 .survey-config-editor__options-list {

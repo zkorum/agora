@@ -124,7 +124,6 @@ const props = withDefaults(
     isLoading?: boolean;
     conversationSlugId: string;
     conversationTitle: string;
-    authorUsername: string;
     onSameTabClick?: () => void;
     conversationTypeConfig: ConversationTypeConfig;
     enableRouteNavigation: boolean;
@@ -152,18 +151,16 @@ const shareActions = useShareActions();
 const showVoteBreakdown = ref(false);
 const showParticipantBreakdown = ref(false);
 const notify = useNotify();
-const isMaxDiffConversation = computed(
-  () =>
-    props.conversationTypeConfig.conversationType === "ranking" &&
-    props.conversationTypeConfig.rankingMode === "bws"
+const isPrioritizingConversation = computed(
+  () => props.conversationTypeConfig.conversationType === "prioritizing"
 );
 const countScopeLabel = computed(() =>
-  isMaxDiffConversation.value ? t("usedForRanking") : t("usedForAnalysis")
+  isPrioritizingConversation.value ? t("usedForRanking") : t("usedForAnalysis")
 );
 
 const votesExplanation = computed(() => {
-  if (isMaxDiffConversation.value) {
-    return t("maxdiffVotesExplanation");
+  if (isPrioritizingConversation.value) {
+    return t("prioritizationVotesExplanation");
   }
 
   const explanations = [t("moderatedVotesExplanation")];
@@ -175,8 +172,8 @@ const votesExplanation = computed(() => {
 });
 
 const participantsExplanation = computed(() => {
-  if (isMaxDiffConversation.value) {
-    return t("maxdiffParticipantsExplanation");
+  if (isPrioritizingConversation.value) {
+    return t("prioritizationParticipantsExplanation");
   }
 
   const explanations = [t("moderatedParticipantsExplanation")];
@@ -198,7 +195,6 @@ function shareClicked(): void {
   shareActions.showShareActions({
     targetType: "post",
     targetId: props.conversationSlugId,
-    targetAuthor: props.authorUsername,
     copyLinkCallback: async () => {
       await copyToClipboard(sharePostUrl);
       notify.showCopiedToClipboard();

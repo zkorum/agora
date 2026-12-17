@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3a26c2d2-c6a3-43b9-98a3-0a47a530f296",
+  "prevIds": [
+    "63c27ccd-da77-47d9-ba75-17912122a683"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "display_language_code"
+      ],
+      "writes": [
+        "s|enum|public.display_language_code"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"display_language_code\"]",
+      "set": {
+        "values": [
+          "en",
+          "es",
+          "fr",
+          "zh-Hant",
+          "zh-Hans",
+          "ja",
+          "ar",
+          "fa",
+          "he",
+          "ky",
+          "ru",
+          "de",
+          "hi"
+        ]
+      }
+    }
+  ]
+}

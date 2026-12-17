@@ -197,12 +197,12 @@ describe("resolveConversationEmailUpdateAuthoringAction", () => {
 });
 
 describe("shouldExposeConversationEmailUpdateParticipantPreference", () => {
-    it("requires an available preference scope", () => {
+    it("requires configured updates", () => {
         expect(
             shouldExposeConversationEmailUpdateParticipantPreference({
                 featureAvailable: true,
                 hasPrimaryEmail: true,
-                preferenceScope: undefined,
+                configuredEnabled: false,
                 safetyBlocked: false,
             }),
         ).toBe(false);
@@ -210,7 +210,7 @@ describe("shouldExposeConversationEmailUpdateParticipantPreference", () => {
             shouldExposeConversationEmailUpdateParticipantPreference({
                 featureAvailable: true,
                 hasPrimaryEmail: true,
-                preferenceScope: "conversation",
+                configuredEnabled: true,
                 safetyBlocked: false,
             }),
         ).toBe(true);
@@ -221,7 +221,7 @@ describe("shouldExposeConversationEmailUpdateParticipantPreference", () => {
             shouldExposeConversationEmailUpdateParticipantPreference({
                 featureAvailable: true,
                 hasPrimaryEmail: false,
-                preferenceScope: "conversation",
+                configuredEnabled: true,
                 safetyBlocked: false,
             }),
         ).toBe(false);
@@ -229,7 +229,7 @@ describe("shouldExposeConversationEmailUpdateParticipantPreference", () => {
             shouldExposeConversationEmailUpdateParticipantPreference({
                 featureAvailable: true,
                 hasPrimaryEmail: true,
-                preferenceScope: "conversation",
+                configuredEnabled: true,
                 safetyBlocked: true,
             }),
         ).toBe(false);
@@ -237,7 +237,7 @@ describe("shouldExposeConversationEmailUpdateParticipantPreference", () => {
             shouldExposeConversationEmailUpdateParticipantPreference({
                 featureAvailable: false,
                 hasPrimaryEmail: true,
-                preferenceScope: "conversation",
+                configuredEnabled: true,
                 safetyBlocked: false,
             }),
         ).toBe(false);
@@ -330,60 +330,6 @@ describe("conversationEmailUpdateTestStatusResponse", () => {
 });
 
 describe("resolveConversationEmailPreference", () => {
-    it("keeps lower-level choices intact while globally paused", () => {
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: true,
-                projectEnabled: true,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(false);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: true,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-    });
-
-    it("uses conversation overrides before listed project choices", () => {
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: undefined,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: true,
-                conversationEnabled: undefined,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: true,
-                conversationEnabled: false,
-                scopeKind: "project",
-            }),
-        ).toBe(false);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: false,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-    });
-
     it("requires an explicit conversation choice for No Project", () => {
         expect(
             resolveConversationEmailPreference({

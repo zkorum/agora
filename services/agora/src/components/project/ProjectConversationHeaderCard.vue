@@ -35,7 +35,6 @@
           <PostMetadata
             :author-verified="false"
             :poster-user-name="conversationData.metadata.authorUsername"
-            :author-username="conversationData.metadata.authorUsername"
             :created-at="new Date(conversationData.metadata.createdAt)"
             :is-edited="conversationData.metadata.isEdited"
             :post-slug-id="conversationData.metadata.conversationSlugId"
@@ -57,7 +56,6 @@
             "
             :show-identity-card="false"
             :project-slug="project.slug"
-            @conversation-deleted="emit('conversationDeleted')"
           />
         </div>
       </div>
@@ -165,10 +163,6 @@ const props = defineProps<{
   selectedLanguage: SupportedDisplayLanguageCodes;
 }>();
 
-const emit = defineEmits<{
-  conversationDeleted: [];
-}>();
-
 const selectedSupportedLanguage = computed(
   () => parseSupportedDisplayLanguageOrUndefined(props.selectedLanguage) ?? "en"
 );
@@ -187,7 +181,7 @@ const breadcrumbIcon = computed(() =>
     : "mdi-chevron-right"
 );
 const conversationTypeLabel = computed(() =>
-  props.conversationData.metadata.conversationType === "ranking"
+  props.conversationData.metadata.conversationType === "prioritizing"
     ? t({ key: "voteType" })
     : t({ key: "conversationType" })
 );

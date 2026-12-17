@@ -5,7 +5,7 @@
       <div class="add-actions">
         <slot name="actions" />
         <ConversationControlButton
-          v-if="items.length < MAX_SEED_OPINIONS_PER_SUBMISSION"
+          v-if="!atMappingLimit"
           :label="t('addOpinion')"
           icon="pi pi-plus"
           :show-border="false"
@@ -15,13 +15,17 @@
         />
       </div>
       <span class="statement-count">
-        {{ items.length }}/{{ MAX_SEED_OPINIONS_PER_SUBMISSION }}
+        {{ items.length
+        }}<template v-if="validationMode === 'opinion'"
+          >/{{ MAX_SEED_OPINIONS_PER_SUBMISSION }}</template
+        >
       </span>
     </div>
     <div v-for="item in items" :key="item.id" class="seed-item">
       <SeedOpinionItem
         :ref="(el) => setItemRef({ el, id: item.id })"
         :model-value="item.content"
+        :max-length="getRichTextCharacterLimit(validationMode)"
         :error-message="errors[item.id]"
         :is-active="activeId === item.id"
         :disabled="disabled"
@@ -38,9 +42,16 @@
 <script setup lang="ts">
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "src/shared/seedOpinions";
+import { getRichTextCharacterLimit } from "src/shared/shared";
 import type { SeedOpinionValidationFailure } from "src/shared/types/dto";
 import { validateSeedOpinionAdditions } from "src/shared/utils/seedOpinions";
-import { type ComponentPublicInstance, nextTick, ref, watch } from "vue";
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  ref,
+  watch,
+} from "vue";
 
 import ConversationControlButton from "./ConversationControlButton.vue";
 import SeedOpinionItem from "./SeedOpinionItem.vue";
@@ -49,6 +60,7 @@ import { useSeedOpinionValidationMessages } from "./useSeedOpinionValidationMess
 
 const props = defineProps<{
   modelValue: string[];
+  validationMode: "ranking_item" | "opinion";
   existingOpinions: readonly string[];
   disabled: boolean;
 }>();
@@ -57,6 +69,11 @@ const { t } = useComponentI18n(seedOpinionsTranslations);
 const { getFailureMessage } = useSeedOpinionValidationMessages();
 let nextItemId = 0;
 const items = ref(props.modelValue.map(createItem));
+const atMappingLimit = computed(
+  () =>
+    props.validationMode === "opinion" &&
+    items.value.length >= MAX_SEED_OPINIONS_PER_SUBMISSION
+);
 const errors = ref<Record<string, string | undefined>>({});
 const activeId = ref<string>();
 type FocusableOpinion = ComponentPublicInstance & { focus: () => void };
@@ -128,8 +145,7 @@ async function focusItem(id: string): Promise<void> {
 }
 
 async function addItem(): Promise<void> {
-  if (props.disabled || items.value.length >= MAX_SEED_OPINIONS_PER_SUBMISSION)
-    return;
+  if (props.disabled || atMappingLimit.value) return;
   const item = createItem("");
   items.value.push(item);
   syncItems();
@@ -154,6 +170,7 @@ function showFailure(failure: SeedOpinionValidationFailure): void {
 function validate(): boolean {
   errors.value = {};
   const failures = validateSeedOpinionAdditions({
+    mode: props.validationMode,
     opinions: items.value.map((item) => item.content),
     existingOpinions: props.existingOpinions,
   });

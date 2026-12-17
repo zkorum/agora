@@ -1,0 +1,28 @@
+ALTER TYPE "content_translation_source_kind" ADD VALUE 'project_survey_question' BEFORE 'project';--> statement-breakpoint
+CREATE TABLE "project_survey_question_translation" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_survey_question_translation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"project_id" integer NOT NULL,
+	"revision" integer NOT NULL,
+	"question_id" uuid NOT NULL,
+	"display_language_code" "display_language_code" NOT NULL,
+	"translated_prompt" text NOT NULL,
+	"translated_options" jsonb NOT NULL,
+	"source_kind" "project_content_translation_source_kind" DEFAULT 'machine'::"project_content_translation_source_kind" NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	"deleted_at" timestamp(0),
+	CONSTRAINT "project_survey_translation_prompt" CHECK ("translated_prompt" <> ''),
+	CONSTRAINT "project_survey_translation_options" CHECK (jsonb_typeof("translated_options") = 'object')
+);
+--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD COLUMN "project_id" integer;--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD COLUMN "project_survey_revision" integer;--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD COLUMN "project_survey_question_id" uuid;--> statement-breakpoint
+CREATE UNIQUE INDEX "content_translation_work_project_survey_unique" ON "content_translation_work" ("project_id","project_survey_revision","project_survey_question_id","display_language_code") WHERE ("project_survey_question_id" is not null);--> statement-breakpoint
+CREATE UNIQUE INDEX "project_survey_translation_active_unique" ON "project_survey_question_translation" ("project_id","revision","question_id","display_language_code") WHERE ("deleted_at" is null);--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD CONSTRAINT "translation_work_project_survey_revision_fk" FOREIGN KEY ("project_id","project_survey_revision") REFERENCES "project_survey_revision"("project_id","revision");--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD CONSTRAINT "translation_work_project_survey_question_fk" FOREIGN KEY ("project_id","project_survey_question_id") REFERENCES "project_survey_question_identity"("project_id","question_id");--> statement-breakpoint
+ALTER TABLE "project_survey_question_translation" ADD CONSTRAINT "project_survey_translation_revision_fk" FOREIGN KEY ("project_id","revision") REFERENCES "project_survey_revision"("project_id","revision");--> statement-breakpoint
+ALTER TABLE "project_survey_question_translation" ADD CONSTRAINT "project_survey_translation_question_fk" FOREIGN KEY ("project_id","question_id") REFERENCES "project_survey_question_identity"("project_id","question_id");--> statement-breakpoint
+ALTER TABLE "content_translation_work" ADD CONSTRAINT "content_translation_work_project_survey_check" CHECK (((("project_id" is not null) = ("source_kind"::text = 'project_survey_question')) and (("project_id" is null) = ("project_survey_revision" is null)) and (("project_id" is null) = ("project_survey_question_id" is null))));--> statement-breakpoint
+ALTER TABLE "content_translation_work" DROP CONSTRAINT "content_translation_work_source_check", ADD CONSTRAINT "content_translation_work_source_check" CHECK (((((("project_id" is not null)) and (("conversation_id" is null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'conversation') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is not null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'project') and (("conversation_id" is null)) and (("project_content_id" is not null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'opinion') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is not null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'survey_question') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'ranking_item') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is not null)))) or ((("source_kind" in ('gathering_field', 'gathering_response')) and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null))))));

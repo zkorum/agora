@@ -7,9 +7,9 @@ import { storeToRefs } from "pinia";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useUserStore } from "src/stores/user";
-import { createActionContext } from "src/utils/actions/core/permissions";
 import type {
   ContentAction,
+  ContentActionContext,
   ContentActionDialogState,
 } from "src/utils/actions/core/types";
 import { getAvailableShareActions } from "src/utils/actions/definitions/share-actions";
@@ -25,7 +25,6 @@ export interface ShareActionsComposable {
   showShareActions: (params: {
     targetType: "post" | "comment";
     targetId: string;
-    targetAuthor: string;
     copyLinkCallback: () => void | Promise<void>;
     openQrCodeCallback?: () => void | Promise<void>;
     showShareVia: boolean;
@@ -60,7 +59,6 @@ export function useShareActions(): ShareActionsComposable {
   const showShareActions = ({
     targetType,
     targetId,
-    targetAuthor,
     copyLinkCallback,
     openQrCodeCallback,
     showShareVia,
@@ -69,30 +67,19 @@ export function useShareActions(): ShareActionsComposable {
   }: {
     targetType: "post" | "comment";
     targetId: string;
-    targetAuthor: string;
     copyLinkCallback: () => void | Promise<void>;
     openQrCodeCallback?: () => void | Promise<void>;
     showShareVia: boolean;
     shareUrl: string;
     shareTitle: string;
   }): void => {
-    const commonContext = {
+    const context: ContentActionContext = {
+      targetType,
       targetId,
-      targetAuthor,
-      currentUser: profileData.value.userName,
       isSiteModerator: profileData.value.isSiteModerator,
       isLoggedIn: isLoggedIn.value,
       isEmbeddedMode: isEmbeddedMode(),
     };
-    const context =
-      targetType === "post"
-        ? createActionContext({ ...commonContext, targetType })
-        : createActionContext({
-            ...commonContext,
-            targetType,
-            isConversationOwner: false,
-            isOrgMember: false,
-          });
 
     const translations = {
       copyLink: t("copyLink"),

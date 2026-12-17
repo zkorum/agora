@@ -9,7 +9,8 @@
     {
       "files": "*.svelte",
       "options": {
-        "parser": "svelte"
+        "parser": "svelte",
+        "htmlWhitespaceSensitivity": "strict"
       }
     }
   ]

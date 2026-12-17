@@ -1,5 +1,6 @@
 import { asc, and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
     analysisSnapshotResultTable,
     conversationTable,
@@ -10,6 +11,7 @@ import {
 } from "@/shared-backend/schema.js";
 import { calculateConversationCounters } from "@/shared-backend/conversationCounters.js";
 import type { FetchAnalysisCheckpointsResponse } from "@/shared/types/dto.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import {
     queueConversationAnalysisUpdatedEventsForViewSnapshots,
     queueConversationCommentStatsUpdatedEventsForViewSnapshots,
@@ -26,7 +28,6 @@ type LifecycleCheckpointReason = "conversation_closed";
 interface LatestSnapshotRefs {
     analysisSnapshotId: number | null;
     surveyAggregateSnapshotId: number | null;
-    variantsEnabled: boolean;
 }
 
 export async function fetchAnalysisCheckpointsByConversationSlugId({
@@ -36,7 +37,8 @@ export async function fetchAnalysisCheckpointsByConversationSlugId({
     db: PostgresJsDatabase;
     conversationSlugId: string;
 }): Promise<FetchAnalysisCheckpointsResponse> {
-    const rows = await db
+    const primary = getPrimaryDatabase(db);
+    const rows = await primary
         .select({
             conversationViewSnapshotId: conversationViewSnapshotTable.id,
             createdAt: conversationViewSnapshotTable.createdAt,
@@ -85,8 +87,7 @@ export async function fetchAnalysisCheckpointsByConversationSlugId({
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(primary),
                 isNotNull(conversationViewSnapshotTable.activatedAt),
             ),
         )
@@ -230,7 +231,6 @@ export async function createConversationViewSnapshotsFromCurrentState({
                 conversationViewSnapshotTable.analysisSnapshotId,
             surveyAggregateSnapshotId:
                 conversationViewSnapshotTable.surveyAggregateSnapshotId,
-            variantsEnabled: analysisSnapshotResultTable.variantsEnabled,
         })
         .from(conversationViewSnapshotTable)
         .innerJoin(
@@ -274,7 +274,6 @@ export async function createConversationViewSnapshotsFromCurrentState({
         latestSnapshotRefsBySpecId.set(row.opinionGroupSpecId, {
             analysisSnapshotId: row.analysisSnapshotId,
             surveyAggregateSnapshotId: row.surveyAggregateSnapshotId,
-            variantsEnabled: row.variantsEnabled,
         });
     }
 
@@ -294,10 +293,7 @@ export async function createConversationViewSnapshotsFromCurrentState({
                         : null,
                     conversationContentId: conversation.currentContentId,
                     viewReason,
-                    preferredOpinionGroupCount:
-                        refs?.variantsEnabled === true
-                            ? conversation.preferredOpinionGroupCount
-                            : null,
+                    preferredOpinionGroupCount: conversation.preferredOpinionGroupCount,
                     isClosed: conversation.isClosed,
                     opinionCount: counters.opinionCount,
                     voteCount: counters.voteCount,

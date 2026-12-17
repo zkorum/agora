@@ -86,7 +86,6 @@ export function useRouterGuard() {
       "/conversation/[postSlugId].onboarding/verify/phone",
       "/conversation/[postSlugId].onboarding/verify/phone-code",
       "/conversation/[postSlugId].onboarding/verify/passport",
-      "/conversation/[postSlugId].onboarding/verify/ticket",
       "/conversation/[postSlugId].onboarding/question.[questionSlugId]",
       "/conversation/[postSlugId].onboarding/summary",
       "/conversation/[postSlugId].onboarding/complete",
@@ -107,8 +106,6 @@ export function useRouterGuard() {
       "/settings/languages/",
       "/settings/languages/display-language/",
       "/settings/languages/spoken-languages/",
-      "/topic/[topicCode]",
-      "/topics/",
     ] satisfies ReadonlyArray<RouteName>;
 
     if (

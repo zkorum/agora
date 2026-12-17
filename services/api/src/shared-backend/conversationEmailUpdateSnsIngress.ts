@@ -3,6 +3,7 @@ import { createVerify, X509Certificate } from "node:crypto";
 import { z } from "zod";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { conversationEmailUpdateSnsEventInboxTable } from "./schema.js";
+import { dependencyCall } from "./dependencyDiagnostics.js";
 
 const snsBaseSchema = z
     .object({
@@ -203,7 +204,7 @@ export function parseValidSnsCertificateUrl(value: string): URL | undefined {
     return url;
 }
 
-function parseValidSnsSubscriptionUrl({
+export function parseValidSnsSubscriptionUrl({
     value,
     expectedTopicArn,
     expectedToken,
@@ -253,7 +254,10 @@ async function fetchSnsCertificate(url: URL): Promise<string> {
         signal: AbortSignal.timeout(5_000),
         redirect: "error",
     });
-    if (!response.ok) throw new Error("Unable to fetch SNS certificate");
+    if (!response.ok)
+        throw Object.assign(new Error("Unable to fetch SNS certificate"), {
+            status: response.status,
+        });
     const certificate = await response.text();
     if (certificate.length > 32_768) {
         throw new Error("SNS certificate response is too large");
@@ -376,9 +380,16 @@ export async function ingestConversationEmailSnsEnvelope({
     if (envelope.TopicArn !== expectedTopicArn) {
         throw new Error("Unexpected SNS topic ARN");
     }
-    if (!(await verifySignature({ envelope }))) {
-        throw new Error("Invalid SNS signature");
-    }
+    await dependencyCall({
+        dependency: "sns",
+        operation: "VerifySignature",
+        purpose: "conversation_update",
+        run: async () => {
+            if (!(await verifySignature({ envelope }))) {
+                throw new Error("Invalid SNS signature");
+            }
+        },
+    });
     if (envelope.Type === "SubscriptionConfirmation") {
         const subscribeUrl = parseValidSnsSubscriptionUrl({
             value: envelope.SubscribeURL,

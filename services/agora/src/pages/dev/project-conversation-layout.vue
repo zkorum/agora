@@ -75,6 +75,7 @@
     />
 
     <ProjectConversationView
+      :take-project-translation-request="() => false"
       v-model:selected-language="selectedLanguage"
       :project="project"
       :conversation-data="conversationData"
@@ -97,7 +98,6 @@
             :total-vote-count="conversation.stats.voteCount"
             :conversation-slug-id="conversation.slugId"
             :conversation-title="conversation.title"
-            author-username="project-team"
             :on-same-tab-click="scrollToActionBar"
             :conversation-type-config="{
               conversationType: 'polis',
@@ -174,6 +174,7 @@
             }"
             :is-live-analysis-paused="false"
             :is-conversation-closed="conversation.isClosed"
+            :can-edit-conversation="false"
             :is-finalizing="false"
             :navigate-to-discover-tab="showStatementsTab"
             :conversation-scroll-context="conversationScrollContext"
@@ -458,6 +459,7 @@ const conversationData = computed<ExtendedConversation>(() => {
 
   return {
     metadata: {
+      participantStatements: { supported: true, enabled: true },
       conversationSlugId: "share01",
       createdAt: now,
       updatedAt: now,
@@ -514,6 +516,7 @@ const conversationData = computed<ExtendedConversation>(() => {
       conversationCapabilities: {
         canEdit: false,
         canDelete: false,
+        canModerate: false, canClose: false, canReopen: false,
       },
     },
   };
@@ -584,6 +587,7 @@ const statementCount = computed(() => {
 });
 const votingUtilities = computed<OpinionVotingUtilities>(() => ({
   userVotes: userVotes.value,
+  requestWithdrawal: undefined,
   castVote,
 }));
 
@@ -592,7 +596,6 @@ const devAnalysisData = computed<AnalysisData>(() => ({
   consensusDisagree: [],
   controversial: [],
   polisClusters: {},
-  emptyReason: "not_enough_votes",
   hasVotedOnAllAvailableOpinions: false,
 }));
 

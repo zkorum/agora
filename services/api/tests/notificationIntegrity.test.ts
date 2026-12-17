@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
     beforeAll,
@@ -22,6 +20,7 @@ import {
 } from "../src/shared-backend/schema.js";
 import { createVoteNotifications } from "../src/service/notification.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 vi.mock("../src/app.js", () => ({
     log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -33,29 +32,13 @@ vi.mock("../src/service/common.js", () => ({
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 describe("notification persistence invariants", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     const userId = randomUUID();
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 4,
-        });
-        db = drizzle(client);
+        const { client } = await pg.start({ max: 4 });
+        db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("notification-integrity.sql"));
         await client.unsafe(
             readFileSync(
@@ -77,10 +60,7 @@ describe("notification persistence invariants", () => {
         );
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.transaction(async (tx) => {
@@ -182,17 +162,21 @@ describe("notification persistence invariants", () => {
     });
 
     it("rolls back the producer's parent insert when a vote detail fails", async () => {
-        await createVoteNotifications({
-            db,
-            recipientUserIds: [userId],
-            opinionId: 1,
-            conversationId: 1,
-            conversationSlugId: "conv",
-            opinionSlugId: "opinion",
-            opinionContent: "hello",
-            numVotes: 0,
-            isSeed: false,
-        });
+        await expect(
+            db.transaction((tx) =>
+                createVoteNotifications({
+                    db: tx,
+                    recipientUserIds: [userId],
+                    opinionId: 1,
+                    conversationId: 1,
+                    conversationSlugId: "conv",
+                    opinionSlugId: "opinion",
+                    opinionContent: "hello",
+                    numVotes: 0,
+                    isSeed: false,
+                }),
+            ),
+        ).rejects.toThrow();
         expect(await db.select().from(notificationTable)).toHaveLength(0);
         expect(
             await db.select().from(notificationOpinionVoteTable),
@@ -200,17 +184,19 @@ describe("notification persistence invariants", () => {
     });
 
     it("persists producer vote fields from the same notification content", async () => {
-        await createVoteNotifications({
-            db,
-            recipientUserIds: [userId],
-            opinionId: 1,
-            conversationId: 1,
-            conversationSlugId: "conv",
-            opinionSlugId: "opinion",
-            opinionContent: "hello",
-            numVotes: 5,
-            isSeed: true,
-        });
+        await db.transaction((tx) =>
+            createVoteNotifications({
+                db: tx,
+                recipientUserIds: [userId],
+                opinionId: 1,
+                conversationId: 1,
+                conversationSlugId: "conv",
+                opinionSlugId: "opinion",
+                opinionContent: "hello",
+                numVotes: 5,
+                isSeed: true,
+            }),
+        );
         expect(await db.select().from(notificationTable)).toHaveLength(1);
         expect(
             await db

@@ -9,11 +9,12 @@ RUN printf 'Acquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419+deb13u1 && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
-COPY services/content-translation-worker/pyproject.toml services/content-translation-worker/uv.lock ./
+COPY services/content-translation-worker/pyproject.toml services/content-translation-worker/uv.lock services/content-translation-worker/COPYING ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY services/content-translation-worker/src ./src
 RUN uv sync --frozen --no-dev --no-editable
+RUN .venv/bin/python -c 'from importlib.util import find_spec; assert find_spec("content_translation_worker.simulated_translation") is None'
 
 FROM python:3.13-slim-trixie
 

@@ -8,6 +8,7 @@ import { useParticipationStatusCache } from "src/utils/api/participation/usePart
 import { useParticipationViewerLifetime } from "src/utils/api/participation/useParticipationViewerLifetime";
 import { getSurveyFormQueryKey } from "src/utils/query/conversationQueryKeys";
 import {
+  isQueryForViewerScope,
   useViewerQueryScope,
   type ViewerQueryScope,
 } from "src/utils/query/viewerScope";
@@ -26,11 +27,19 @@ import {
 interface SurveyWriteContext {
   readonly conversationSlugId: string;
   readonly sourceSurveyConfigId: number | undefined;
+  readonly projectOnlyId: number | undefined;
   readonly viewerScope: ViewerQueryScope;
   readonly isViewerCurrent: () => boolean;
   readonly isScreenCurrent: () => boolean;
   readonly release: () => void;
 }
+
+const participantQueryFamilies = new Set([
+  "survey-form",
+  "survey-status",
+  "participation-status",
+  "conversation",
+]);
 
 async function settleDiscardedMutation(mutation: {
   continue: () => Promise<unknown>;
@@ -74,13 +83,17 @@ export function useSurveyWriteContext(
     const slugId = toValue(conversationSlugId);
     const isScreenCurrent = screenLifetime.capture();
     const isSessionCurrent = onboarding.captureSession();
+    const form = getCachedSurveyForm({
+      queryClient,
+      conversationSlugId: slugId,
+      viewerScope: viewerScope.value,
+    });
     const context: SurveyWriteContext = {
       conversationSlugId: slugId,
-      sourceSurveyConfigId: getCachedSurveyForm({
-        queryClient,
-        conversationSlugId: slugId,
-        viewerScope: viewerScope.value,
-      })?.surveyConfigId,
+      sourceSurveyConfigId: form?.surveyConfigId,
+      projectOnlyId: form?.questions.every((q) => q.scope === "project")
+        ? form.projectSurvey?.projectId
+        : undefined,
       viewerScope: viewerScope.value,
       isViewerCurrent: () => ownsCache && isSameViewer(),
       isScreenCurrent: () => isScreenCurrent() && isSessionCurrent(),
@@ -152,35 +165,57 @@ export function useSurveyWriteContext(
       return;
     }
     await ensureParticipationAuthState();
-    if (isObsolete({ response, context })) return;
+    if (!context.isViewerCurrent()) return;
     const cache = {
       queryClient,
       conversationSlugId: context.conversationSlugId,
       viewerScope: ownerScope(context),
     };
-    cancelSurveyReads(cache);
-    participationCache.setStatus({
-      conversationSlugId: context.conversationSlugId,
-      status: response.participationStatus,
-    });
-    if (response.recovery !== undefined) {
-      applySurveyRecovery({
-        ...cache,
-        recovery: response.recovery,
-        formQueryKey: getSurveyFormQueryKey({
-          conversationSlugId: context.conversationSlugId,
-          viewerScope: cache.viewerScope,
-          displayLanguage: displayLanguage.value,
-          spokenLanguages: spokenLanguages.value,
-        }),
+    const obsolete = isObsolete({ response, context });
+    if (!obsolete) {
+      cancelSurveyReads(cache);
+      participationCache.setStatus({
+        conversationSlugId: context.conversationSlugId,
+        status: response.participationStatus,
       });
-    } else if (response.success && "savedQuestion" in response) {
-      applySurveyAnswer({ ...cache, response });
+      if (response.recovery !== undefined) {
+        applySurveyRecovery({
+          ...cache,
+          recovery: response.recovery,
+          formQueryKey: getSurveyFormQueryKey({
+            conversationSlugId: context.conversationSlugId,
+            viewerScope: cache.viewerScope,
+            displayLanguage: displayLanguage.value,
+            spokenLanguages: spokenLanguages.value,
+          }),
+        });
+      } else if (response.success && "savedQuestion" in response) {
+        applySurveyAnswer({ ...cache, response });
+      }
     }
-    await markSurveyResultQueriesStale({
-      queryClient,
-      conversationSlugId: context.conversationSlugId,
-    });
+    if (
+      response.success &&
+      ("savedQuestion" in response
+        ? response.savedQuestion.scope === "project"
+        : context.projectOnlyId !== undefined)
+    ) {
+      // Status-only caches don't carry a project id. Refresh other activities for this viewer.
+      const filters = {
+        predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+          queryKey[1] !== context.conversationSlugId &&
+          typeof queryKey[0] === "string" &&
+          participantQueryFamilies.has(queryKey[0]) &&
+          isQueryForViewerScope({ queryKey, viewerScope: cache.viewerScope }),
+      };
+      await queryClient.cancelQueries(filters);
+      await queryClient.invalidateQueries(filters);
+      return;
+    }
+    if (!obsolete)
+      await markSurveyResultQueriesStale({
+        queryClient,
+        conversationSlugId: context.conversationSlugId,
+      });
   }
 
   function present<T extends SurveyWriteResponse>({

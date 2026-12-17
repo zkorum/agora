@@ -32,6 +32,17 @@ export const envSchema = z.object({
   VUE_ROUTER_MODE: z.enum(["hash", "history", "abstract"]).optional(), // Vue router mode
   VUE_ROUTER_BASE: z.string().optional(), // Base path for router
   VITE_STAGING: z.enum(["true", "false"]).optional(),
+  VITE_MANAGEMENT_ORIGIN: z
+    .url({ protocol: /^https?$/, abort: true })
+    .refine((value) => {
+      const url = new URL(value);
+      return (
+        value === url.origin &&
+        (url.protocol === "https:" ||
+          ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+      );
+    }, "Use a bare HTTPS origin, or HTTP on loopback for development")
+    .optional(),
   VITE_DEV_AUTHORIZED_PHONES: z.string().optional(), // Comma-separated list of phone numbers for dev/staging testing (must match backend). Must not be set in production (safety check enforced)
   VITE_DEV_AUTHORIZED_EMAILS: z.string().optional(), // Comma-separated list of emails for dev/staging testing (must match backend). Must not be set in production (safety check enforced)
   VITE_PHONE_AUTH_MODE: phoneAuthModeSchema.optional(), // Frontend presentation only; PHONE_AUTH_MODE on the API is authoritative
@@ -73,6 +84,14 @@ function validateEnvSchema(
     throw new Error(
       "VITE_STAGING must be set to 'true' or 'false' in production"
     );
+  }
+
+  if (
+    result.NODE_ENV === "production" &&
+    result.VITE_STAGING === "false" &&
+    result.VITE_MANAGEMENT_ORIGIN?.startsWith("http:")
+  ) {
+    throw new Error("VITE_MANAGEMENT_ORIGIN must use HTTPS in production");
   }
 
   if (
@@ -166,6 +185,7 @@ export const processEnv = {
   VUE_ROUTER_MODE: process.env.VUE_ROUTER_MODE,
   VUE_ROUTER_BASE: process.env.VUE_ROUTER_BASE,
   VITE_STAGING: process.env.VITE_STAGING,
+  VITE_MANAGEMENT_ORIGIN: process.env.VITE_MANAGEMENT_ORIGIN,
   VITE_DEV_AUTHORIZED_PHONES: process.env.VITE_DEV_AUTHORIZED_PHONES,
   VITE_DEV_AUTHORIZED_EMAILS: process.env.VITE_DEV_AUTHORIZED_EMAILS,
   VITE_PHONE_AUTH_MODE: process.env.VITE_PHONE_AUTH_MODE,

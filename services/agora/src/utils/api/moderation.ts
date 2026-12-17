@@ -1,8 +1,6 @@
 import {
   type ApiV1ModerationConversationCreatePostRequest,
-  type ApiV1ModerationConversationWithdrawPostRequest,
   type ApiV1ModerationOpinionCreatePostRequest,
-  type ApiV1ModerationOpinionWithdrawPostRequest,
   DefaultApiAxiosParamCreator,
   DefaultApiFactory,
 } from "src/api";
@@ -114,7 +112,7 @@ export function useBackendModerateApi() {
     postSlugId: string
   ): Promise<ConversationModerationProperties> {
     try {
-      const params: ApiV1ModerationConversationWithdrawPostRequest = {
+      const params = {
         conversationSlugId: postSlugId,
       };
 
@@ -147,7 +145,7 @@ export function useBackendModerateApi() {
     commentSlugId: string
   ): Promise<OpinionModerationProperties> {
     try {
-      const params: ApiV1ModerationOpinionWithdrawPostRequest = {
+      const params = {
         opinionSlugId: commentSlugId,
       };
 
@@ -180,7 +178,7 @@ export function useBackendModerateApi() {
     postSlugId: string
   ): Promise<boolean> {
     try {
-      const params: ApiV1ModerationConversationWithdrawPostRequest = {
+      const params = {
         conversationSlugId: postSlugId,
       };
 
@@ -214,7 +212,7 @@ export function useBackendModerateApi() {
     commentSlugId: string
   ): Promise<boolean> {
     try {
-      const params: ApiV1ModerationOpinionWithdrawPostRequest = {
+      const params = {
         opinionSlugId: commentSlugId,
       };
 

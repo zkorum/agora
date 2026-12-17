@@ -1,6 +1,10 @@
 <template>
   <div>
-    <div v-if="isNarrowScreen" class="project-report__narrow-screen-message">
+    <CommunityResultsRestricted v-if="resultsRestricted" />
+    <div
+      v-else-if="isNarrowScreen"
+      class="project-report__narrow-screen-message"
+    >
       <div class="project-report__narrow-screen-content">
         <q-icon name="mdi-monitor" size="3rem" color="grey-6" />
         <h2 class="project-report__narrow-title">
@@ -104,6 +108,7 @@
 
 <script setup lang="ts">
 import { useQuasar } from "quasar";
+import CommunityResultsRestricted from "src/components/post/CommunityResultsRestricted.vue";
 import AnalysisReport from "src/components/post/report/AnalysisReport.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import SpaLink from "src/components/ui-library/SpaLink.vue";
@@ -154,6 +159,7 @@ const {
   allItems,
   reportSurveyRows,
   showSurveyToggle,
+  resultsRestricted,
   hasData,
   analysisReportRef,
   itemsPerPage,

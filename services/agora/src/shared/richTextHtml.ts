@@ -25,49 +25,44 @@ export function normalizeEmptyLines(htmlString: string): string {
         .replace(REPEATED_EMPTY_PARAGRAPHS_REGEX, "<p></p>");
 }
 
+interface RichTextHtmlOptions {
+    htmlString: string;
+    mode: "input" | "output";
+    boldText?: boolean;
+}
+
+const editorTags = [
+    "b",
+    "strong",
+    "i",
+    "em",
+    "strike",
+    "s",
+    "u",
+    "p",
+    "br",
+    "ul",
+    "ol",
+    "li",
+];
+const storedTags = [...editorTags, "div"];
+
 // Output also allows legacy div tags; input accepts only TipTap formatting.
 export function sanitizeRichTextContent({
     htmlString,
     mode,
-}: {
-    htmlString: string;
-    mode: "input" | "output";
-}): string {
-    const allowedTags =
-        mode === "input"
-            ? [
-                  "b",
-                  "strong",
-                  "i",
-                  "em",
-                  "strike",
-                  "s",
-                  "u",
-                  "p",
-                  "br",
-                  "ul",
-                  "ol",
-                  "li",
-              ]
-            : [
-                  "b",
-                  "strong",
-                  "i",
-                  "em",
-                  "strike",
-                  "s",
-                  "u",
-                  "br",
-                  "div",
-                  "p",
-                  "ul",
-                  "ol",
-                  "li",
-              ];
-
+    boldText,
+}: RichTextHtmlOptions): string {
     return sanitizeHtml(htmlString, {
-        allowedTags,
+        allowedTags: mode === "input" ? editorTags : storedTags,
         allowedAttributes: {},
+        // sanitize-html passes escaped text and inserts the return value as HTML.
+        textFilter: boldText
+            ? (escaped, tag) =>
+                  tag === "strong" || tag === "b" || escaped.trim() === ""
+                      ? escaped
+                      : `<strong>${escaped}</strong>`
+            : undefined,
     });
 }
 
@@ -106,9 +101,12 @@ function removeEncodedControlCharacters(value: string): string {
         );
 }
 
-export function normalizeUserRichTextHtml(html: string): string {
+export function normalizeRichTextHtml({
+    htmlString,
+    ...options
+}: RichTextHtmlOptions): string {
     const htmlWithoutControlCharacters = removeEncodedControlCharacters(
-        removeNonDisplayControlCharacters(html),
+        removeNonDisplayControlCharacters(htmlString),
     );
     // Sanitization can decode entities, so strip controls on both sides of it.
     return removeNonDisplayControlCharacters(
@@ -116,9 +114,18 @@ export function normalizeUserRichTextHtml(html: string): string {
             normalizeEmptyLines(
                 sanitizeRichTextContent({
                     htmlString: htmlWithoutControlCharacters,
-                    mode: "input",
+                    ...options,
                 }),
             ),
         ),
     );
+}
+
+export function normalizeUserRichTextHtml(html: string): string {
+    return normalizeRichTextHtml({ htmlString: html, mode: "input" });
+}
+
+/** Stored item documents can contain div block boundaries when reopened. */
+export function normalizePrioritizationItemHtml(html: string): string {
+    return normalizeRichTextHtml({ htmlString: html.trim(), mode: "output" });
 }

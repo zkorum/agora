@@ -1,8 +1,6 @@
 // Navigation Icons - Centralized SVG string imports for navigation components
 
 // Import SVG icons as raw strings
-import ExploreFilledIcon from "src/assets/icons/navigation/explore-filled.svg?raw";
-import ExploreStandardIcon from "src/assets/icons/navigation/explore-standard.svg?raw";
 import HomeFilledIcon from "src/assets/icons/navigation/home-filled.svg?raw";
 import HomeStandardIcon from "src/assets/icons/navigation/home-standard.svg?raw";
 import NotificationFilledIcon from "src/assets/icons/navigation/notification-filled.svg?raw";
@@ -21,10 +19,6 @@ export const navigationIcons = {
   home: {
     standard: HomeStandardIcon,
     filled: HomeFilledIcon,
-  },
-  explore: {
-    standard: ExploreStandardIcon,
-    filled: ExploreFilledIcon,
   },
   notification: {
     standard: NotificationStandardIcon,

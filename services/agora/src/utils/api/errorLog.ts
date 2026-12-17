@@ -1,39 +1,30 @@
-import { isAxiosError } from "axios";
+import { AxiosError, isAxiosError } from "axios";
 
-interface ErrorLogContext {
-  name: string;
-  message: string;
-  stack: string | undefined;
-  axiosCode: string | undefined;
-  httpStatus: number | undefined;
-}
+const requestCodes = new Set<string>([
+  AxiosError.ERR_NETWORK,
+  AxiosError.ERR_BAD_REQUEST,
+  AxiosError.ERR_BAD_RESPONSE,
+  AxiosError.ERR_CANCELED,
+  AxiosError.ECONNABORTED,
+  AxiosError.ETIMEDOUT,
+]);
 
-export function getErrorLogContext(error: unknown): ErrorLogContext {
+// Messages and stacks may include the request URL, even without Axios config.
+export function getErrorLogContext(error: unknown) {
   if (isAxiosError(error)) {
+    const status = error.response?.status;
     return {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-      axiosCode: error.code,
-      httpStatus: error.response?.status,
+      name: "AxiosError",
+      axiosCode:
+        error.code && requestCodes.has(error.code) ? error.code : undefined,
+      httpStatus:
+        status !== undefined &&
+        Number.isInteger(status) &&
+        status >= 100 &&
+        status <= 599
+          ? status
+          : undefined,
     };
   }
-
-  if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-      axiosCode: undefined,
-      httpStatus: undefined,
-    };
-  }
-
-  return {
-    name: "UnknownError",
-    message: String(error),
-    stack: undefined,
-    axiosCode: undefined,
-    httpStatus: undefined,
-  };
+  return { name: error instanceof Error ? "Error" : "UnknownError" };
 }

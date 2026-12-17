@@ -1,9 +1,8 @@
-import type { ConversationEmailUpdatePreferenceScope } from "@/shared-backend/conversationEmailUpdatePreference.js";
+import type { ConversationEmailUpdateOnboardingAction } from "@/shared/types/dto.js";
 
-export type ConversationEmailUpdateScopeKind = "project" | "no_project";
-
-export type ConversationEmailParticipantPreferenceScope =
-    ConversationEmailUpdatePreferenceScope;
+// Activity overrides affect eligibility, not the unsubscribe scope of new sends.
+// Historical deliveries keep the scope recorded at acceptance.
+export const NEW_EMAIL_UPDATE_PREFERENCE_SCOPE = "project";
 
 export function isConversationEmailUpdateConfigured({
     projectDefaultEnabled,
@@ -13,27 +12,6 @@ export function isConversationEmailUpdateConfigured({
     conversationOverrideEnabled: boolean | null | undefined;
 }): boolean {
     return conversationOverrideEnabled ?? projectDefaultEnabled;
-}
-
-export function resolveConversationEmailParticipantPreferenceScope({
-    scopeKind,
-    projectDefaultEnabled,
-    conversationOverrideEnabled,
-}: {
-    scopeKind: ConversationEmailUpdateScopeKind;
-    projectDefaultEnabled: boolean;
-    conversationOverrideEnabled: boolean | null | undefined;
-}): ConversationEmailParticipantPreferenceScope | undefined {
-    if (
-        !isConversationEmailUpdateConfigured({
-            projectDefaultEnabled,
-            conversationOverrideEnabled,
-        })
-    ) {
-        return undefined;
-    }
-    if (scopeKind === "no_project") return "conversation";
-    return projectDefaultEnabled ? "project" : "conversation";
 }
 
 export type ConversationEmailSendingUnavailableReason =
@@ -84,55 +62,26 @@ export function resolveConversationEmailSendingAvailability({
     return { available: true };
 }
 
-export type ConversationEmailOnboardingAction =
-    | {
-          operation: "set_project_preference";
-          projectSlug: string;
-          conversationSlugId: string;
-          initialEnabled: boolean;
-      }
-    | {
-          operation: "set_conversation_preference";
-          conversationSlugId: string;
-          initialEnabled: boolean;
-      };
-
 export function resolveConversationEmailOnboardingAction({
-    hasVerifiedEmail,
     preferenceState,
     availability,
-    scope,
+    projectSlug,
+    conversationSlugId,
 }: {
-    hasVerifiedEmail: boolean;
     preferenceState: "disabled" | "enabled" | "undisclosed";
     availability: ConversationEmailSendingAvailability;
-    scope:
-        | {
-              kind: "project";
-              projectSlug: string;
-              conversationSlugId: string;
-          }
-        | { kind: "conversation"; conversationSlugId: string };
-}): ConversationEmailOnboardingAction | undefined {
-    if (
-        !hasVerifiedEmail ||
-        preferenceState !== "undisclosed" ||
-        !availability.available
-    ) {
+    projectSlug: string;
+    conversationSlugId: string;
+}): ConversationEmailUpdateOnboardingAction | undefined {
+    if (preferenceState !== "undisclosed" || !availability.available) {
         return undefined;
     }
-    return scope.kind === "project"
-        ? {
-              operation: "set_project_preference",
-              projectSlug: scope.projectSlug,
-              conversationSlugId: scope.conversationSlugId,
-              initialEnabled: true,
-          }
-        : {
-              operation: "set_conversation_preference",
-              conversationSlugId: scope.conversationSlugId,
-              initialEnabled: true,
-          };
+    return {
+        operation: "set_project_preference",
+        projectSlug,
+        conversationSlugId,
+        initialEnabled: true,
+    };
 }
 
 const TEST_HOURLY_LIMIT = 10;
@@ -183,7 +132,6 @@ export function decideConversationEmailTestRateLimit({
 
 export interface ConversationEmailTestedBasis {
     authorizingOrganizationId: number;
-    authorizingEntitlementId: number;
     replyToName: string;
     replyToEmail: string;
     conversationIds: readonly number[];
@@ -253,9 +201,7 @@ export function decideConversationEmailFinalSend({
     }
     if (
         testedBasis.authorizingOrganizationId !==
-            currentBasis.authorizingOrganizationId ||
-        testedBasis.authorizingEntitlementId !==
-            currentBasis.authorizingEntitlementId
+        currentBasis.authorizingOrganizationId
     ) {
         return { allowed: false, reason: "authorization_changed" };
     }

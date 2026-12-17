@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getDisplayedContentStaleTime,
   getProjectContentQueryKey,
-  getProjectContentStaleTime,
   isProjectTranslatedContentQueryKey,
 } from "./projectContentQuery";
 
@@ -39,9 +39,10 @@ describe("project content query lifecycle", () => {
   });
 
   it("keeps unfinished work stale so remounting checks for completion", () => {
-    expect(getProjectContentStaleTime("pending")).toBe(0);
-    expect(getProjectContentStaleTime("running")).toBe(0);
-    expect(getProjectContentStaleTime("available")).toBe(300_000);
-    expect(getProjectContentStaleTime("failed")).toBe(300_000);
+    expect(getDisplayedContentStaleTime("not_requested")).toBe(0);
+    expect(getDisplayedContentStaleTime("pending")).toBe(0);
+    expect(getDisplayedContentStaleTime("running")).toBe(0);
+    expect(getDisplayedContentStaleTime("available")).toBe(300_000);
+    expect(getDisplayedContentStaleTime("failed")).toBe(300_000);
   });
 });

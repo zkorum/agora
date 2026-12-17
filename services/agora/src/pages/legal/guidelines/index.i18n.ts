@@ -73,7 +73,7 @@ export const guidelinesContent: Record<
         {
           label: "Transparency:",
           description:
-            "All moderation actions are logged and publicly reviewable.",
+            "Moderation decisions are logged. Abuse reports and private review records are not public.",
         },
         {
           label: "Inclusivity:",
@@ -135,7 +135,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Community Moderation & Reporting",
         introduction:
-          "Users can report content under the following categories:",
+          "Sign in and open the menu next to content to report it. Agora and activity facilitators receive reports about published contributions, including organizer statements. Facilitators see the reason and explanation, without your account details. Reports about activities, facilitator conduct, accounts, projects and organizations go only to Agora. If you cannot sign in, email legal@zkorum.com. Reasons include:",
         categories: [
           {
             label: "Antisocial:",
@@ -162,12 +162,22 @@ export const guidelinesContent: Record<
             label: "Spam:",
             description: "Repetitive, off-topic, or promotional content.",
           },
+          {
+            label: "Identity, images and links:",
+            description:
+              "Impersonation, misleading names, inappropriate images or dangerous links.",
+          },
+          {
+            label: "Other:",
+            description:
+              "Explain the concern without including identifying information.",
+          },
         ],
       },
       review: {
         heading: "3.2 Moderation Review & Appeal System",
         rules: [
-          "Moderation actions (warnings, removals, suspensions) are logged and publicly reviewable.",
+          "Facilitators may dismiss reports or moderate eligible contributions. Agora reviews reports independently.",
           "Users may appeal moderation decisions through an open review process.",
           "Repeated violations result in escalating consequences.",
         ],
@@ -222,7 +232,7 @@ export const guidelinesContent: Record<
         {
           label: "Transparenz:",
           description:
-            "Alle Moderationsmaßnahmen werden protokolliert und sind öffentlich einsehbar.",
+            "Moderationsentscheidungen werden protokolliert. Missbrauchsmeldungen und interne Prüfvermerke sind nicht öffentlich.",
         },
         {
           label: "Inklusivität:",
@@ -284,7 +294,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Community-Moderation & Meldung",
         introduction:
-          "Teilnehmende können Inhalte unter folgenden Kategorien melden:",
+          "Melden Sie sich an und öffnen Sie das Menü neben dem Inhalt, den Sie melden möchten. Meldungen zu veröffentlichten Beiträgen, einschließlich der Aussagen der Veranstaltenden, gehen an Agora und die Moderierenden der Aktivität. Die Moderierenden sehen den Grund und Ihre Erklärung, aber keine Kontodaten. Meldungen zu Aktivitäten, zum Verhalten der Moderierenden, zu Konten, Projekten und Organisationen gehen nur an Agora. Falls Sie sich nicht anmelden können, schreiben Sie an legal@zkorum.com. Mögliche Meldegründe sind:",
         categories: [
           {
             label: "Antisozial:",
@@ -312,12 +322,22 @@ export const guidelinesContent: Record<
             label: "Spam:",
             description: "Wiederholte, themenfremde oder werbliche Inhalte.",
           },
+          {
+            label: "Identität, Bilder und Links:",
+            description:
+              "Sich als jemand anderes ausgeben, irreführende Namen, unangemessene Bilder oder gefährliche Links.",
+          },
+          {
+            label: "Sonstiges:",
+            description:
+              "Beschreiben Sie das Problem, ohne Angaben zu machen, die Rückschlüsse auf die Identität einer Person zulassen.",
+          },
         ],
       },
       review: {
         heading: "3.2 Moderationsprüfung & Einspruchssystem",
         rules: [
-          "Moderationsmaßnahmen (Warnungen, Entfernungen, Sperrungen) werden protokolliert und sind öffentlich einsehbar.",
+          "Moderierende können Meldungen zurückweisen oder Beiträge moderieren, für die sie zuständig sind. Agora prüft die Meldungen unabhängig davon.",
           "Teilnehmende können Moderationsentscheidungen über einen offenen Überprüfungsprozess anfechten.",
           "Wiederholte Verstöße führen zu eskalierenden Konsequenzen.",
         ],
@@ -372,7 +392,7 @@ export const guidelinesContent: Record<
         {
           label: "पारदर्शिता:",
           description:
-            "सभी मॉडरेशन कार्रवाइयां लॉग की जाती हैं और सार्वजनिक रूप से समीक्षा योग्य होती हैं।",
+            "मॉडरेशन के फ़ैसले दर्ज किए जाते हैं। दुरुपयोग की शिकायतें और समीक्षा के निजी रिकॉर्ड सार्वजनिक नहीं होते।",
         },
         {
           label: "समावेशिता:",
@@ -434,7 +454,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 सामुदायिक मॉडरेशन और शिकायतें",
         introduction:
-          "उपयोगकर्ता इन श्रेणियों में सामग्री की शिकायत कर सकते हैं:",
+          "शिकायत करने के लिए साइन इन करें और सामग्री के पास वाला मेन्यू खोलें। प्रकाशित योगदानों की शिकायतें Agora और गतिविधि के संचालकों को भेजी जाती हैं। इनमें आयोजकों के बयान भी शामिल हैं। संचालकों को शिकायत का कारण और आपका स्पष्टीकरण दिखता है, लेकिन आपके खाते का विवरण नहीं। गतिविधियों, संचालकों के व्यवहार, खातों, प्रोजेक्ट और संगठनों से जुड़ी शिकायतें सिर्फ़ Agora को भेजी जाती हैं। अगर आप साइन इन नहीं कर सकते, तो legal@zkorum.com पर ईमेल करें। शिकायत के कुछ कारण हैं:",
         categories: [
           {
             label: "समाज विरोधी:",
@@ -461,12 +481,22 @@ export const guidelinesContent: Record<
             label: "स्पैम:",
             description: "दोहराव वाली, विषय से हटकर, या प्रचार सामग्री।",
           },
+          {
+            label: "पहचान, तस्वीरें और लिंक:",
+            description:
+              "किसी और की पहचान अपनाना, भ्रामक नाम, अनुचित तस्वीरें या ख़तरनाक लिंक।",
+          },
+          {
+            label: "अन्य:",
+            description:
+              "समस्या समझाएँ, लेकिन ऐसी जानकारी न दें जिससे किसी की पहचान हो सके।",
+          },
         ],
       },
       review: {
         heading: "3.2 मॉडरेशन समीक्षा और अपील प्रणाली",
         rules: [
-          "मॉडरेशन कार्रवाइयां (चेतावनी, हटाना, निलंबन) दर्ज की जाती हैं और सार्वजनिक रूप से समीक्षा योग्य होती हैं।",
+          "संचालक शिकायतें खारिज कर सकते हैं या अपने अधिकार क्षेत्र में आने वाले योगदानों पर मॉडरेशन की कार्रवाई कर सकते हैं। Agora शिकायतों की स्वतंत्र रूप से समीक्षा करता है।",
           "उपयोगकर्ता खुली समीक्षा प्रक्रिया के माध्यम से मॉडरेशन निर्णयों के विरुद्ध अपील कर सकते हैं।",
           "बार-बार उल्लंघन से परिणाम बढ़ते हैं।",
         ],
@@ -521,7 +551,7 @@ export const guidelinesContent: Record<
         {
           label: "الشفافية:",
           description:
-            "تُسجَّل جميع إجراءات الإشراف وتكون متاحة للمراجعة العامة.",
+            "تُسجَّل قرارات الإشراف. ولا تُنشر بلاغات إساءة الاستخدام أو سجلات المراجعة الخاصة على الملأ.",
         },
         {
           label: "الشمول:",
@@ -581,7 +611,8 @@ export const guidelinesContent: Record<
       heading: "3. عملية الإشراف",
       reporting: {
         heading: "3.1 إشراف المجتمع والإبلاغ",
-        introduction: "يمكن للمستخدمين الإبلاغ عن المحتوى ضمن الفئات التالية:",
+        introduction:
+          "للإبلاغ عن محتوى، سجّل الدخول وافتح القائمة بجانبه. تتلقى أغورا وميسّرو النشاط البلاغات عن المساهمات المنشورة، بما فيها عبارات المنظّمين. يرى الميسّرون سبب البلاغ وشرحك دون تفاصيل حسابك. أما البلاغات المتعلقة بالأنشطة أو سلوك الميسّرين أو الحسابات أو المشاريع أو المنظمات فتصل إلى أغورا وحدها. إذا تعذّر عليك تسجيل الدخول، فراسلنا على legal@zkorum.com. من أسباب الإبلاغ:",
         categories: [
           {
             label: "معادٍ للمجتمع:",
@@ -607,12 +638,21 @@ export const guidelinesContent: Record<
             label: "رسائل مزعجة:",
             description: "محتوى متكرر أو خارج الموضوع أو ترويجي.",
           },
+          {
+            label: "الهوية والصور والروابط:",
+            description:
+              "انتحال الشخصية أو الأسماء المضلّلة أو الصور غير اللائقة أو الروابط الخطرة.",
+          },
+          {
+            label: "غير ذلك:",
+            description: "اشرح المشكلة دون ذكر معلومات تكشف هوية أي شخص.",
+          },
         ],
       },
       review: {
         heading: "3.2 نظام مراجعة الإشراف والطعن",
         rules: [
-          "تُسجَّل إجراءات الإشراف (التحذيرات والإزالات وعمليات التعليق) وتكون متاحة للمراجعة العامة.",
+          "يمكن للميسّرين رفض البلاغات أو اتخاذ إجراءات إشرافية بشأن المساهمات التي تقع ضمن صلاحياتهم. وتراجع أغورا البلاغات بشكل مستقل.",
           "يجوز للمستخدمين الطعن في قرارات الإشراف من خلال عملية مراجعة مفتوحة.",
           "تؤدي الانتهاكات المتكررة إلى عواقب متصاعدة.",
         ],
@@ -661,7 +701,7 @@ export const guidelinesContent: Record<
         {
           label: "Transparencia:",
           description:
-            "Todas las medidas de moderación quedan registradas y pueden ser revisadas públicamente.",
+            "Las decisiones de moderación quedan registradas. Las denuncias de abuso y los registros privados de revisión no son públicos.",
         },
         {
           label: "Inclusión:",
@@ -723,7 +763,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Moderación comunitaria y denuncias",
         introduction:
-          "Los usuarios pueden denunciar contenido en las siguientes categorías:",
+          "Para denunciar un contenido, inicia sesión y abre el menú que aparece junto a él. Agora y los facilitadores de la actividad reciben las denuncias sobre aportaciones publicadas, incluidas las declaraciones de los organizadores. Los facilitadores ven el motivo y tu explicación, pero no los datos de tu cuenta. Solo Agora recibe las denuncias sobre actividades, conducta de los facilitadores, cuentas, proyectos y organizaciones. Si no puedes iniciar sesión, escribe a legal@zkorum.com. Entre los motivos de denuncia se incluyen:",
         categories: [
           {
             label: "Antisocial:",
@@ -751,12 +791,22 @@ export const guidelinesContent: Record<
             label: "Spam:",
             description: "Contenido repetitivo, ajeno al tema o promocional.",
           },
+          {
+            label: "Identidad, imágenes y enlaces:",
+            description:
+              "Suplantación de identidad, nombres engañosos, imágenes inapropiadas o enlaces peligrosos.",
+          },
+          {
+            label: "Otro:",
+            description:
+              "Explica el problema sin incluir datos que permitan identificar a alguien.",
+          },
         ],
       },
       review: {
         heading: "3.2 Sistema de revisión y recurso de la moderación",
         rules: [
-          "Las medidas de moderación (advertencias, retiradas y suspensiones) quedan registradas y pueden ser revisadas públicamente.",
+          "Los facilitadores pueden desestimar denuncias o moderar las aportaciones para las que tengan permiso. Agora revisa las denuncias de forma independiente.",
           "Los usuarios pueden recurrir las decisiones de moderación mediante un proceso de revisión abierto.",
           "Las infracciones reiteradas dan lugar a consecuencias progresivamente más graves.",
         ],
@@ -809,7 +859,7 @@ export const guidelinesContent: Record<
         {
           label: "شفافیت:",
           description:
-            "تمام اقدامات نظارتی ثبت می‌شوند و برای عموم قابل بررسی‌اند.",
+            "تصمیم‌های نظارتی ثبت می‌شوند. گزارش‌های سوءاستفاده و سوابق خصوصی بررسی در دسترس عموم نیستند.",
         },
         {
           label: "فراگیری:",
@@ -870,7 +920,8 @@ export const guidelinesContent: Record<
       heading: "3. فرایند نظارت",
       reporting: {
         heading: "3.1 نظارت جامعه و گزارش‌دهی",
-        introduction: "کاربران می‌توانند محتوا را در دسته‌های زیر گزارش کنند:",
+        introduction:
+          "برای گزارش محتوا، وارد حساب خود شوید و منوی کنار محتوا را باز کنید. گزارش‌های مربوط به مشارکت‌های منتشرشده، از جمله اظهارنظرهای برگزارکنندگان، به آگورا و تسهیل‌گران فعالیت می‌رسند. تسهیل‌گران دلیل گزارش و توضیح شما را می‌بینند، اما مشخصات حسابتان را نمی‌بینند. گزارش‌های مربوط به فعالیت‌ها، رفتار تسهیل‌گران، حساب‌ها، پروژه‌ها و سازمان‌ها فقط به آگورا می‌رسند. اگر نمی‌توانید وارد حساب خود شوید، به legal@zkorum.com ایمیل بزنید. دلایل گزارش عبارت‌اند از:",
         categories: [
           {
             label: "ضداجتماعی:",
@@ -896,12 +947,22 @@ export const guidelinesContent: Record<
             label: "هرزنامه:",
             description: "محتوای تکراری، نامرتبط با موضوع یا تبلیغاتی.",
           },
+          {
+            label: "هویت، تصاویر و پیوندها:",
+            description:
+              "جعل هویت، نام‌های گمراه‌کننده، تصاویر نامناسب یا پیوندهای خطرناک.",
+          },
+          {
+            label: "سایر:",
+            description:
+              "مشکل را توضیح دهید و از ذکر اطلاعاتی که هویت افراد را آشکار می‌کند خودداری کنید.",
+          },
         ],
       },
       review: {
         heading: "3.2 سامانه بررسی نظارت و اعتراض",
         rules: [
-          "اقدامات نظارتی (هشدارها، حذف‌ها و تعلیق‌ها) ثبت می‌شوند و برای عموم قابل بررسی‌اند.",
+          "تسهیل‌گران می‌توانند گزارش‌ها را رد کنند یا در مورد مشارکت‌هایی که در حیطهٔ اختیاراتشان است اقدام نظارتی انجام دهند. آگورا گزارش‌ها را به‌طور مستقل بررسی می‌کند.",
           "کاربران می‌توانند از طریق فرایند بررسی باز به تصمیم‌های نظارتی اعتراض کنند.",
           "تخلف‌های مکرر پیامدهای شدیدتری در پی دارند.",
         ],
@@ -950,7 +1011,7 @@ export const guidelinesContent: Record<
         {
           label: "Transparence :",
           description:
-            "Toutes les actions de modération sont consignées et peuvent être examinées publiquement.",
+            "Les décisions de modération sont consignées. Les signalements d’abus et les dossiers privés d’examen ne sont pas publics.",
         },
         {
           label: "Inclusion :",
@@ -1013,7 +1074,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Modération communautaire et signalement",
         introduction:
-          "Les utilisateurs peuvent signaler du contenu dans les catégories suivantes :",
+          "Pour signaler un contenu, connectez-vous et ouvrez le menu à côté du contenu. Agora et les facilitateurs de l’activité reçoivent les signalements concernant les contributions publiées, y compris les énoncés des organisateurs. Les facilitateurs voient le motif et votre explication, sans les informations de votre compte. Seule Agora reçoit les signalements concernant les activités, la conduite des facilitateurs, les comptes, les projets et les organisations. Si vous ne pouvez pas vous connecter, écrivez à legal@zkorum.com. Les motifs de signalement comprennent notamment :",
         categories: [
           {
             label: "Antisocial :",
@@ -1041,12 +1102,22 @@ export const guidelinesContent: Record<
             label: "Spam :",
             description: "Contenu répétitif, hors sujet ou promotionnel.",
           },
+          {
+            label: "Identité, images et liens :",
+            description:
+              "Usurpation d’identité, noms trompeurs, images inappropriées ou liens dangereux.",
+          },
+          {
+            label: "Autre :",
+            description:
+              "Expliquez le problème sans donner d’informations permettant d’identifier une personne.",
+          },
         ],
       },
       review: {
         heading: "3.2 Système d’examen et de recours en matière de modération",
         rules: [
-          "Les actions de modération (avertissements, suppressions et suspensions) sont consignées et peuvent être examinées publiquement.",
+          "Les facilitateurs peuvent rejeter les signalements ou modérer les contributions qui relèvent de leur compétence. Agora examine les signalements de manière indépendante.",
           "Les utilisateurs peuvent contester les décisions de modération au moyen d’une procédure d’examen ouverte.",
           "Les infractions répétées entraînent des sanctions de plus en plus sévères.",
         ],
@@ -1098,7 +1169,8 @@ export const guidelinesContent: Record<
       principles: [
         {
           label: "שקיפות:",
-          description: "כל פעולות הניהול מתועדות ופתוחות לעיון הציבור.",
+          description:
+            "החלטות ניהול מתועדות. דיווחים על שימוש לרעה ורישומים פרטיים של הליך הבדיקה אינם פתוחים לעיון הציבור.",
         },
         {
           label: "הכלה:",
@@ -1158,7 +1230,8 @@ export const guidelinesContent: Record<
       heading: "3. תהליך הניהול",
       reporting: {
         heading: "3.1 ניהול קהילתי ודיווח",
-        introduction: "משתמשים יכולים לדווח על תוכן לפי הקטגוריות הבאות:",
+        introduction:
+          "כדי לדווח על תוכן, יש להתחבר ולפתוח את התפריט שלצד התוכן. דיווחים על תרומות שפורסמו, כולל הצהרות של המארגנים, נשלחים לאגורה ולמנחי הפעילות. המנחים רואים את סיבת הדיווח ואת ההסבר שלך, אך לא את פרטי החשבון שלך. דיווחים על פעילויות, התנהלות מנחים, חשבונות, פרויקטים וארגונים נשלחים רק לאגורה. אם אין לך אפשרות להתחבר, אפשר לפנות לכתובת legal@zkorum.com. הסיבות לדיווח כוללות:",
         categories: [
           {
             label: "אנטי-חברתי:",
@@ -1184,12 +1257,21 @@ export const guidelinesContent: Record<
             label: "ספאם:",
             description: "תוכן חוזר, שאינו קשור לנושא או תוכן שיווקי.",
           },
+          {
+            label: "זהות, תמונות וקישורים:",
+            description:
+              "התחזות, שמות מטעים, תמונות לא הולמות או קישורים מסוכנים.",
+          },
+          {
+            label: "אחר:",
+            description: "יש להסביר את הבעיה בלי לכלול פרטים מזהים.",
+          },
         ],
       },
       review: {
         heading: "3.2 מערכת לבחינת החלטות ניהול ולערעור עליהן",
         rules: [
-          "פעולות ניהול (אזהרות, הסרות והשעיות) מתועדות ופתוחות לעיון הציבור.",
+          "מנחים רשאים לדחות דיווחים או לנקוט פעולות ניהול לגבי תכנים שבתחום סמכותם. אגורה בוחנת את הדיווחים באופן עצמאי.",
           "משתמשים רשאים לערער על החלטות ניהול באמצעות הליך בחינה פתוח.",
           "הפרות חוזרות מובילות להחמרה הדרגתית של ההשלכות.",
         ],
@@ -1238,7 +1320,7 @@ export const guidelinesContent: Record<
         {
           label: "透明性：",
           description:
-            "すべてのモデレーション措置は記録され、誰でも確認できます。",
+            "モデレーションの判断は記録されます。不正行為の通報や非公開の審査記録は一般に公開されません。",
         },
         {
           label: "包摂性：",
@@ -1298,7 +1380,8 @@ export const guidelinesContent: Record<
       heading: "3. モデレーションの手続き",
       reporting: {
         heading: "3.1 コミュニティによるモデレーションと報告",
-        introduction: "ユーザーは次のカテゴリーでコンテンツを報告できます。",
+        introduction:
+          "コンテンツを通報するには、ログインしてその横にあるメニューを開いてください。主催者の意見を含む公開済みの投稿に関する通報は、Agora とアクティビティのファシリテーターに届きます。ファシリテーターには通報の理由と説明が表示されますが、あなたのアカウント情報は表示されません。アクティビティ、ファシリテーターの言動、アカウント、プロジェクト、組織に関する通報は Agora にのみ届きます。ログインできない場合は legal@zkorum.com にメールでご連絡ください。通報理由には次のようなものがあります。",
         categories: [
           {
             label: "反社会的：",
@@ -1324,12 +1407,22 @@ export const guidelinesContent: Record<
             label: "スパム：",
             description: "反復的、話題外、または宣伝目的のコンテンツ。",
           },
+          {
+            label: "名称や身元、画像、リンク：",
+            description:
+              "なりすまし、誤解を招く名称、不適切な画像、危険なリンク。",
+          },
+          {
+            label: "その他：",
+            description:
+              "個人を特定できる情報を含めずに、問題を説明してください。",
+          },
         ],
       },
       review: {
         heading: "3.2 モデレーションの審査と異議申立て制度",
         rules: [
-          "モデレーション措置（警告、削除、利用停止）は記録され、誰でも確認できます。",
+          "ファシリテーターは通報を退けたり、権限の範囲内で投稿をモデレートしたりできます。Agora は独自に通報を審査します。",
           "ユーザーは公開された審査手続きを通じて、モデレーションの決定に異議を申し立てることができます。",
           "違反を繰り返すと、処分は段階的に重くなります。",
         ],
@@ -1378,7 +1471,7 @@ export const guidelinesContent: Record<
         {
           label: "Ачык-айкындуулук:",
           description:
-            "Модерациянын бардык чаралары катталат жана коомчулук аларды текшере алат.",
+            "Модерация боюнча чечимдер катталат. Кыянаттык тууралуу даттануулар жана аларды кароого байланыштуу купуя жазуулар жалпыга жарыяланбайт.",
         },
         {
           label: "Баарын камтуу:",
@@ -1440,7 +1533,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Коомчулуктук модерация жана билдирүү",
         introduction:
-          "Колдонуучулар мазмунду төмөнкү категориялар боюнча билдире алышат:",
+          "Мазмунга даттануу үчүн аккаунтуңузга кирип, мазмундун жанындагы менюну ачыңыз. Жарыяланган материалдарга, анын ичинде уюштуруучулардын билдирүүлөрүнө байланыштуу даттануулар Agora менен иш-чаранын алып баруучуларына жөнөтүлөт. Алып баруучулар даттануунун себебин жана түшүндүрмөңүздү көрүшөт, бирок аккаунтуңуз тууралуу маалыматты көрө алышпайт. Иш-чараларга, алып баруучулардын жүрүм-турумуна, аккаунттарга, долбоорлорго жана уюмдарга байланыштуу даттануулар Agora кызматына гана жөнөтүлөт. Аккаунтуңузга кире албасаңыз, legal@zkorum.com дарегине кат жазыңыз. Даттануунун себептерине төмөнкүлөр кирет:",
         categories: [
           {
             label: "Антисоциалдык:",
@@ -1467,12 +1560,22 @@ export const guidelinesContent: Record<
             label: "Спам:",
             description: "Кайталанма, темага тиешеси жок же жарнамалык мазмун.",
           },
+          {
+            label: "Инсандык маалыматтар, сүрөттөр жана шилтемелер:",
+            description:
+              "Өзүн башка адам катары көрсөтүү, адаштыруучу аттар, орунсуз сүрөттөр же кооптуу шилтемелер.",
+          },
+          {
+            label: "Башка:",
+            description:
+              "Адамдын ким экенин аныктоого мүмкүндүк берген маалыматтарды кошпой, көйгөйдү түшүндүрүңүз.",
+          },
         ],
       },
       review: {
         heading: "3.2 Модерацияны кароо жана даттануу тутуму",
         rules: [
-          "Модерация чаралары (эскертүүлөр, өчүрүүлөр жана убактылуу четтетүүлөр) катталат жана коомчулук аларды текшере алат.",
+          "Алып баруучулар даттанууларды четке кага алышат же өз ыйгарым укуктарынын чегинде материалдарга карата модерация чараларын көрө алышат. Agora даттанууларды өз алдынча карайт.",
           "Колдонуучулар ачык кароо процесси аркылуу модерация чечимдерине даттана алышат.",
           "Кайталанган бузуулар барган сайын катаал кесепеттерге алып келет.",
         ],
@@ -1525,7 +1628,7 @@ export const guidelinesContent: Record<
         {
           label: "Прозрачность:",
           description:
-            "Все действия модераторов регистрируются и доступны для публичной проверки.",
+            "Решения модераторов регистрируются. Жалобы на нарушения и внутренние записи об их рассмотрении не публикуются.",
         },
         {
           label: "Инклюзивность:",
@@ -1587,7 +1690,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Модерация сообществом и жалобы",
         introduction:
-          "Пользователи могут пожаловаться на контент по следующим категориям:",
+          "Чтобы пожаловаться на материал, войдите в аккаунт и откройте меню рядом с ним. Жалобы на опубликованные материалы, включая высказывания организаторов, получают Agora и ведущие активности. Ведущие видят причину жалобы и ваше пояснение, но не данные вашего аккаунта. Жалобы на активности, поведение ведущих, аккаунты, проекты и организации получает только Agora. Если вы не можете войти в аккаунт, напишите на legal@zkorum.com. Возможные причины жалобы:",
         categories: [
           {
             label: "Антисоциальный:",
@@ -1618,12 +1721,22 @@ export const guidelinesContent: Record<
             description:
               "Повторяющийся, не относящийся к теме или рекламный контент.",
           },
+          {
+            label: "Данные профиля, изображения и ссылки:",
+            description:
+              "Попытка выдать себя за другого человека, вводящие в заблуждение имена, неуместные изображения или опасные ссылки.",
+          },
+          {
+            label: "Другое:",
+            description:
+              "Опишите проблему без сведений, по которым можно установить чью-либо личность.",
+          },
         ],
       },
       review: {
         heading: "3.2 Система проверки модерации и обжалования",
         rules: [
-          "Действия модераторов (предупреждения, удаления и блокировки) регистрируются и доступны для публичной проверки.",
+          "Ведущие могут отклонять жалобы или принимать меры в отношении материалов, которые они вправе модерировать. Agora рассматривает жалобы независимо от ведущих.",
           "Пользователи могут обжаловать решения модераторов в рамках открытой процедуры рассмотрения.",
           "Повторные нарушения влекут за собой всё более строгие меры.",
         ],
@@ -1674,7 +1787,8 @@ export const guidelinesContent: Record<
       principles: [
         {
           label: "透明：",
-          description: "所有内容管理措施均会记录，并可供公众查阅。",
+          description:
+            "内容管理决定会被记录。违规举报和内部审核记录不对外公开。",
         },
         {
           label: "包容：",
@@ -1732,7 +1846,8 @@ export const guidelinesContent: Record<
       heading: "3. 内容管理流程",
       reporting: {
         heading: "3.1 社区管理与举报",
-        introduction: "用户可以按以下类别举报内容：",
+        introduction:
+          "如需举报内容，请登录并打开该内容旁的菜单。针对已发布内容（包括组织者发表的观点）的举报会发送给 Agora 和活动主持人。主持人能看到你的举报原因和说明，但看不到你的账户信息。针对活动、主持人行为、账户、项目和组织的举报只会发送给 Agora。如果无法登录，请发邮件至 legal@zkorum.com。举报原因包括：",
         categories: [
           {
             label: "反社会：",
@@ -1758,12 +1873,20 @@ export const guidelinesContent: Record<
             label: "垃圾信息：",
             description: "重复、偏离主题或推广性质的内容。",
           },
+          {
+            label: "身份、图片和链接：",
+            description: "冒充他人、误导性名称、不当图片或危险链接。",
+          },
+          {
+            label: "其他：",
+            description: "请说明问题，不要提供可识别个人身份的信息。",
+          },
         ],
       },
       review: {
         heading: "3.2 内容管理审查与申诉制度",
         rules: [
-          "内容管理措施（警告、删除、停用）均会记录，并可供公众查阅。",
+          "主持人可以驳回举报，也可以在权限范围内处理相关内容。Agora 会独立审核举报。",
           "用户可以通过公开的审查流程对内容管理决定提出申诉。",
           "屡次违规将导致逐步加重的处罚。",
         ],
@@ -1809,7 +1932,8 @@ export const guidelinesContent: Record<
       principles: [
         {
           label: "透明：",
-          description: "所有內容管理措施都會記錄，並可供公眾查閱。",
+          description:
+            "內容管理決定都會記錄。違規檢舉和內部審查紀錄不對外公開。",
         },
         {
           label: "包容：",
@@ -1867,7 +1991,8 @@ export const guidelinesContent: Record<
       heading: "3. 內容管理流程",
       reporting: {
         heading: "3.1 社群管理與檢舉",
-        introduction: "使用者可以按以下類別檢舉內容：",
+        introduction:
+          "如要檢舉內容，請登入並開啟該內容旁的選單。針對已發布內容（包括主辦方發表的意見）的檢舉會送交 Agora 和活動主持人。主持人能看到你的檢舉原因和說明，但看不到你的帳戶資訊。針對活動、主持人行為、帳戶、專案和組織的檢舉只會送交 Agora。如果無法登入，請寄信至 legal@zkorum.com。檢舉原因包括：",
         categories: [
           {
             label: "反社會：",
@@ -1893,12 +2018,20 @@ export const guidelinesContent: Record<
             label: "垃圾訊息：",
             description: "重複、偏離主題或推廣性質的內容。",
           },
+          {
+            label: "身分、圖片和連結：",
+            description: "冒用他人身分、誤導性名稱、不當圖片或危險連結。",
+          },
+          {
+            label: "其他：",
+            description: "請說明問題，避免提供足以識別個人身分的資訊。",
+          },
         ],
       },
       review: {
         heading: "3.2 內容管理審查與申訴制度",
         rules: [
-          "內容管理措施（警告、移除、停權）都會記錄，並可供公眾查閱。",
+          "主持人可以駁回檢舉，也可以在權限範圍內處理相關內容。Agora 會獨立審查檢舉。",
           "使用者可以透過公開的審查流程對內容管理決定提出申訴。",
           "屢次違規將導致逐步加重的處分。",
         ],

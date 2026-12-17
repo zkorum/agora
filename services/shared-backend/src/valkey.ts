@@ -1,6 +1,7 @@
 import { GlideClient, Decoder } from "@valkey/valkey-glide";
 import type { BaseLogger } from "pino";
 import { safeDependencyError } from "./logger.js";
+import { identifyFailure } from "./dependencyDiagnostics.js";
 
 // Using valkey-glide, the official Valkey client
 export type Valkey = GlideClient;
@@ -89,18 +90,12 @@ export async function initializeValkey({
     type,
 }: InitializeValkeyParams): Promise<Valkey | undefined> {
     if (valkeyUrl === undefined) {
-        log.info(
-            `[${type}Valkey] Not configured - services will use in-memory storage only`,
-        );
+        log.info(`[${type}Valkey] Not configured`);
         return undefined;
     }
 
     try {
         const { host, port, username, password, useTLS } = valkeyUrl;
-        log.info(
-            `[${type}Valkey] Initializing connection to ${host}:${String(port)}`,
-        );
-
         // Build credentials only if password is provided (required by valkey-glide)
         const credentials =
             password !== undefined ? { username, password } : undefined;
@@ -134,8 +129,15 @@ export async function initializeValkey({
         return valkey;
     } catch (error: unknown) {
         log.error(
-            safeDependencyError(error),
-            `[${type}Valkey] Failed to initialize - services will fall back to in-memory storage only`,
+            safeDependencyError(
+                identifyFailure({
+                    error,
+                    dependency: "valkey",
+                    operation: "Connect",
+                    purpose: type === "Queue" ? "queue" : "cache",
+                }),
+            ),
+            `[${type}Valkey] Failed to initialize`,
         );
         return undefined;
     }

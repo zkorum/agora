@@ -43,32 +43,28 @@ NUMERIC_CHARACTER_REFERENCE_PATTERN = re.compile(
 )
 BIDI_CHARACTER_REFERENCE_PATTERN = re.compile(r"&(?:lrm|rlm);", flags=re.IGNORECASE)
 BASIC_HTML_ENTITY_PATTERN = re.compile(
-    r"&#(?:(?P<decimal>\d+)|[xX](?P<hexadecimal>[\da-fA-F]+));?"
-    r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
+    NUMERIC_CHARACTER_REFERENCE_PATTERN.pattern + r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
     flags=re.IGNORECASE,
 )
-BIDI_CONTROL_CODE_POINTS = {
-    0x061C,
-    0x200E,
-    0x200F,
-    *range(0x202A, 0x202F),
-    *range(0x2066, 0x206A),
-}
+NON_DISPLAY_CONTROLS = dict.fromkeys(
+    [
+        *range(0x09),
+        0x0B,
+        0x0C,
+        *range(0x0E, 0x20),
+        *range(0x7F, 0xA0),
+        0x061C,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    ]
+)
 log = logging.getLogger(__name__)
 
 
 def _remove_non_display_control_characters(value: str) -> str:
-    without_literal_controls = "".join(
-        character
-        for character in value
-        if not (
-            ord(character) <= 0x08
-            or 0x0B <= ord(character) <= 0x0C
-            or 0x0E <= ord(character) <= 0x1F
-            or 0x7F <= ord(character) <= 0x9F
-            or ord(character) in BIDI_CONTROL_CODE_POINTS
-        )
-    )
+    without_literal_controls = value.translate(NON_DISPLAY_CONTROLS)
 
     def remove_encoded_control(match: re.Match[str]) -> str:
         decimal = match.group("decimal")
@@ -80,15 +76,7 @@ def _remove_non_display_control_characters(value: str) -> str:
         if len(normalized_code_point) > 4:
             return match.group(0)
         code_point = int(normalized_code_point, 10 if decimal is not None else 16)
-        if (
-            code_point <= 0x08
-            or 0x0B <= code_point <= 0x0C
-            or 0x0E <= code_point <= 0x1F
-            or 0x7F <= code_point <= 0x9F
-            or code_point in BIDI_CONTROL_CODE_POINTS
-        ):
-            return ""
-        return match.group(0)
+        return "" if code_point in NON_DISPLAY_CONTROLS else match.group(0)
 
     return NUMERIC_CHARACTER_REFERENCE_PATTERN.sub(
         remove_encoded_control,
@@ -111,10 +99,7 @@ class _SanitizingParser(HTMLParser):
         if tag in self._allowed_tags and tag != "br":
             self._parts.append(f"</{tag}>")
 
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        del attrs
-        if tag in self._allowed_tags:
-            self._parts.append(f"<{tag}>")
+    handle_startendtag = handle_starttag
 
     def handle_data(self, data: str) -> None:
         self._parts.append(html.escape(data, quote=False))
@@ -212,46 +197,19 @@ def _decode_basic_html_entities(value: str) -> str:
     return BASIC_HTML_ENTITY_PATTERN.sub(decode_entity, value)
 
 
-def convert_html_to_counted_text(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = text_with_newlines
-    while True:
-        stripped = re.sub(r"<[^>]*>", "", plain_text)
-        if stripped == plain_text:
-            break
-        plain_text = stripped
+def _strip_counted_html(value: str) -> str:
+    value = re.sub(r"</(?:p|li|div|h[1-6])>", "\n", value, flags=re.IGNORECASE)
+    value = re.sub(r"<br\s*/?>", "\n", value, flags=re.IGNORECASE)
+    # Each match consumes through the next ">" or the entire unfinished tag.
+    return re.sub(r"<[^>]*(?:>|$)", "", value)
 
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
-    return _normalize_counted_text(html.unescape(plain_text))
+
+def convert_html_to_counted_text(value: str) -> str:
+    return _normalize_counted_text(html.unescape(_strip_counted_html(value)))
 
 
 def convert_html_to_counted_text_fallback(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = re.sub(r"<[^>]*>", "", text_with_newlines)
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
-    return _normalize_counted_text(_decode_basic_html_entities(plain_text))
+    return _normalize_counted_text(_decode_basic_html_entities(_strip_counted_html(value)))
 
 
 def html_to_counted_text(value: str) -> str:
@@ -261,6 +219,5 @@ def html_to_counted_text(value: str) -> str:
         log.warning(
             "HTML-to-text conversion failed; using best-effort text (HTML length: %d)",
             len(value),
-            exc_info=True,
         )
         return convert_html_to_counted_text_fallback(value)

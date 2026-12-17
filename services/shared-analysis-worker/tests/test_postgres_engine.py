@@ -111,10 +111,11 @@ def test_postgres_dsn_preserves_credentials_tls_and_explicit_tuning(scheme: str)
     engine = create_postgres_engine(
         f"{scheme}://user:postgres%3A%2F%2Fsecret@localhost/db"
         "?sslmode=verify-full&sslrootcert=%2Ftmp%2Fca.pem&connect_timeout=4"
-        "&options=-c%20statement_timeout%3D9000",
+        "&options=-c%20statement_timeout%3D9000&target_session_attrs=any",
         statement_timeout_seconds=30,
         idle_transaction_timeout_seconds=60,
         application_name="ai-retry-test",
+        require_writer=True,
     )
     try:
         assert engine.dialect.driver == "psycopg"
@@ -124,6 +125,7 @@ def test_postgres_dsn_preserves_credentials_tls_and_explicit_tuning(scheme: str)
         assert engine.url.query["connect_timeout"] == "4"
         assert engine.url.query["tcp_user_timeout"] == "30000"
         assert engine.url.query["application_name"] == "ai-retry-test"
+        assert engine.url.query["target_session_attrs"] == "read-write"
         assert engine.url.query["options"] == (
             "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000 "
             "-c statement_timeout=9000"
@@ -195,14 +197,17 @@ def test_postgres_statement_timeout_allows_next_transaction(
         assert connection.execute(text("SELECT 1")).scalar_one() == 1
 
 
-def test_postgres_idle_transaction_timeout_invalidates_and_reconnects(
+def test_postgres_idle_transaction_timeout_invalidates_and_reconnects_in_utc(
     timeout_postgres_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Give libpq a non-UTC default even when the test server runs in UTC.
+    monkeypatch.setenv("PGTZ", "Asia/Tokyo")
     with timeout_postgres_engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
+        assert connection.execute(text("SHOW TIME ZONE")).scalar_one() == "UTC"
         time.sleep(1.5)
         with pytest.raises(DBAPIError) as error:
             connection.execute(text("SELECT 1"))
         assert error.value.connection_invalidated
     with timeout_postgres_engine.connect() as connection:
-        assert connection.execute(text("SELECT 1")).scalar_one() == 1
+        assert connection.execute(text("SHOW TIME ZONE")).scalar_one() == "UTC"

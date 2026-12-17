@@ -2,7 +2,7 @@
 name = "agora-shared-analysis-worker"
 version = "0.1.0"
 description = "Shared Python code for Agora workers"
-license = { file = "COPYING" }
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "agora-shared-language",
@@ -14,7 +14,6 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic>=2.12",
     "pydantic-settings>=2.0",
-    "regex>=2025.0",
     "sqlalchemy[postgresql-psycopg]>=2.0",
     "valkey>=6.0",
     "zstandard>=0.23",
@@ -50,6 +49,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agora_analysis_worker_shared"]
+exclude = ["src/agora_analysis_worker_shared/_development.py"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
@@ -60,6 +60,9 @@ line-length = 100
 
 [tool.ruff.lint.per-file-ignores]
 "src/agora_analysis_worker_shared/generated_models.py" = ["TCH003"]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint]
 select = [

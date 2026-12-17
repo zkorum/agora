@@ -1,4 +1,4 @@
-import type { locales } from "$lib/paraglide/runtime";
+import type { locales } from "#lib/paraglide/runtime.js";
 
 import type { FaqItem } from "./faq-content";
 
@@ -89,8 +89,7 @@ const comparisonCopyByLocale: Record<Locale, ComparisonCopy> = {
       llmLabels: "भाषा मॉडल से मत समूहों का नामकरण",
       wikiSurvey: "एक बार में एक कथन देखना (विकी सर्वेक्षण)",
       listView: "फ़ोरम की तरह सूची में सभी कथन देखना",
-      prioritization:
-        "प्राथमिकता निर्धारण: आम सहमति के बाद प्रस्तावों को रैंक करें",
+      prioritization: "प्राथमिकता निर्धारण: आम सहमति के बाद प्रस्तावों को रैंक करें",
       clusterCount: "संचालक मत समूहों की संख्या चुनता है",
       clusterHistory: "समय के साथ मत समूहों को ट्रैक किया जाता है",
       login: "प्रतिभागी लॉगिन",
@@ -374,7 +373,7 @@ export function getComparisonFaq(locale: Locale): FaqItem {
       rows: [
         {
           feature: features.openSource,
-          values: ["✓ AGPL-3.0 / MPL-2.0", "✓ AGPL-3.0"],
+          values: ["✓ AGPL-3.0 / GPL-3.0", "✓ AGPL-3.0"],
         },
         { feature: features.opinionMapping, values: ["✓", "✓"] },
         { feature: features.llmLabels, values: ["✓", "–"] },

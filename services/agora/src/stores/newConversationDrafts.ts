@@ -1,9 +1,6 @@
 import { type RemovableRef, useStorage } from "@vueuse/core";
 import { defineStore } from "pinia";
-import {
-  type SerializableConversationDraft,
-  zodSerializableConversationDraft,
-} from "src/composables/conversation/draft/conversationDraft.schema";
+import { zodSerializableConversationDraft } from "src/composables/conversation/draft/conversationDraft.schema";
 import type {
   ConversationDraft,
   ConversationImportType,
@@ -73,13 +70,15 @@ export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
         },
         write: (draft: ConversationDraft): string => {
           try {
-            const serializableDraft: SerializableConversationDraft = draft;
+            const serializableDraft =
+              zodSerializableConversationDraft.parse(draft);
             return JSON.stringify(serializableDraft);
           } catch (error) {
             console.error("Failed to serialize conversation draft:", error);
             // Fallback to empty draft
             const emptyDraft = createEmptyDraft();
-            const fallbackData: SerializableConversationDraft = emptyDraft;
+            const fallbackData =
+              zodSerializableConversationDraft.parse(emptyDraft);
             return JSON.stringify(fallbackData);
           }
         },
@@ -100,6 +99,8 @@ export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
 
     // Check basic content changes
     const hasContentChanges =
+      JSON.stringify(current.participantStatements) !==
+        JSON.stringify(emptyDraft.participantStatements) ||
       current.title !== emptyDraft.title ||
       current.content !== emptyDraft.content;
 

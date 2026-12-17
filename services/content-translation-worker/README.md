@@ -16,13 +16,20 @@ Each attempt has three phases:
    rechecks source eligibility/revision, and atomically stores the complete bundle, completion
    status, and realtime outbox events. Errors roll back publication before failure handling.
 
-The worker claims one execution group at a time; `BATCH_SIZE` bounds candidate scans and retry
-maintenance rather than reserving a local backlog of expiring leases. Simplified and Traditional
-Chinese requests share one execution lease token across their existing locale work rows. A
+The worker claims one execution group at a time; `BATCH_SIZE` bounds candidate scans, lease
+recovery and retry maintenance. A full maintenance batch triggers another scan on the next poll.
+Simplified and Traditional Chinese requests share one execution lease token across their
+existing locale work rows. A
 nonblocking PostgreSQL advisory lock coordinates only the short group-claim transaction;
 it is released before preparation/generation. Each locale retains its existing API work status.
 Source-script Chinese content is converted locally and its original script is preserved exactly.
 Paired locale rows use the same attempt count so one locale cannot bypass the group's retry backoff.
+
+Within one source revision, plain text with the same source-language hint shares a bounded provider
+request: survey questions and options, project titles and subtitles, or one Gathering response's
+answers. Each input keeps its own position and detected language. Blank answers stay local, and
+HTML is translated separately. An incomplete response or empty translation of nonblank plain text
+fails the attempt before publication. Lease and deadline checks run between requests.
 
 Publication retains manual project translations and accepts historical statement revisions
 referenced by activated analysis snapshots. Surveys publish a question with its matching option
@@ -30,8 +37,23 @@ revisions. Changed source data is requeued or rejected if no longer eligible. A 
 its lease cannot publish results or completion events. A crash after provider execution can cause
 a repeated provider call; database publication is protected by ownership and unique output keys.
 
+Project survey work is scoped to a project, immutable revision and question UUID. Only that
+question's prompt and option labels go to the provider. The worker rechecks project availability
+and the exact source at publication, then inserts the prompt and UUID-keyed option labels together
+without overwriting an active translation. The worker rechecks current targets during preparation,
+publication and failure handling. Enabled activity overrides can supply targets for shared questions
+even when project translation is off. Project text itself requires project translation to be on.
+The API controls authorized reads.
+Project survey work emits no realtime events on success or failure.
+
 This worker does not activate analysis snapshots. Analysis first-pass enrichment and snapshot
 activation continue to use the separate analysis-worker pipeline.
+
+Prioritizing translations require the [item-version document backfill](../api/database/flyway/README.md).
+New work translates the full eligible document and stores sanitized HTML with derived plain text.
+Fresh legacy translations are reused. For HTML beyond the provider's single-input limit, the
+worker retains the markup locally, translates batches of text segments, and reassembles the
+document before publication. A failed batch does not publish a partial translation.
 
 ### Lease, retry, and database settings
 
@@ -47,11 +69,19 @@ All settings below use the `CONTENT_TRANSLATION_WORKER_` prefix:
 | `RETRY_MAXIMUM_SECONDS` | `900` | Maximum exponential retry delay for eager work |
 
 Heartbeats stop at the generation deadline; an in-flight provider request remains subject to its
-own timeout. Expired leases are recovered at startup and periodically. Interactive requests retain
-their existing API-driven retry behavior.
+own timeout. Expired leases are recovered at startup and periodically. Only eager rows (rank 1)
+trigger automatic retries. Missing or ineligible sources and permanent provider input errors are
+excluded. Eager scheduling can reopen source rejections after eligibility changes, without resetting
+provider backoff. Promoted rows use the interactive (rank 0) API-driven retry policy.
 Retry eligibility is evaluated against PostgreSQL time before applying the batch limit, with row
 locking to keep concurrent retry scans from resetting a newer attempt. Claims and heartbeats also
-use PostgreSQL time for lease expiry. Stale Valkey wakeups fall back to the durable SQL scan immediately.
+use PostgreSQL time for lease expiry, which is checked again on the final work update.
+
+The poller alternates Valkey wakeups with the oldest PostgreSQL candidates at ranks 0, 1, 0, 2
+in rotation. This gives interactive work preference while servicing lost wakeups, recovered leases
+and retries even under sustained higher-priority traffic. An empty rank or stale wakeup falls back
+immediately to the ordinary priority-ordered SQL scan. After a successful SQL claim, the worker
+removes the claimed IDs from Valkey so stale hints do not accumulate.
 
 The shared immutable contracts live in `models.py`; generation imports those contracts rather than
 the persistence module. Source references distinguish ordinary content revisions from survey

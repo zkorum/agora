@@ -76,13 +76,11 @@ let summaryRequestId = 0;
 let preferenceMutationGeneration = 0;
 
 const actionContext: ContentActionContext = {
-  isOwner: false,
   isSiteModerator: false,
   isLoggedIn: true,
   isEmbeddedMode: false,
   targetType: "post",
   targetId: "project",
-  targetAuthor: "",
 };
 
 const actions = computed<ContentAction[]>(() => {

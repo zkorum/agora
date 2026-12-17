@@ -3,20 +3,17 @@ import { describe, expect, it } from "vitest";
 import { resolveRequirementBannerCopy } from "./conversationRequirementBannerLogic";
 
 describe("resolveRequirementBannerCopy", () => {
-  it("uses requirement-first copy when a survey also needs ticket verification", () => {
+  it("shows ordinary survey copy without retired ticket verification", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: false,
-        needsTicket: true,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
-      titleKey: "requiredAccessTitle",
-      messageKey: "verifyTicketMessage",
-      buttonKey: "continueLabel",
+      titleKey: "requiredSurveyTitle",
+      messageKey: "requiredSurveyMessage",
+      buttonKey: "startSurveyLabel",
     });
   });
 
@@ -24,11 +21,8 @@ describe("resolveRequirementBannerCopy", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: true,
-        needsTicket: false,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
       titleKey: "requiredAccessTitle",
@@ -37,15 +31,12 @@ describe("resolveRequirementBannerCopy", () => {
     });
   });
 
-  it("uses requirement-first copy when both account and ticket are required before the survey", () => {
+  it("keeps account verification before the survey", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: true,
-        needsTicket: true,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
       titleKey: "requiredAccessTitle",
@@ -54,33 +45,7 @@ describe("resolveRequirementBannerCopy", () => {
     });
   });
 
-  it("uses optional survey copy only for survey-level optional surveys", () => {
-    expect(
-      resolveRequirementBannerCopy({
-        hasSurvey: true,
-        isOptional: true,
-        needsAuth: false,
-        needsTicket: false,
-        surveyGateStatus: "not_started",
-        canParticipate: true,
-      })
-    ).toMatchObject({
-      titleKey: "optionalSurveyTitle",
-      messageKey: "optionalSurveyMessage",
-    });
-
-    expect(
-      resolveRequirementBannerCopy({
-        hasSurvey: true,
-        isOptional: false,
-        needsAuth: false,
-        needsTicket: false,
-        surveyGateStatus: "not_started",
-        canParticipate: true,
-      })
-    ).toMatchObject({
-      titleKey: "surveyAvailableTitle",
-      messageKey: "openViaOnboardingMessage",
-    });
+  it("requires the survey before participation", () => {
+    expect(resolveRequirementBannerCopy({hasSurvey: true, needsAuth: false, surveyGateStatus: "not_started"})).toMatchObject({titleKey: "requiredSurveyTitle", buttonKey: "startSurveyLabel"});
   });
 });

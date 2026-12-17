@@ -17,11 +17,11 @@ export function useInvalidateParticipationAfterPreference() {
     result,
     preserveConversationSlugId,
   }: {
-    result: PreferenceUpdateResult;
+    result: PreferenceUpdateResult | undefined;
     preserveConversationSlugId: string | undefined;
   }): void => {
     const conversations =
-      result.operation === "set_conversation_preference" &&
+      result?.operation === "set_conversation_preference" &&
       result.projectPreference === undefined &&
       !result.globalResumed
         ? new Set(

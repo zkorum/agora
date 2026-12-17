@@ -2,6 +2,7 @@
 name = "agora-description-translation-retry-worker"
 version = "0.1.0"
 description = "Description-translation retry/backlog worker"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "agora-shared-analysis-worker",

@@ -6,8 +6,6 @@ import {
   Dto,
 } from "src/shared/types/dto";
 import { useAuthenticationStore } from "src/stores/authentication";
-import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
-import { useUserStore } from "src/stores/user";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 
@@ -23,9 +21,7 @@ export function useParticipationStatusCache() {
   const queryClient = useQueryClient();
   const { userId, isLoggedIn, hasStrongVerification, hasEmailVerification } =
     storeToRefs(useAuthenticationStore());
-  const { verifiedEventTickets } = storeToRefs(useUserStore());
   const viewerScope = useViewerQueryScope();
-  const onboarding = useConversationOnboardingStore();
 
   function getQueryKey(conversationSlugId: string) {
     return [
@@ -36,9 +32,6 @@ export function useParticipationStatusCache() {
         isLoggedIn: isLoggedIn.value,
         hasStrongVerification: hasStrongVerification.value,
         hasEmailVerification: hasEmailVerification.value,
-        verifiedEventTickets: [...verifiedEventTickets.value].sort(),
-        skipEmailUpdateConsent:
-          onboarding.hasSkippedEmailUpdateConsent(conversationSlugId),
       },
       viewerScope.value,
     ] as const;
@@ -57,7 +50,14 @@ export function useParticipationStatusCache() {
     queryClient.setQueryData(queryKey, status);
   }
 
-  return { getQueryKey, setStatus };
+  function resetStatus(conversationSlugId: string): void {
+    void queryClient.resetQueries({
+      queryKey: getQueryKey(conversationSlugId),
+      exact: true,
+    });
+  }
+
+  return { getQueryKey, setStatus, resetStatus };
 }
 
 export function useParticipationStatusQuery(
@@ -70,7 +70,6 @@ export function useParticipationStatusQuery(
     const queryKey = getQueryKey(toValue(conversationSlugId));
     const input = {
       conversationSlugId: queryKey[1],
-      skipEmailUpdateConsent: queryKey[2].skipEmailUpdateConsent,
     };
     const shouldSign = isKnown.value;
     return queryOptions({

@@ -1,3 +1,4 @@
+import { mergePrioritizationItemContent } from "@/shared/prioritizationItemContent.js";
 import type {
     ContentTranslationSubject,
     ContentTranslationSourceLanguage,
@@ -78,8 +79,7 @@ export interface RankingItemLocalizedContentSource {
     itemSlugId: string;
     contentId: number;
     publicId: string;
-    title: string;
-    bodyHtml: string | null;
+    content: string;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
     sourceLanguageProvider: LanguageDetectionProvider | null;
@@ -87,6 +87,7 @@ export interface RankingItemLocalizedContentSource {
 }
 
 export interface RankingItemTranslationSource {
+    translatedContent: string | null;
     translatedTitle: string;
     translatedBodyHtml: string | null;
     sourceLanguageCode: NormalizedLanguageCodes | null;
@@ -110,23 +111,6 @@ export function shouldQueueTranslationWork({
     translationExists: boolean;
 }): boolean {
     return requestMode === "queue_if_missing" && !translationExists;
-}
-
-export function hasCompleteSurveyQuestionTranslation({
-    questionTranslationExists,
-    optionContentIds,
-    translatedOptionContentIds,
-}: {
-    questionTranslationExists: boolean;
-    optionContentIds: readonly number[];
-    translatedOptionContentIds: ReadonlySet<number>;
-}): boolean {
-    return (
-        questionTranslationExists &&
-        optionContentIds.every((contentId) =>
-            translatedOptionContentIds.has(contentId),
-        )
-    );
 }
 
 export function getSourceLanguageLabel(
@@ -349,10 +333,7 @@ export function buildLocalizedRankingItemContent({
     subject: Extract<ContentTranslationSubject, { kind: "ranking_item" }>;
     content: LocalizedRankingItemContent;
 } {
-    const original = {
-        title: source.title,
-        bodyHtml: source.bodyHtml ?? undefined,
-    };
+    const original = { content: source.content };
     const subject = {
         kind: "ranking_item" as const,
         conversationSlugId: source.conversationSlugId,
@@ -375,8 +356,12 @@ export function buildLocalizedRankingItemContent({
                 variants: {
                     original,
                     translated: {
-                        title: translation.translatedTitle,
-                        bodyHtml: translation.translatedBodyHtml ?? undefined,
+                        content:
+                            translation.translatedContent ??
+                            mergePrioritizationItemContent({
+                                title: translation.translatedTitle,
+                                bodyHtml: translation.translatedBodyHtml,
+                            }).content,
                     },
                 },
             },

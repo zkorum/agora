@@ -1,11 +1,11 @@
 <script lang="ts">
-  import screenshotAuth from "$lib/assets/screenshot-auth.png?enhanced";
-  import screenshotDemographics from "$lib/assets/screenshot-demographics.png?enhanced";
-  import screenshotPluralVoting from "$lib/assets/screenshot-plural-voting.png?enhanced";
-  import screenshotPolis from "$lib/assets/screenshot-polis.png?enhanced";
-  import screenshotSensemaker from "$lib/assets/screenshot-sensemaker.png?enhanced";
-  import * as m from "$lib/paraglide/messages.js";
-  import { localizeHref } from "$lib/paraglide/runtime";
+  import screenshotAuth from "#lib/assets/screenshot-auth.png?enhanced";
+  import screenshotDemographics from "#lib/assets/screenshot-demographics.png?enhanced";
+  import screenshotPluralVoting from "#lib/assets/screenshot-plural-voting.png?enhanced";
+  import screenshotPolis from "#lib/assets/screenshot-polis.png?enhanced";
+  import screenshotSensemaker from "#lib/assets/screenshot-sensemaker.png?enhanced";
+  import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
   import Chip from "$ui/shared/chip.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -85,7 +85,7 @@
         <Text size="base" weight="bold">
           <GradientText angle={81}>{m.facilitators_label()}</GradientText>
         </Text>
-        <Text size="xl" class="mt-2">
+        <Text size="title-sm" class="mt-2">
           <GradientText>{m.facilitators_description()}</GradientText>
         </Text>
       </div>

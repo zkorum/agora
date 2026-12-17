@@ -18,7 +18,6 @@ import {
     projectContentTranslationTable,
     rankingItemContentTable,
     rankingItemContentTranslationTable,
-    surveyAnswerTable,
 } from "../src/shared-backend/schema.js";
 import { htmlToCountedTextResult } from "../src/shared/richText.js";
 import {
@@ -117,39 +116,6 @@ function isNonEmptyString(value: string | undefined): boolean {
 }
 
 const targets: BackfillTarget[] = [
-    {
-        label: "survey answers",
-        clearStalePlainText: noopClearStalePlainText,
-        readBatch: async (db) =>
-            rowsWithHtml(
-                await db
-                    .select({
-                        id: surveyAnswerTable.id,
-                        html: surveyAnswerTable.textValueHtml,
-                    })
-                    .from(surveyAnswerTable)
-                    .where(
-                        and(
-                            isNull(surveyAnswerTable.textValuePlainText),
-                            isNotNull(surveyAnswerTable.textValueHtml),
-                        ),
-                    )
-                    .orderBy(asc(surveyAnswerTable.id))
-                    .limit(BATCH_SIZE),
-            ),
-        updatePlainText: async (db, row) => {
-            await db
-                .update(surveyAnswerTable)
-                .set({ textValuePlainText: htmlToCountedText(row.html) })
-                .where(
-                    and(
-                        eq(surveyAnswerTable.id, row.id),
-                        eq(surveyAnswerTable.textValueHtml, row.html),
-                        isNull(surveyAnswerTable.textValuePlainText),
-                    ),
-                );
-        },
-    },
     {
         label: "ranking item content",
         clearStalePlainText: async (db) => {
@@ -659,7 +625,7 @@ async function main(): Promise<void> {
         log,
     });
     const client = await createPostgresClient(config, log);
-    const db = drizzle(client);
+    const db = drizzle({ client });
 
     try {
         for (const target of targets) {

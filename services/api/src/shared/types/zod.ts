@@ -1,18 +1,18 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { zodHttpsUrl } from "./zod-url.js";
+import { zodSlugId } from "./zod-slug-id.js";
+import { participationModeValues } from "../participationMode.js";
 import { validateDidKey, validateDidWeb } from "../did/util.js";
 import {
     MAX_LENGTH_TITLE,
     MAX_LENGTH_CONVERSATION_TITLE,
     MAX_LENGTH_SURVEY_OPTION,
-    MAX_BYTES_SURVEY_OPTION_TEXT,
-    MAX_BYTES_SURVEY_OPTION_HTML,
     MAX_LENGTH_SURVEY_QUESTION,
     MIN_LENGTH_USERNAME,
     MAX_LENGTH_USERNAME,
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_BODY,
-    MAX_LENGTH_BODY_HTML,
     MAX_BYTES_RICH_TEXT_HTML,
     LEGACY_MAX_LENGTH_CONVERSATION_BODY_HTML_OUTPUT,
     MAX_LENGTH_USER_REPORT_EXPLANATION,
@@ -27,7 +27,6 @@ import {
     ZodSupportedDisplayLanguageCodes,
 } from "../languages.js";
 import { projectOrganizationAttributionRoleValues } from "./project.js";
-import { isSurveyOptionTextWithinLimit } from "../surveyChoiceText.js";
 
 // Date objects are used internally; JSON uses ISO timestamps or epoch milliseconds.
 // Restrict coercion inputs so null/booleans cannot silently become valid dates.
@@ -38,7 +37,13 @@ export const zodDateTimeFlexible = z
         z.number().int().min(-8_640_000_000_000_000).max(8_640_000_000_000_000),
     ])
     .pipe(z.coerce.date());
-export const zodSlugId = z.string().max(10);
+export { zodSlugId };
+
+// A parsing hint, not an admission rule. Older clients also send territory
+// dial prefixes (up to seven digits). Phone policy checks the parsed number.
+export const zodSupportedCountryCallingCode = z
+    .string()
+    .regex(/^[1-9][0-9]{0,6}$/);
 export const zodOrganizationSlug = z
     .string()
     .max(MAX_LENGTH_NAME_CREATOR)
@@ -74,8 +79,6 @@ export type ConversationProjectAssignment = z.infer<
     typeof zodConversationProjectAssignment
 >;
 
-export const zodEventSlug = z.enum(["devconnect-2025"]);
-
 export const zodUserReportReason = z.enum([
     "misleading",
     "antisocial",
@@ -95,15 +98,35 @@ export const zodModerationReason = z.enum([
     "other",
 ]);
 export const zodFeedSortAlgorithm = z.enum(["following", "new"]);
-export const zodParticipationMode = z.enum([
-    "account_required",
-    "strong_verification",
-    "email_verification",
-    "guest",
+export const zodParticipationMode = z.enum(participationModeValues);
+export const zodConversationType = z.enum([
+    "polis",
+    "prioritizing",
+    "gathering",
 ]);
-export const zodConversationType = z.enum(["polis", "ranking"]);
+export const zodGatheringConversationTypeConfig = z
+    .object({
+        conversationType: z.literal("gathering"),
+    })
+    .strict();
 export const zodPolisVotingPresentation = z.enum(["list", "one_at_a_time"]);
-export const zodRankingMode = z.enum(["bws"]);
+export const zodRankingMode = z.enum(["bws", "pairwise"]);
+export const zodSupportedParticipantStatements = z
+    .object({
+        supported: z.literal(true),
+        enabled: z.boolean(),
+    })
+    .strict();
+export const zodUnsupportedParticipantStatements = z
+    .object({
+        supported: z.literal(false),
+    })
+    .strict();
+export const zodParticipantStatements = z.discriminatedUnion("supported", [
+    zodSupportedParticipantStatements,
+    zodUnsupportedParticipantStatements,
+]);
+export type ParticipantStatements = z.infer<typeof zodParticipantStatements>;
 export const zodPolisConversationTypeConfig = z
     .object({
         conversationType: z.literal("polis"),
@@ -112,14 +135,53 @@ export const zodPolisConversationTypeConfig = z
     .strict();
 export const zodRankingConversationTypeConfig = z
     .object({
-        conversationType: z.literal("ranking"),
-        rankingMode: zodRankingMode,
+        conversationType: z.literal("prioritizing"),
+        prioritizationType: z.literal("comparisons"),
+        comparisonMethod: zodRankingMode,
     })
     .strict();
+export const zodQvConversationTypeConfig = z
+    .object({
+        conversationType: z.literal("prioritizing"),
+        prioritizationType: z.literal("qv"),
+        creditPricing: z.literal("quadratic"),
+        allowOpposition: z.boolean(),
+    })
+    .strict();
+export const zodPrioritizingConversationTypeConfig = z.discriminatedUnion(
+    "prioritizationType",
+    [zodRankingConversationTypeConfig, zodQvConversationTypeConfig],
+);
 export const zodConversationTypeConfig = z.discriminatedUnion(
     "conversationType",
-    [zodPolisConversationTypeConfig, zodRankingConversationTypeConfig],
+    [
+        zodPolisConversationTypeConfig,
+        zodPrioritizingConversationTypeConfig,
+        zodGatheringConversationTypeConfig,
+    ],
 );
+export const zodConversationStatementSettings = z.discriminatedUnion(
+    "conversationType",
+    [
+        zodGatheringConversationTypeConfig.extend({
+            participantStatements: zodUnsupportedParticipantStatements,
+        }),
+        zodPolisConversationTypeConfig.extend({
+            participantStatements: zodSupportedParticipantStatements,
+        }),
+        z.discriminatedUnion("prioritizationType", [
+            zodRankingConversationTypeConfig.extend({
+                participantStatements: zodSupportedParticipantStatements,
+            }),
+            zodQvConversationTypeConfig.extend({
+                participantStatements: zodUnsupportedParticipantStatements,
+            }),
+        ]),
+    ],
+);
+export type ConversationStatementSettings = z.infer<
+    typeof zodConversationStatementSettings
+>;
 export const zodProjectOrganizationAttributionRole = z.enum(
     projectOrganizationAttributionRoleValues,
 );
@@ -208,14 +270,12 @@ export const zodConversationViewSnapshotCheckpointReason = z.enum([
 ]);
 export const zodPremiumFeature = z.enum([
     "survey",
-    "event_ticket",
     "analysis_variants",
     "dynamic_translation",
     "conversation_email_update",
 ]);
 export const zodGrantablePremiumFeature = z.enum([
     "survey",
-    "event_ticket",
     "analysis_variants",
     "dynamic_translation",
     "conversation_email_update",
@@ -223,10 +283,10 @@ export const zodGrantablePremiumFeature = z.enum([
 export const zodParticipationBlockedReason = z.enum([
     "conversation_locked",
     "conversation_closed",
-    "event_ticket_required",
     "account_required",
     "strong_verification_required",
     "email_verification_required",
+    "email_update_choice_required",
     "survey_required",
     "survey_outdated",
 ]);
@@ -254,18 +314,7 @@ export const zodImportFailureReason = z.enum([
     "server_restart", // Server restarted while processing (stuck imports)
     "invalid_data_format", // Invalid data format in queue
 ]);
-export const zodHttpsUrl = z.url().refine((value) => {
-    try {
-        const url = new URL(value);
-        return (
-            url.protocol === "https:" &&
-            url.username === "" &&
-            url.password === ""
-        );
-    } catch {
-        return false;
-    }
-}, "URL must use HTTPS without embedded credentials");
+export { zodHttpsUrl } from "./zod-url.js";
 export const zodExportBundleInfo = z
     .object({
         fileName: z.string(),
@@ -342,7 +391,24 @@ export const zodLocalizedContentTranslationStatus = z.enum([
     "failed",
     "completed",
 ]);
+export const zodGatheringFieldTranslationSubject = z
+    .object({
+        kind: z.literal("gathering_field"),
+        conversationSlugId: zodSlugId,
+        fieldId: z.uuid(),
+    })
+    .strict();
+export const zodGatheringResponseTranslationSubject = z
+    .object({
+        kind: z.literal("gathering_response"),
+        conversationSlugId: zodSlugId,
+        responseSlugId: zodSlugId,
+        sourceVersion: z.uuid(),
+    })
+    .strict();
 export const zodContentTranslationSubject = z.discriminatedUnion("kind", [
+    zodGatheringFieldTranslationSubject,
+    zodGatheringResponseTranslationSubject,
     z
         .object({
             kind: z.literal("conversation"),
@@ -362,6 +428,7 @@ export const zodContentTranslationSubject = z.discriminatedUnion("kind", [
             kind: z.literal("survey_question"),
             conversationSlugId: zodSlugId,
             questionSlugId: zodSlugId,
+            sourceVersion: z.uuid().optional(),
         })
         .strict(),
     z
@@ -537,25 +604,48 @@ export const zodProjectDisplayedContent = createZodDisplayedContent(
     zodProjectContentVariant,
     zodProjectContentVariant,
 );
-export const zodTitleBodyContentVariant = z
-    .object({
-        title: z.string(),
-        bodyHtml: z.string().optional(),
-    })
-    .strict();
-const zodTranslatedTitleBodyContentVariant = z
-    .object({
-        title: z.string(),
-        bodyHtml: z.string().optional(),
-    })
-    .strict();
+export const zodPrioritizationItemContentVariant = z.strictObject({
+    content: z.string(),
+});
 export const zodLocalizedRankingItemContent = createZodLocalizedContent(
-    zodTitleBodyContentVariant,
-    zodTranslatedTitleBodyContentVariant,
+    zodPrioritizationItemContentVariant,
+    zodPrioritizationItemContentVariant,
 );
 export const zodRankingItemDisplayedContent = createZodDisplayedContent(
-    zodTitleBodyContentVariant,
-    zodTranslatedTitleBodyContentVariant,
+    zodPrioritizationItemContentVariant,
+    zodPrioritizationItemContentVariant,
+);
+export const zodGatheringFieldContentVariant = z
+    .object({ text: z.string() })
+    .strict();
+// Translated display text is not constrained by the original response-input limits.
+export const zodGatheringResponseContentVariant = z
+    .object({
+        answers: z.array(
+            z
+                .object({
+                    fieldId: z.uuid(),
+                    value: z.string(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+export const zodLocalizedGatheringFieldContent = createZodLocalizedContent(
+    zodGatheringFieldContentVariant,
+    zodGatheringFieldContentVariant,
+);
+export const zodLocalizedGatheringResponseContent = createZodLocalizedContent(
+    zodGatheringResponseContentVariant,
+    zodGatheringResponseContentVariant,
+);
+export const zodGatheringFieldDisplayedContent = createZodDisplayedContent(
+    zodGatheringFieldContentVariant,
+    zodGatheringFieldContentVariant,
+);
+export const zodGatheringResponseDisplayedContent = createZodDisplayedContent(
+    zodGatheringResponseContentVariant,
+    zodGatheringResponseContentVariant,
 );
 export const zodConversationDisplayedContent = createZodDisplayedContent(
     zodConversationContentVariant,
@@ -605,26 +695,10 @@ export const zodUsername = z
         message: "Username must not be 'agora_citizen_network'",
     });
 
-export const zodUserMuteAction = z.enum(["mute", "unmute"]);
-export const zodUserMuteItem = z
-    .object({
-        createdAt: zodDateTimeFlexible,
-        username: z.string(),
-    })
-    .strict();
-
 export const zodUserReportExplanation = z
     .string()
     .max(MAX_LENGTH_USER_REPORT_EXPLANATION)
     .optional();
-export const zodUserReportItem = z.object({
-    username: z.string(),
-    reason: zodUserReportReason,
-    explanation: zodUserReportExplanation.optional(),
-    createdAt: zodDateTimeFlexible,
-    id: z.number(),
-});
-
 const zodOpinionRouteTarget = z
     .object({
         type: z.literal("opinion"),
@@ -660,13 +734,6 @@ export const zodRouteTarget = z.discriminatedUnion("type", [
     zodSettingsRouteTarget,
 ]);
 
-export const zodTopicObject = z
-    .object({
-        code: z.string(),
-        name: z.string(),
-    })
-    .strict();
-
 // WARNING: change this together with the below values!
 export const zodNotificationType = z.enum([
     "opinion_vote",
@@ -679,6 +746,7 @@ export const zodNotificationType = z.enum([
     "import_completed",
     "import_failed",
     "security_add_email",
+    "contribution_decision",
 ]);
 
 // Base notification schema with common fields (no message - each type defines its own content)
@@ -856,11 +924,11 @@ export const zodImportInfo = z.object({
 });
 export type ImportInfo = z.infer<typeof zodImportInfo>;
 
-export const zodSurveyQuestionType = z.enum(["choice", "free_text"]);
+export const zodSurveyQuestionType = z.literal("choice");
 
 export const zodSurveyChoiceDisplay = z.enum(["auto", "list", "dropdown"]);
 
-const zodSurveyQuestionChoiceConstraints = z
+export const zodSurveyQuestionConstraints = z
     .object({
         type: z.literal("choice"),
         minSelections: z.number().int().nonnegative().min(1),
@@ -868,56 +936,17 @@ const zodSurveyQuestionChoiceConstraints = z
     })
     .strict();
 
-const zodSurveyQuestionFreeTextRichTextConstraints = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("rich_text").optional().default("rich_text"),
-        minPlainTextLength: z.number().int().nonnegative().optional(),
-        maxPlainTextLength: z.number().int().positive(),
-        maxHtmlLength: z.number().int().positive(),
-    })
-    .strict();
-
-const zodSurveyQuestionFreeTextRichTextConstraintsInput = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("rich_text").optional().default("rich_text"),
-        minPlainTextLength: z
-            .number()
-            .int()
-            .nonnegative()
-            .max(MAX_LENGTH_BODY_HTML)
-            .optional(),
-        maxPlainTextLength: z
-            .number()
-            .int()
-            .positive()
-            .max(MAX_LENGTH_BODY_HTML),
-        maxHtmlLength: z.number().int().positive().max(MAX_LENGTH_BODY_HTML),
-    })
-    .strict();
-
-const zodSurveyQuestionFreeTextIntegerConstraints = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("integer"),
-        minValue: z.number().int().min(1),
-        maxValue: z.number().int().min(1).optional(),
-    })
-    .strict();
-
-export const zodSurveyQuestionConstraints = z.union([
-    zodSurveyQuestionChoiceConstraints,
-    zodSurveyQuestionFreeTextRichTextConstraints,
-    zodSurveyQuestionFreeTextIntegerConstraints,
+// Activity slugs and project-scoped UUIDs share the same participant routes.
+export const zodParticipantSurveyQuestionId = z.union([
+    zodSlugId,
+    z.templateLiteral([z.int().positive(), ":", z.uuid()]),
 ]);
-
+const participantOptionId = z.union([zodSlugId, z.uuid()]);
 export const zodSurveyQuestionOption = z
     .object({
         optionSlugId: zodSlugId.optional(),
         optionText: z.string().min(1).max(MAX_LENGTH_SURVEY_OPTION),
         displayOrder: z.number().int().nonnegative(),
-        allowsText: z.boolean().optional(),
         textChangeIsSemantic: z.boolean().optional(),
     })
     .strict();
@@ -927,7 +956,7 @@ export const zodSurveyQuestionContentVariant = z
         options: z.array(
             z
                 .object({
-                    optionSlugId: zodSlugId,
+                    optionSlugId: participantOptionId,
                     optionText: z.string().min(1).max(MAX_LENGTH_SURVEY_OPTION),
                 })
                 .strict(),
@@ -940,7 +969,7 @@ const zodTranslatedSurveyQuestionContentVariant = z
         options: z.array(
             z
                 .object({
-                    optionSlugId: zodSlugId,
+                    optionSlugId: participantOptionId,
                     optionText: z.string(),
                 })
                 .strict(),
@@ -963,96 +992,45 @@ export const zodSurveyQuestionResultDisplayContent = z
     })
     .strict();
 
-const zodSurveyQuestionBase = z
-    .object({
-        questionSlugId: zodSlugId.optional(),
-        questionText: z.string().min(1).max(MAX_LENGTH_SURVEY_QUESTION),
-        isRequired: z.boolean(),
-        displayOrder: z.number().int().nonnegative(),
-        textChangeIsSemantic: z.boolean().optional(),
-    })
-    .strict();
+const surveyQuestion = z.strictObject({
+    questionSlugId: zodSlugId.optional(),
+    questionText: z.string().min(1).max(MAX_LENGTH_SURVEY_QUESTION),
+    isRequired: z.boolean(),
+    displayOrder: z.number().int().nonnegative(),
+    textChangeIsSemantic: z.boolean().optional(),
+    questionType: zodSurveyQuestionType,
+    constraints: zodSurveyQuestionConstraints,
+    choiceDisplay: zodSurveyChoiceDisplay,
+    isPublicAggregateSuppressionEnabled: z.boolean().optional().default(false),
+    options: z.array(zodSurveyQuestionOption).min(2),
+});
 
-const zodSurveyChoiceQuestionBase = zodSurveyQuestionBase
-    .extend({
-        choiceDisplay: zodSurveyChoiceDisplay,
-        isPublicAggregateSuppressionEnabled: z
-            .boolean()
-            .optional()
-            .default(false),
-        options: z.array(zodSurveyQuestionOption).min(2),
-    })
-    .strict();
-
-const zodSurveyChoiceQuestionConfig = zodSurveyChoiceQuestionBase
-    .extend({
-        questionType: z.literal("choice"),
-        constraints: zodSurveyQuestionChoiceConstraints,
-    })
-    .strict();
-
-const zodSurveyFreeTextQuestionConfig = zodSurveyQuestionBase
-    .extend({
-        questionType: z.literal("free_text"),
-        constraints: z.union([
-            zodSurveyQuestionFreeTextRichTextConstraints,
-            zodSurveyQuestionFreeTextIntegerConstraints,
-        ]),
-    })
-    .strict();
-
-const zodSurveyFreeTextQuestionConfigInput = zodSurveyQuestionBase
-    .extend({
-        questionType: z.literal("free_text"),
-        constraints: z.union([
-            zodSurveyQuestionFreeTextRichTextConstraintsInput,
-            zodSurveyQuestionFreeTextIntegerConstraints,
-        ]),
-    })
-    .strict();
-
-export const zodSurveyQuestionConfig = z
-    .discriminatedUnion("questionType", [
-        zodSurveyChoiceQuestionConfig,
-        zodSurveyFreeTextQuestionConfig,
-    ])
-    .superRefine((value, ctx) => {
-        if (value.questionType !== value.constraints.type) {
+export const zodSurveyQuestionConfig = surveyQuestion.superRefine(
+    (value, ctx) => {
+        const optionSlugIds = value.options
+            .map((option) => option.optionSlugId)
+            .filter(
+                (optionSlugId): optionSlugId is string =>
+                    optionSlugId !== undefined,
+            );
+        if (new Set(optionSlugIds).size !== optionSlugIds.length) {
             ctx.addIssue({
                 code: "custom",
-                path: ["constraints", "type"],
+                path: ["options"],
             });
         }
 
-        if (value.questionType !== "free_text") {
-            const optionSlugIds = value.options
-                .map((option) => option.optionSlugId)
-                .filter(
-                    (optionSlugId): optionSlugId is string =>
-                        optionSlugId !== undefined,
-                );
-            if (new Set(optionSlugIds).size !== optionSlugIds.length) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["options"],
-                });
-            }
-
-            const optionDisplayOrders = value.options.map(
-                (option) => option.displayOrder,
-            );
-            if (
-                new Set(optionDisplayOrders).size !== optionDisplayOrders.length
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["options"],
-                });
-            }
+        const optionDisplayOrders = value.options.map(
+            (option) => option.displayOrder,
+        );
+        if (new Set(optionDisplayOrders).size !== optionDisplayOrders.length) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["options"],
+            });
         }
 
         if (
-            value.constraints.type === "choice" &&
             value.constraints.maxSelections !== undefined &&
             value.constraints.maxSelections < value.constraints.minSelections
         ) {
@@ -1062,55 +1040,31 @@ export const zodSurveyQuestionConfig = z
             });
         }
 
-        if (value.questionType === "choice") {
-            if (value.constraints.minSelections > value.options.length) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "minSelections"],
-                });
-            }
-
-            if (
-                value.constraints.maxSelections !== undefined &&
-                value.constraints.maxSelections > value.options.length
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "maxSelections"],
-                });
-            }
+        if (value.constraints.minSelections > value.options.length) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["constraints", "minSelections"],
+            });
         }
 
-        if (value.constraints.type === "free_text") {
-            if (value.constraints.inputMode === "integer") {
-                if (
-                    value.constraints.maxValue !== undefined &&
-                    value.constraints.maxValue < value.constraints.minValue
-                ) {
-                    ctx.addIssue({
-                        code: "custom",
-                        path: ["constraints", "maxValue"],
-                    });
-                }
-            } else if (
-                value.constraints.minPlainTextLength !== undefined &&
-                value.constraints.minPlainTextLength >
-                    value.constraints.maxPlainTextLength
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "minPlainTextLength"],
-                });
-            }
+        if (
+            value.constraints.maxSelections !== undefined &&
+            value.constraints.maxSelections > value.options.length
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["constraints", "maxSelections"],
+            });
         }
-    });
+    },
+);
 
 export const zodSurveyConfig = z
     .object({
-        isOptional: z.boolean().optional().default(false),
         questions: z.array(zodSurveyQuestionConfig),
     })
-    .strict()
+    // Stored drafts may still contain the retired whole-survey setting.
+    // Discard it without changing the saved questions.
     .superRefine((value, ctx) => {
         const questionSlugIds = value.questions
             .map((question) => question.questionSlugId)
@@ -1138,20 +1092,7 @@ export const zodSurveyConfig = z
         }
     });
 
-const zodSurveyQuestionConfigInput = z
-    .discriminatedUnion("questionType", [
-        zodSurveyChoiceQuestionConfig,
-        zodSurveyFreeTextQuestionConfigInput,
-    ])
-    .refine((value) => zodSurveyQuestionConfig.safeParse(value).success);
-
-export const zodSurveyConfigInput = z
-    .object({
-        isOptional: z.boolean().optional().default(false),
-        questions: z.array(zodSurveyQuestionConfigInput),
-    })
-    .strict()
-    .refine((value) => zodSurveyConfig.safeParse(value).success);
+export const zodSurveyConfigInput = zodSurveyConfig;
 
 export const zodSurveyGateStatus = z.enum([
     "no_survey",
@@ -1173,7 +1114,6 @@ export const zodSurveyAggregateSuppressionReason = z.enum([
 export const zodSurveyGateSummary = z
     .object({
         hasSurvey: z.boolean(),
-        isOptional: z.boolean(),
         canParticipate: z.boolean(),
         status: zodSurveyGateStatus,
     })
@@ -1182,14 +1122,16 @@ export const zodSurveyGateSummary = z
 export const zodSurveyAggregateRow = z
     .object({
         scope: zodSurveyAggregateScope,
+        surveyScope: z.enum(["project", "activity"]).optional(),
         clusterId: z.string(),
         clusterLabel: z.string(),
-        questionId: zodSlugId,
+        questionId: z.union([zodSlugId, z.uuid()]),
         questionType: zodSurveyQuestionType,
         question: z.string(),
-        optionId: zodSlugId,
+        optionId: z.union([zodSlugId, z.uuid()]),
         option: z.string(),
         count: z.number().int().nonnegative().optional(),
+        respondentCount: z.number().int().nonnegative().optional(),
         percentage: z.number().min(0).max(100).optional(),
         isSuppressed: z.boolean(),
         isPublicAggregateSuppressionEnabled: z
@@ -1210,82 +1152,20 @@ export const zodSurveyCompletionCounts = z
     })
     .strict();
 
-const zodSurveyOptionText = z
-    .object({
-        textValueHtml: z.string().max(MAX_BYTES_SURVEY_OPTION_HTML),
-    })
-    .strict();
-
-const zodSurveyChoiceAnswer = z
-    .object({
-        optionSlugIds: z.array(zodSlugId),
-        optionTextValues: z
-            .record(
-                zodSlugId,
-                z
-                    .union([
-                        z.string().max(MAX_BYTES_SURVEY_OPTION_TEXT),
-                        zodSurveyOptionText,
-                    ])
-                    .refine(isSurveyOptionTextWithinLimit),
-            )
-            .optional(),
-    })
-    .strict()
-    .extend({ questionType: z.literal("choice") })
-    .strict()
-    .superRefine((answer, ctx) => {
-        const selectedOptionSlugIds = new Set(answer.optionSlugIds);
-        if (selectedOptionSlugIds.size !== answer.optionSlugIds.length) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["optionSlugIds"],
-                message: "Choice selections must be unique",
-            });
-        }
-        for (const optionSlugId of Object.keys(answer.optionTextValues ?? {})) {
-            if (!selectedOptionSlugIds.has(optionSlugId)) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["optionTextValues", optionSlugId],
-                    message: "Text must belong to a selected option",
-                });
-            }
-        }
-    });
-
-const zodSurveyFreeTextAnswerDraft = z
-    .object({
-        questionType: z.literal("free_text"),
-        textValueHtml: z.string().max(MAX_LENGTH_BODY_HTML),
-        textValuePlainText: z.string(),
-    })
-    .strict();
-
-export const zodSurveyAnswerDraft = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceAnswer.safeExtend({
-        optionTextValues: z
-            .record(
-                zodSlugId,
-                zodSurveyOptionText.refine(isSurveyOptionTextWithinLimit),
-            )
-            .optional(),
-    }),
-    zodSurveyFreeTextAnswerDraft,
-]);
-
-export const zodSurveyAnswerSubmission = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceAnswer,
-    z
-        .object({
-            questionType: z.literal("free_text"),
-            textValueHtml: z.string().max(MAX_LENGTH_BODY_HTML),
-        })
-        .strict(),
-]);
+export const zodSurveyAnswerSubmission = z.strictObject({
+    questionType: zodSurveyQuestionType,
+    optionSlugIds: z
+        .array(participantOptionId)
+        .refine(
+            (ids) => new Set(ids).size === ids.length,
+            "Choice selections must be unique",
+        ),
+});
+export const zodSurveyAnswerDraft = zodSurveyAnswerSubmission;
 
 const zodSurveyQuestionFormItemFields = {
-    questionSlugId: zodSlugId,
+    questionSlugId: zodParticipantSurveyQuestionId,
+    scope: z.enum(["project", "activity"]).optional(),
     currentAnswer: zodSurveyAnswerDraft.optional(),
     isPassed: z.boolean(),
     isMissingRequired: z.boolean(),
@@ -1295,21 +1175,18 @@ const zodSurveyQuestionFormItemFields = {
     answeredQuestionSemanticVersion: z.number().int().positive().optional(),
 } satisfies z.ZodRawShape;
 
-export const zodSurveyQuestionFormItem = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceQuestionConfig
-        .extend({
-            ...zodSurveyQuestionFormItemFields,
-            options: z
-                .array(
-                    zodSurveyQuestionOption.extend({ optionSlugId: zodSlugId }),
-                )
-                .min(2),
-        })
-        .strict(),
-    zodSurveyFreeTextQuestionConfig
-        .extend(zodSurveyQuestionFormItemFields)
-        .strict(),
-]);
+export const zodSurveyQuestionFormItem = surveyQuestion
+    .extend({
+        ...zodSurveyQuestionFormItemFields,
+        options: z
+            .array(
+                zodSurveyQuestionOption.extend({
+                    optionSlugId: participantOptionId,
+                }),
+            )
+            .min(2),
+    })
+    .strict();
 
 export const zodSurveyRouteResolution = z.discriminatedUnion("kind", [
     z
@@ -1320,7 +1197,7 @@ export const zodSurveyRouteResolution = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("question"),
-            questionSlugId: zodSlugId,
+            questionSlugId: zodParticipantSurveyQuestionId,
         })
         .strict(),
     z
@@ -1380,28 +1257,58 @@ const zodConversationMetadataBase = z
         isEdited: z.boolean(),
         organization: zodOrganization.optional(),
         moderation: zodConversationModerationProperties,
-        requiresEventTicket: zodEventSlug.optional(),
         externalSourceConfig: zodExternalSourceConfig.nullable(),
         importInfo: zodImportInfo.optional(),
         projectContext: zodConversationProjectContext.optional(),
     })
     .strict();
+export const zodComparisonCloseSelectionVersion = z
+    .object({
+        closeId: z.number().int().positive(),
+        selectionRevision: z.number().int().nonnegative(),
+    })
+    .strict();
+
 export const zodConversationMetadata = z.discriminatedUnion(
     "conversationType",
     [
         zodConversationMetadataBase
+            .extend(zodGatheringConversationTypeConfig.shape)
             .extend({
-                conversationType: z.literal("polis"),
-                votingPresentation: zodPolisVotingPresentation,
+                participantStatements: zodUnsupportedParticipantStatements,
+                responseCount: zodCount,
             })
             .strict(),
         zodConversationMetadataBase
             .extend({
-                conversationType: z.literal("ranking"),
-                rankingMode: zodRankingMode,
-                rankingStatsSnapshotId: z.number().int().positive().optional(),
+                conversationType: z.literal("polis"),
+                votingPresentation: zodPolisVotingPresentation,
+                participantStatements: zodSupportedParticipantStatements,
             })
             .strict(),
+        z.discriminatedUnion("prioritizationType", [
+            zodConversationMetadataBase
+                .extend(zodRankingConversationTypeConfig.shape)
+                .extend({
+                    participantStatements: zodSupportedParticipantStatements,
+                    rankingStatsSnapshotId: z
+                        .number()
+                        .int()
+                        .positive()
+                        .optional(),
+                    comparisonCloseSelectionVersion:
+                        zodComparisonCloseSelectionVersion.optional(),
+                })
+                .strict(),
+            zodConversationMetadataBase
+                .extend(zodQvConversationTypeConfig.shape)
+                .extend({
+                    participantStatements: zodUnsupportedParticipantStatements,
+                    qvStatsRevision: z.number().int().nonnegative().optional(),
+                    qvGeneration: z.number().int().nonnegative().optional(),
+                })
+                .strict(),
+        ]),
     ],
 );
 const zodConversationMetadataWithIdBase = z
@@ -1434,7 +1341,6 @@ const zodConversationMetadataWithIdBase = z
         isEdited: z.boolean(),
         organization: zodOrganization.optional(),
         moderation: zodConversationModerationProperties,
-        requiresEventTicket: zodEventSlug.optional(),
         externalSourceConfig: zodExternalSourceConfig.nullable(),
         importInfo: z
             .object({
@@ -1453,18 +1359,42 @@ export const zodConversationMetadataWithId = z.discriminatedUnion(
     "conversationType",
     [
         zodConversationMetadataWithIdBase
+            .extend(zodGatheringConversationTypeConfig.shape)
             .extend({
-                conversationType: z.literal("polis"),
-                votingPresentation: zodPolisVotingPresentation,
+                participantStatements: zodUnsupportedParticipantStatements,
+                responseCount: zodCount,
             })
             .strict(),
         zodConversationMetadataWithIdBase
             .extend({
-                conversationType: z.literal("ranking"),
-                rankingMode: zodRankingMode,
-                rankingStatsSnapshotId: z.number().int().positive().optional(),
+                conversationType: z.literal("polis"),
+                votingPresentation: zodPolisVotingPresentation,
+                participantStatements: zodSupportedParticipantStatements,
             })
             .strict(),
+        z.discriminatedUnion("prioritizationType", [
+            zodConversationMetadataWithIdBase
+                .extend(zodRankingConversationTypeConfig.shape)
+                .extend({
+                    participantStatements: zodSupportedParticipantStatements,
+                    rankingStatsSnapshotId: z
+                        .number()
+                        .int()
+                        .positive()
+                        .optional(),
+                    comparisonCloseSelectionVersion:
+                        zodComparisonCloseSelectionVersion.optional(),
+                })
+                .strict(),
+            zodConversationMetadataWithIdBase
+                .extend(zodQvConversationTypeConfig.shape)
+                .extend({
+                    participantStatements: zodUnsupportedParticipantStatements,
+                    qvStatsRevision: z.number().int().nonnegative().optional(),
+                    qvGeneration: z.number().int().nonnegative().optional(),
+                })
+                .strict(),
+        ]),
     ],
 );
 export const zodPolisKey = z.enum(["0", "1", "2", "3", "4", "5"]);
@@ -1564,6 +1494,7 @@ export const zodOpinionItem = z
             .object({
                 editing: zodOpinionEditingAvailability,
                 canDelete: z.boolean(),
+                canModerate: z.boolean(),
             })
             .strict()
             .optional(),
@@ -1657,6 +1588,9 @@ export const zodConversationCapabilities = z
     .object({
         canEdit: z.boolean(),
         canDelete: z.boolean(),
+        canModerate: z.boolean(),
+        canClose: z.boolean(),
+        canReopen: z.boolean(),
     })
     .strict();
 export type ConversationCapabilities = z.infer<
@@ -1964,161 +1898,6 @@ export const zodCountryCodeEnum = z.enum([
     "ZWE",
 ]);
 
-export const zodSupportedCountryCallingCode = z.enum([
-    "297",
-    "5993",
-    "1",
-    "299",
-    "590",
-    "596",
-    "599",
-    "508",
-    "1721",
-    "1284",
-    "1340",
-    "374",
-    "995",
-    "972",
-    "81",
-    "82",
-    "65",
-    "886",
-    "35818",
-    "355",
-    "376",
-    "43",
-    "375",
-    "32",
-    "387",
-    "359",
-    "385",
-    "420",
-    "45",
-    "372",
-    "298",
-    "358",
-    "33",
-    "49",
-    "350",
-    "30",
-    "441481",
-    "3906698",
-    "36",
-    "354",
-    "353",
-    "441624",
-    "39",
-    "441534",
-    "383",
-    "371",
-    "423",
-    "370",
-    "352",
-    "356",
-    "373",
-    "377",
-    "382",
-    "31",
-    "389",
-    "47",
-    "48",
-    "351",
-    "40",
-    "378",
-    "381",
-    "421",
-    "386",
-    "34",
-    "4779",
-    "46",
-    "41",
-    "90",
-    "380",
-    "44",
-    "38",
-    "262",
-    "1684",
-    "61",
-    "5999",
-    "689",
-    "687",
-    "64",
-    "971",
-    "260",
-    "962",
-    "967",
-    "963",
-    "961",
-    "7",
-    "91",
-    "20",
-    "63",
-    "966",
-    "880",
-    "212",
-    "57",
-    "213",
-    "55",
-    "27",
-    "256",
-    "977",
-    "51",
-    "86",
-    "54",
-    "855",
-    "216",
-    "221",
-    "60",
-    "84",
-    "225",
-    "66",
-    "98",
-    "56",
-    "852",
-    "252",
-    "218",
-    "593",
-    "974",
-    "509",
-    "968",
-    "224",
-    "970",
-    "227",
-    "93",
-    "243",
-    "249",
-    "254",
-    "211",
-    "257",
-    "223",
-    "234",
-    "226",
-    "229",
-    "964",
-    "92",
-    "996",
-    "998",
-    "95",
-    "94",
-    "250",
-    "236",
-    "237",
-    "62",
-    "255",
-    "258",
-    "58",
-    "502",
-    "52",
-    "251",
-    "992",
-    "235",
-    "246",
-    "240",
-    "675",
-    "245",
-    "242",
-]);
-
 const zodCredentials = z.object({
     email: z.string().nullable(),
     phone: z
@@ -2136,12 +1915,12 @@ const zodCredentials = z.object({
 });
 
 const zodNullCredentials = z.object({
-    email: z.literal(null),
-    phone: z.literal(null),
-    rarimo: z.literal(null),
+    email: z.null(),
+    phone: z.null(),
+    rarimo: z.null(),
 });
 
-const zodIsKnownTrueLoginStatus = z
+export const zodKnownDeviceLoginStatus = z
     .object({
         isKnown: z.literal(true),
         isRegistered: z.boolean(),
@@ -2160,12 +1939,12 @@ const zodIsKnownFalseLoginStatus = z.object({
 
 export const zodGetDeviceStatusResponse = z.discriminatedUnion("isKnown", [
     zodIsKnownFalseLoginStatus,
-    zodIsKnownTrueLoginStatus,
+    zodKnownDeviceLoginStatus,
 ]);
 
 export const zodDeviceLoginStatus = z.discriminatedUnion("isKnown", [
     zodIsKnownFalseLoginStatus,
-    zodIsKnownTrueLoginStatus, // Include userId so frontend can watch for user identity changes
+    zodKnownDeviceLoginStatus, // Include userId so frontend can watch for user identity changes
 ]);
 
 export const zodLanguagePreferences = z
@@ -2239,8 +2018,8 @@ export type LocalizedProjectContent = z.infer<
 export type ProjectDisplayedContent = z.infer<
     typeof zodProjectDisplayedContent
 >;
-export type TitleBodyContentVariant = z.infer<
-    typeof zodTitleBodyContentVariant
+export type PrioritizationItemContentVariant = z.infer<
+    typeof zodPrioritizationItemContentVariant
 >;
 export type LocalizedRankingItemContent = z.infer<
     typeof zodLocalizedRankingItemContent
@@ -2292,9 +2071,6 @@ export type SurveyQuestionConfig = z.infer<typeof zodSurveyQuestionConfig>;
 export type SurveyConfig = z.infer<typeof zodSurveyConfig>;
 export type SurveyAnswerDraft = z.infer<typeof zodSurveyAnswerDraft>;
 export type SurveyAnswerSubmission = z.infer<typeof zodSurveyAnswerSubmission>;
-export type SurveyAnswerClientSubmission =
-    | Extract<SurveyAnswerDraft, { questionType: "choice" }>
-    | Extract<SurveyAnswerSubmission, { questionType: "free_text" }>;
 export type SurveyGateStatus = z.infer<typeof zodSurveyGateStatus>;
 export type SurveyResultsAccessLevel = z.infer<
     typeof zodSurveyResultsAccessLevel
@@ -2313,7 +2089,6 @@ export type CountryCodeEnum = z.infer<typeof zodCountryCodeEnum>;
 export type ModerationReason = z.infer<typeof zodModerationReason>;
 export type UserReportReason = z.infer<typeof zodUserReportReason>;
 export type UserReportExplanation = z.infer<typeof zodUserReportExplanation>;
-export type UserReportItem = z.infer<typeof zodUserReportItem>;
 export type ConversationModerationAction = z.infer<
     typeof zodConversationModerationAction
 >;
@@ -2326,8 +2101,6 @@ export type ConversationModerationProperties = z.infer<
 export type OpinionModerationProperties = z.infer<
     typeof zodOpinionModerationProperties
 >;
-export type UserMuteAction = z.infer<typeof zodUserMuteAction>;
-export type UserMuteItem = z.infer<typeof zodUserMuteItem>;
 export type Username = z.infer<typeof zodUsername>;
 export type NotificationItem = z.infer<typeof zodNotificationItem>;
 export type RegularNotificationItem = z.infer<
@@ -2358,13 +2131,13 @@ export type SupportedCountryCallingCode = z.infer<
 >;
 export type OrganizationProperties = z.infer<typeof zodOrganization>;
 export type DeviceLoginStatus = z.infer<typeof zodDeviceLoginStatus>;
+export type KnownDeviceLoginStatus = z.infer<typeof zodKnownDeviceLoginStatus>;
 export type DeviceLoginStatusExtended = z.infer<
     typeof zodGetDeviceStatusResponse
 >;
 export type DeviceIsKnownTrueLoginStatus = z.infer<
-    typeof zodIsKnownTrueLoginStatus
+    typeof zodKnownDeviceLoginStatus
 >;
-export type ZodTopicObject = z.infer<typeof zodTopicObject>;
 export type FeedSortAlgorithm = z.infer<typeof zodFeedSortAlgorithm>;
 export type LanguagePreferences = z.infer<typeof zodLanguagePreferences>;
 export type LinkType = z.infer<typeof zodLinkType>;
@@ -2389,7 +2162,6 @@ export type ConversationMultilingualSetting = z.infer<
 export type ConversationEffectiveMultilingualSetting = z.infer<
     typeof zodConversationEffectiveMultilingualSetting
 >;
-export type EventSlug = z.infer<typeof zodEventSlug>;
 export type ExportStatus = z.infer<typeof zodExportStatus>;
 export type ExportFailureReason = z.infer<typeof zodExportFailureReason>;
 export type ImportFailureReason = z.infer<typeof zodImportFailureReason>;
@@ -2433,33 +2205,33 @@ export type GrantablePremiumFeature = z.infer<
     typeof zodGrantablePremiumFeature
 >;
 
-// MaxDiff (Best-Worst Scaling) types
-const zodMaxdiffEntityId = z
+// Comparison answers shared by BWS and binary pairwise.
+const zodComparisonEntityId = z
     .string()
     .min(1)
     .refine((id) => id.trim() === id, {
         message:
-            "MaxDiff entity IDs must not have leading or trailing whitespace",
+            "Comparison entity IDs must not have leading or trailing whitespace",
     });
 
-const zodMaxdiffCandidateSet = z
-    .array(zodMaxdiffEntityId)
+const zodComparisonCandidateSet = z
+    .array(zodComparisonEntityId)
     .min(2)
     .superRefine((candidateSet, ctx) => {
         if (new Set(candidateSet).size !== candidateSet.length) {
             ctx.addIssue({
                 code: "custom",
                 message:
-                    "MaxDiff candidate set must not contain duplicate items",
+                    "Comparison candidate set must not contain duplicate items",
             });
         }
     });
 
-export const zodMaxdiffComparison = z
+export const zodComparisonAnswer = z
     .object({
-        best: zodMaxdiffEntityId,
-        worst: zodMaxdiffEntityId,
-        set: zodMaxdiffCandidateSet,
+        best: zodComparisonEntityId,
+        worst: zodComparisonEntityId,
+        set: zodComparisonCandidateSet,
     })
     .strict()
     .superRefine((comparison, ctx) => {
@@ -2467,25 +2239,25 @@ export const zodMaxdiffComparison = z
             ctx.addIssue({
                 code: "custom",
                 path: ["worst"],
-                message: "MaxDiff best and worst choices must be different",
+                message: "Comparison best and worst choices must be different",
             });
         }
         if (!comparison.set.includes(comparison.best)) {
             ctx.addIssue({
                 code: "custom",
                 path: ["best"],
-                message: "MaxDiff best choice must be in the candidate set",
+                message: "Comparison best choice must be in the candidate set",
             });
         }
         if (!comparison.set.includes(comparison.worst)) {
             ctx.addIssue({
                 code: "custom",
                 path: ["worst"],
-                message: "MaxDiff worst choice must be in the candidate set",
+                message: "Comparison worst choice must be in the candidate set",
             });
         }
     });
-export type MaxDiffComparison = z.infer<typeof zodMaxdiffComparison>;
+export type ComparisonAnswer = z.infer<typeof zodComparisonAnswer>;
 
 // Pairwise comparison types
 export const zodPairwiseComparison = z
@@ -2505,20 +2277,22 @@ export const zodPairwiseComparison = z
     );
 export type PairwiseComparison = z.infer<typeof zodPairwiseComparison>;
 
-export const zodMaxdiffState = z.object({
+export const zodComparisonSessionState = z.object({
     ranking: z.array(z.string()).nullable(),
-    comparisons: z.array(zodMaxdiffComparison),
+    comparisons: z.array(zodComparisonAnswer),
     isComplete: z.boolean(),
 });
-export type MaxDiffState = z.infer<typeof zodMaxdiffState>;
+export type ComparisonSessionState = z.infer<typeof zodComparisonSessionState>;
 
-export const zodMaxdiffLifecycleStatus = z.enum([
+export const zodRankingItemLifecycleStatus = z.enum([
     "active",
     "completed",
     "in_progress",
     "canceled",
 ]);
-export type MaxdiffLifecycleStatus = z.infer<typeof zodMaxdiffLifecycleStatus>;
+export type RankingItemLifecycleStatus = z.infer<
+    typeof zodRankingItemLifecycleStatus
+>;
 
 // Ranking score output (stored in ranking_score.scores JSONB)
 export const zodSolidagoEntityScore = z.object({

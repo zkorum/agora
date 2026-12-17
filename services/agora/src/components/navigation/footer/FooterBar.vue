@@ -79,12 +79,6 @@ const bottomIconList: BottomIcon[] = [
     route: "/",
   },
   {
-    name: t("explore"),
-    standard: navigationIcons.explore.standard,
-    filled: navigationIcons.explore.filled,
-    route: "/topics/",
-  },
-  {
     name: t("dings"),
     standard: navigationIcons.notification.standard,
     filled: navigationIcons.notification.filled,

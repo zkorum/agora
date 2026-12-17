@@ -8,7 +8,8 @@
       />
     </Teleport>
 
-    <div v-if="isNarrowScreen" class="narrow-screen-message">
+    <CommunityResultsRestricted v-if="resultsRestricted" />
+    <div v-else-if="isNarrowScreen" class="narrow-screen-message">
       <div class="narrow-screen-content">
         <q-icon name="mdi-monitor" size="3rem" color="grey-6" />
         <h2 class="narrow-title">{{ t("narrowScreenTitle") }}</h2>
@@ -95,6 +96,7 @@
 <script setup lang="ts">
 import { useQuasar } from "quasar";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
+import CommunityResultsRestricted from "src/components/post/CommunityResultsRestricted.vue";
 import AnalysisReport from "src/components/post/report/AnalysisReport.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import ZKButton from "src/components/ui-library/ZKButton.vue";
@@ -146,6 +148,7 @@ const {
   allItems,
   reportSurveyRows,
   showSurveyToggle,
+  resultsRestricted,
   hasData,
   analysisReportRef,
   itemsPerPage,

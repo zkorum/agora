@@ -31,15 +31,11 @@ const api = vi.hoisted(() => ({
         typeof useBackendContentTranslationApi
       >["fetchConversationContent"]
     >(),
-  ensureParticipationAuthState: vi.fn(),
   showNotifyMessage: vi.fn(),
 }));
 
 vi.mock("src/utils/api/contentTranslation/contentTranslation", () => ({
   useBackendContentTranslationApi: () => api,
-}));
-vi.mock("src/utils/api/auth", () => ({
-  useBackendAuthApi: () => api,
 }));
 vi.mock("src/utils/ui/notify", () => ({ useNotify: () => api }));
 vi.mock("src/composables/ui/useComponentI18n", () => ({
@@ -197,7 +193,8 @@ describe("statement translation completion", () => {
       expect(flow.displayedOpinion.value).toBe("Hello opinion1");
       expect(api.requestContentTranslation).toHaveBeenCalledTimes(2);
       expect(api.requestContentTranslation).toHaveBeenLastCalledWith(
-        expect.objectContaining({ requestMode: "read_existing" })
+        expect.objectContaining({ requestMode: "read_existing" }),
+        expect.any(AbortSignal)
       );
       expect(api.showNotifyMessage).not.toHaveBeenCalled();
     }
@@ -287,7 +284,8 @@ describe("statement translation completion", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(flow.displayedOpinion.value).toBe("Hello opinion1");
     expect(api.requestContentTranslation).toHaveBeenLastCalledWith(
-      expect.objectContaining({ requestMode: "read_existing" })
+      expect.objectContaining({ requestMode: "read_existing" }),
+      expect.any(AbortSignal)
     );
   });
 
@@ -325,7 +323,8 @@ describe("statement translation completion", () => {
     expect(flow.displayedOpinion.value).toBe("Hello opinion1");
     expect(contentTranslationSubscriptions.topics.value).toEqual([]);
     expect(api.requestContentTranslation).toHaveBeenLastCalledWith(
-      expect.objectContaining({ requestMode: "read_existing" })
+      expect.objectContaining({ requestMode: "read_existing" }),
+      expect.any(AbortSignal)
     );
   });
 
@@ -367,6 +366,7 @@ describe("conversation translation completion", () => {
   it("uses read-only recovery after completion during a queue request", async () => {
     const conversationData: ExtendedConversationDisplayData = {
       metadata: {
+        participantStatements: { supported: true, enabled: true },
         conversationSlugId,
         conversationType: "polis",
         votingPresentation: "list",
@@ -416,6 +416,7 @@ describe("conversation translation completion", () => {
         conversationCapabilities: {
           canEdit: false,
           canDelete: false,
+          canModerate: false, canClose: false, canReopen: false,
         },
       },
     };

@@ -4,6 +4,11 @@
       ref="editor"
       v-model="opinions"
       :existing-opinions="existingOpinions"
+      :validation-mode="
+        suggestionContext.conversationType === 'prioritizing'
+          ? 'ranking_item'
+          : 'opinion'
+      "
       :disabled="disabled"
     >
       <template #actions>
@@ -35,7 +40,7 @@
       @edit-conversation="emit('editConversation', $event)"
     />
     <TurnstileChallenge
-      v-if="isAiSuggestionsEnabled && !disabled"
+      v-if="isAiSuggestionsEnabled && isLoggedIn && !disabled"
       ref="suggestionChallenge"
       :action="SEED_SUGGESTIONS_TURNSTILE_ACTION"
     />
@@ -101,7 +106,8 @@ watch([userId, isLoggedIn], reset, { flush: "sync" });
 const canRequestSuggestions = computed(
   () =>
     canGenerate.value &&
-    (processEnv.VITE_TURNSTILE_SITE_KEY === undefined ||
+    (!isLoggedIn.value ||
+      processEnv.VITE_TURNSTILE_SITE_KEY === undefined ||
       suggestionChallenge.value?.hasToken === true)
 );
 const isSuggestionsBoxVisible = computed(

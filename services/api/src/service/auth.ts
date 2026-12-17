@@ -7,11 +7,17 @@ import {
 } from "@/crypto.js";
 import { determineAuthType } from "./auth/core/stateHelpers.js";
 import {
+    deliverLocalCode,
+    isWorkshopDestination,
+    localEmailCode,
+    localPhoneCode,
+} from "../runtimeProviders.js";
+import {
     checkEmailDeliverability,
     type ReacherIsReachable,
 } from "@/service/emailVerification.js";
 import type { AxiosInstance } from "axios";
-import type { CredentialAuthState, AuthResult } from "./auth/core/types.js";
+import type { AuthResult } from "./auth/core/types.js";
 import {
     authAttemptPhoneTable,
     authAttemptEmailTable,
@@ -25,7 +31,10 @@ import {
     userDisplayLanguageTable,
     userSpokenLanguagesTable,
 } from "@/shared-backend/schema.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type {
     AuthenticateRequestBody,
@@ -60,10 +69,13 @@ import * as authUtilService from "@/service/authUtil.js";
 import { z } from "zod";
 import { isPhoneNumberTypeSupported } from "@/shared-app-api/phone.js";
 import { base64Decode, base64Encode } from "@/shared-app-api/base64.js";
-import { mergeGuestIntoVerifiedUser } from "./merge.js";
+import { beginGuestSignIn } from "./guestSignIn.js";
 import { sendOtpEmail } from "./email.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import { startHardAuthSession } from "./authSession.js";
+import {
+    type HardAuthSessionTransition,
+    startHardAuthSession,
+} from "./authSession.js";
 import { ensureAddEmailSecurityNotification } from "./notification.js";
 import { decideDestinationWrongGuess } from "./auth/otpPolicy.js";
 import { randomInt } from "node:crypto";
@@ -71,6 +83,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isBlockedPhoneNumber } from "./blockedPhoneNumber.js";
 import type { PhoneSmsBudget } from "./phoneSmsBudget.js";
 import { logApiError } from "@/logging/privacy.js";
+import {
+    dependencyCall,
+    identifyFailure,
+} from "@/shared-backend/dependencyDiagnostics.js";
+import { provisionSignup } from "./signup.js";
 
 const OTP_DESTINATION_STREAK_RESET_MS = 24 * 60 * 60 * 1000;
 
@@ -227,7 +244,105 @@ function buildTooManyWrongGuessResponse(nextCodeSoonestTime: Date): {
     };
 }
 
+// The ordinary challenge proves control of its destination. Settings additionally
+// requires its original owner to still control this active, registered device.
+async function attachVerifiedCredential({
+    tx,
+    didWrite,
+    userId,
+    challengeOwner,
+    challengeType,
+    credential,
+}: {
+    tx: PostgresTransaction;
+    didWrite: string;
+    userId: string;
+    challengeOwner: string;
+    challengeType: AuthenticateType;
+    credential:
+        | {
+              method: "email";
+              email: string;
+              emailReachability: ReacherIsReachable | null;
+          }
+        | {
+              method: "phone";
+              phoneHash: string;
+              pepperVersion: number;
+              countryCallingCode: string;
+              phoneCountryCode: CountryCode | null;
+              lastTwoDigits: number;
+          };
+}): Promise<VerifyOtp200> {
+    if (challengeOwner !== userId || challengeType !== "register")
+        return { success: false, reason: "verification_failed" };
+    await tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .for("no key update");
+    await tx
+        .select({ did: deviceTable.didWrite })
+        .from(deviceTable)
+        .where(
+            and(
+                eq(deviceTable.didWrite, didWrite),
+                eq(deviceTable.userId, userId),
+            ),
+        )
+        .for("update");
+    const status = await authUtilService.getDeviceStatus({
+        db: tx,
+        didWrite,
+        now: nowZeroMs(),
+    });
+    if (!status.isLoggedIn || !status.isRegistered || status.userId !== userId)
+        throw httpErrors.unauthorized();
+    if (status.credentials[credential.method] !== null)
+        return { success: false, reason: "already_has_credential" };
+    let inserted: { id: number }[];
+    if (credential.method === "email") {
+        inserted = await tx
+            .insert(emailTable)
+            .values({
+                email: credential.email,
+                emailReachability: credential.emailReachability,
+                userId,
+                type: "primary",
+            })
+            .onConflictDoNothing()
+            .returning({ id: emailTable.id });
+    } else {
+        const {
+            phoneHash,
+            pepperVersion,
+            countryCallingCode,
+            phoneCountryCode,
+            lastTwoDigits,
+        } = credential;
+        inserted = await tx
+            .insert(phoneTable)
+            .values({
+                userId,
+                phoneHash,
+                pepperVersion,
+                countryCallingCode,
+                phoneCountryCode,
+                lastTwoDigits,
+            })
+            .onConflictDoNothing()
+            .returning({ id: phoneTable.id });
+        if (inserted.length)
+            await ensureAddEmailSecurityNotification({ db: tx, userId });
+    }
+    return inserted.length
+        ? { success: true, userId, accountMerged: false }
+        : { success: false, reason: "verification_failed" };
+}
+
 async function finalizeVerifiedPhoneOtp({
+    attachmentUserId,
+    signupAttemptId,
     db,
     didWrite,
     resultOtp,
@@ -238,6 +353,8 @@ async function finalizeVerifiedPhoneOtp({
     sessionLifetimeDays,
     currentDisplayLanguage,
 }: {
+    attachmentUserId?: string;
+    signupAttemptId?: string;
     db: PostgresDatabase;
     didWrite: string;
     resultOtp: {
@@ -275,6 +392,8 @@ async function finalizeVerifiedPhoneOtp({
                 and(
                     eq(authAttemptPhoneTable.didWrite, didWrite),
                     eq(authAttemptPhoneTable.phoneHash, resultOtp.phoneHash),
+                    eq(authAttemptPhoneTable.userId, resultOtp.userId),
+                    eq(authAttemptPhoneTable.type, resultOtp.authType),
                     eq(authAttemptPhoneTable.code, resultOtp.code),
                     eq(authAttemptPhoneTable.codeExpiry, resultOtp.codeExpiry),
                     gt(authAttemptPhoneTable.codeExpiry, now),
@@ -302,6 +421,26 @@ async function finalizeVerifiedPhoneOtp({
             now,
         });
 
+        if (attachmentUserId !== undefined) {
+            return await attachVerifiedCredential({
+                tx,
+                didWrite,
+                userId: attachmentUserId,
+                challengeOwner: resultOtp.userId,
+                challengeType: resultOtp.authType,
+                credential: {
+                    method: "phone",
+                    phoneHash: resultOtp.phoneHash,
+                    pepperVersion: resultOtp.pepperVersion,
+                    phoneCountryCode: resultOtp.phoneCountryCode,
+                    countryCallingCode: resultOtp.countryCallingCode,
+                    lastTwoDigits: resultOtp.lastTwoDigits,
+                },
+            });
+        }
+        if (resultOtp.authType === "register") {
+            await lockRegistrationDevice({ tx, didWrite });
+        }
         const deviceStatus = await authUtilService.getDeviceStatus({
             db: tx,
             didWrite,
@@ -310,7 +449,6 @@ async function finalizeVerifiedPhoneOtp({
         const authResult = await getPhoneAuthenticationTypeByHash({
             db: tx,
             phoneHash: resultOtp.phoneHash,
-            didWrite,
             deviceStatus,
         });
 
@@ -318,7 +456,15 @@ async function finalizeVerifiedPhoneOtp({
             return { success: false, reason: "verification_failed" };
         }
 
-        if (resultOtp.authType !== authResult.type) {
+        // A first guest action can commit while the challenge is in flight.
+        // The same credential owner still has to match below; require review.
+        if (
+            resultOtp.authType !== authResult.type &&
+            !(
+                resultOtp.authType === "login_new_device" &&
+                authResult.type === "merge"
+            )
+        ) {
             const currentUserId =
                 authResult.type === "merge"
                     ? authResult.toUserId
@@ -336,9 +482,7 @@ async function finalizeVerifiedPhoneOtp({
             return { success: false, reason: "verification_failed" };
         }
 
-        if (authResult.type === "register") {
-            authResult.userId = resultOtp.userId;
-        } else {
+        if (authResult.type !== "register") {
             const currentUserId =
                 authResult.type === "merge"
                     ? authResult.toUserId
@@ -356,8 +500,31 @@ async function finalizeVerifiedPhoneOtp({
             }
         }
 
-        return await registerOrLoginWithPhoneNumber({
-            ...authResult,
+        if (authResult.type === "merge")
+            return await beginGuestSignIn({
+                db: tx,
+                didWrite,
+                guestUserId: authResult.fromUserId,
+                userId: authResult.toUserId,
+                proof: { method: "phone", phoneHash: resultOtp.phoneHash },
+                attemptId: signupAttemptId,
+                now,
+            });
+        if (
+            authResult.type === "register" &&
+            deviceStatus.isRegistered &&
+            deviceStatus.userId !== resultOtp.userId
+        )
+            return { success: false, reason: "verification_failed" };
+        const result = await registerOrLoginWithPhoneNumber({
+            ...(authResult.type === "register"
+                ? {
+                      ...authResult,
+                      userId: deviceStatus.isKnown
+                          ? deviceStatus.userId
+                          : resultOtp.userId,
+                  }
+                : authResult),
             db: tx,
             didWrite,
             lastTwoDigits: resultOtp.lastTwoDigits,
@@ -371,10 +538,26 @@ async function finalizeVerifiedPhoneOtp({
             sessionLifetimeDays,
             currentDisplayLanguage,
         });
+        if (
+            result.success &&
+            signupAttemptId &&
+            authResult.type === "register" &&
+            !deviceStatus.isRegistered
+        ) {
+            await provisionSignup({
+                tx,
+                userId: result.userId,
+                attemptId: signupAttemptId,
+                currentDisplayLanguage,
+            });
+        }
+        return result;
     });
 }
 
 async function finalizeVerifiedEmailOtp({
+    attachmentUserId,
+    signupAttemptId,
     db,
     didWrite,
     resultOtp,
@@ -383,6 +566,8 @@ async function finalizeVerifiedEmailOtp({
     sessionLifetimeDays,
     currentDisplayLanguage,
 }: {
+    attachmentUserId?: string;
+    signupAttemptId?: string;
     db: PostgresDatabase;
     didWrite: string;
     resultOtp: {
@@ -407,6 +592,8 @@ async function finalizeVerifiedEmailOtp({
                 and(
                     eq(authAttemptEmailTable.didWrite, didWrite),
                     eq(authAttemptEmailTable.email, resultOtp.email),
+                    eq(authAttemptEmailTable.userId, resultOtp.userId),
+                    eq(authAttemptEmailTable.type, resultOtp.authType),
                     eq(authAttemptEmailTable.code, resultOtp.code),
                     eq(authAttemptEmailTable.codeExpiry, resultOtp.codeExpiry),
                     gt(authAttemptEmailTable.codeExpiry, now),
@@ -424,6 +611,23 @@ async function finalizeVerifiedEmailOtp({
             now,
         });
 
+        if (attachmentUserId !== undefined) {
+            return await attachVerifiedCredential({
+                tx,
+                didWrite,
+                userId: attachmentUserId,
+                challengeOwner: resultOtp.userId,
+                challengeType: resultOtp.authType,
+                credential: {
+                    method: "email",
+                    email: resultOtp.email,
+                    emailReachability: resultOtp.emailReachability,
+                },
+            });
+        }
+        if (resultOtp.authType === "register") {
+            await lockRegistrationDevice({ tx, didWrite });
+        }
         const deviceStatus = await authUtilService.getDeviceStatus({
             db: tx,
             didWrite,
@@ -432,7 +636,6 @@ async function finalizeVerifiedEmailOtp({
         const authResult = await getEmailAuthTypeWithDeviceStatus({
             db: tx,
             email: resultOtp.email,
-            didWrite,
             deviceStatus,
         });
 
@@ -440,7 +643,13 @@ async function finalizeVerifiedEmailOtp({
             return { success: false, reason: "verification_failed" };
         }
 
-        if (resultOtp.authType !== authResult.type) {
+        if (
+            resultOtp.authType !== authResult.type &&
+            !(
+                resultOtp.authType === "login_new_device" &&
+                authResult.type === "merge"
+            )
+        ) {
             const currentUserId =
                 authResult.type === "merge"
                     ? authResult.toUserId
@@ -458,9 +667,7 @@ async function finalizeVerifiedEmailOtp({
             return { success: false, reason: "verification_failed" };
         }
 
-        if (authResult.type === "register") {
-            authResult.userId = resultOtp.userId;
-        } else {
+        if (authResult.type !== "register") {
             const currentUserId =
                 authResult.type === "merge"
                     ? authResult.toUserId
@@ -478,8 +685,31 @@ async function finalizeVerifiedEmailOtp({
             }
         }
 
-        return await registerOrLoginWithEmail({
-            ...authResult,
+        if (authResult.type === "merge")
+            return await beginGuestSignIn({
+                db: tx,
+                didWrite,
+                guestUserId: authResult.fromUserId,
+                userId: authResult.toUserId,
+                proof: { method: "email", email: resultOtp.email },
+                attemptId: signupAttemptId,
+                now,
+            });
+        if (
+            authResult.type === "register" &&
+            deviceStatus.isRegistered &&
+            deviceStatus.userId !== resultOtp.userId
+        )
+            return { success: false, reason: "verification_failed" };
+        const result = await registerOrLoginWithEmail({
+            ...(authResult.type === "register"
+                ? {
+                      ...authResult,
+                      userId: deviceStatus.isKnown
+                          ? deviceStatus.userId
+                          : resultOtp.userId,
+                  }
+                : authResult),
             db: tx,
             didWrite,
             email: resultOtp.email,
@@ -489,10 +719,26 @@ async function finalizeVerifiedEmailOtp({
             emailReachability: resultOtp.emailReachability,
             currentDisplayLanguage,
         });
+        if (
+            result.success &&
+            signupAttemptId &&
+            authResult.type === "register" &&
+            !deviceStatus.isRegistered
+        ) {
+            await provisionSignup({
+                tx,
+                userId: result.userId,
+                attemptId: signupAttemptId,
+                currentDisplayLanguage,
+            });
+        }
+        return result;
     });
 }
 
 interface VerifyOtpProps {
+    attachmentUserId?: string;
+    signupAttemptId?: string;
     db: PostgresDatabase;
     maxAttempt: number;
     didWrite: string;
@@ -576,21 +822,6 @@ async function applyPhoneAuthTimingProtection({
     }
 }
 
-interface RegisterWithPhoneNumberProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    now: Date;
-    lastTwoDigits: number;
-    countryCallingCode: string;
-    phoneCountryCode?: CountryCode;
-    phoneHash: string;
-    pepperVersion: number;
-    userAgent: string;
-    userId: string;
-    sessionExpiry: Date;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
-}
-
 interface RegisterWithoutVerificationProps {
     db: PostgresDatabase;
     didWrite: string;
@@ -599,43 +830,56 @@ interface RegisterWithoutVerificationProps {
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }
 
-interface RegisterWithZKPProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    now: Date;
-    citizenship: string;
-    nullifier: string;
-    sex: string;
-    userAgent: string;
+interface VerifiedSession {
+    db: PostgresTransaction;
+    type: Exclude<AuthenticateType, "merge">;
     userId: string;
-    sessionExpiry: Date;
+    didWrite: string;
+    userAgent: string;
+    now: Date;
+    sessionLifetimeDays: number;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }
 
-interface LoginProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    userId: string;
-    now: Date;
-    sessionExpiry: Date;
-}
-
-interface LoginNewDeviceProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    userAgent: string;
-    userId: string;
-    now: Date;
-    sessionExpiry: Date;
-}
-
-interface LoginNewDeviceWithZKPProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    userAgent: string;
-    userId: string;
-    now: Date;
-    sessionExpiry: Date;
+// Call after proof verification (and the atomic OTP claim), before inserting
+// the credential. Session setup classifies guest upgrades under the account lock.
+export async function startVerifiedSession({
+    db,
+    type,
+    userId,
+    didWrite,
+    userAgent,
+    now,
+    sessionLifetimeDays,
+    currentDisplayLanguage,
+}: VerifiedSession): Promise<void> {
+    let transition: HardAuthSessionTransition;
+    if (type === "register") {
+        const created = await createUserIfMissing({
+            db,
+            userId,
+            currentDisplayLanguage,
+            now,
+        });
+        transition = created
+            ? { type: "new_device", userAgent }
+            : { type: "credential_upgrade" };
+    } else {
+        transition =
+            type === "login_new_device"
+                ? { type: "new_device", userAgent }
+                : { type: "reauthentication" };
+    }
+    const sessionExpiry = new Date(now);
+    sessionExpiry.setDate(sessionExpiry.getDate() + sessionLifetimeDays);
+    await startHardAuthSession({
+        db,
+        userId,
+        didWrite,
+        now,
+        sessionExpiry,
+        transition,
+    });
 }
 
 async function insertInitialLanguagePreferencesForNewUser({
@@ -663,7 +907,24 @@ async function insertInitialLanguagePreferencesForNewUser({
     });
 }
 
-export async function createUserWithInitialLanguagePreferencesIfMissing({
+// The first guest action can complete after the code was sent. Serialize
+// upgrades on the actual device owner before classifying its credentials.
+async function lockRegistrationDevice({
+    tx,
+    didWrite,
+}: {
+    tx: PostgresTransaction;
+    didWrite: string;
+}) {
+    await tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .innerJoin(deviceTable, eq(deviceTable.userId, userTable.id))
+        .where(eq(deviceTable.didWrite, didWrite))
+        .for("no key update", { of: userTable });
+}
+
+async function createUserIfMissing({
     db,
     userId,
     currentDisplayLanguage,
@@ -700,14 +961,12 @@ export async function createUserWithInitialLanguagePreferencesIfMissing({
 interface GetPhoneAuthenticationTypeByHash {
     db: PostgresDatabase;
     phoneHash: string;
-    didWrite: string;
     deviceStatus: DeviceLoginStatusExtended;
 }
 
 interface GetZKPAuthenticationType {
     db: PostgresDatabase;
     nullifier: string;
-    didWrite: string;
     deviceStatus: DeviceLoginStatusExtended;
 }
 
@@ -759,31 +1018,14 @@ interface SendOtpPhoneNumberProps {
     delivery: TwilioPhoneOtpDelivery;
 }
 
-interface RegisterOrLoginWithPhoneNumberBaseProps {
-    db: PostgresDatabase;
-    didWrite: string;
+interface RegisterOrLoginWithPhoneNumberProps extends VerifiedSession {
     lastTwoDigits: number;
     countryCallingCode: string;
     phoneCountryCode?: CountryCode;
     phoneHash: string;
     pepperVersion: number;
-    userAgent: string;
-    now: Date;
     phoneAuthMode: ActivePhoneAuthMode;
-    sessionLifetimeDays: number;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }
-
-type RegisterOrLoginWithPhoneNumberProps =
-    | (RegisterOrLoginWithPhoneNumberBaseProps & {
-          type: "register" | "login_known_device" | "login_new_device";
-          userId: string;
-      })
-    | (RegisterOrLoginWithPhoneNumberBaseProps & {
-          type: "merge";
-          toUserId: string;
-          fromUserId: string;
-      });
 
 async function recordWrongPhoneOtpGuess({
     db,
@@ -923,140 +1165,48 @@ async function handleWrongPhoneOtpGuess({
 async function registerOrLoginWithPhoneNumber(
     props: RegisterOrLoginWithPhoneNumberProps,
 ): Promise<VerifyPhoneOtp200> {
-    const {
-        db,
-        type,
-        didWrite,
-        lastTwoDigits,
-        countryCallingCode,
-        phoneCountryCode,
-        phoneHash,
-        pepperVersion,
-        userAgent,
-        now,
-    } = props;
-    const loginSessionExpiry = new Date(now);
-    loginSessionExpiry.setDate(
-        loginSessionExpiry.getDate() + props.sessionLifetimeDays,
-    );
-
-    switch (type) {
-        case "register": {
-            if (props.phoneAuthMode !== "enabled") {
-                return {
-                    success: false,
-                    reason: "phone_registration_unavailable",
-                };
-            }
-            // Prevent duplicate credential: user must not already have an active phone
-            const existingPhone = await db
-                .select({ id: phoneTable.id })
-                .from(phoneTable)
-                .where(
-                    and(
-                        eq(phoneTable.userId, props.userId),
-                        eq(phoneTable.isDeleted, false),
-                    ),
-                )
-                .limit(1);
-            if (existingPhone.length > 0) {
-                log.warn(
-                    { userId: props.userId },
-                    "[Phone] User already has an active phone credential",
-                );
-                return {
-                    success: false,
-                    reason: "already_has_credential",
-                };
-            }
-            await registerWithPhoneNumber({
-                db,
-                didWrite,
-                lastTwoDigits: lastTwoDigits,
-                countryCallingCode: countryCallingCode,
-                phoneCountryCode: phoneCountryCode,
-                phoneHash: phoneHash,
-                pepperVersion: pepperVersion,
-                userAgent: userAgent,
-                userId: props.userId,
-                now,
-                sessionExpiry: loginSessionExpiry,
-                currentDisplayLanguage: props.currentDisplayLanguage,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
+    const { db, type, userId } = props;
+    if (type === "register") {
+        if (props.phoneAuthMode !== "enabled") {
+            return { success: false, reason: "phone_registration_unavailable" };
         }
-        case "login_known_device": {
-            await loginKnownDevice({
-                db,
-                didWrite,
-                userId: props.userId,
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            await ensureAddEmailSecurityNotification({
-                db,
-                userId: props.userId,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
-        }
-        case "login_new_device": {
-            await loginNewDevice({
-                db,
-                didWrite,
-                userAgent: userAgent,
-                userId: props.userId,
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            await ensureAddEmailSecurityNotification({
-                db,
-                userId: props.userId,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
-        }
-        case "merge": {
-            const { toUserId, fromUserId } = props;
-
-            await mergeGuestIntoVerifiedUser({
-                db,
-                verifiedUserId: toUserId,
-                guestUserId: fromUserId,
-                now,
-            });
-            await startHardAuthSession({
-                db,
-                userId: toUserId,
-                didWrite,
-                transition: {
-                    type: "guest_merge",
-                },
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            await ensureAddEmailSecurityNotification({ db, userId: toUserId });
-            log.info(
-                { verifiedUserId: toUserId, guestUserId: fromUserId },
-                "[Phone] Merged guest into verified user",
+        const existingPhone = await db
+            .select({ id: phoneTable.id })
+            .from(phoneTable)
+            .where(
+                and(
+                    eq(phoneTable.userId, userId),
+                    eq(phoneTable.isDeleted, false),
+                ),
+            )
+            .limit(1);
+        if (existingPhone.length > 0) {
+            log.warn(
+                { userId },
+                "[Phone] User already has an active phone credential",
             );
-            return {
-                success: true,
-                accountMerged: true,
-                userId: toUserId,
-            };
+            return { success: false, reason: "already_has_credential" };
         }
+        log.info("Register with phone number");
+    } else if (type === "login_new_device") {
+        log.info("Logging-in new device with phone number");
+    } else {
+        log.info("Logging-in known device with phone number");
     }
+
+    await startVerifiedSession(props);
+    if (type === "register") {
+        await db.insert(phoneTable).values({
+            userId,
+            lastTwoDigits: props.lastTwoDigits,
+            phoneCountryCode: props.phoneCountryCode,
+            countryCallingCode: props.countryCallingCode,
+            pepperVersion: props.pepperVersion,
+            phoneHash: props.phoneHash,
+        });
+    }
+    await ensureAddEmailSecurityNotification({ db, userId });
+    return { success: true, accountMerged: false, userId };
 }
 
 export async function verifyPhoneOtp(
@@ -1074,6 +1224,8 @@ export async function verifyPhoneOtp(
 }
 
 async function verifyPhoneOtpWithoutTimingProtection({
+    attachmentUserId,
+    signupAttemptId,
     db,
     maxAttempt,
     didWrite,
@@ -1173,12 +1325,17 @@ async function verifyPhoneOtpWithoutTimingProtection({
             now,
         });
     }
+    const authType = authenticateTypeSchema.safeParse(resultOtp[0].authType);
+    if (!authType.success)
+        return { success: false, reason: "verification_failed" };
     return await finalizeVerifiedPhoneOtp({
+        attachmentUserId,
+        signupAttemptId,
         db: primaryDb,
         didWrite,
         resultOtp: {
             ...resultOtp[0],
-            authType: authenticateTypeSchema.parse(resultOtp[0].authType),
+            authType: authType.data,
         },
         now,
         maxAttempt,
@@ -1189,75 +1346,7 @@ async function verifyPhoneOtpWithoutTimingProtection({
     });
 }
 
-// WARN: we assume the OTP was verified and atomically claimed before entry.
-async function registerWithPhoneNumber({
-    db,
-    didWrite,
-    now,
-    lastTwoDigits,
-    phoneCountryCode,
-    countryCallingCode,
-    phoneHash,
-    pepperVersion,
-    userAgent,
-    userId,
-    sessionExpiry,
-    currentDisplayLanguage,
-}: RegisterWithPhoneNumberProps): Promise<void> {
-    log.info("Register with phone number");
-    await db.transaction(async (tx) => {
-        // The caller atomically claimed the OTP before registration.
-
-        const wasUserCreated =
-            await createUserWithInitialLanguagePreferencesIfMissing({
-                db: tx,
-                userId,
-                currentDisplayLanguage,
-                now,
-            });
-
-        if (wasUserCreated) {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "new_device",
-                    userAgent,
-                },
-                now,
-                sessionExpiry,
-            });
-        } else {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "credential_upgrade",
-                },
-                now,
-                sessionExpiry,
-            });
-        }
-
-        await tx.insert(phoneTable).values({
-            userId: userId,
-            lastTwoDigits: lastTwoDigits,
-            phoneCountryCode: phoneCountryCode,
-            countryCallingCode: countryCallingCode,
-            pepperVersion: pepperVersion,
-            phoneHash: phoneHash,
-        });
-        await ensureAddEmailSecurityNotification({ db: tx, userId });
-    });
-}
-
-// Note: the device is assumed to be potentially already existing
-// that is because the user controlling the device might send multiple requests
-// to interact with the app, while it takes times to create the user
-// so multiple concurrent requests can be made to create the user
-// device is saved and associated with a new unverified user
+// Concurrent first actions can race to register the same guest device.
 export async function createGuestUser({
     db,
     didWrite,
@@ -1318,299 +1407,20 @@ export async function createGuestUser({
     }
 }
 
-// Recovery system removed - deleted users are permanently deleted
-
-export async function registerWithZKP({
-    db,
-    didWrite,
-    now,
-    citizenship,
-    nullifier,
-    sex,
-    userAgent,
-    userId,
-    sessionExpiry,
-    currentDisplayLanguage,
-}: RegisterWithZKPProps): Promise<void> {
-    log.info("Register with ZKP");
-    await db.transaction(async (tx) => {
-        const wasUserCreated =
-            await createUserWithInitialLanguagePreferencesIfMissing({
-                db: tx,
-                userId,
-                currentDisplayLanguage,
-                now,
-            });
-
-        if (wasUserCreated) {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "new_device",
-                    userAgent,
-                },
-                now,
-                sessionExpiry,
-            });
-        } else {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "credential_upgrade",
-                },
-                now,
-                sessionExpiry,
-            });
-        }
-
-        await tx.insert(zkPassportTable).values({
-            userId: userId,
-            citizenship: citizenship,
-            nullifier: nullifier,
-            sex: sex,
-        });
-    });
-}
-
-// ! WARN we assume the OTP was verified for login new device at this point
-export async function loginNewDevice({
-    db,
-    didWrite,
-    userId,
-    userAgent,
-    now,
-    sessionExpiry,
-}: LoginNewDeviceProps) {
-    log.info("Logging-in new device with phone number");
-    await db.transaction(async (tx) => {
-        await tx
-            .update(authAttemptPhoneTable)
-            .set({
-                codeExpiry: now, // this is important to forbid further usage of the same code once it has been successfully guessed
-                updatedAt: now,
-            })
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        await startHardAuthSession({
-            db: tx,
-            userId,
-            didWrite,
-            transition: {
-                type: "new_device",
-                userAgent,
-            },
-            now,
-            sessionExpiry,
-        });
-    });
-}
-
-// ! WARN we assume the OTP was verified for login new device at this point
-export async function loginNewDeviceWithZKP({
-    db,
-    didWrite,
-    userId,
-    userAgent,
-    now,
-    sessionExpiry,
-}: LoginNewDeviceWithZKPProps) {
-    log.info("Logging-in new device with ZKP");
-    await startHardAuthSession({
-        db,
-        userId,
-        didWrite,
-        transition: {
-            type: "new_device",
-            userAgent,
-        },
-        now,
-        sessionExpiry,
-    });
-}
-
-// ! WARN we assume the OTP was verified and the device is already syncing
-export async function loginKnownDevice({
-    db,
-    didWrite,
-    userId,
-    now,
-    sessionExpiry,
-}: LoginProps) {
-    log.info("Logging-in known device with phone number");
-    await db.transaction(async (tx) => {
-        await tx
-            .update(authAttemptPhoneTable)
-            .set({
-                codeExpiry: now, // this is important to forbid further usage of the same code once it has been successfully guessed
-                updatedAt: now,
-            })
-            .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-        await startHardAuthSession({
-            db: tx,
-            userId,
-            didWrite,
-            transition: {
-                type: "reauthentication",
-            },
-            now,
-            sessionExpiry,
-        });
-    });
-}
-
-// ! WARN we assume the OTP was verified and the device is already syncing
-export async function loginKnownDeviceWithZKP({
-    db,
-    didWrite,
-    userId,
-    now,
-    sessionExpiry,
-}: LoginProps) {
-    log.info("Logging-in known device with ZKP");
-    await startHardAuthSession({
-        db,
-        userId,
-        didWrite,
-        transition: {
-            type: "reauthentication",
-        },
-        now,
-        sessionExpiry,
-    });
-}
-
-// !WARNING: manually update DB enum value if changing this
-// TODO: automatically sync them - use one type only
+// Stored challenges can still have historical restore actions. Reject them.
 const authenticateTypeSchema = z.enum([
     "register",
     "login_known_device",
     "login_new_device",
     "merge",
 ]);
-export type AuthenticateType = z.infer<typeof authenticateTypeSchema>;
+type AuthenticateType = z.infer<typeof authenticateTypeSchema>;
 
-type DidAssociationStatus = "does_not_exist" | "associated" | "not_associated";
-
-interface GetDidWriteAssociationWithPhoneProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    phoneHash: string;
-}
-
-interface GetDidWriteAssociationWithNullifierProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    nullifier: string;
-}
-
-export async function getDidWriteAssociationWithPhone({
-    db,
-    didWrite,
-    phoneHash,
-}: GetDidWriteAssociationWithPhoneProps): Promise<DidAssociationStatus> {
-    const result = await db
-        .select({
-            phoneHash: phoneTable.phoneHash,
-        })
-        .from(deviceTable)
-        .leftJoin(
-            phoneTable,
-            and(
-                eq(phoneTable.userId, deviceTable.userId),
-                eq(phoneTable.phoneHash, phoneHash),
-            ),
-        )
-        .where(eq(deviceTable.didWrite, didWrite));
-    if (result.length === 0) {
-        return "does_not_exist";
-    }
-    const didAssociatedWithPhone = result.filter((r) => r.phoneHash !== null);
-    if (didAssociatedWithPhone.length !== 0) {
-        return "associated";
-    } else {
-        // This didWrite could be associated with another phone, or with a nullifer, or it could very well be dangling, though this is not permitted and enforced using checks in the DB.
-        // This status cannot be known to the frontend unless the user owns the didWrite corresponding private key, because otherwise the HTTP request would return a 401 already.
-        // The didWrite being public, this is an important privacy consideration: this mechanism protects against enumeration attacks.
-        return "not_associated";
-    }
-}
-
-export async function getDidWriteAssociationWithNullifier({
-    db,
-    didWrite,
-    nullifier,
-}: GetDidWriteAssociationWithNullifierProps): Promise<DidAssociationStatus> {
-    const result = await db
-        .select({
-            nullifier: zkPassportTable.nullifier,
-        })
-        .from(deviceTable)
-        .leftJoin(
-            zkPassportTable,
-            and(
-                eq(zkPassportTable.userId, deviceTable.userId),
-                eq(zkPassportTable.nullifier, nullifier),
-            ),
-        )
-        .where(eq(deviceTable.didWrite, didWrite));
-    if (result.length === 0) {
-        return "does_not_exist";
-    }
-    const didAssociatedWithNullifier = result.filter(
-        (r) => r.nullifier !== null,
-    );
-    if (didAssociatedWithNullifier.length !== 0) {
-        return "associated";
-    } else {
-        // This didWrite could be associated with another nullifier, or with a phone, or it could very well be dangling, though this is not permitted and enforced using checks in the DB.
-        // There is no need for specific protection against enumeration attacks here, since the nullifier itself is privacy-preserving, and publicly associated with the didWrite.
-        return "not_associated";
-    }
-}
-
-/**
- * Phone-specific credential auth state
- * Maps phone authentication data to generic CredentialAuthState
- */
-type PhoneAuthState = CredentialAuthState & {
-    metadata?: { phoneHash: string };
-};
-
-interface GetPhoneAuthStateParams {
-    db: PostgresDatabase;
-    phoneHash: string;
-    didWrite: string;
-}
-
-async function getPhoneAuthState({
+async function getPhoneAuthenticationTypeByHash({
     db,
     phoneHash,
-    didWrite,
-}: GetPhoneAuthStateParams): Promise<PhoneAuthState> {
-    // Query 1: Check device association with phone (only active/non-deleted phone credentials)
-    const didAssociationResult = await db
-        .select({
-            phoneHash: phoneTable.phoneHash,
-        })
-        .from(deviceTable)
-        .leftJoin(
-            phoneTable,
-            and(
-                eq(phoneTable.userId, deviceTable.userId),
-                eq(phoneTable.phoneHash, phoneHash),
-                eq(phoneTable.isDeleted, false),
-            ),
-        )
-        .where(eq(deviceTable.didWrite, didWrite));
-
-    const deviceExists = didAssociationResult.length > 0;
-    const isAssociated =
-        deviceExists && didAssociationResult[0].phoneHash !== null;
-
-    // Query 2: Check phone user status (only active users, deleted users are ignored)
+    deviceStatus,
+}: GetPhoneAuthenticationTypeByHash): Promise<AuthResult> {
     const phoneResults = await db
         .select({
             userId: phoneTable.userId,
@@ -1621,103 +1431,22 @@ async function getPhoneAuthState({
             and(
                 eq(phoneTable.phoneHash, phoneHash),
                 eq(phoneTable.isDeleted, false),
+                eq(userTable.isDeleted, false),
             ),
         )
         .limit(1);
 
-    const activeUser = phoneResults.at(0);
-
-    // Handle "device_owns_credential" case first - it guarantees a user exists
-    if (isAssociated) {
-        // Device is associated, so phoneResults MUST have at least one entry
-        if (activeUser) {
-            return {
-                deviceCredentialAssociation: "device_owns_credential",
-                userId: activeUser.userId,
-                metadata: { phoneHash },
-            };
-        }
-        // If we reach here, phone row was deleted - shouldn't happen with FK
-        // Fall through to treat as not associated
-    }
-
-    // For non-associated cases, check active user
-    if (activeUser) {
-        const userId = activeUser.userId;
-        // Phone is a hard credential - user with phone is always registered
-        const isRegistered = true;
-
-        if (!deviceExists) {
-            return {
-                deviceCredentialAssociation: "device_unknown_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { phoneHash },
-            };
-        } else {
-            return {
-                deviceCredentialAssociation: "device_missing_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { phoneHash },
-            };
-        }
-    }
-
-    // Phone is available (no active user, deleted users ignored)
-    if (!deviceExists) {
-        return {
-            deviceCredentialAssociation: "device_unknown_credential_available",
-            metadata: { phoneHash },
-        };
-    } else {
-        return {
-            deviceCredentialAssociation: "device_missing_credential_available",
-            metadata: { phoneHash },
-        };
-    }
+    return determineAuthType({
+        credentialOwner: phoneResults.at(0),
+        deviceStatus,
+    });
 }
 
-/**
- * Rarimo nullifier-specific credential auth state
- * Maps Rarimo nullifier authentication data to generic CredentialAuthState
- */
-type NullifierAuthState = CredentialAuthState & {
-    metadata?: { nullifier: string };
-};
-
-interface GetNullifierAuthStateParams {
-    db: PostgresDatabase;
-    nullifier: string;
-    didWrite: string;
-}
-
-async function getNullifierAuthState({
+export async function getZKPAuthenticationType({
     db,
     nullifier,
-    didWrite,
-}: GetNullifierAuthStateParams): Promise<NullifierAuthState> {
-    // Query 1: Check device association with nullifier (only active, non-deleted entries)
-    const didAssociationResult = await db
-        .select({
-            nullifier: zkPassportTable.nullifier,
-        })
-        .from(deviceTable)
-        .leftJoin(
-            zkPassportTable,
-            and(
-                eq(zkPassportTable.userId, deviceTable.userId),
-                eq(zkPassportTable.nullifier, nullifier),
-                eq(zkPassportTable.isDeleted, false),
-            ),
-        )
-        .where(eq(deviceTable.didWrite, didWrite));
-
-    const deviceExists = didAssociationResult.length > 0;
-    const isAssociated =
-        deviceExists && didAssociationResult[0].nullifier !== null;
-
-    // Query 2: Check nullifier user status (only active users, deleted users ignored)
+    deviceStatus,
+}: GetZKPAuthenticationType): Promise<AuthResult> {
     const nullifierResults = await db
         .select({
             userId: zkPassportTable.userId,
@@ -1728,96 +1457,14 @@ async function getNullifierAuthState({
             and(
                 eq(zkPassportTable.nullifier, nullifier),
                 eq(zkPassportTable.isDeleted, false),
+                eq(userTable.isDeleted, false),
             ),
         )
         .limit(1);
 
-    const activeUser = nullifierResults.at(0);
-
-    // Handle "device_owns_credential" case first
-    if (isAssociated) {
-        if (activeUser) {
-            return {
-                deviceCredentialAssociation: "device_owns_credential",
-                userId: activeUser.userId,
-                metadata: { nullifier },
-            };
-        }
-        // Fall through if no user found (shouldn't happen with FK)
-    }
-
-    // Check active user
-    if (activeUser) {
-        const userId = activeUser.userId;
-        // Rarimo is a hard credential - user with Rarimo is always registered
-        const isRegistered = true;
-
-        if (!deviceExists) {
-            return {
-                deviceCredentialAssociation: "device_unknown_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { nullifier },
-            };
-        } else {
-            return {
-                deviceCredentialAssociation: "device_missing_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { nullifier },
-            };
-        }
-    }
-
-    // Nullifier is available (no active user, deleted users ignored)
-    if (!deviceExists) {
-        return {
-            deviceCredentialAssociation: "device_unknown_credential_available",
-            metadata: { nullifier },
-        };
-    } else {
-        return {
-            deviceCredentialAssociation: "device_missing_credential_available",
-            metadata: { nullifier },
-        };
-    }
-}
-
-export async function getPhoneAuthenticationTypeByHash({
-    db,
-    phoneHash,
-    didWrite,
-    deviceStatus,
-}: GetPhoneAuthenticationTypeByHash): Promise<AuthResult> {
-    const credentialAuthState = await getPhoneAuthState({
-        db,
-        phoneHash,
-        didWrite,
-    });
-
     return determineAuthType({
-        credentialAuthState,
+        credentialOwner: nullifierResults.at(0),
         deviceStatus,
-        authMethod: "phone",
-    });
-}
-
-export async function getZKPAuthenticationType({
-    db,
-    nullifier,
-    didWrite,
-    deviceStatus,
-}: GetZKPAuthenticationType): Promise<AuthResult> {
-    const credentialAuthState = await getNullifierAuthState({
-        db,
-        nullifier,
-        didWrite,
-    });
-
-    return determineAuthType({
-        credentialAuthState,
-        deviceStatus,
-        authMethod: "rarimo",
     });
 }
 
@@ -1862,6 +1509,11 @@ async function authenticateAttemptWithoutTimingProtection({
     if (!canonicalPhone.success) {
         return canonicalPhone.response;
     }
+    if (
+        config.AGORA_SIMULATION_ID &&
+        !isWorkshopDestination(canonicalPhone.phoneNumber)
+    )
+        return { success: false, reason: "invalid_phone_number" };
     const canonicalRequestBody = {
         ...authenticateRequestBody,
         phoneNumber: canonicalPhone.phoneNumber,
@@ -1879,7 +1531,6 @@ async function authenticateAttemptWithoutTimingProtection({
     const authResult = await getPhoneAuthenticationTypeByHash({
         db: primaryDb,
         phoneHash: requestedPhoneHash,
-        didWrite,
         deviceStatus,
     });
     // Never disclose credential ownership before the caller proves phone control.
@@ -1994,12 +1645,18 @@ async function sendOtpPhoneNumber({
     const country = parsePhoneNumberFromString(phoneNumber)?.country;
     if (country === undefined) return;
     if (!(await delivery.budget.reserve({ isRegistration, country }))) return;
-    const verification = await delivery.client.verify.v2
-        .services(delivery.serviceSid)
-        .verifications.create({
-            channel: "sms",
-            to: phoneNumber,
-        });
+    const verification = await dependencyCall({
+        dependency: "twilio",
+        operation: "CreateVerification",
+        purpose: "otp",
+        run: () =>
+            delivery.client.verify.v2
+                .services(delivery.serviceSid)
+                .verifications.create({
+                    channel: "sms",
+                    to: phoneNumber,
+                }),
+    });
     if (verification.status !== "pending") {
         throw httpErrors.internalServerError("Error while sending SMS");
     }
@@ -2042,6 +1699,12 @@ async function checkOtpPhoneNumber({
             });
         return verification.status === "approved";
     } catch (error) {
+        identifyFailure({
+            error,
+            dependency: "twilio",
+            operation: "CheckVerification",
+            purpose: "otp",
+        });
         logApiError({
             logger: log,
             level: "error",
@@ -2093,23 +1756,6 @@ function canonicalizeSupportedPhoneNumber({
     return { success: true, phoneNumber: parsedPhoneNumber.number };
 }
 
-function isSpeciallyAuthorizedPhone({
-    phoneNumber,
-    speciallyAuthorizedPhones,
-}: {
-    phoneNumber: string;
-    speciallyAuthorizedPhones: readonly string[];
-}): boolean {
-    return speciallyAuthorizedPhones.some((authorizedPhone) => {
-        const parsedAuthorizedPhone =
-            parsePhoneNumberFromString(authorizedPhone);
-        return (
-            parsedAuthorizedPhone?.isValid() === true &&
-            parsedAuthorizedPhone.number === phoneNumber
-        );
-    });
-}
-
 async function generatePhoneHash({
     phoneNumber,
     peppers,
@@ -2122,6 +1768,43 @@ async function generatePhoneHash({
     });
     const phoneHash = base64Encode(hash);
     return phoneHash;
+}
+
+export async function accountPhoneMatches({
+    db,
+    userId,
+    phoneNumber,
+    defaultCallingCode,
+    peppers,
+}: {
+    db: PostgresDatabase;
+    userId: string;
+    phoneNumber: string;
+    defaultCallingCode: string;
+    peppers: string[];
+}) {
+    const number = parsePhoneNumberFromString(phoneNumber, {
+        defaultCallingCode,
+    });
+    if (!number?.isValid()) throw httpErrors.badRequest("Invalid phone number");
+    const credentials = await getPrimaryDatabase(db)
+        .select({
+            hash: phoneTable.phoneHash,
+            pepperVersion: phoneTable.pepperVersion,
+        })
+        .from(phoneTable)
+        .where(
+            and(eq(phoneTable.userId, userId), eq(phoneTable.isDeleted, false)),
+        )
+        .limit(1);
+    const credential = credentials.at(0);
+    if (!credential) return { matches: false };
+    const hash = await generatePhoneHash({
+        phoneNumber: number.number,
+        peppers,
+        pepperVersion: credential.pepperVersion,
+    });
+    return { matches: hash === credential.hash };
 }
 
 async function getPhoneOtpDestinationState({
@@ -2399,12 +2082,11 @@ async function insertAuthAttemptCode({
         return buildPhoneAuthenticateThrottledResponse(throttleUntil);
     }
     const oneTimeCode =
-        delivery.type === "local" &&
-        isSpeciallyAuthorizedPhone({
-            phoneNumber: authenticateRequestBody.phoneNumber,
-            speciallyAuthorizedPhones: delivery.speciallyAuthorizedPhones,
-        })
-            ? delivery.testCode
+        delivery.type === "local"
+            ? (localPhoneCode({
+                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  delivery,
+              }) ?? generateOneTimeCode())
             : generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(codeExpiry.getMinutes() + minutesBeforeSmsCodeExpiry);
@@ -2464,6 +2146,12 @@ async function insertAuthAttemptCode({
             pepperVersion: PEPPER_VERSION,
             isRegistration: type === "register",
             delivery,
+        });
+    } else {
+        deliverLocalCode({
+            destination: phoneNumber.number,
+            code: oneTimeCode,
+            expires: codeExpiry,
         });
     }
     const nextCodeSoonestTime = buildNextCodeSoonestTime({
@@ -2673,6 +2361,12 @@ async function updateAuthAttemptCode({
                 isRegistration: type === "register",
                 delivery,
             });
+        } else {
+            deliverLocalCode({
+                destination: phoneNumber.number,
+                code: currentAttempt[0].code,
+                expires: currentAttempt[0].codeExpiry,
+            });
         }
         return {
             success: true,
@@ -2685,12 +2379,11 @@ async function updateAuthAttemptCode({
     }
 
     const oneTimeCode =
-        delivery.type === "local" &&
-        isSpeciallyAuthorizedPhone({
-            phoneNumber: authenticateRequestBody.phoneNumber,
-            speciallyAuthorizedPhones: delivery.speciallyAuthorizedPhones,
-        })
-            ? delivery.testCode
+        delivery.type === "local"
+            ? (localPhoneCode({
+                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  delivery,
+              }) ?? generateOneTimeCode())
             : generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(codeExpiry.getMinutes() + minutesBeforeSmsCodeExpiry);
@@ -2721,6 +2414,12 @@ async function updateAuthAttemptCode({
             isRegistration: type === "register",
             delivery,
         });
+    } else {
+        deliverLocalCode({
+            destination: phoneNumber.number,
+            code: oneTimeCode,
+            expires: codeExpiry,
+        });
     }
     const nextCodeSoonestTime = buildNextCodeSoonestTime({
         now,
@@ -2737,47 +2436,19 @@ async function updateAuthAttemptCode({
 // Email Authentication
 // ============================================================================
 
-/**
- * Email-specific credential auth state
- * Maps email authentication data to generic CredentialAuthState
- */
-type EmailAuthState = CredentialAuthState & {
-    metadata?: { email: string };
-};
-
-interface GetEmailAuthStateParams {
+interface GetEmailAuthTypeWithDeviceStatusParams {
     db: PostgresDatabase;
     email: string;
-    didWrite: string;
+    deviceStatus: DeviceLoginStatusExtended;
 }
 
-async function getEmailAuthState({
+async function getEmailAuthTypeWithDeviceStatus({
     db,
     email,
-    didWrite,
-}: GetEmailAuthStateParams): Promise<EmailAuthState> {
+    deviceStatus,
+}: GetEmailAuthTypeWithDeviceStatusParams): Promise<AuthResult> {
     const canonicalEmail = normalizeEmail(email);
 
-    // Query 1: Check device association with email (only active/non-deleted email credentials)
-    const didAssociationResult = await db
-        .select({
-            email: emailTable.email,
-        })
-        .from(deviceTable)
-        .leftJoin(
-            emailTable,
-            and(
-                eq(emailTable.userId, deviceTable.userId),
-                eq(emailTable.email, canonicalEmail),
-                eq(emailTable.isDeleted, false),
-            ),
-        )
-        .where(eq(deviceTable.didWrite, didWrite));
-
-    const deviceExists = didAssociationResult.length > 0;
-    const isAssociated = deviceExists && didAssociationResult[0].email !== null;
-
-    // Query 2: Check email user status (only active users, deleted users are ignored)
     const emailResults = await db
         .select({
             userId: emailTable.userId,
@@ -2788,89 +2459,14 @@ async function getEmailAuthState({
             and(
                 eq(emailTable.email, canonicalEmail),
                 eq(emailTable.isDeleted, false),
+                eq(userTable.isDeleted, false),
             ),
         )
         .limit(1);
 
-    const activeUser = emailResults.at(0);
-
-    // Handle "device_owns_credential" case first - it guarantees a user exists
-    if (isAssociated) {
-        if (activeUser) {
-            return {
-                deviceCredentialAssociation: "device_owns_credential",
-                userId: activeUser.userId,
-                metadata: { email: canonicalEmail },
-            };
-        }
-        // Fall through if no user found (shouldn't happen with FK)
-    }
-
-    // For non-associated cases, check active user
-    if (activeUser) {
-        const userId = activeUser.userId;
-        // Email is a hard credential - user with email is always registered
-        const isRegistered = true;
-
-        if (!deviceExists) {
-            return {
-                deviceCredentialAssociation: "device_unknown_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { email: canonicalEmail },
-            };
-        } else {
-            return {
-                deviceCredentialAssociation: "device_missing_credential_owned",
-                userId,
-                isRegistered,
-                metadata: { email: canonicalEmail },
-            };
-        }
-    }
-
-    // Email is available (no active user, deleted users ignored)
-    if (!deviceExists) {
-        return {
-            deviceCredentialAssociation: "device_unknown_credential_available",
-            metadata: { email: canonicalEmail },
-        };
-    } else {
-        return {
-            deviceCredentialAssociation: "device_missing_credential_available",
-            metadata: { email: canonicalEmail },
-        };
-    }
-}
-
-interface GetEmailAuthTypeWithDeviceStatusParams {
-    db: PostgresDatabase;
-    email: string;
-    didWrite: string;
-    deviceStatus: DeviceLoginStatusExtended;
-}
-
-/**
- * Get email authentication type with pre-computed deviceStatus.
- * Used by verifyEmailOtp() which already has deviceStatus.
- * Mirrors getPhoneAuthenticationTypeByHash().
- */
-export async function getEmailAuthTypeWithDeviceStatus({
-    db,
-    email,
-    didWrite,
-    deviceStatus,
-}: GetEmailAuthTypeWithDeviceStatusParams): Promise<AuthResult> {
-    const credentialAuthState = await getEmailAuthState({
-        db,
-        email,
-        didWrite,
-    });
-
     return determineAuthType({
-        credentialAuthState,
+        credentialOwner: emailResults.at(0),
         deviceStatus,
-        authMethod: "email",
     });
 }
 
@@ -2885,7 +2481,7 @@ interface GetEmailAuthTypeParams {
  * Used by authenticateEmailAttempt().
  * Computes device status before resolving credential ownership.
  */
-export async function getEmailAuthType({
+async function getEmailAuthType({
     db,
     email,
     didWrite,
@@ -2899,7 +2495,6 @@ export async function getEmailAuthType({
     return getEmailAuthTypeWithDeviceStatus({
         db,
         email,
-        didWrite,
         deviceStatus,
     });
 }
@@ -2933,9 +2528,15 @@ export async function authenticateEmailAttempt({
     headerLanguageCode = "en",
     now: providedNow,
 }: AuthenticateEmailAttemptProps): Promise<AuthenticateEmailResponse> {
+    if (config.NODE_ENV === "staging")
+        throw httpErrors.serviceUnavailable(
+            "Local email delivery is unavailable on staging",
+        );
     const primaryDb = getPrimaryDatabase(db);
     const now = providedNow;
     const canonicalEmail = normalizeEmail(email);
+    if (config.AGORA_SIMULATION_ID && !isWorkshopDestination(canonicalEmail))
+        return { success: false, reason: "unreachable" };
     const authResult = await getEmailAuthType({
         db: primaryDb,
         email: canonicalEmail,
@@ -3079,7 +2680,8 @@ async function insertEmailAuthAttemptCode({
     }
 
     const emailReachability = deliverability.emailReachability;
-    const oneTimeCode = doUseTestCode ? testCode : generateOneTimeCode();
+    const oneTimeCode =
+        localEmailCode({ doUseTestCode, testCode }) ?? generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(
         codeExpiry.getMinutes() + minutesBeforeEmailCodeExpiry,
@@ -3092,7 +2694,11 @@ async function insertEmailAuthAttemptCode({
             languageCode,
         });
     } else {
-        console.log("\n\nCode:", codeToString(oneTimeCode), codeExpiry, "\n\n");
+        deliverLocalCode({
+            destination: canonicalEmail,
+            code: oneTimeCode,
+            expires: codeExpiry,
+        });
     }
     await db.insert(authAttemptEmailTable).values({
         didWrite: didWrite,
@@ -3180,12 +2786,11 @@ async function updateEmailAuthAttemptCode({
                 languageCode,
             });
         } else {
-            console.log(
-                "\n\nCode:",
-                codeToString(currentAttempt[0].code),
-                currentAttempt[0].codeExpiry,
-                "\n\n",
-            );
+            deliverLocalCode({
+                destination: canonicalEmail,
+                code: currentAttempt[0].code,
+                expires: currentAttempt[0].codeExpiry,
+            });
         }
         await db
             .update(authAttemptEmailTable)
@@ -3228,7 +2833,8 @@ async function updateEmailAuthAttemptCode({
 
     const emailReachability = deliverability.emailReachability;
 
-    const oneTimeCode = doUseTestCode ? testCode : generateOneTimeCode();
+    const oneTimeCode =
+        localEmailCode({ doUseTestCode, testCode }) ?? generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(
         codeExpiry.getMinutes() + minutesBeforeEmailCodeExpiry,
@@ -3240,7 +2846,11 @@ async function updateEmailAuthAttemptCode({
             languageCode,
         });
     } else {
-        console.log("\n\nCode:", codeToString(oneTimeCode), codeExpiry, "\n\n");
+        deliverLocalCode({
+            destination: canonicalEmail,
+            code: oneTimeCode,
+            expires: codeExpiry,
+        });
     }
     await db
         .update(authAttemptEmailTable)
@@ -3395,219 +3005,50 @@ async function recordWrongEmailOtpGuess({
     });
 }
 
-interface RegisterWithEmailProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    now: Date;
+interface RegisterOrLoginWithEmailProps extends VerifiedSession {
     email: string;
-    userAgent: string;
-    userId: string;
-    sessionExpiry: Date;
     emailReachability: ReacherIsReachable | null;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }
-
-// WARN: we assume the OTP was verified AND EXPIRED at registerOrLoginWithEmail entry point
-async function registerWithEmail({
-    db,
-    didWrite,
-    now,
-    email,
-    userAgent,
-    userId,
-    sessionExpiry,
-    emailReachability,
-    currentDisplayLanguage,
-}: RegisterWithEmailProps): Promise<void> {
-    const canonicalEmail = normalizeEmail(email);
-
-    log.info("Register with email");
-    await db.transaction(async (tx) => {
-        // The caller atomically claimed the OTP before registration.
-
-        const wasUserCreated =
-            await createUserWithInitialLanguagePreferencesIfMissing({
-                db: tx,
-                userId,
-                currentDisplayLanguage,
-                now,
-            });
-
-        if (wasUserCreated) {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "new_device",
-                    userAgent,
-                },
-                now,
-                sessionExpiry,
-            });
-        } else {
-            await startHardAuthSession({
-                db: tx,
-                userId,
-                didWrite,
-                transition: {
-                    type: "credential_upgrade",
-                },
-                now,
-                sessionExpiry,
-            });
-        }
-
-        await tx.insert(emailTable).values({
-            userId: userId,
-            email: canonicalEmail,
-            type: "primary",
-            emailReachability: emailReachability,
-        });
-    });
-}
-
-interface RegisterOrLoginWithEmailBaseProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    email: string;
-    userAgent: string;
-    now: Date;
-    sessionLifetimeDays: number;
-    emailReachability: ReacherIsReachable | null;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
-}
-
-type RegisterOrLoginWithEmailProps =
-    | (RegisterOrLoginWithEmailBaseProps & {
-          type: "register" | "login_known_device" | "login_new_device";
-          userId: string;
-      })
-    | (RegisterOrLoginWithEmailBaseProps & {
-          type: "merge";
-          toUserId: string;
-          fromUserId: string;
-      });
 
 async function registerOrLoginWithEmail(
     props: RegisterOrLoginWithEmailProps,
 ): Promise<VerifyOtp200> {
-    const { db, type, didWrite, email, userAgent, now, emailReachability } =
-        props;
-    const loginSessionExpiry = new Date(now);
-    loginSessionExpiry.setDate(
-        loginSessionExpiry.getDate() + props.sessionLifetimeDays,
-    );
-
-    switch (type) {
-        case "register": {
-            // Prevent duplicate credential: user must not already have an active email
-            const existingEmail = await db
-                .select({ id: emailTable.id })
-                .from(emailTable)
-                .where(
-                    and(
-                        eq(emailTable.userId, props.userId),
-                        eq(emailTable.isDeleted, false),
-                    ),
-                )
-                .limit(1);
-            if (existingEmail.length > 0) {
-                log.warn(
-                    { userId: props.userId },
-                    "[Email] User already has an active email credential",
-                );
-                return {
-                    success: false,
-                    reason: "already_has_credential",
-                };
-            }
-            await registerWithEmail({
-                db,
-                didWrite,
-                email,
-                userAgent,
-                userId: props.userId,
-                now,
-                sessionExpiry: loginSessionExpiry,
-                emailReachability,
-                currentDisplayLanguage: props.currentDisplayLanguage,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
-        }
-        case "login_known_device": {
-            // OTP was already claimed by the caller; just update the session.
-            await startHardAuthSession({
-                db,
-                userId: props.userId,
-                didWrite,
-                transition: {
-                    type: "reauthentication",
-                },
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
-        }
-        case "login_new_device": {
-            await startHardAuthSession({
-                db,
-                userId: props.userId,
-                didWrite,
-                transition: {
-                    type: "new_device",
-                    userAgent,
-                },
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            return {
-                success: true,
-                accountMerged: false,
-                userId: props.userId,
-            };
-        }
-        case "merge": {
-            const { toUserId, fromUserId } = props;
-
-            await mergeGuestIntoVerifiedUser({
-                db,
-                verifiedUserId: toUserId,
-                guestUserId: fromUserId,
-                now,
-            });
-            await startHardAuthSession({
-                db,
-                userId: toUserId,
-                didWrite,
-                transition: {
-                    type: "guest_merge",
-                },
-                now,
-                sessionExpiry: loginSessionExpiry,
-            });
-            log.info(
-                { verifiedUserId: toUserId, guestUserId: fromUserId },
-                "[Email] Merged guest into verified user",
+    const { db, type, userId } = props;
+    if (type === "register") {
+        const existingEmail = await db
+            .select({ id: emailTable.id })
+            .from(emailTable)
+            .where(
+                and(
+                    eq(emailTable.userId, userId),
+                    eq(emailTable.isDeleted, false),
+                ),
+            )
+            .limit(1);
+        if (existingEmail.length > 0) {
+            log.warn(
+                { userId },
+                "[Email] User already has an active email credential",
             );
-            return {
-                success: true,
-                accountMerged: true,
-                userId: toUserId,
-            };
+            return { success: false, reason: "already_has_credential" };
         }
+        log.info("Register with email");
     }
+    await startVerifiedSession(props);
+    if (type === "register") {
+        await db.insert(emailTable).values({
+            userId,
+            email: normalizeEmail(props.email),
+            type: "primary",
+            emailReachability: props.emailReachability,
+        });
+    }
+    return { success: true, accountMerged: false, userId };
 }
 
 interface VerifyEmailOtpProps {
+    attachmentUserId?: string;
+    signupAttemptId?: string;
     db: PostgresDatabase;
     maxAttempt: number;
     didWrite: string;
@@ -3619,6 +3060,8 @@ interface VerifyEmailOtpProps {
 }
 
 export async function verifyEmailOtp({
+    attachmentUserId,
+    signupAttemptId,
     db,
     maxAttempt,
     didWrite,
@@ -3660,12 +3103,19 @@ export async function verifyEmailOtp({
     if (resultOtp[0].codeExpiry <= now) {
         return { success: false, reason: "expired_code" };
     } else if (otpCodesEqual({ a: resultOtp[0].code, b: code })) {
+        const authType = authenticateTypeSchema.safeParse(
+            resultOtp[0].authType,
+        );
+        if (!authType.success)
+            return { success: false, reason: "verification_failed" };
         return await finalizeVerifiedEmailOtp({
+            attachmentUserId,
+            signupAttemptId,
             db: primaryDb,
             didWrite,
             resultOtp: {
                 ...resultOtp[0],
-                authType: authenticateTypeSchema.parse(resultOtp[0].authType),
+                authType: authType.data,
             },
             now,
             maxAttempt,

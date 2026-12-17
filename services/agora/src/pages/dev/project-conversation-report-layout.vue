@@ -1,5 +1,6 @@
 <template>
   <ProjectConversationView
+    :take-project-translation-request="() => false"
     v-model:selected-language="selectedLanguage"
     :project="project"
     :conversation-data="conversationData"
@@ -19,7 +20,6 @@
           :total-vote-count="conversation.stats.voteCount"
           :conversation-slug-id="conversation.slugId"
           :conversation-title="conversation.title"
-          author-username="project-team"
           :conversation-type-config="{ conversationType: 'polis', votingPresentation: 'list' }"
           :enable-route-navigation="false"
           :on-same-tab-click="scrollToActionBar"
@@ -272,7 +272,8 @@ const conversation = computed<ProjectConversationPreview>(() => ({
 }));
 
 const conversationData = computed<ExtendedConversation>(() => ({
-  metadata: {
+    metadata: {
+      participantStatements: { supported: true, enabled: true },
     conversationSlugId: conversation.value.slugId,
     createdAt,
     updatedAt: createdAt,
@@ -329,6 +330,7 @@ const conversationData = computed<ExtendedConversation>(() => ({
     conversationCapabilities: {
       canEdit: false,
       canDelete: false,
+      canModerate: false, canClose: false, canReopen: false,
     },
   },
 }));

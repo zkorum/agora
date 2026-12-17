@@ -19,3 +19,7 @@ Run checks using the shared analysis development environment:
 uv run --extra dev python -m basedpyright ../shared-language/src
 uv run --extra dev python -m ruff check ../shared-language/src
 ```
+
+## License
+
+[AGPL-3.0-only](COPYING).

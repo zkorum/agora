@@ -147,8 +147,12 @@ export function useExportReadinessQuery({
     enabled: computed(() => toValue(enabled)),
     staleTime: 0, // Always stale
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === "active" || status === "cooldown" ? 3000 : false;
+      const readiness = query.state.data;
+      if (readiness?.status === "active") return 3000;
+      // The server already supplied the cooldown deadline; read again when it ends.
+      if (readiness?.status === "cooldown")
+        return Math.max(1000, readiness.cooldownEndsAt.getTime() - Date.now());
+      return false;
     },
     retry: false,
   });

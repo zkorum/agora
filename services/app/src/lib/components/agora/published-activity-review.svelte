@@ -1,0 +1,384 @@
+<script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { onDestroy, onMount, untrack } from "svelte";
+
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
+  import {
+    confirmPublishedActivitySave,
+    type PublishedReceipt,
+  } from "#lib/api/published-activity-save.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import {
+    combinePublishedReviews,
+    type PublishedContributor,
+    type PublishedReview,
+  } from "$logic/agora/published-activity-review.js";
+  import type { EditChoice } from "$logic/shared/compare-edit.js";
+  import { getEditorRegistration } from "$state/agora/editor-navigation.js";
+  import Button from "$ui/shared/button.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
+
+  import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import EditConflictDialog from "./edit-conflict-dialog.svelte";
+  import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+
+  let { conversationSlugId }: { conversationSlugId: string } = $props();
+  const cache = useQueryClient();
+  const session = getProjectManagementSession();
+  const visit = getActivityPreviewVisit();
+  const opening = untrack(() => visit.publishedReview);
+  const lifetime = new AbortController();
+  const active = () =>
+    !lifetime.signal.aborted && !!opening && opening === visit.publishedReview;
+  const register = getEditorRegistration();
+  let result = $state.raw<PublishedReview>();
+  const groups = $derived.by(() => {
+    if (result?.kind !== "ready") return [];
+    const { summary } = result;
+    return [
+      {
+        label: m.draft_preview_setup(),
+        items: summary.filter((item) => item.section === "setup"),
+      },
+      {
+        label: m.project_detail_participation(),
+        items: summary.filter((item) => item.section === "participation"),
+      },
+      {
+        label: m.activity_survey_title(),
+        items: summary.filter((item) => item.section === "survey"),
+      },
+      {
+        label: m.draft_preview_analysis(),
+        items: summary.filter(
+          (item) =>
+            item.section === "visibility" ||
+            item.section === "resultPreference",
+        ),
+      },
+    ].filter((group) => group.items.length);
+  });
+  let busy = $state(false);
+  let receipt = $state.raw<PublishedReceipt>();
+  let abandoning = $state(false);
+  let pendingRefresh: readonly PublishedContributor[] = [];
+  let saveConfirmed = false;
+
+  function close() {
+    if (!active() || busy) return;
+    if (abandoning) abandoning = false;
+    else if (receipt) abandoning = true;
+    else visit.closeReview();
+  }
+  onMount(() => {
+    void review();
+    return register?.({ needsDecision: () => true, requestClose: close });
+  });
+  onDestroy(() => {
+    lifetime.abort();
+  });
+
+  function fail(error: unknown) {
+    if (!active()) return;
+    session.reportSessionError(error);
+    result = {
+      kind: "blocked",
+      message: hasHttpStatus(error, 409)
+        ? m.published_comparison_stale_edit()
+        : m.authoring_action_failed(),
+    };
+  }
+
+  // A refresh failure is not a failed save. Only repeat failed reads.
+  async function refresh() {
+    if (!active()) return;
+    busy = true;
+    const refreshed = await Promise.allSettled(
+      pendingRefresh.map(async (part) => part.saved()),
+    );
+    if (!active()) return;
+    busy = false;
+    pendingRefresh = pendingRefresh.filter(
+      (_, index) => refreshed[index]?.status === "rejected",
+    );
+    if (pendingRefresh.length) return;
+    visit.closeReview();
+    visit.requestFocus(visit.available ? "preview" : "settings");
+    if (saveConfirmed) {
+      showSuccessToast({
+        id: "published-activity-saved",
+        message: m.published_mapping_changes_saved(),
+      });
+    }
+  }
+
+  async function finish() {
+    if (!opening || !active()) return;
+    result = { kind: "satisfied" };
+    pendingRefresh = opening.parts.filter((part) => part.dirty());
+    for (const part of pendingRefresh) part.discard();
+    await refresh();
+  }
+
+  async function review() {
+    if (!opening || !active() || busy || receipt) return;
+    busy = true;
+    // Preserve the keyboard user's Retry target while re-reading a failed review.
+    if (result?.kind !== "blocked") result = undefined;
+    try {
+      const parts = opening.parts.filter((part) => part.dirty());
+      const sections = await Promise.all(
+        parts.map(async (part) => ({
+          section: part.section,
+          review: await part.review(),
+        })),
+      );
+      if (!active()) return;
+      result = combinePublishedReviews(sections);
+      if (result.kind === "satisfied") await finish();
+    } catch (error) {
+      fail(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  // A save can be forbidden by a policy lock. Only the signed Setup
+  // resolution can retire this activity's management reads and staged edits.
+  async function recheckManagement() {
+    if (!active() || !session.userId || !session.client) return;
+    const options = managementConversationMethodOptions({
+      client: session.client,
+      getUserId: () => (active() ? session.userId : undefined),
+      body: { conversationSlugId, section: "setup" },
+      onSessionError(error) {
+        session.reportSessionError(error);
+        if (active() && hasHttpStatus(error, [401, 403, 404])) {
+          // Clear visit-local settings before the denied page unmounts contributors.
+          visit.discard();
+          visit.closeReview();
+        }
+      },
+    });
+    // Neither join a pre-save bookmark read nor replace its confirmed data
+    // with an error if the access check itself is unavailable.
+    const queryKey = [...options.queryKey, "save-access"];
+    const cancel = () => void cache.cancelQueries({ queryKey, exact: true });
+    lifetime.signal.addEventListener("abort", cancel);
+    try {
+      await cache.query({ ...options, queryKey, gcTime: 0 });
+    } catch {
+      // Keep the original rejection or unconfirmed receipt for a read-only retry.
+    } finally {
+      lifetime.signal.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function submit() {
+    const client = session.client;
+    if (!opening || !active() || !client || busy || result?.kind !== "ready")
+      return;
+    busy = true;
+    try {
+      const target = receipt ?? {
+        conversationSlugId,
+        saveId: crypto.randomUUID(),
+      };
+      let receiptError: unknown;
+      const saved = await confirmPublishedActivitySave({
+        client,
+        signal: lifetime.signal,
+        receipt: target,
+        changes: receipt
+          ? undefined
+          : { method: opening.method, ...result.change },
+        onReadError(error) {
+          receiptError = error;
+          if (active()) session.reportSessionError(error);
+        },
+      });
+      if (!active()) return;
+      if (!saved) {
+        receipt = target;
+        if (hasHttpStatus(receiptError, [401, 403, 404]))
+          await recheckManagement();
+        return;
+      }
+      receipt = undefined;
+      saveConfirmed = true;
+      await finish();
+    } catch (error) {
+      if (hasHttpStatus(error, [403, 404])) await recheckManagement();
+      fail(error);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+{#if abandoning}
+  <EditorDecisionDialog
+    mode="discard"
+    dir={getTextDirection()}
+    discardDescription={m.published_activity_review_stop_checking()}
+    oncancel={close}
+    onresolve={() => {
+      visit.discard();
+      visit.closeReview();
+      visit.requestFocus(visit.available ? "preview" : "settings");
+    }}
+  />
+{:else if result?.kind === "conflict"}
+  <EditConflictDialog
+    conflicts={result.conflicts}
+    oncancel={close}
+    onresolve={async (choices: ReadonlyMap<string, EditChoice>) => {
+      if (!active() || busy || result?.kind !== "conflict") return;
+      try {
+        result = result.resolve(choices);
+        if (result.kind === "satisfied") await finish();
+      } catch (error) {
+        fail(error);
+      } finally {
+        busy = false;
+      }
+    }}
+  >
+    {#snippet renderValue(value: string)}
+      <p class="wrap-anywhere whitespace-pre-wrap">
+        <bdi>{value || m.editor_conflict_empty()}</bdi>
+      </p>
+    {/snippet}
+  </EditConflictDialog>
+{:else}
+  <Dialog
+    bind:open={
+      () => true,
+      (next) => {
+        if (!next) close();
+      }
+    }
+    closeDisabled={busy}
+    dir={getTextDirection()}
+    title={m.activity_edit_review_title()}
+    closeLabel={m.workspace_dialog_close()}
+    footerInset="action"
+  >
+    {#if result?.kind === "ready"}
+      {#if receipt}
+        <p role="alert">{m.published_comparison_save_unconfirmed()}</p>
+      {/if}
+      <div class="grid min-w-0 gap-5">
+        {#each groups as group (group.label)}
+          <section class="grid min-w-0 gap-2">
+            <h3 class="text-sm font-semibold text-primary-dark"
+              >{group.label}</h3
+            >
+            <ul
+              class="
+                divide-y divide-sky-lighter rounded-xl border border-sky-lighter
+                px-4
+              "
+            >
+              {#each group.items as item (item.key)}
+                <li class="grid min-w-0 gap-2 py-3 wrap-anywhere">
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span class="font-semibold">{item.label}</span>
+                    {#if !receipt}
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={`${m.published_activity_review_undo()} · ${item.label}`}
+                        onclick={() => {
+                          if (busy || receipt || !active()) return;
+                          item.undo();
+                          void review();
+                        }}
+                        ><span
+                          class="
+                            icon-[lucide--undo-2] size-4
+                            rtl:-scale-x-100
+                          "
+                          aria-hidden="true"
+                        ></span>{m.published_activity_review_undo()}</Button
+                      >
+                    {/if}
+                  </div>
+                  <dl
+                    class="
+                      grid gap-2 text-sm
+                      sm:grid-cols-2
+                    "
+                  >
+                    <div
+                      class="
+                        min-w-0 rounded-lg bg-sky-lightest p-3 text-ink-light
+                      "
+                    >
+                      <dt class="mb-1 text-xs font-medium"
+                        >{m.editor_conflict_current()}</dt
+                      >
+                      <dd class="whitespace-pre-wrap"
+                        ><bdi>{item.before || m.editor_conflict_empty()}</bdi
+                        ></dd
+                      >
+                    </div>
+                    <div class="min-w-0 rounded-lg bg-primary-base/5 p-3">
+                      <dt class="mb-1 text-xs font-medium text-primary-dark"
+                        >{m.editor_conflict_mine()}</dt
+                      >
+                      <dd class="whitespace-pre-wrap"
+                        ><bdi>{item.after || m.editor_conflict_empty()}</bdi
+                        ></dd
+                      >
+                    </div>
+                  </dl>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/each}
+      </div>
+    {:else if result?.kind === "blocked"}
+      <p role="alert">{result.message}</p>
+    {:else if result?.kind === "satisfied" && !busy}
+      <p role="status">{m.published_comparison_saved_refresh()}</p>
+    {:else}
+      <p role="status">{m.mapping_publish_check_pending()}</p>
+    {/if}
+    {#snippet footer()}
+      <Button variant="neutral" size="control" disabled={busy} onclick={close}
+        >{receipt
+          ? m.editor_discard_changes()
+          : m.project_create_cancel()}</Button
+      >
+      {#if result?.kind === "ready"}
+        <Button
+          variant="solid"
+          size="control"
+          loading={busy}
+          disabled={!session.client}
+          onclick={submit}
+          >{receipt
+            ? m.org_check_again()
+            : m.conversation_settings_save()}</Button
+        >
+      {:else if result?.kind === "blocked"}
+        <Button variant="solid" size="control" loading={busy} onclick={review}
+          >{m.auth_retry()}</Button
+        >
+      {:else if result?.kind === "satisfied"}
+        <Button variant="solid" size="control" loading={busy} onclick={refresh}
+          >{m.org_check_again()}</Button
+        >
+      {/if}
+    {/snippet}
+  </Dialog>
+{/if}

@@ -47,7 +47,6 @@ import { useRouter } from "vue-router";
 import { type WelcomeTranslations, welcomeTranslations } from "./index.i18n";
 
 const { t } = useComponentI18n<WelcomeTranslations>(welcomeTranslations);
-
 const router = useRouter();
 
 const { onboardingMode } = storeToRefs(onboardingFlowStore());

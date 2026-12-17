@@ -1,5 +1,18 @@
 import {
+    legacyPostingOwnerOrder,
+    notAutoProvisioned,
+} from "./organizationProvisioning.js";
+import {
+    effectiveConversationIndexing,
+    effectiveConversationIndexingWithProjectLookup,
+} from "./conversationDiscovery.js";
+import {
+    getEffectiveConversationParticipationMode,
+    getEffectiveConversationParticipationModeWithProjectLookup,
+} from "./conversationParticipationMode.js";
+import {
     conversationContentTable,
+    conversationLinkTable,
     conversationTable,
     userTable,
     opinionTable,
@@ -7,11 +20,16 @@ import {
     organizationTable,
     polisConversationConfigTable,
     rankingConversationConfigTable,
+    qvConfigTable,
     conversationImportSourceTable,
     projectOrganizationOwnershipTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 import { getProjectCapabilitiesById } from "./projectAccess.js";
+import {
+    parseStoredConversationTypeConfig,
+    parseStoredParticipantStatements,
+} from "./conversationTypeConfig.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type {
@@ -20,15 +38,18 @@ import type {
     ExtendedConversation,
     ConversationType,
     RankingMode,
-    EventSlug,
     ParticipationMode,
     ConversationCapabilities,
 } from "@/shared/types/zod.js";
 import type { AllProjectCapability } from "./projectAccessLogic.js";
-import { zodExternalSourceConfig } from "@/shared/types/zod.js";
+import {
+    zodExternalSourceConfig,
+    zodConversationMetadata,
+} from "@/shared/types/zod.js";
 import { httpErrors } from "@fastify/sensible";
 import { eq, desc, SQL, and, isNotNull, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
 import sanitizeHtml from "sanitize-html";
 import { createPostModerationPropertyObject } from "./moderation.js";
 import { imagePathToUrl } from "@/utils/organizationLogic.js";
@@ -50,18 +71,31 @@ import {
 } from "./conversationDisplayCounts.js";
 
 interface FetchedPostItem {
+    conversationId: number;
     conversationData: ExtendedConversation;
     conversationContentId: number;
 }
 
 type FetchedPostItemPerSlugId = Map<string, FetchedPostItem>;
 
-function getConversationCapabilities(
-    projectCapabilities: ReadonlySet<AllProjectCapability> | undefined,
-): ConversationCapabilities {
+function getConversationCapabilities({
+    projectCapabilities,
+    isClosed,
+    isImporting,
+    isLocked,
+}: {
+    projectCapabilities: ReadonlySet<AllProjectCapability> | undefined;
+    isClosed: boolean;
+    isImporting: boolean;
+    isLocked: boolean;
+}): ConversationCapabilities {
+    const canManage = projectCapabilities?.has("conversation_edit") ?? false;
     return {
-        canEdit: projectCapabilities?.has("conversation_edit") ?? false,
+        canEdit: canManage && !isImporting && !isLocked,
         canDelete: projectCapabilities?.has("conversation_delete") ?? false,
+        canModerate: projectCapabilities?.has("conversation_moderate") ?? false,
+        canClose: canManage && !isClosed && !isImporting,
+        canReopen: canManage && isClosed && !isImporting,
     };
 }
 
@@ -198,8 +232,10 @@ export function useCommonPost() {
             "personalOrganizationUser",
         );
 
-        const postItemsQuery = db
-            .select({
+        // Deduplicate owners before LIMIT, or the feed cursor skips activities.
+        const activityKey = [conversationTable.createdAt, conversationTable.id];
+        const postItemsQuery = getReplicaDatabase(db)
+            .selectDistinctOn(activityKey, {
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 conversationContentId: conversationContentTable.id,
@@ -218,20 +254,29 @@ export function useCommonPost() {
                 organizationWebsiteUrl: organizationTable.websiteUrl,
                 organizationIsFullImagePath: organizationTable.isFullImagePath,
                 organizationDescription: organizationTable.description,
-                isIndexed: conversationTable.isIndexed,
+                isIndexed: effectiveConversationIndexing(),
                 aiLabelingEnabled:
                     polisConversationConfigTable.aiLabelingEnabled,
                 votingPresentation:
                     polisConversationConfigTable.votingPresentation,
                 preferredOpinionGroupCount:
                     polisConversationConfigTable.preferredOpinionGroupCount,
-                participationMode: conversationTable.participationMode,
+                participationMode: getEffectiveConversationParticipationMode(
+                    projectTable.participationMode,
+                ),
                 conversationType: conversationTable.conversationType,
+                linkedSourceType: conversationLinkTable.sourceTypeAtPublish,
                 rankingMode: rankingConversationConfigTable.rankingMode,
+                prioritizationType: conversationTable.prioritizationType,
+                allowOpposition: qvConfigTable.allowOpposition,
+                polisAllowParticipantStatements:
+                    polisConversationConfigTable.allowParticipantStatements,
+                comparisonAllowParticipantStatements:
+                    rankingConversationConfigTable.allowParticipantStatements,
                 isClosed: conversationTable.isClosed,
+                isImporting: conversationTable.isImporting,
                 closedFinalizedAt: conversationTable.closedFinalizedAt,
                 isEdited: conversationTable.isEdited,
-                requiresEventTicket: conversationTable.requiresEventTicket,
                 externalSourceConfig:
                     rankingConversationConfigTable.externalSourceConfig,
                 sourceLanguageCode: conversationContentTable.sourceLanguageCode,
@@ -259,6 +304,13 @@ export function useCommonPost() {
             .innerJoin(
                 projectTable,
                 eq(projectTable.id, conversationTable.projectId),
+            )
+            .leftJoin(
+                conversationLinkTable,
+                eq(
+                    conversationLinkTable.targetConversationId,
+                    conversationTable.id,
+                ),
             )
             .innerJoin(
                 conversationContentTable,
@@ -313,6 +365,10 @@ export function useCommonPost() {
                 ),
             )
             .leftJoin(
+                qvConfigTable,
+                eq(qvConfigTable.id, conversationTable.creditVotingConfigId),
+            )
+            .leftJoin(
                 conversationModerationTable,
                 and(
                     eq(
@@ -322,14 +378,13 @@ export function useCommonPost() {
                     isNull(conversationModerationTable.deletedAt),
                 ),
             )
-            // whereClause = and(whereClause, lt(postTable.createdAt, lastCreatedAt));
             .where(
                 and(
                     where,
                     isNull(projectTable.deletedAt),
                     isNull(organizationTable.deletedAt),
                     or(
-                        isNull(organizationTable.autoProvisionedForUserId),
+                        notAutoProvisioned(),
                         eq(personalOrganizationUserTable.isDeleted, false),
                     ),
                 ),
@@ -337,6 +392,7 @@ export function useCommonPost() {
             .orderBy(
                 desc(conversationTable.createdAt),
                 desc(conversationTable.id),
+                ...legacyPostingOwnerOrder(),
             );
         if (limit !== undefined) {
             postItems = await postItemsQuery.$dynamic().limit(limit);
@@ -359,6 +415,7 @@ export function useCommonPost() {
             fetchConversationDisplayCountsByConversationId({
                 db,
                 conversationIds,
+                userId: personalizedUserId,
             }),
             getConversationMultilingualSettingsByConversationId({
                 db,
@@ -378,6 +435,7 @@ export function useCommonPost() {
                 requestedCapabilities: [
                     "conversation_edit",
                     "conversation_delete",
+                    "conversation_moderate",
                 ],
             }),
         ]);
@@ -401,7 +459,10 @@ export function useCommonPost() {
                     latestViewSnapshotCountsByConversationId,
                 conversationId: postItem.conversationId,
             });
+            const projectContext = projectContextsBySlugId.get(postItem.slugId);
             const metadataBase = {
+                participantStatements:
+                    parseStoredParticipantStatements(postItem),
                 conversationSlugId: postItem.slugId,
                 currentProjectSlug: postItem.currentProjectSlug,
                 conversationViewSnapshotId:
@@ -443,11 +504,25 @@ export function useCommonPost() {
                         postItem.conversationId,
                     ) ?? DEFAULT_CONVERSATION_MULTILINGUAL_SETTING,
                 participationMode: postItem.participationMode,
-                isClosed: postItem.isClosed,
+                isClosed:
+                    postItem.prioritizationType === "qv" ||
+                    postItem.prioritizationType === "comparisons"
+                        ? displayCounts.isClosed
+                        : postItem.isClosed,
                 isFinalizing:
-                    postItem.isClosed && postItem.closedFinalizedAt === null,
+                    postItem.prioritizationType === "comparisons"
+                        ? displayCounts.isClosed &&
+                          !displayCounts.isClosingFinalized
+                        : postItem.prioritizationType === "qv"
+                          ? displayCounts.isClosed &&
+                            !displayCounts.isClosingFinalized &&
+                            (displayCounts.qvLifecycle?.calculationStatus ===
+                                "queued" ||
+                                displayCounts.qvLifecycle?.calculationStatus ===
+                                    "running")
+                          : postItem.isClosed &&
+                            postItem.closedFinalizedAt === null,
                 isEdited: postItem.isEdited,
-                requiresEventTicket: postItem.requiresEventTicket ?? undefined,
                 organization:
                     postItem.authorName === null
                         ? (() => {
@@ -481,7 +556,10 @@ export function useCommonPost() {
                     );
                     return parsed.success ? parsed.data : null;
                 })(),
-                projectContext: projectContextsBySlugId.get(postItem.slugId),
+                projectContext:
+                    projectContext?.projectSlug === postItem.currentProjectSlug
+                        ? projectContext
+                        : undefined,
                 importInfo:
                     postItem.importUrl !== null ||
                     postItem.importConversationUrl !== null ||
@@ -505,20 +583,40 @@ export function useCommonPost() {
                         : undefined,
             };
             const metadata: ConversationMetadata = (() => {
-                if (postItem.conversationType === "ranking") {
-                    const rankingMode = requireJoinedRankingMode({
-                        conversationId: postItem.conversationId,
-                        rankingMode: postItem.rankingMode,
-                    });
-                    return {
+                if (postItem.conversationType === "gathering") {
+                    return zodConversationMetadata.parse({
                         ...metadataBase,
-                        conversationType: "ranking",
-                        rankingMode,
-                        rankingStatsSnapshotId:
-                            displayCounts.rankingStatsSnapshotId,
+                        conversationType: "gathering",
+                        responseCount:
+                            displayCounts.gatheringResponseCount ?? 0,
                         aiLabelingEnabled: false,
                         preferredOpinionGroupCount: null,
-                    };
+                    });
+                }
+                if (postItem.conversationType === "prioritizing") {
+                    const presentation =
+                        parseStoredConversationTypeConfig(postItem);
+                    return zodConversationMetadata.parse({
+                        ...metadataBase,
+                        ...presentation,
+                        ...(presentation.conversationType === "prioritizing" &&
+                        presentation.prioritizationType === "comparisons"
+                            ? {
+                                  rankingStatsSnapshotId:
+                                      displayCounts.rankingStatsSnapshotId,
+                                  comparisonCloseSelectionVersion:
+                                      displayCounts.comparisonCloseSelectionVersion,
+                              }
+                            : {
+                                  qvStatsRevision:
+                                      displayCounts.qvStatsRevision,
+                                  qvGeneration:
+                                      displayCounts.qvLifecycle?.generation ??
+                                      0,
+                              }),
+                        aiLabelingEnabled: false,
+                        preferredOpinionGroupCount: null,
+                    });
                 }
 
                 const aiLabelingEnabled = requireJoinedPolisConfig({
@@ -531,14 +629,14 @@ export function useCommonPost() {
                     );
                 }
 
-                return {
+                return zodConversationMetadata.parse({
                     ...metadataBase,
                     conversationType: "polis",
                     votingPresentation: postItem.votingPresentation,
                     aiLabelingEnabled,
                     preferredOpinionGroupCount:
                         postItem.preferredOpinionGroupCount,
-                };
+                });
             })();
 
             const payload: ExtendedConversationPayload = {
@@ -547,6 +645,7 @@ export function useCommonPost() {
             };
 
             postItemMap.set(postItem.slugId, {
+                conversationId: postItem.conversationId,
                 conversationContentId: postItem.conversationContentId,
                 conversationData: {
                     metadata: metadata,
@@ -554,9 +653,17 @@ export function useCommonPost() {
                     interaction: {
                         hasVoted: false,
                         votedIndex: 0,
-                        conversationCapabilities: getConversationCapabilities(
-                            capabilitiesByProjectId.get(postItem.projectId),
-                        ),
+                        conversationCapabilities: getConversationCapabilities({
+                            projectCapabilities: capabilitiesByProjectId.get(
+                                postItem.projectId,
+                            ),
+                            isClosed:
+                                postItem.prioritizationType === "qv"
+                                    ? displayCounts.isClosed
+                                    : postItem.isClosed,
+                            isImporting: postItem.isImporting,
+                            isLocked: postItem.moderationAction === "lock",
+                        }),
                     },
                 },
             });
@@ -580,6 +687,7 @@ export function useCommonPost() {
         id: number;
         contentId: number | null;
         conversationType: ConversationType;
+        prioritizationType: "comparisons" | "qv" | null;
         rankingMode: RankingMode | null;
         participantCount: number;
         opinionCount: number;
@@ -592,7 +700,6 @@ export function useCommonPost() {
         isIndexed: boolean;
         participationMode: ParticipationMode;
         isClosed: boolean;
-        requiresEventTicket: EventSlug | null;
     }
 
     interface GetPostMetadataFromSlugIdProps {
@@ -609,13 +716,16 @@ export function useCommonPost() {
             .select({
                 id: conversationTable.id,
                 currentContentId: conversationTable.currentContentId,
-                isIndexed: conversationTable.isIndexed,
-                participationMode: conversationTable.participationMode,
+                isIndexed: effectiveConversationIndexingWithProjectLookup(db),
+                participationMode:
+                    getEffectiveConversationParticipationModeWithProjectLookup(
+                        db,
+                    ),
                 conversationType: conversationTable.conversationType,
+                prioritizationType: conversationTable.prioritizationType,
                 rankingMode: rankingConversationConfigTable.rankingMode,
                 isClosed: conversationTable.isClosed,
                 isEdited: conversationTable.isEdited,
-                requiresEventTicket: conversationTable.requiresEventTicket,
             })
             .from(conversationTable)
             .leftJoin(
@@ -638,7 +748,7 @@ export function useCommonPost() {
             throw httpErrors.notFound("Conversation slugId not found");
         }
         const rankingMode =
-            post.conversationType === "ranking"
+            post.prioritizationType === "comparisons"
                 ? requireJoinedRankingMode({
                       conversationId: post.id,
                       rankingMode: post.rankingMode,
@@ -650,9 +760,9 @@ export function useCommonPost() {
             isIndexed: post.isIndexed,
             participationMode: post.participationMode,
             conversationType: post.conversationType,
+            prioritizationType: post.prioritizationType,
             rankingMode,
             isClosed: post.isClosed,
-            requiresEventTicket: post.requiresEventTicket,
         };
     }
 
@@ -739,38 +849,26 @@ export function useCommonComment() {
         db,
         opinionSlugId,
     }: GetOpinionMetadataFromOpinionSlugIdProps) {
-        const queryOpinion = (dbInstance: typeof db) =>
-            dbInstance
-                .select({
-                    opinionId: opinionTable.id,
-                    conversationSlugId: conversationTable.slugId,
-                    conversationId: conversationTable.id,
-                    opinionCurrentContentId: opinionTable.currentContentId,
-                })
-                .from(opinionTable)
-                .innerJoin(
-                    conversationTable,
-                    eq(conversationTable.id, opinionTable.conversationId),
-                )
-                .where(
-                    and(
-                        eq(opinionTable.slugId, opinionSlugId),
-                        eq(conversationTable.isImporting, false),
-                        isNotNull(conversationTable.currentContentId),
-                    ),
-                );
-
-        // Try read replica first
-        let opinionTableResponse = await queryOpinion(db);
-
-        // If not found on replica, try primary (handles replication lag after creation)
-        if (opinionTableResponse.length === 0) {
-            if ("$primary" in db) {
-                opinionTableResponse = await queryOpinion(
-                    db.$primary as PostgresJsDatabase,
-                );
-            }
-        }
+        // Voting and newly created statements need a fresh source lookup.
+        const opinionTableResponse = await getPrimaryDatabase(db)
+            .select({
+                opinionId: opinionTable.id,
+                conversationSlugId: conversationTable.slugId,
+                conversationId: conversationTable.id,
+                opinionCurrentContentId: opinionTable.currentContentId,
+            })
+            .from(opinionTable)
+            .innerJoin(
+                conversationTable,
+                eq(conversationTable.id, opinionTable.conversationId),
+            )
+            .where(
+                and(
+                    eq(opinionTable.slugId, opinionSlugId),
+                    eq(conversationTable.isImporting, false),
+                    isNotNull(conversationTable.currentContentId),
+                ),
+            );
 
         if (opinionTableResponse.length === 0) {
             throw httpErrors.internalServerError(

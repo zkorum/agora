@@ -3,11 +3,15 @@ import {
     deviceTable,
     realtimeEventOutboxTable,
     userTable,
+    retiredDeviceKeyTable,
 } from "@/shared-backend/schema.js";
 import type { AuthSession } from "@/shared/types/dto-auth.js";
-import { and, desc, eq, gt, isNull, lte, ne } from "drizzle-orm";
+import { nowZeroMs } from "@/shared/util.js";
+import { httpErrors } from "@fastify/sensible";
+import { and, desc, eq, gt, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
+import { getDeviceStatus } from "./authUtil.js";
 
 const authStateChangeReason = z.enum([
     "logout",
@@ -90,21 +94,85 @@ export async function updateSessionExpiryIfCurrent({
     decision: Extract<SessionExpiryUpdateDecision, { type: "update" }>;
 }): Promise<Date | undefined> {
     const primaryDb = getPrimaryDatabase(db);
+    // An UPDATE can evaluate its predicate before waiting on a row lock.
+    // Lock the observed session first so the clock check runs after the wait.
+    const observed = primaryDb.$with("observed_session").as(
+        primaryDb
+            .select({
+                didWrite: deviceTable.didWrite,
+                sessionExpiry: deviceTable.sessionExpiry,
+            })
+            .from(deviceTable)
+            .where(
+                and(
+                    eq(deviceTable.didWrite, didWrite),
+                    eq(deviceTable.sessionExpiry, decision.expectedExpiry),
+                    gt(deviceTable.sessionExpiry, now),
+                ),
+            )
+            .for("update"),
+    );
     const updated = await primaryDb
+        .with(observed)
         .update(deviceTable)
         .set({
             sessionExpiry: decision.nextExpiry,
             updatedAt: now,
         })
+        .from(observed)
         .where(
             and(
-                eq(deviceTable.didWrite, didWrite),
-                eq(deviceTable.sessionExpiry, decision.expectedExpiry),
-                gt(deviceTable.sessionExpiry, now),
+                eq(deviceTable.didWrite, observed.didWrite),
+                gt(
+                    observed.sessionExpiry,
+                    sql`clock_timestamp() AT TIME ZONE 'UTC'`,
+                ),
             ),
         )
         .returning({ sessionExpiry: deviceTable.sessionExpiry });
     return updated.at(0)?.sessionExpiry;
+}
+
+export async function readRequestDevice({
+    db,
+    didWrite,
+    refreshSession,
+    refreshThresholdDays,
+    sessionLifetimeDays,
+}: {
+    db: PostgresJsDatabase;
+    didWrite: string;
+    refreshSession: boolean;
+    refreshThresholdDays: number;
+    sessionLifetimeDays: number;
+}) {
+    const now = nowZeroMs();
+    const device = { db: getPrimaryDatabase(db), didWrite };
+    async function read(at: Date) {
+        const status = await getDeviceStatus({ ...device, now: at });
+        if (status.isLoggedIn && status.sessionExpiry.getTime() <= Date.now())
+            return { ...status, isLoggedIn: false };
+        return status;
+    }
+    const status = await read(now);
+    if (!status.isLoggedIn || !refreshSession) return status;
+
+    const decision = decideSessionExpiryUpdate({
+        now,
+        currentExpiry: status.sessionExpiry,
+        refreshThresholdDays,
+        sessionLifetimeDays,
+    });
+    if (decision.type !== "update") return status;
+    const sessionExpiry = await updateSessionExpiryIfCurrent({
+        ...device,
+        now,
+        decision,
+    });
+    // A revocation can win the conditional extension. Authorize against
+    // the resulting primary state, never the stale first read.
+    if (sessionExpiry === undefined) return await read(nowZeroMs());
+    return { ...status, sessionExpiry };
 }
 
 interface SessionRow {
@@ -119,6 +187,15 @@ function toPublicSession(row: SessionRow): AuthSession {
         startedAt: row.startedAt,
         expiresAt: row.expiresAt,
     };
+}
+
+function usableDevice(db: PostgresJsDatabase) {
+    return notExists(
+        db
+            .select({ key: retiredDeviceKeyTable.didWrite })
+            .from(retiredDeviceKeyTable)
+            .where(eq(retiredDeviceKeyTable.didWrite, deviceTable.didWrite)),
+    );
 }
 
 export async function listActiveSessions({
@@ -151,6 +228,7 @@ export async function listActiveSessions({
             and(
                 eq(deviceTable.userId, userId),
                 gt(deviceTable.sessionExpiry, now),
+                usableDevice(primaryDb),
             ),
         )
         .orderBy(desc(deviceTable.sessionStartedAt));
@@ -189,21 +267,62 @@ async function recordAuthStateChange({
     });
 }
 
+// Serialize with new logins and other revocations in account → device order.
+// The signed request could have lost access while waiting for the account.
+async function lockSessionOwner({
+    db,
+    userId,
+    currentDidWrite,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    currentDidWrite: string;
+}) {
+    const accounts = await db
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(
+            and(
+                eq(userTable.id, userId),
+                eq(userTable.isDeleted, false),
+                isNull(userTable.authRestrictedAt),
+            ),
+        )
+        .for("update");
+    if (!accounts.length) throw httpErrors.unauthorized();
+    const devices = await db
+        .select({ expiry: deviceTable.sessionExpiry })
+        .from(deviceTable)
+        .where(
+            and(
+                eq(deviceTable.userId, userId),
+                eq(deviceTable.didWrite, currentDidWrite),
+                usableDevice(db),
+            ),
+        )
+        .for("update");
+    const current = devices.at(0);
+    const now = nowZeroMs();
+    if (!current || current.expiry <= now) throw httpErrors.unauthorized();
+    return now;
+}
+
 export async function revokeSession({
     db,
     userId,
     currentDidWrite,
     didWrite,
-    now,
+    expectedStartedAt,
 }: {
     db: PostgresJsDatabase;
     userId: string;
     currentDidWrite: string;
     didWrite: string;
-    now: Date;
+    expectedStartedAt?: string;
 }): Promise<number> {
     const primaryDb = getPrimaryDatabase(db);
     return await primaryDb.transaction(async (tx) => {
+        const now = await lockSessionOwner({ db: tx, userId, currentDidWrite });
         const revoked = await tx
             .update(deviceTable)
             .set({ sessionExpiry: now, updatedAt: now })
@@ -213,6 +332,13 @@ export async function revokeSession({
                     eq(deviceTable.didWrite, didWrite),
                     ne(deviceTable.didWrite, currentDidWrite),
                     gt(deviceTable.sessionExpiry, now),
+                    usableDevice(tx),
+                    expectedStartedAt === undefined
+                        ? undefined
+                        : eq(
+                              deviceTable.sessionStartedAt,
+                              new Date(expectedStartedAt),
+                          ),
                 ),
             )
             .returning({ userId: deviceTable.userId });
@@ -228,23 +354,54 @@ export async function revokeSession({
 export async function revokeAllSessions({
     db,
     userId,
-    now,
-    reason = "logout_all",
+    currentDidWrite,
+    operationId,
 }: {
     db: PostgresJsDatabase;
     userId: string;
-    now: Date;
-    reason?: "logout_all" | "account_deleted" | "revoked";
+    currentDidWrite: string;
+    operationId?: string;
 }): Promise<number> {
     const primaryDb = getPrimaryDatabase(db);
     return await primaryDb.transaction(async (tx) => {
-        return await revokeAllSessionsWithinTransaction({
+        const now = await lockSessionOwner({ db: tx, userId, currentDidWrite });
+        const count = await revokeAllSessionsWithinTransaction({
             db: tx,
             userId,
             now,
-            reason,
+            reason: "logout_all",
         });
+        if (operationId !== undefined) {
+            await tx
+                .update(deviceTable)
+                .set({ logoutAllOperationId: operationId })
+                .where(eq(deviceTable.didWrite, currentDidWrite));
+        }
+        return count;
     });
+}
+
+export async function readLogoutAllOutcome({
+    db,
+    didWrite,
+    operationId,
+}: {
+    db: PostgresJsDatabase;
+    didWrite: string;
+    operationId: string;
+}) {
+    const primary = getPrimaryDatabase(db);
+    const receipts = await primary
+        .select({ operationId: deviceTable.logoutAllOperationId })
+        .from(deviceTable)
+        .where(
+            and(
+                eq(deviceTable.didWrite, didWrite),
+                eq(deviceTable.logoutAllOperationId, operationId),
+                usableDevice(primary),
+            ),
+        );
+    return { confirmed: receipts.length === 1 };
 }
 
 export async function revokeAllSessionsWithinTransaction({
@@ -265,6 +422,7 @@ export async function revokeAllSessionsWithinTransaction({
             and(
                 eq(deviceTable.userId, userId),
                 gt(deviceTable.sessionExpiry, now),
+                usableDevice(db),
             ),
         )
         .returning({ userId: deviceTable.userId });
@@ -320,7 +478,7 @@ export async function recordIdentityChangedUsers({
     });
 }
 
-type HardAuthSessionTransition =
+export type HardAuthSessionTransition =
     | { type: "credential_upgrade" }
     | { type: "guest_merge" }
     | { type: "new_device"; userAgent: string }
@@ -356,11 +514,34 @@ async function startSessionWithinTransaction({
         throw new Error("Cannot start a session for an inactive user");
     }
 
-    if (transition.type === "credential_upgrade") {
+    // Legacy verification uses this transition for both first and additional
+    // credentials. Only the first upgrades other guest devices by implication.
+    // Classify under the account lock, before the new credential is inserted.
+    const reauthenticating =
+        transition.type === "reauthentication" ||
+        (transition.type === "credential_upgrade" &&
+            (await getDeviceStatus({ db, didWrite, now })).isRegistered);
+    if (transition.type === "credential_upgrade" && !reauthenticating) {
         const inherited = await db
             .update(deviceTable)
             .set({ sessionExpiry: now, updatedAt: now })
-            .where(eq(deviceTable.userId, userId))
+            .where(
+                and(
+                    eq(deviceTable.userId, userId),
+                    gt(deviceTable.sessionExpiry, now),
+                    notExists(
+                        db
+                            .select({ key: retiredDeviceKeyTable.didWrite })
+                            .from(retiredDeviceKeyTable)
+                            .where(
+                                eq(
+                                    retiredDeviceKeyTable.didWrite,
+                                    deviceTable.didWrite,
+                                ),
+                            ),
+                    ),
+                ),
+            )
             .returning({ userId: deviceTable.userId });
         await recordAuthStateChange({
             db,
@@ -379,17 +560,28 @@ async function startSessionWithinTransaction({
         return;
     }
 
-    const sessionStartCondition =
-        transition.type === "reauthentication"
-            ? and(
-                  eq(deviceTable.didWrite, didWrite),
-                  eq(deviceTable.userId, userId),
-                  gt(deviceTable.sessionExpiry, now),
-              )
-            : and(
-                  eq(deviceTable.didWrite, didWrite),
-                  eq(deviceTable.userId, userId),
-              );
+    if (reauthenticating) {
+        // Provider verification and lock waits can span a logout. Compare
+        // expiry with a fresh clock only after acquiring the device lock.
+        await db
+            .select({ didWrite: deviceTable.didWrite })
+            .from(deviceTable)
+            .where(eq(deviceTable.didWrite, didWrite))
+            .for("update");
+    }
+    const sessionStartCondition = reauthenticating
+        ? and(
+              eq(deviceTable.didWrite, didWrite),
+              eq(deviceTable.userId, userId),
+              gt(
+                  deviceTable.sessionExpiry,
+                  new Date(Math.max(now.getTime(), Date.now())),
+              ),
+          )
+        : and(
+              eq(deviceTable.didWrite, didWrite),
+              eq(deviceTable.userId, userId),
+          );
     const started = await db
         .update(deviceTable)
         .set(createNewSessionStart({ now, sessionExpiry }))
@@ -398,7 +590,7 @@ async function startSessionWithinTransaction({
     if (started.length !== 1) {
         throw new Error("Cannot start a session for an inactive device");
     }
-    if (transition.type === "reauthentication") {
+    if (reauthenticating) {
         await recordAuthStateChange({
             db,
             userIds: [userId],
@@ -433,33 +625,4 @@ export async function startHardAuthSession({
             sessionExpiry,
         });
     });
-}
-
-export async function startGuestSessionAfterMerge({
-    db,
-    userId,
-    didWrite,
-    now,
-    sessionExpiry,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    didWrite: string;
-    now: Date;
-    sessionExpiry: Date;
-}): Promise<void> {
-    const started = await db
-        .update(deviceTable)
-        .set(createNewSessionStart({ now, sessionExpiry }))
-        .where(
-            and(
-                eq(deviceTable.didWrite, didWrite),
-                eq(deviceTable.userId, userId),
-                lte(deviceTable.sessionExpiry, now),
-            ),
-        )
-        .returning({ didWrite: deviceTable.didWrite });
-    if (started.length !== 1) {
-        throw new Error("Failed to start the merged guest device session");
-    }
 }

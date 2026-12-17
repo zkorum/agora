@@ -1,0 +1,58 @@
+name: Worker release images
+
+on:
+  pull_request:
+    paths: &inputs
+      - ".github/workflows/worker-images.yml"
+      - "scripts/infra/docker-compose-production.yml"
+      - "scripts/infra/docker-compose-deletion.yml"
+      - "services/api/.dockerignore"
+      - "services/api/Dockerfile"
+      - "services/api/package.json"
+      - "services/api/pnpm-*.yaml"
+      - "services/api/src/buildRelease.mjs"
+      - "services/api/src/gathering-to-polis-worker/**"
+      - "services/api/src/releaseProviders.ts"
+      - "services/api/tsconfig.build.json"
+      - "services/credit-voting-worker/**"
+      - "services/deletion-worker/**"
+      - "services/shared-analysis-worker/**"
+      - "services/shared-language/**"
+  push:
+    branches: [main]
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose without deployment secrets
+        run: |
+          docker compose -f scripts/infra/docker-compose-production.yml --profile '*' config --no-interpolate --quiet
+          docker compose -f scripts/infra/docker-compose-deletion.yml --profile manual config --no-interpolate --quiet
+      - name: Build credit voting
+        run: docker build -f services/credit-voting-worker/Dockerfile .
+      - name: Build and verify the Gathering → Mapping release entry
+        run: |
+          docker build -t api-check services/api
+          docker run --rm --network none -e NODE_ENV=production api-check \
+            node --loader esm-module-alias/loader --input-type=module -e '
+              import { access } from "node:fs/promises";
+              import { gatheringToPolisWorkerConfig } from "./dist/gathering-to-polis-worker/config.js";
+              await access("./dist/gathering-to-polis-worker/index.js");
+              await import("./dist/gathering-to-polis-worker/worker.js");
+              await import("./dist/gathering-to-polis-worker/provider.js");
+              gatheringToPolisWorkerConfig.parse({ NODE_ENV: "production", GATHERING_TO_POLIS_PROVIDER: "bedrock" });
+            '
+      - name: Build manual jobs and reject unsafe invocations
+        run: |
+          docker build -t deletion-check services/deletion-worker
+          for args in '' 'accounts --apply' 'managed-images' 'managed-images worker' 'survey-choices worker --apply'; do
+            status=0
+            docker run --rm --network none --read-only deletion-check $args || status=$?
+            test "$status" -eq 2
+          done

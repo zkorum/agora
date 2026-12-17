@@ -90,13 +90,7 @@ def initialize_google_language_detection_service(
         msg = "Google Cloud Translation client does not expose detect_language()"
         raise GoogleLanguageDetectionError(msg)
     project_id = google_cloud_project_id or service_account.project_id
-    LOGGER.info(
-        "[Language Detection] Google Cloud Translation initialized "
-        "project=%s location=%s endpoint=%s",
-        project_id,
-        google_cloud_translation_location,
-        google_cloud_translation_endpoint,
-    )
+    LOGGER.info("[Language Detection] Google Cloud Translation initialized")
     return GoogleLanguageDetectionService(
         client=client,
         config=GoogleLanguageDetectionConfig(

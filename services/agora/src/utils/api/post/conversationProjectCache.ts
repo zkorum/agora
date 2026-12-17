@@ -48,7 +48,16 @@ export async function applyConversationProjectAssignment({
       viewerScope: freshConversation === undefined ? undefined : viewerScope,
       updateConversation: (conversation) => ({
         ...conversation,
-        interaction: freshConversation?.interaction ?? conversation.interaction,
+        interaction: freshConversation?.interaction ?? {
+          ...conversation.interaction,
+          conversationCapabilities: {
+            canEdit: false,
+            canDelete: false,
+            canModerate: false,
+            canClose: false,
+            canReopen: false,
+          },
+        },
         metadata: freshConversation?.metadata ?? {
           ...conversation.metadata,
           currentProjectSlug: assignment.projectSlug,
@@ -98,17 +107,17 @@ export async function applyConversationProjectAssignment({
       queryClient.resetQueries({
         queryKey: ["survey-results-aggregated", conversationSlugId],
       }),
-      ...[
-        "analysis",
-        "analysisMetadata",
-        "analysisContent",
-        "analysisFrameGroups",
-        "analysisFrameOpinionList",
-        "survey-completion-counts",
-      ].map((family) =>
-        queryClient.invalidateQueries({
-          queryKey: [family, conversationSlugId],
-        })
+      queryClient.resetQueries({
+        queryKey: ["survey-form", conversationSlugId],
+      }),
+      queryClient.resetQueries({
+        queryKey: ["survey-status", conversationSlugId],
+      }),
+      ...["analysis", "analysisFrameContent", "survey-completion-counts"].map(
+        (family) =>
+          queryClient.invalidateQueries({
+            queryKey: [family, conversationSlugId],
+          })
       ),
     ]);
     if (isCurrent?.() === false) return;

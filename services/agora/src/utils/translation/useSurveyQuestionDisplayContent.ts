@@ -155,12 +155,20 @@ export function useSurveyQuestionDisplayContent({
       currentRequestedTranslationPreview.value ??
       initialTranslationPreview.value
   );
-  const displayedContent = computed(() =>
-    resolveSurveyQuestionDisplayContent({
+  const displayedContent = computed(() => {
+    const display = toValue(displayContent);
+    // Shared project questions can arrive localized without a reader toggle.
+    if (
+      display?.status === "available" &&
+      display.translationControl === null
+    ) {
+      return display.content;
+    }
+    return resolveSurveyQuestionDisplayContent({
       originalContent: toValue(originalContent),
       translationPreview: translationPreview.value,
-    })
-  );
+    });
+  });
   const translationMode = computed<ContentTranslationDisplayMode>({
     get: () => translationPreview.value?.mode ?? "original",
     set: setTranslationMode,

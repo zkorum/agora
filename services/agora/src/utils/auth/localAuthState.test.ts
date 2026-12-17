@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   clearOpinionDrafts: vi.fn(),
   clearProfileData: vi.fn(),
   clearQueries: vi.fn(),
-  clearTopicsData: vi.fn(),
   deleteDid: vi.fn(() => Promise.resolve()),
   deleteDidIfCurrent: vi.fn(
     (_params: {
@@ -19,13 +18,9 @@ const mocks = vi.hoisted(() => ({
   resetDraft: vi.fn(),
   resetEmailVerification: vi.fn(),
   resetPhoneVerification: vi.fn(),
-  resetZupassModuleState: vi.fn(),
   setLoginStatus: vi.fn(),
 }));
 
-vi.mock("src/composables/zupass/useZupassVerification", () => ({
-  resetZupassModuleState: mocks.resetZupassModuleState,
-}));
 vi.mock("src/stores/authentication", () => ({
   useAuthenticationStore: () => ({ setLoginStatus: mocks.setLoginStatus }),
 }));
@@ -52,9 +47,6 @@ vi.mock("src/stores/onboarding/email", () => ({
 }));
 vi.mock("src/stores/onboarding/phone", () => ({
   phoneVerificationStore: () => ({ reset: mocks.resetPhoneVerification }),
-}));
-vi.mock("src/stores/topic", () => ({
-  useTopicStore: () => ({ clearTopicsData: mocks.clearTopicsData }),
 }));
 vi.mock("src/stores/user", () => ({
   useUserStore: () => ({ clearProfileData: mocks.clearProfileData }),
@@ -104,10 +96,8 @@ describe("resetLocalAuthState", () => {
     expect(mocks.resetDraft).toHaveBeenCalledOnce();
     expect(mocks.clearOpinionDrafts).toHaveBeenCalledOnce();
     expect(mocks.clearNotificationData).toHaveBeenCalledOnce();
-    expect(mocks.clearTopicsData).toHaveBeenCalledOnce();
     expect(mocks.resetEmailVerification).toHaveBeenCalledOnce();
     expect(mocks.resetPhoneVerification).toHaveBeenCalledOnce();
-    expect(mocks.resetZupassModuleState).toHaveBeenCalledOnce();
     expect(mocks.setLoginStatus).not.toHaveBeenCalled();
   });
 

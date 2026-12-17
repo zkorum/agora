@@ -1,7 +1,8 @@
 [project]
 name = "scoring-worker"
 version = "0.1.0"
-description = "Solidago scoring worker for native BWS rankings and optional COCM voting rights"
+description = "Solidago scoring worker for best-worst and pairwise rankings"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "certifi>=2026.10.19",
@@ -12,7 +13,6 @@ dependencies = [
     "pydantic>=2.12",
     "pydantic-settings>=2.0",
     "pandas>=2.3",
-    "regex>=2025.0",
 ]
 
 [tool.uv]

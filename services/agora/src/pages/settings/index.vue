@@ -27,9 +27,13 @@
         <ListSection :settings-item-list="logoutSettings" />
       </div>
 
-      <div v-if="isLoggedIn && profileData.isSiteOrgAdmin">
-        <ListSection :settings-item-list="moderatorSettings" />
-      </div>
+      <ManagementNavigation
+        v-if="isLoggedIn"
+        :permissions="managementAccess.data.value?.permissions"
+        :organization-label="t('moderatorOrganization')"
+        :project-label="t('moderatorProject')"
+        :team-entitlements-label="t('moderatorPremiumEntitlements')"
+      />
 
       <div v-if="isDevelopment">
         <ListSection :settings-item-list="developmentSettings" />
@@ -40,6 +44,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
+import ManagementNavigation from "src/components/administrator/ManagementNavigation.vue";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
 import ListSection from "src/components/ui-library/ListSection.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
@@ -48,9 +53,9 @@ import { useFeaturedBannerVisibility } from "src/composables/useFeaturedBannerVi
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLoginIntentionStore } from "src/stores/loginIntention";
 import { onboardingFlowStore } from "src/stores/onboarding/flow";
-import { useUserStore } from "src/stores/user";
 import { useBackendAccountApi } from "src/utils/api/account";
-import { useBackendAuthApi } from "src/utils/api/auth";
+import { useManagementAccess } from "src/utils/api/useManagementAccess";
+import { resetLocalAuthStateIfDidMatches } from "src/utils/auth/localAuthState";
 import { usePhoneAuthAvailability } from "src/utils/auth/phoneAuthMode";
 import { useAuthSetup } from "src/utils/auth/setup";
 import type { SettingsInterface } from "src/utils/component/settings/settings";
@@ -64,6 +69,7 @@ import { useNotify } from "src/utils/ui/notify";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import { accountDeletionTranslations } from "./accountDeletion.i18n";
 import { type SettingsTranslations, settingsTranslations } from "./index.i18n";
 
 const { isActive } = usePageLayout({
@@ -74,7 +80,6 @@ const { isActive } = usePageLayout({
 
 const authStore = useAuthenticationStore();
 const { isGuestOrLoggedIn, isLoggedIn, credentials } = storeToRefs(authStore);
-const { profileData } = storeToRefs(useUserStore());
 
 const { showDeleteAccountDialog } = useDialog();
 
@@ -82,11 +87,11 @@ const { deleteUserAccount } = useBackendAccountApi();
 const { showNotifyMessage } = useNotify();
 const { logoutRequested } = useAuthSetup();
 const { t } = useComponentI18n<SettingsTranslations>(settingsTranslations);
+const { t: tDeletion } = useComponentI18n(accountDeletionTranslations);
 const { t: tSecurity } = useComponentI18n<SecurityAddEmailTranslations>(
   securityAddEmailTranslations
 );
 
-const { updateAuthState } = useBackendAuthApi();
 
 const router = useRouter();
 const { setActiveUserIntention } = useLoginIntentionStore();
@@ -179,12 +184,6 @@ const accountSettings = computed<SettingsInterface[]>(() => {
       to: "/settings/account/profile/",
       style: "none",
     },
-    {
-      type: "navigation",
-      label: t("contentPreference"),
-      to: "/settings/account/content-preference/",
-      style: "none",
-    },
     ...emailUpdatesSettings,
   ];
 });
@@ -260,26 +259,7 @@ const logoutSettings = computed<SettingsInterface[]>(() => [
   },
 ]);
 
-const moderatorSettings: SettingsInterface[] = [
-  {
-    type: "navigation",
-    label: t("moderatorOrganization"),
-    to: "/settings/account/administrator/organization/",
-    style: "none",
-  },
-  {
-    type: "navigation",
-    label: t("moderatorProject"),
-    to: "/settings/account/administrator/project/",
-    style: "none",
-  },
-  {
-    type: "navigation",
-    label: t("moderatorPremiumEntitlements"),
-    to: "/settings/account/administrator/premium-entitlements/",
-    style: "none",
-  },
-];
+const managementAccess = useManagementAccess();
 
 const developmentSettings: SettingsInterface[] = [
   {
@@ -290,34 +270,52 @@ const developmentSettings: SettingsInterface[] = [
   },
 ];
 
-const deleteAccountSettings: SettingsInterface[] = [
+const deleteAccountSettings = computed<SettingsInterface[]>(() => [
+  {
+    type: "navigation",
+    label: tDeletion("manageContent"),
+    to: "/user-profile/opinions/",
+    style: "none",
+  },
   {
     type: "action",
     label: deleteAccountLabel.value,
     action: processDeleteAccount,
     style: "negative",
   },
-];
+]);
 
 function processDeleteAccount() {
-  const message = isLoggedIn.value
-    ? t("deleteAccountDialogMessage")
-    : t("deleteGuestAccountDialogMessage");
-
+  const owner = authStore.userId;
   showDeleteAccountDialog({
     title: t("deleteAccountDialogTitle"),
-    message,
+    message: `${t("deleteAccountFinal")} ${tDeletion("historicalContentNotice")}`,
     placeholder: t("deleteAccountDialogPlaceholder"),
     errorMessage: t("deleteAccountDialogError"),
     callbackSuccess: () => {
       void (async () => {
         try {
-          await deleteUserAccount();
-          await updateAuthState({ partialLoginStatus: { isKnown: false } });
+          if (!owner || owner !== authStore.userId) return;
+          const result = await deleteUserAccount();
+          if (owner !== authStore.userId) return;
+          if (!result.success) {
+            showNotifyMessage(t("accountDeletionNeedsAdministrator"));
+            return;
+          }
+          const cleared = await resetLocalAuthStateIfDidMatches({
+            didWrite: result.didWrite,
+            shouldClearLanguagePreferences: true,
+            loginStatusOnDeletionFailure: {
+              isKnown: false,
+              isRegistered: false,
+              isLoggedIn: false,
+              credentials: { email: null, phone: null, rarimo: null },
+            },
+          });
+          if (!cleared) return;
           showNotifyMessage(t("accountDeleted"));
           await router.push({ name: "/welcome/" });
-        } catch (e) {
-          console.error("Failed to delete user account", e);
+        } catch {
           showNotifyMessage(t("accountDeletionFailed"));
         }
       })();

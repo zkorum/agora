@@ -100,6 +100,23 @@ function knownDependencyEvent({
         (argument): argument is string => typeof argument === "string",
     );
     if (message === undefined) return undefined;
+    if (message === "[QueueValkey] Connected successfully")
+        return {
+            event: "dependency_status",
+            outcome: "success",
+            dependency: "valkey",
+            operation: "connect",
+            retrying: false,
+        };
+    if (message === "[QueueValkey] Failed to initialize")
+        return {
+            event: "dependency_failed",
+            outcome: "failure",
+            dependency: "valkey",
+            operation: "connect",
+            retrying: false,
+            error: normalizeError(error),
+        };
 
     const verified =
         /^\[DB\] PostgreSQL (primary|read replica) connection verified$/.exec(
@@ -138,7 +155,7 @@ function knownDependencyEvent({
 
     if (
         message ===
-        "Connected to read replica - SELECTs will use replica, writes use primary"
+        "Connected to read replica - explicit reads use replica, writes use primary"
     ) {
         return {
             event: "dependency_status",

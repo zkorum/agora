@@ -7,22 +7,25 @@
       />
     </Teleport>
 
-    <aside
+    <div
       v-if="selectedLanguageCode !== 'en'"
-      class="terms-translation-notice"
-      role="note"
+      class="terms-translation-options"
+      :class="{ 'terms-translation-notice': !showAuthoritativeEnglishVersion }"
       aria-live="polite"
-      aria-labelledby="terms-translation-notice-title"
     >
-      <h2 id="terms-translation-notice-title">
-        {{ selectedLocaleContent.automatedTranslationNoticeTitle }}
-      </h2>
-      <p>{{ selectedLocaleContent.automatedTranslationNotice }}</p>
+      <aside
+        v-if="!showAuthoritativeEnglishVersion"
+        role="note"
+        aria-labelledby="terms-translation-notice-title"
+      >
+        <h2 id="terms-translation-notice-title">
+          {{ selectedLocaleContent.automatedTranslationNoticeTitle }}
+        </h2>
+        <p>{{ selectedLocaleContent.automatedTranslationNotice }}</p>
+      </aside>
       <button
         type="button"
         class="terms-translation-toggle"
-        :aria-label="translationToggleLabel"
-        :aria-pressed="showAuthoritativeEnglishVersion"
         aria-controls="terms-document"
         @click="
           showAuthoritativeEnglishVersion = !showAuthoritativeEnglishVersion
@@ -30,7 +33,7 @@
       >
         {{ translationToggleLabel }}
       </button>
-    </aside>
+    </div>
 
     <article
       id="terms-document"
@@ -127,7 +130,7 @@ const TermsInlineContent: FunctionalComponent<{
 
 const { isActive } = usePageLayout({ reducedWidth: true });
 const { locale } = useI18n();
-const showAuthoritativeEnglishVersion = ref(false);
+const showAuthoritativeEnglishVersion = ref(true);
 
 const selectedLanguageCode = computed(
   () => parseSupportedDisplayLanguageOrUndefined(locale.value) ?? "en"
@@ -144,20 +147,23 @@ const renderedContent = computed(() => {
 });
 const translationToggleLabel = computed(() =>
   showAuthoritativeEnglishVersion.value
-    ? selectedLocaleContent.value.returnToTranslatedVersion
+    ? selectedLocaleContent.value.viewTranslation
     : selectedLocaleContent.value.viewAuthoritativeEnglishVersion
 );
 
-watch(selectedLanguageCode, () => {
-  showAuthoritativeEnglishVersion.value = false;
+watch([selectedLanguageCode, isActive], () => {
+  showAuthoritativeEnglishVersion.value = true;
 });
 </script>
 
 <style scoped lang="scss">
-.terms-translation-notice {
+.terms-translation-options {
   max-width: 800px;
   margin-block: 1rem 1.5rem;
   margin-inline: auto;
+}
+
+.terms-translation-notice {
   padding-block: 1rem;
   padding-inline: 1.25rem;
   border: 1px solid rgba($warning, 0.75);

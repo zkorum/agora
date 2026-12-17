@@ -11,11 +11,9 @@ from export_worker.capture import Roster, ServedFrame, group_results
 from export_worker.tables import Capture
 
 
-@pytest.mark.parametrize(
-    ("ai_labeling_enabled", "variants_enabled"), [(True, True), (False, True), (True, False)]
-)
+@pytest.mark.parametrize("ai_labeling_enabled", [True, False])
 def test_group_results_respect_visible_variants_and_ai_label_setting(
-    postgres_db, tmp_path, ai_labeling_enabled, variants_enabled
+    postgres_db, tmp_path, ai_labeling_enabled
 ):
     models = [
         m.AnalysisSnapshotOpinion,
@@ -63,7 +61,12 @@ def test_group_results_respect_visible_variants_and_ai_label_setting(
                     id=description_id, locale="en", label=label, summary=summary, created_at=now
                 )
             )
-        for count, score, description_ids in [(2, 0.9, [1, 2]), (3, 0.6, [1, None, 2])]:
+        for count, score, description_ids in [
+            (2, 0.9, [1, 2]),
+            (3, 0.6, [1, None, 2]),
+            # A historical score alone cannot make an incomplete variant exportable.
+            (4, 0.8, [1, 2, None]),
+        ]:
             session.add_all(
                 [
                     m.OpinionGroupVariant(
@@ -126,13 +129,13 @@ def test_group_results_respect_visible_variants_and_ai_label_setting(
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
-        variants_enabled=variants_enabled,
         outcome=m.AnalysisResultOutcomeEnum.success,
         report_participant_count=20,
         participant_count=20,
         vote_count=20,
         input_id=1,
         computed_at=now,
+        input_mode=m.AnalysisInputMode.live,
         ai_labeling_enabled=ai_labeling_enabled,
     )
     with closing(Capture(tmp_path)) as spool, Session(postgres_db) as session:
@@ -145,7 +148,7 @@ def test_group_results_respect_visible_variants_and_ai_label_setting(
             out=spool,
             roster=Roster(out=spool, owner=False),
             frame=frame,
-            preference=None,
+            preference=4,
             statement_ids={1: 0},
         )
     expected = {
@@ -154,13 +157,13 @@ def test_group_results_respect_visible_variants_and_ai_label_setting(
     }
     if not ai_labeling_enabled:
         expected = dict.fromkeys(expected, (None, None))
-    if variants_enabled:
-        expected.update({("k3", group): (None, None) for group in range(3)})
+    expected.update({("k3", group): (None, None) for group in range(3)})
     assert {
         (row["variant_id"], row["group_id"]): (row["ai_label"], row["ai_summary"])
         for row in spool.rows("groups")
     } == expected
-    visible_variants = {"k2", "k3"} if variants_enabled else {"k2"}
+    visible_variants = {"k2", "k3"}
+    assert {row["variant_id"] for row in spool.rows("variants")} == visible_variants
     assert {
         (row["variant_id"], row["group_id"], row["statement_id"]): (
             row["representative_stance"],

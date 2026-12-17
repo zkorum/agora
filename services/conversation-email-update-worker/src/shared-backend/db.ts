@@ -4,18 +4,42 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { SharedConfigSchema } from "./config.js";
+import type { DatabaseConfig } from "./config.js";
+import type { ReplicaDatabase } from "./dbTypes.js";
 import {
     GetSecretValueCommand,
     SecretsManagerClient,
 } from "@aws-sdk/client-secrets-manager";
 import type pino from "pino";
 import { DrizzleFastifyLogger, safeDependencyError } from "./logger.js";
+import { identifyFailure } from "./dependencyDiagnostics.js";
+
+export type { PostgresTransaction, ReplicaDatabase } from "./dbTypes.js";
 
 const POSTGRES_STARTUP_RETRY_MS = 5_000;
 
 interface PrimaryReplicaDatabase extends PostgresJsDatabase {
     $primary: PostgresJsDatabase;
+}
+
+interface ReplicaSourceDatabase extends PostgresJsDatabase {
+    $replica: PostgresJsDatabase;
+}
+
+function hasReplicaDatabase(
+    database: PostgresJsDatabase,
+): database is ReplicaSourceDatabase {
+    return "$replica" in database;
+}
+
+/**
+ * Plain primary handles and transactions remain on that same connection.
+ * Only the root withReplicas handle can opt into a replica.
+ */
+export function getReplicaDatabase(
+    database: PostgresJsDatabase,
+): ReplicaDatabase {
+    return hasReplicaDatabase(database) ? database.$replica : database;
 }
 
 export function hasPrimaryDatabase(
@@ -31,7 +55,7 @@ export function getPrimaryDatabase(
 }
 
 export async function createPostgresClient(
-    config: SharedConfigSchema,
+    config: DatabaseConfig,
     log: Pick<pino.BaseLogger, "info" | "error">,
     useReadReplica = false,
 ) {
@@ -60,6 +84,8 @@ export async function createPostgresClient(
         max: config.DB_POOL_MAX,
         keep_alive: 15,
         connection: {
+            // timestamp without time zone defaults must match Drizzle's UTC writes.
+            TimeZone: "UTC",
             statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
             lock_timeout: config.DB_LOCK_TIMEOUT_MS,
             idle_in_transaction_session_timeout:
@@ -122,14 +148,26 @@ export async function createPostgresClient(
                     ssl: "require",
                     ...resourceOptions,
                 });
-            } catch {
+            } catch (error) {
                 log.error(
+                    safeDependencyError(error),
                     "Unable to parse received SecretString in JSON or connect to DB",
                 );
                 process.exit(1);
             }
-        } catch {
-            log.error("Unable to receive response from AWS Secrets Manager");
+        } catch (error) {
+            log.error(
+                safeDependencyError(
+                    identifyFailure({
+                        error,
+                        dependency: "secretsmanager",
+                        operation: "GetSecretValue",
+                        purpose: "database",
+                        region: awsSecretRegion,
+                    }),
+                ),
+                "Unable to receive response from AWS Secrets Manager",
+            );
             process.exit(1);
         } finally {
             awsSecretsManagerClient.destroy();
@@ -140,8 +178,9 @@ export async function createPostgresClient(
                 ...resourceOptions,
                 ssl: config.NODE_ENV === "production" ? "require" : undefined,
             });
-        } catch {
+        } catch (error) {
             log.error(
+                safeDependencyError(error),
                 `Unable to connect to the database (${useReadReplica ? "read replica" : "primary"})`,
             );
             process.exit(1);
@@ -159,7 +198,7 @@ export async function createDb({
     log,
     logQueries = false,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error" | "debug">;
     logQueries?: boolean;
 }) {
@@ -168,7 +207,8 @@ export async function createDb({
         log,
         useReadReplica: false,
     });
-    const primaryDb = drizzle(primaryClient, {
+    const primaryDb = drizzle({
+        client: primaryClient,
         logger: logQueries
             ? new DrizzleFastifyLogger({ fastifyLogger: log })
             : false,
@@ -188,18 +228,18 @@ export async function createDb({
             log,
             useReadReplica: true,
         });
-        const readDb = drizzle(readClient, {
+        const readDb = drizzle({
+            client: readClient,
             logger: logQueries
                 ? new DrizzleFastifyLogger({ fastifyLogger: log })
                 : false,
         });
 
         log.info(
-            "Connected to read replica - SELECTs will use replica, writes use primary",
+            "Connected to read replica - explicit reads use replica, writes use primary",
         );
 
-        // Use Drizzle's built-in withReplicas
-        // Automatically routes SELECT queries to replica, writes to primary
+        // v1 keeps the primary as default; replica reads are explicit.
         return withReplicas(primaryDb, [readDb]);
     } else {
         log.info(
@@ -230,7 +270,7 @@ export async function createManagedPostgresDatabase({
     config,
     log,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error">;
 }): Promise<ManagedPostgresDatabase> {
     const client = await createReadyPostgresClient({
@@ -238,7 +278,7 @@ export async function createManagedPostgresDatabase({
         log,
         useReadReplica: false,
     });
-    const db = drizzle(client);
+    const db = drizzle({ client });
     const listeners = new Set<PostgresListener>();
     let activeListenOperations = 0;
     let listenOperationsIdle = Promise.resolve();
@@ -351,7 +391,7 @@ async function createReadyPostgresClient({
     log,
     useReadReplica,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error">;
     useReadReplica: boolean;
 }): Promise<PostgresClient> {
@@ -365,7 +405,18 @@ async function createReadyPostgresClient({
             readyClient = client;
         } catch (error: unknown) {
             log.error(
-                safeDependencyError(error),
+                {
+                    ...safeDependencyError(
+                        identifyFailure({
+                            error,
+                            dependency: "postgresql",
+                            operation: "Connect",
+                        }),
+                    ),
+                    role: useReadReplica ? "read_replica" : "primary",
+                    retrying: true,
+                    retryDelayMs: POSTGRES_STARTUP_RETRY_MS,
+                },
                 `[DB] PostgreSQL ${role} unavailable; retrying in ${String(POSTGRES_STARTUP_RETRY_MS)}ms`,
             );
             await closePostgresClient({ client, log });

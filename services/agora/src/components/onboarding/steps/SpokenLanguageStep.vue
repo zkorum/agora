@@ -1,12 +1,12 @@
 <template>
   <DialogStepLayout :title="t('title')">
-    <SpokenLanguageSelector @next="emit('next')" />
+    <SpokenLanguageSelector @next="emit('close')" />
 
     <template #footer>
       <PrimeButton
-        :label="t('nextButton')"
-        class="next-button"
-        @click="emit('next')"
+        :label="t('closeButton')"
+        class="close-button"
+        @click="emit('close')"
       />
     </template>
   </DialogStepLayout>
@@ -29,7 +29,7 @@ defineOptions({
   },
 });
 
-const emit = defineEmits<{ (e: "next"): void }>();
+const emit = defineEmits<{ (e: "close"): void }>();
 
 const { t } = useComponentI18n<SpokenLanguageStepTranslations>(
   spokenLanguageStepTranslations
@@ -37,7 +37,7 @@ const { t } = useComponentI18n<SpokenLanguageStepTranslations>(
 </script>
 
 <style scoped lang="scss">
-.next-button {
+.close-button {
   width: 100%;
 }
 </style>

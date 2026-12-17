@@ -31,7 +31,6 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             facilitatorPreference=None,
             audience="owner",
             voteRows="Included",
-            formatVersion=1,
             computedAt=when,
             participantCount=1,
             statementCount=2,
@@ -68,7 +67,7 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         )
         capture.add("variant-statement-scores", "k2", 0, 0.2, 1, False, 0.8, 1, True, 1.2, 1, True)
         capture.add("effective-votes", 0, 0, "pass", when)
-        capture.add("survey-answers", 0, 0, "q", None, "Question", None, None, True, True)
+        capture.add("survey-answers", 0, 0, "q", None, "Question", None, True, True)
         capture.add("survey-aggregates", "q", "a", "Question", "Answer", 0, 1, 0.0, False)
         capture.add(
             "group-survey-aggregates",
@@ -118,13 +117,13 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             "q",
             "Question",
             None,
-            None,
             True,
             True,
         )
     parquet_package(capture, path=tmp_path / "package.zip", metadata=metadata)
     with zipfile.ZipFile(tmp_path / "package.zip") as archive:
         manifest = json.loads(archive.read("datapackage.json"))
+        assert manifest["agora"]["formatVersion"] == 2
         for entry in manifest["resources"]:
             data = archive.read(entry["path"])
             assert entry["hash"] == "sha256:" + hashlib.sha256(data).hexdigest()
@@ -150,10 +149,18 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
                         },
                     ]
                 if entry["name"] == "survey-answers":
-                    response = file.read().to_pylist()[0]
-                    assert response["answer"] is None
-                    assert response["skipped"] is True
-                    assert response["completion_recorded"] is True
+                    assert file.read().to_pylist() == [
+                        {
+                            "answer_id": 0,
+                            "participant_id": 0,
+                            "question_id": "q",
+                            "option_id": None,
+                            "question": "Question",
+                            "answer": None,
+                            "skipped": True,
+                            "completion_recorded": True,
+                        }
+                    ]
                 if entry["name"] == "variant-statement-scores":
                     assert entry["schema"]["primaryKey"] == ["variant_id", "statement_id"]
                     assert entry["schema"]["foreignKeys"] == [

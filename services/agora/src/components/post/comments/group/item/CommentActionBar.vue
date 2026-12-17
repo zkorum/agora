@@ -5,54 +5,46 @@
         vote-type="disagree"
         :label="t('disagree')"
         :is-selected="userVoteAction === 'disagree'"
-        :disabled="isVotingDisabled"
-        :set-aria-label="`${t('disagreeAriaLabel')} ${localNumDisagrees}`"
+        :disabled="isDisabled('disagree')"
+        :set-aria-label="
+          showVoteCounts
+            ? `${t('disagreeAriaLabel')} ${localNumDisagrees}`
+            : t('disagree')
+        "
         :vote-count="localNumDisagrees"
         :percentage="formatPercentage(relativeTotalPercentageDisagrees)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'disagree',
-          })
-        "
+        :show-vote-count="showVoteCounts"
+        @click="selectVote('disagree')"
       />
 
       <VotingButton
         vote-type="pass"
         :label="t('pass')"
         :is-selected="userVoteAction === 'pass'"
-        :disabled="isVotingDisabled"
-        :set-aria-label="`${t('passAriaLabel')} ${localNumPasses}`"
+        :disabled="isDisabled('pass')"
+        :set-aria-label="
+          showVoteCounts ? `${t('passAriaLabel')} ${localNumPasses}` : t('pass')
+        "
         :vote-count="localNumPasses"
         :percentage="formatPercentage(relativeTotalPercentagePasses)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'pass',
-          })
-        "
+        :show-vote-count="showVoteCounts"
+        @click="selectVote('pass')"
       />
 
       <VotingButton
         vote-type="agree"
         :label="t('agree')"
         :is-selected="userVoteAction === 'agree'"
-        :disabled="isVotingDisabled"
-        :set-aria-label="`${t('agreeAriaLabel')} ${localNumAgrees}`"
+        :disabled="isDisabled('agree')"
+        :set-aria-label="
+          showVoteCounts
+            ? `${t('agreeAriaLabel')} ${localNumAgrees}`
+            : t('agree')
+        "
         :vote-count="localNumAgrees"
         :percentage="formatPercentage(relativeTotalPercentageAgrees)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
-        @click="
-          castPersonalVote({
-            opinionSlugId: props.commentItem.opinionSlugId,
-            sourceVersion: props.sourceVersion,
-            voteAction: 'agree',
-          })
-        "
+        :show-vote-count="showVoteCounts"
+        @click="selectVote('agree')"
       />
     </div>
 
@@ -76,12 +68,9 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import VotingButton from "src/components/features/opinion/VotingButton.vue";
 import { useParticipationGate } from "src/composables/conversation/useParticipationGate";
-import type {
-  OpinionVoteParams,
-  OpinionVotingUtilities,
-} from "src/composables/opinion/types";
+import type { OpinionVotingUtilities } from "src/composables/opinion/types";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import type { OpinionItem } from "src/shared/types/zod";
+import type { OpinionItem, VotingOption } from "src/shared/types/zod";
 import { calculatePercentage } from "src/shared/util";
 import type { AnalysisData } from "src/utils/api/comment/analysisData";
 import { useInvalidateConversationQuery } from "src/utils/api/post/useConversationQuery";
@@ -181,6 +170,11 @@ const totalVotes = computed(() => {
   return localNumAgrees.value + localNumDisagrees.value + localNumPasses.value;
 });
 
+// The legacy API sends all zeros for both restricted and pending snapshots.
+const showVoteCounts = computed(
+  () => props.showVoteResults && userCastedVote.value && totalVotes.value > 0
+);
+
 const relativeTotalPercentageAgrees = computed(() => {
   return calculatePercentage(localNumAgrees.value, totalVotes.value);
 });
@@ -197,16 +191,28 @@ async function openOnboarding(): Promise<void> {
   await openParticipationOnboarding();
 }
 
-async function castPersonalVote({
-  opinionSlugId,
-  voteAction,
-  sourceVersion,
-}: OpinionVoteParams): Promise<void> {
+function isDisabled(option: VotingOption): boolean {
+  return (
+    props.isVotingDisabled &&
+    (userVoteAction.value !== option ||
+      props.votingUtilities.requestWithdrawal === undefined)
+  );
+}
+
+async function selectVote(option: VotingOption): Promise<void> {
+  const { opinionSlugId } = props.commentItem;
+  if (props.isVotingDisabled) {
+    if (userVoteAction.value === option)
+      props.votingUtilities.requestWithdrawal?.({
+        opinionSlugId,
+        votingAction: option,
+      });
+    return;
+  }
   const action = Symbol();
   latestVoteAction = action;
   const isCurrent = () => latestVoteAction === action;
   const participation = captureParticipationAction();
-  if (props.isVotingDisabled) return;
   if (participationStatus.value.status !== "ready") {
     if (isCurrent()) await openOnboarding();
     return;
@@ -214,16 +220,14 @@ async function castPersonalVote({
   if (!isCurrent()) return;
 
   // Re-clicking the selected vote cancels it, including while it is pending.
-  if (userVoteAction.value === voteAction) {
-    voteAction = "cancel";
-  }
+  const voteAction = userVoteAction.value === option ? "cancel" : option;
   hasVotedThisSession.value = voteAction !== "cancel";
 
   try {
     const result = await props.votingUtilities.castVote({
       opinionSlugId,
       voteAction,
-      sourceVersion,
+      sourceVersion: props.sourceVersion,
     });
 
     if (result === undefined || !isCurrent()) return;
@@ -244,14 +248,7 @@ async function castPersonalVote({
       } else if (result.reason === "conversation_locked") {
         await participation.handleBlockedReason(result);
         if (participation.isCurrent()) showNotifyMessage(t("voteFailed"));
-      } else if (
-        result.reason === "event_ticket_required" ||
-        result.reason === "account_required" ||
-        result.reason === "strong_verification_required" ||
-        result.reason === "email_verification_required" ||
-        result.reason === "survey_required" ||
-        result.reason === "survey_outdated"
-      ) {
+      } else if ("participationStatus" in result) {
         await participation.handleBlockedReason(result);
       } else {
         showNotifyMessage(t("voteFailed"));
@@ -295,7 +292,10 @@ const showViewAnalysisLink = computed(
 
 const shouldShowBanner = computed(
   () =>
-    props.showVoteResults && hasVotedThisSession.value && userCastedVote.value
+    !props.isVotingDisabled &&
+    props.showVoteResults &&
+    hasVotedThisSession.value &&
+    userCastedVote.value
 );
 
 function handleViewAnalysisClick() {

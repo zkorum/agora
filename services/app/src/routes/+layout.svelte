@@ -1,24 +1,103 @@
 <script lang="ts">
-  import "@fontsource-variable/albert-sans";
   import "../app.css";
 
-  import { page } from "$app/state";
+  import * as m from "#lib/paraglide/messages.js";
+  import { baseLocale, getLocale, locales } from "#lib/paraglide/runtime.js";
+  import { DEFAULT_OG_IMAGE, isMarketingPage, publishedUrl } from "#lib/seo.js";
+  import { afterNavigate } from "$app/navigation";
+  import { navigating, page, updated } from "$app/state";
   import Footer from "$components/landing/footer.svelte";
   import Header from "$components/landing/header.svelte";
-  import * as m from "$lib/paraglide/messages.js";
-  import { locales, localizeHref } from "$lib/paraglide/runtime";
-  import { DEFAULT_OG_IMAGE } from "$lib/seo";
+  import { publicPageviewUrl } from "$logic/shared/public-pageview.js";
 
-  let { children } = $props();
+  import type { LayoutProps } from "./$types.js";
+
+  let { children }: LayoutProps = $props();
 
   const seo = $derived(page.data.seo);
   const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
-  const title = $derived(seo?.title ?? m.meta_title());
+  const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
+  const isActivityPreview = $derived(page.route.id === "/activity-preview");
+  // Only successful public reads can supply a product address. Never copy a
+  // request host, query, invitation or private bookmark into metadata.
+  const path = $derived(
+    page.status === 200
+      ? page.route.id === "/"
+        ? "/"
+        : seo?.canonicalPath
+      : undefined,
+  );
+  const canonical = $derived(
+    path && publishedUrl({ path, locale: getLocale() }),
+  );
+  const title = $derived(
+    isActivityPreview
+      ? m.activity_preview_title()
+      : (seo?.title ?? m.meta_title()),
+  );
   const description = $derived(seo?.description ?? m.meta_description());
   const ogType = $derived(seo?.ogType ?? "website");
   const ogImage = $derived(seo?.ogImage ?? DEFAULT_OG_IMAGE);
-  const ogImageType = $derived(seo?.ogImageType ?? "image/png");
+  const ogImageType = $derived(seo?.ogImage ? seo.ogImageType : "image/png");
+
+  let previousPageview: string | undefined;
+  afterNavigate(() => {
+    if (!import.meta.env.PROD || import.meta.env.VITE_STAGING === "true")
+      return;
+    const url = publicPageviewUrl({
+      origin: window.location.origin,
+      status: page.status,
+      routeId: page.route.id,
+      locale: getLocale(),
+      post: page.data.post,
+    });
+    if (url === previousPageview) return;
+    previousPageview = url;
+    if (url !== undefined) void sendPageview(url);
+  });
+
+  async function sendPageview(url: string) {
+    try {
+      if (localStorage.getItem("plausible_ignore") === "true") return;
+      await fetch("https://plausible.io/api/event", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "pageview",
+          url,
+          domain: "agoracitizen.network",
+        }),
+        headers: { "Content-Type": "text/plain" },
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+      });
+    } catch {
+      // Skip analytics when storage or the endpoint is unavailable.
+    }
+  }
+
+  function skipToContent(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    // Keep this a focus change, not a navigation (notably on gated routes).
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+    // The workspace scrolls inside main; the public site scrolls the page.
+    main.scrollTo({ top: 0, behavior: "instant" });
+    main.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  function protectWorkspace(event: BeforeUnloadEvent) {
+    // On a missing chunk after a deploy, Kit can turn an in-app navigation
+    // into a document load without running beforeNavigate a second time.
+    if (isAgora && updated.current && navigating.to && !navigating.willUnload)
+      event.preventDefault();
+  }
 </script>
+
+<svelte:window onbeforeunload={protectWorkspace} />
 
 <svelte:head>
   <title>{title}</title>
@@ -29,21 +108,29 @@
   <!-- Open Graph -->
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
-  <meta property="og:url" content={page.url.href} />
+  {#if !isMarketingPage(page.route.id)}
+    <meta name="referrer" content="no-referrer" />
+  {/if}
+  {#if !canonical}
+    <meta name="robots" content="noindex, nofollow" />
+  {:else}
+    <link rel="canonical" href={canonical} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:url" content={canonical} />
+  {/if}
   <meta property="og:type" content={ogType} />
   <meta property="og:site_name" content={m.brand_name()} />
   <meta property="og:image" content={ogImage} />
   <meta property="og:image:secure_url" content={ogImage} />
-  <meta property="og:image:type" content={ogImageType} />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="600" />
+  {#if ogImageType}
+    <meta property="og:image:type" content={ogImageType} />
+  {/if}
   {#if seo?.articleAuthor}
     <meta property="article:author" content={seo.articleAuthor} />
   {/if}
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content={page.url.href} />
   <meta name="twitter:site" content="@join_agora" />
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={description} />
@@ -65,25 +152,52 @@
   />
 
   <!-- Language alternates -->
-  {#each locales as locale (locale)}
+  {#if path}
+    {#each locales as locale (locale)}
+      <link
+        rel="alternate"
+        hreflang={locale}
+        href={publishedUrl({ path, locale })}
+      />
+    {/each}
     <link
       rel="alternate"
-      hreflang={locale}
-      href={localizeHref(page.url.pathname, { locale })}
+      hreflang="x-default"
+      href={publishedUrl({ path, locale: baseLocale })}
     />
-  {/each}
-  <link rel="alternate" hreflang="x-default" href={page.url.pathname} />
+  {/if}
 </svelte:head>
 
-<div
-  class="
-    flex min-h-screen flex-col font-sans text-foreground
-    {isResources ? 'bg-[#fefeff]' : 'bg-background'}
-  "
->
-  <Header hideOnScroll={true} variant={isResources ? "resources" : "default"} />
-  <main class="flex-1 pt-24">
-    {@render children()}
-  </main>
-  <Footer showFunding={!isResources} />
-</div>
+{#if !isActivityPreview}
+  <a
+    href="#main-content"
+    onclick={skipToContent}
+    class="
+      sr-only
+      focus:not-sr-only focus:fixed focus:inset-s-3 focus:top-3 focus:z-60
+      focus:rounded-md focus:bg-sky-white focus:px-4 focus:py-2
+      focus:font-semibold focus:text-ink-dark focus:outline-2
+      focus:outline-primary-base
+    ">{m.nav_skip_to_content()}</a
+  >
+{/if}
+
+{#if isAgora || isActivityPreview}
+  {@render children()}
+{:else}
+  <div
+    class="
+      flex min-h-screen flex-col font-sans text-foreground
+      {isResources ? 'bg-resource-surface' : 'bg-background'}
+    "
+  >
+    <Header
+      hideOnScroll={true}
+      variant={isResources ? "resources" : "default"}
+    />
+    <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
+      {@render children()}
+    </main>
+    <Footer showFunding={!isResources} />
+  </div>
+{/if}

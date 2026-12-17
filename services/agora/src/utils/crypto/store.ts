@@ -1,10 +1,13 @@
 import { getNewInstance as createBrowserTabsLock } from "browser-tabs-lock/bundleEntry.js";
+import {
+  browserDeviceLockName,
+  browserDeviceStoreName,
+} from "src/shared-app-api/ucan/browser-device";
 
 import * as BrowserCrypto from "../crypto/ucan/implementation/browser.js";
 import { type Implementation } from "./ucan/implementation.js";
 
-const WEB_CRYPTO_STORE_NAME = "agora-keys";
-const WEB_CRYPTO_STORE_LOCK_NAME = "agora-web-crypto-store";
+export const WEB_CRYPTO_STORE_NAME = browserDeviceStoreName;
 const CROSS_CONTEXT_LOCK_TIMEOUT_MS = 60_000;
 const WEB_CRYPTO_CLEAR_ATTEMPTS = 3;
 
@@ -123,7 +126,7 @@ const webCryptoStoreManager = createExclusiveStoreManager<Implementation>({
   initializeStore: async () =>
     await BrowserCrypto.implementation({ storeName: WEB_CRYPTO_STORE_NAME }),
   lockManager: navigator.locks,
-  lockName: WEB_CRYPTO_STORE_LOCK_NAME,
+  lockName: browserDeviceLockName,
 });
 
 export async function withWebCryptoStore<Result>(

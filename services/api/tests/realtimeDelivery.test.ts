@@ -1,17 +1,21 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
     dispatchRealtimeEventBatch,
     fetchDeliveredEventUpperBound,
 } from "../src/service/realtimeEventDispatch.js";
+import { readWithinRealtimeReplayWindow } from "../src/service/realtimeReplayWindow.js";
+import { createRealtimeEventOutboxBridge } from "../src/service/realtimeEventOutbox.js";
+import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
+import { sharedConfigSchema } from "../src/shared-backend/config.js";
 import {
     realtimeEventDispatchStateTable,
     realtimeEventOutboxTable,
 } from "../src/shared-backend/schema.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 function latch() {
     let release: () => void = () => undefined;
@@ -22,27 +26,17 @@ function latch() {
 }
 
 describe("realtime delivery migration and dispatch", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
+    let connectionString: string;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
-        db = drizzle(client);
+        const started = await pg.start();
+        client = started.client;
+        const { user, password, host, port, database } = started.connection;
+        connectionString = `postgres://${user}:${password}@${host}:${String(port)}/${database}`;
+        db = drizzle({ client });
         // Exercise the real generated migration against the previous table shape.
         await client.unsafe(`
             CREATE TABLE realtime_event_outbox (
@@ -85,11 +79,13 @@ describe("realtime delivery migration and dispatch", () => {
                 ),
             );
         });
+        // Stage 3 schema additions are intentionally not migration-generated yet.
+        await client.unsafe(`
+            ALTER TABLE realtime_event_outbox ADD COLUMN delivered_at timestamp(3);
+            ALTER TABLE realtime_event_dispatch_state ADD COLUMN replay_floor_delivery_id integer NOT NULL DEFAULT 0;
+        `);
     }, 120_000);
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
 
     it("bootstraps existing history and starts after its highest delivery number", async () => {
         const rows = await db
@@ -153,5 +149,163 @@ describe("realtime delivery migration and dispatch", () => {
         } finally {
             await listener.unlisten();
         }
+    });
+
+    it("uses delivery time rather than an old business timestamp for retention", async () => {
+        const [event] = await db
+            .insert(realtimeEventOutboxTable)
+            .values({
+                eventType: "late_commit",
+                payload: {},
+                createdAt: new Date("2000-01-01"),
+            })
+            .returning();
+        expect(event).toBeDefined();
+        await dispatchRealtimeEventBatch(db);
+        const rows = await db
+            .select()
+            .from(realtimeEventOutboxTable)
+            .where(eq(realtimeEventOutboxTable.eventType, "late_commit"));
+        expect(rows[0].deliveredAt?.getFullYear()).toBeGreaterThan(2025);
+    });
+
+    it("requests resync below the durable floor and above the restored upper bound", async () => {
+        await db
+            .update(realtimeEventDispatchStateTable)
+            .set({ replayFloorDeliveryId: 10 })
+            .where(eq(realtimeEventDispatchStateTable.id, 1));
+        let readCount = 0;
+        const read = async () => {
+            readCount += 1;
+            return [];
+        };
+        expect(
+            (await readWithinRealtimeReplayWindow({ db, lastEventId: 9, read }))
+                .status,
+        ).toBe("resync_required");
+        expect(
+            (
+                await readWithinRealtimeReplayWindow({
+                    db,
+                    lastEventId: 2_000_000,
+                    read,
+                })
+            ).status,
+        ).toBe("resync_required");
+        expect(readCount).toBe(0);
+        expect(
+            (
+                await readWithinRealtimeReplayWindow({
+                    db,
+                    lastEventId: 10,
+                    read,
+                })
+            ).status,
+        ).toBe("available");
+    });
+
+    it("holds the retention boundary throughout replay reads", async () => {
+        const entered = latch();
+        const release = latch();
+        const reading = readWithinRealtimeReplayWindow({
+            db,
+            lastEventId: 10,
+            read: async () => {
+                entered.release();
+                await release.promise;
+                return [];
+            },
+        });
+        await entered.promise;
+        try {
+            await expect(
+                db.transaction(
+                    async (tx) =>
+                        await tx
+                            .select()
+                            .from(realtimeEventDispatchStateTable)
+                            .where(eq(realtimeEventDispatchStateTable.id, 1))
+                            .for("update", { noWait: true }),
+                ),
+            ).rejects.toMatchObject({ cause: { code: "55P03" } });
+        } finally {
+            release.release();
+            await reading;
+        }
+    });
+
+    it("delivers pending work after a replay lock clears without another notification", async () => {
+        const realtimeSSEManager = new RealtimeSSEManager();
+        const broadcast = vi.spyOn(
+            realtimeSSEManager,
+            "broadcastToConversationSubscribers",
+        );
+        const bridge = createRealtimeEventOutboxBridge({
+            db,
+            config: sharedConfigSchema.parse({
+                NODE_ENV: "test",
+                CONNECTION_STRING: connectionString,
+            }),
+            log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
+            realtimeSSEManager,
+        });
+        const conversationSlugId = "replay01";
+        const lastEventId = await fetchDeliveredEventUpperBound(db);
+        // Commit before LISTEN so the bridge has only its initial dispatch
+        // attempt, which must skip the replay lock and schedule a retry.
+        await db.insert(realtimeEventOutboxTable).values({
+            eventType: "conversation_survey_updated",
+            payload: { conversationSlugId, configChanged: true, timestamp: 1 },
+        });
+        try {
+            await readWithinRealtimeReplayWindow({
+                db,
+                lastEventId,
+                read: async () => {
+                    await bridge.start();
+                    expect(broadcast).not.toHaveBeenCalled();
+                },
+            });
+            await vi.waitFor(
+                () => {
+                    expect(broadcast).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            conversationSlugId,
+                            id: lastEventId + 1,
+                        }),
+                    );
+                },
+                { timeout: 3000 },
+            );
+        } finally {
+            await bridge.shutdown();
+            await realtimeSSEManager.shutdown();
+        }
+    });
+
+    it("preserves the replay floor when all retained events are gone", async () => {
+        const [state] = await db.select().from(realtimeEventDispatchStateTable);
+        await client.begin(async (tx) => {
+            await tx`UPDATE realtime_event_dispatch_state SET replay_floor_delivery_id = last_delivery_id WHERE id = 1`;
+            await tx`TRUNCATE realtime_event_outbox`;
+        });
+        expect(
+            (
+                await readWithinRealtimeReplayWindow({
+                    db,
+                    lastEventId: 0,
+                    read: async () => [],
+                })
+            ).status,
+        ).toBe("resync_required");
+        expect(
+            (
+                await readWithinRealtimeReplayWindow({
+                    db,
+                    lastEventId: state.lastDeliveryId,
+                    read: async () => [],
+                })
+            ).status,
+        ).toBe("available");
     });
 });

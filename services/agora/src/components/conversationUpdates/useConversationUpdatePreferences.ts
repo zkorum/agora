@@ -331,6 +331,7 @@ export function useConversationUpdatePreferences({
   }
 
   async function setGlobalEnabled(enabled: boolean): Promise<void> {
+    if (enabled && !window.confirm(t("confirmResume"))) return;
     const optimisticPreference = {
       kind: "global",
       paused: !enabled,

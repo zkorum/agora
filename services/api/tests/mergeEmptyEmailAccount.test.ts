@@ -104,11 +104,13 @@ beforeAll(async () => {
     ).trim();
     for (let attempt = 0; attempt < 60; attempt++) {
         try {
-            sql("SELECT 1");
-            return;
+            // The image starts a socket-only server during init, then stops
+            // it. Wait for the final server before loading the test schema.
+            if (sql("SHOW listen_addresses") !== "") return;
         } catch {
-            await setTimeout(500);
+            // The socket may not exist yet.
         }
+        await setTimeout(500);
     }
     throw new Error("Isolated PostgreSQL container did not become ready");
 }, 120_000);

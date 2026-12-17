@@ -1,5 +1,11 @@
 <template>
-  <div>
+  <GuestReview
+    v-if="guestAttempt"
+    :attempt-id="guestAttempt"
+    @cancel="cancelGuest"
+    @signed-in="completeGuest"
+  />
+  <div v-else>
     <ZKCard padding="1rem" class="cardBackground">
       <div class="stepContainer">
         <div class="stepFlex">
@@ -126,6 +132,7 @@ import { onUnmounted } from "vue";
 
 import ZKButton from "../ui-library/ZKButton.vue";
 import ZKCard from "../ui-library/ZKCard.vue";
+import GuestReview from "./GuestReview.vue";
 import {
   type RarimoVerificationFormTranslations,
   rarimoVerificationFormTranslations,
@@ -134,7 +141,6 @@ import {
 const emit = defineEmits<{
   verified: [accountMerged: boolean];
 }>();
-
 const { t } = useComponentI18n<RarimoVerificationFormTranslations>(
   rarimoVerificationFormTranslations
 );
@@ -362,6 +368,10 @@ async function isDeviceLoggedIn() {
           terminateFlow();
           qrcodeVerificationStatus.value = "verified";
           break;
+        case "guest_review":
+          terminateFlow();
+          guestAttempt.value = data.attemptId;
+          break;
         case "associated_with_another_user":
           terminateFlow();
           showNotifyMessage(t("credentialAlreadyLinked"));
@@ -391,6 +401,23 @@ async function onVerified() {
   }
   emit("verified", accountMerged.value);
   await completeVerification();
+}
+const guestAttempt = ref<string>();
+function cancelGuest() {
+  guestAttempt.value = undefined;
+  qrcodeVerificationStatus.value = "failed_verification";
+}
+function completeGuest({
+  kind,
+  userId,
+}: {
+  kind: "merged" | "deleted";
+  userId: string;
+}) {
+  guestAttempt.value = undefined;
+  accountMerged.value = kind === "merged";
+  verifiedUserId.value = userId;
+  qrcodeVerificationStatus.value = "verified";
 }
 </script>
 

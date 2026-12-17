@@ -7,6 +7,7 @@ ZADD deduplicates by member and always updates the score.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -50,7 +51,12 @@ def zpopmin_batch(vk: Valkey, *, count: int) -> list[DirtyConversation]:
     for member_str, score in results:
         parts = str(member_str).split(":", 1)
         conv_id = int(parts[0])
-        slug_id = parts[1] if len(parts) > 1 else "unknown"
+        # This value reaches batch logs and optional performance markers.
+        slug_id = (
+            parts[1]
+            if len(parts) > 1 and re.fullmatch(r"[a-zA-Z0-9_-]{1,22}", parts[1])
+            else "unknown"
+        )
         batch.append(
             DirtyConversation(
                 conversation_id=conv_id,

@@ -115,11 +115,11 @@ export function useAuthPhoneApi() {
     }
 
     try {
-      const params: ApiV1AuthPhoneVerifyOtpPostRequest = {
+      const params = {
         code: code,
         phoneNumber: phoneNumber,
         defaultCallingCode: defaultCallingCode,
-      };
+      } satisfies ApiV1AuthPhoneVerifyOtpPostRequest;
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1AuthPhoneVerifyOtpPost(params);
       const encodedUcan = await buildEncodedUcan(url, options);

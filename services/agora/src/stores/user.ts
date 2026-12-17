@@ -1,14 +1,13 @@
 import { defineStore } from "pinia";
 import type {
   ConversationProjectAssignment,
-  EventSlug,
   ExtendedConversation,
   ExtendedOpinion,
   OrganizationProperties,
 } from "src/shared/types/zod";
 import { getConversationProjectContextFromAssignment } from "src/shared/utils/conversationProject";
 import { useBackendUserApi } from "src/utils/api/user";
-import { computed, reactive, ref } from "vue";
+import { ref } from "vue";
 
 import { useAuthenticationStore } from "./authentication";
 
@@ -18,7 +17,7 @@ export const useUserStore = defineStore("user", () => {
   const authStore = useAuthenticationStore();
 
   interface UserProfile {
-    activePostCount: number;
+    postsComplete: boolean;
     createdAt: Date;
     userName: string;
     userPostList: ExtendedConversation[];
@@ -29,12 +28,11 @@ export const useUserStore = defineStore("user", () => {
     postsLoadFailed: boolean;
     commentsLoadFailed: boolean;
     organizationList: OrganizationProperties[];
-    verifiedEventTickets: EventSlug[];
   }
 
   function createEmptyProfile(): UserProfile {
     return {
-      activePostCount: 0,
+      postsComplete: false,
       createdAt: new Date(),
       userName: "",
       userPostList: [],
@@ -45,12 +43,12 @@ export const useUserStore = defineStore("user", () => {
       postsLoadFailed: false,
       commentsLoadFailed: false,
       organizationList: [],
-      verifiedEventTickets: [],
     };
   }
 
   const profileData = ref(createEmptyProfile());
   let profileGeneration = 0;
+  let activityGeneration = 0;
 
   function clearProfileData() {
     profileGeneration += 1;
@@ -104,19 +102,17 @@ export const useUserStore = defineStore("user", () => {
 
     profileData.value = {
       ...profileData.value,
-      activePostCount: userProfile.activePostCount,
       createdAt: userProfile.createdAt,
       userName: userProfile.username,
       isSiteModerator: userProfile.isSiteModerator,
       isSiteOrgAdmin: userProfile.isSiteOrgAdmin,
       dataLoaded: true,
       organizationList: userProfile.organizationList,
-      verifiedEventTickets: userProfile.verifiedEventTickets,
     };
   }
 
   async function loadUserActivity(): Promise<void> {
-    const isCurrentRequest = captureProfileRequest();
+    const isCurrentRequest = captureActivityRequest();
     const [userPosts, userComments] = await Promise.all([
       fetchUserPosts(undefined),
       fetchUserComments(undefined),
@@ -126,6 +122,7 @@ export const useUserStore = defineStore("user", () => {
     profileData.value = {
       ...profileData.value,
       userPostList: userPosts ?? [],
+      postsComplete: userPosts?.length === 0,
       userCommentList: userComments ?? [],
       postsLoadFailed: userPosts === null,
       commentsLoadFailed: userComments === null,
@@ -136,20 +133,35 @@ export const useUserStore = defineStore("user", () => {
     await Promise.all([loadUserProfileMetadata(), loadUserActivity()]);
   }
 
+  function captureActivityRequest(): () => boolean {
+    const generation = activityGeneration;
+    const isSameProfile = captureProfileRequest();
+    return () => generation === activityGeneration && isSameProfile();
+  }
+
+  function invalidateActivity({ refresh }: { refresh: boolean }): void {
+    activityGeneration++;
+    profileData.value.userPostList = [];
+    profileData.value.postsComplete = false;
+    profileData.value.userCommentList = [];
+    if (refresh) void loadUserActivity();
+  }
+
   async function retryUserPosts() {
-    const isCurrentRequest = captureProfileRequest();
+    const isCurrentRequest = captureActivityRequest();
     const userPosts = await fetchUserPosts(undefined);
     if (!isCurrentRequest()) {
       return;
     }
     if (userPosts) {
       profileData.value.userPostList = userPosts;
+      profileData.value.postsComplete = userPosts.length === 0;
       profileData.value.postsLoadFailed = false;
     }
   }
 
   async function retryUserComments() {
-    const isCurrentRequest = captureProfileRequest();
+    const isCurrentRequest = captureActivityRequest();
     const userComments = await fetchUserComments(undefined);
     if (!isCurrentRequest()) {
       return;
@@ -161,6 +173,7 @@ export const useUserStore = defineStore("user", () => {
   }
 
   async function loadMoreUserPosts() {
+    if (profileData.value.postsComplete) return { reachedEndOfFeed: true };
     let lastPostSlugId: undefined | string = undefined;
     if (profileData.value.userPostList.length > 0) {
       const lastPostItem = profileData.value.userPostList.at(-1);
@@ -173,14 +186,15 @@ export const useUserStore = defineStore("user", () => {
       }
     }
 
-    const isCurrentRequest = captureProfileRequest();
+    const isCurrentRequest = captureActivityRequest();
     const userPosts = await fetchUserPosts(lastPostSlugId);
     if (!isCurrentRequest()) {
       return { reachedEndOfFeed: true };
     }
     if (userPosts) {
       profileData.value.userPostList.push(...userPosts);
-      return { reachedEndOfFeed: userPosts.length == 0 };
+      profileData.value.postsComplete = userPosts.length === 0;
+      return { reachedEndOfFeed: profileData.value.postsComplete };
     } else {
       return { reachedEndOfFeed: true };
     }
@@ -197,7 +211,7 @@ export const useUserStore = defineStore("user", () => {
       }
     }
 
-    const isCurrentRequest = captureProfileRequest();
+    const isCurrentRequest = captureActivityRequest();
     const userComments = await fetchUserComments(lastCommentSlugId);
     if (!isCurrentRequest()) {
       return { reachedEndOfFeed: true };
@@ -210,74 +224,8 @@ export const useUserStore = defineStore("user", () => {
     }
   }
 
-  // Computed property to get verified tickets as a Set for efficient lookups
-  const verifiedEventTickets = computed(() => {
-    return new Set(profileData.value.verifiedEventTickets);
-  });
-
-  // Check if a specific event ticket is verified
-  function isTicketVerified(eventSlug: EventSlug): boolean {
-    return verifiedEventTickets.value.has(eventSlug);
-  }
-
-  // Add a verified event ticket (used after successful verification)
-  function addVerifiedTicket(eventSlug?: EventSlug): void {
-    if (eventSlug === undefined) {
-      console.warn("Attempt to add an undefined ticket to the store");
-      return;
-    }
-    if (!profileData.value.verifiedEventTickets.includes(eventSlug)) {
-      profileData.value.verifiedEventTickets.push(eventSlug);
-    }
-  }
-
-  // Track transient verification states (verifying, error) in reactive state
-  // These are per-session UI states that don't need persistence
-  type TransientStateInfo =
-    | { state: "verifying" }
-    | { state: "error"; errorMessage: string };
-
-  // Use a reactive Map for transient states
-  const ticketVerificationStates = reactive(
-    new Map<EventSlug, TransientStateInfo>()
-  );
-
-  function setTicketVerifying(eventSlug: EventSlug): void {
-    ticketVerificationStates.set(eventSlug, { state: "verifying" });
-  }
-
-  function setTicketError(eventSlug: EventSlug, errorMessage: string): void {
-    ticketVerificationStates.set(eventSlug, { state: "error", errorMessage });
-  }
-
-  function clearTicketState(eventSlug: EventSlug): void {
-    ticketVerificationStates.delete(eventSlug);
-  }
-
-  // Get the current verification state for an event
-  // Returns: 'verified' | 'verifying' | 'error' | 'not_verified'
-  function getTicketVerificationState(
-    eventSlug: EventSlug
-  ):
-    | { state: "verified" }
-    | { state: "verifying" }
-    | { state: "error"; errorMessage: string }
-    | { state: "not_verified" } {
-    // Check if ticket is verified (from backend)
-    if (isTicketVerified(eventSlug)) {
-      return { state: "verified" };
-    }
-
-    // Check for transient states (verifying or error)
-    const transientState = ticketVerificationStates.get(eventSlug);
-    if (transientState) {
-      return transientState;
-    }
-
-    return { state: "not_verified" };
-  }
-
   return {
+    invalidateActivity,
     applyProjectAssignment,
     loadUserProfile,
     loadUserProfileMetadata,
@@ -287,13 +235,5 @@ export const useUserStore = defineStore("user", () => {
     loadMoreUserComments,
     clearProfileData,
     profileData,
-    verifiedEventTickets,
-    isTicketVerified,
-    addVerifiedTicket,
-    ticketVerificationStates,
-    setTicketVerifying,
-    setTicketError,
-    clearTicketState,
-    getTicketVerificationState,
   };
 });

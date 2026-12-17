@@ -43,7 +43,6 @@ describe("emailUpdateMenuLogic", () => {
         action({ id: "exportConversation", variant: "default" }),
         action({ id: "moderationHistory", variant: "default" }),
         action({ id: "report", variant: "default" }),
-        action({ id: "muteUser", variant: "warning" }),
         action({ id: "delete", variant: "destructive" }),
       ],
       ownerAction,
@@ -57,7 +56,6 @@ describe("emailUpdateMenuLogic", () => {
       "report",
       "conversationEmailUpdates",
       "manageMyConversationEmailUpdates",
-      "muteUser",
       "delete",
     ]);
 

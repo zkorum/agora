@@ -42,6 +42,9 @@ import type {
     UploadProjectDocumentResponse,
 } from "@/shared/types/dto.js";
 import { hasProjectCapability } from "./projectAccess.js";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { authorizeProjectManagement } from "./organizationAuthorization.js";
+import { lockActor } from "./projectOwnership.js";
 import type { ProjectDocumentEncoding } from "./projectDocumentCompression.js";
 import {
     cleanupProjectDocumentRepresentations,
@@ -78,11 +81,13 @@ function getStorageConfig(): ProjectDocumentStorage {
 async function fetchActiveProjectId({
     db,
     projectSlug,
+    lock,
 }: {
     db: PostgresJsDatabase;
     projectSlug: string;
+    lock: boolean;
 }): Promise<number> {
-    const projects = await db
+    const query = db
         .select({ projectId: projectTable.id })
         .from(projectTable)
         .where(
@@ -94,6 +99,7 @@ async function fetchActiveProjectId({
             ),
         )
         .limit(1);
+    const projects = await (lock ? query.for("share") : query);
     const project = projects.at(0);
     if (project === undefined) {
         throw httpErrors.notFound("Project not found");
@@ -261,9 +267,17 @@ export async function uploadProjectDocument({
     const documentId = randomUUID();
     const deadline = createProjectDocumentUploadDeadline();
     const persistedDocument = await db.transaction(async (tx) => {
+        await lockActor({ db: tx, userId: createdByUserId });
         const projectId = await fetchActiveProjectId({
             db: tx,
             projectSlug: metadata.projectSlug,
+            lock: true,
+        });
+        await authorizeProjectManagement({
+            db: tx,
+            userId: createdByUserId,
+            projectSlug: metadata.projectSlug,
+            capability: "project_update",
         });
         const uploaderRows = await tx
             .select({ username: userTable.username })
@@ -376,12 +390,14 @@ export async function uploadProjectDocument({
                 );
         }
         const wasPublished = await db.transaction(async (tx) => {
+            await lockActor({ db: tx, userId: createdByUserId });
             const activeProjects = await tx
                 .select({ id: projectTable.id })
                 .from(projectTable)
                 .where(
                     and(
                         eq(projectTable.id, persistedDocument.projectId),
+                        eq(projectTable.slug, metadata.projectSlug),
                         eq(projectTable.directoryVisibility, "listed"),
                         isNotNull(projectTable.currentContentId),
                         isNull(projectTable.deletedAt),
@@ -392,6 +408,12 @@ export async function uploadProjectDocument({
             if (activeProjects.length === 0) {
                 return false;
             }
+            await authorizeProjectManagement({
+                db: tx,
+                userId: createdByUserId,
+                projectSlug: metadata.projectSlug,
+                capability: "project_update",
+            });
             deadline.check();
             const publishedDocuments = await tx
                 .update(projectDocumentTable)
@@ -522,29 +544,47 @@ export async function uploadProjectDocument({
 
 export async function listProjectDocuments({
     db,
+    userId,
     projectSlug,
 }: {
     db: PostgresJsDatabase;
+    userId: string;
     projectSlug: string;
 }): Promise<ListProjectDocumentsResponse> {
-    const projectId = await fetchActiveProjectId({
-        db,
-        projectSlug,
-    });
-    const documents = await fetchAdminDocuments({ db, projectId });
-    return { documents };
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            await authorizeProjectManagement({
+                db: tx,
+                userId,
+                projectSlug,
+                capability: "project_update",
+            });
+            const projectId = await fetchActiveProjectId({
+                db: tx,
+                projectSlug,
+                lock: false,
+            });
+            return {
+                documents: await fetchAdminDocuments({ db: tx, projectId }),
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function deleteProjectDocument({
     db,
+    userId,
     projectSlug,
     documentId,
 }: {
     db: PostgresJsDatabase;
+    userId: string;
     projectSlug: string;
     documentId: string;
 }): Promise<void> {
     await db.transaction(async (tx) => {
+        await lockActor({ db: tx, userId });
         const documentRows = await tx
             .select({ id: projectDocumentTable.id })
             .from(projectDocumentTable)
@@ -555,6 +595,7 @@ export async function deleteProjectDocument({
             .where(
                 and(
                     eq(projectTable.slug, projectSlug),
+                    isNull(projectTable.deletedAt),
                     eq(projectDocumentTable.publicId, documentId),
                     isNull(projectDocumentTable.deletedAt),
                 ),
@@ -565,6 +606,12 @@ export async function deleteProjectDocument({
         if (document === undefined) {
             throw httpErrors.notFound("Project document not found");
         }
+        await authorizeProjectManagement({
+            db: tx,
+            userId,
+            projectSlug,
+            capability: "project_update",
+        });
         const now = new Date();
         await tx
             .update(projectDocumentTable)
@@ -837,6 +884,14 @@ export async function fetchProjectPageDocuments({
         })
         .from(projectDocumentTable)
         .innerJoin(
+            projectTable,
+            and(
+                eq(projectTable.id, projectDocumentTable.projectId),
+                eq(projectTable.directoryVisibility, "listed"),
+                isNull(projectTable.deletedAt),
+            ),
+        )
+        .innerJoin(
             projectDocumentFileTable,
             and(
                 eq(
@@ -905,7 +960,7 @@ export async function fetchProjectPageDocuments({
             db,
             userId: requesterUserId,
             projectId,
-            capability: "project_update",
+            capability: "project_view_restricted_documents",
         }));
     const ownerFiles =
         canSeeOwnerVersions && documentsById.size > 0
@@ -1016,15 +1071,16 @@ export async function accessProjectDocument({
         if (document === undefined) {
             throw httpErrors.notFound("Project document not found");
         }
-        const isFacilitator =
-            authorization.type === "facilitator" &&
-            (await hasProjectCapability({
-                db: tx,
-                userId: authorization.userId,
-                projectId: document.projectId,
-                capability: "project_update",
-            }));
-        if (request.audience === "owner" && !isFacilitator) {
+        if (
+            request.audience === "owner" &&
+            (authorization.type !== "facilitator" ||
+                !(await hasProjectCapability({
+                    db: tx,
+                    userId: authorization.userId,
+                    projectId: document.projectId,
+                    capability: "project_view_restricted_documents",
+                })))
+        ) {
             throw httpErrors.forbidden(
                 "Only project facilitators can access the facilitator version",
             );

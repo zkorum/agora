@@ -1,6 +1,5 @@
-import { PgDialect } from "drizzle-orm/pg-core";
+import { PgAsyncPreparedQuery, PgDialect } from "drizzle-orm/pg-core";
 import {
-    PostgresJsPreparedQuery,
     PostgresJsSession,
     PostgresJsTransaction,
 } from "drizzle-orm/postgres-js";
@@ -12,7 +11,6 @@ import {
     claimTestAttempts,
     markTestAttempting,
     parseConversationEmailBranding,
-    toAuthorizedConversation,
     type ClaimedTestWork,
 } from "./store.js";
 
@@ -28,15 +26,14 @@ function database() {
     const dialect = new PgDialect();
     const session = new PostgresJsSession<
         typeof transactionClient,
-        Record<string, never>,
         Record<string, never>
-    >(transactionClient, dialect, undefined);
-    const db = new PostgresJsTransaction(dialect, session, undefined);
+    >(transactionClient, dialect, {});
+    const db = new PostgresJsTransaction(dialect, session, {});
     vi.spyOn(db, "transaction").mockImplementation(
         async (run) => await run(db),
     );
     const queries = vi.spyOn(session, "prepareQuery");
-    const execute = vi.spyOn(PostgresJsPreparedQuery.prototype, "execute");
+    const execute = vi.spyOn(PgAsyncPreparedQuery.prototype, "execute");
     return { db, queries, execute };
 }
 
@@ -47,7 +44,7 @@ const work: ClaimedTestWork = {
     updateId: 2,
     destinationEmail: "owner@example.com",
     destinationEmailCredentialId: 3,
-    requestedByUserId: "owner-id",
+    requestedByUserId: "00000000-0000-4000-8000-000000000001",
     subject: "Reviewed subject",
     bodyHtml: "<p>Reviewed body</p>",
     bodyPlainText: "Reviewed body",
@@ -100,12 +97,6 @@ describe("immutable review store", () => {
             '"review_expires_at" > clock_timestamp()',
         );
         expect(authorization?.sql).toContain(
-            '"premium_feature_entitlement"."starts_at" <= clock_timestamp()',
-        );
-        expect(authorization?.sql).toContain(
-            '"premium_feature_entitlement"."expires_at" > clock_timestamp()',
-        );
-        expect(authorization?.sql).toContain(
             '"conversation_email_update_test_attempt"."lease_expires_at" > clock_timestamp()',
         );
         expect(authorization?.sql).not.toContain("now()");
@@ -120,8 +111,8 @@ describe("immutable review store", () => {
         );
         expect(authorization?.sql).toContain('"reply_to_email_snapshot"');
         expect(authorization?.sql).toContain('"reply_to_name_snapshot"');
-        expect(authorization?.sql).toContain(
-            '"authorizing_premium_feature_id"',
+        expect(authorization?.sql).not.toContain(
+            '"premium_feature_entitlement"',
         );
         expect(authorization?.sql).toContain(
             '"destination_email_credential_id"',
@@ -291,13 +282,15 @@ describe("immutable review store", () => {
                     conversationId: 9,
                     title: "Reviewed conversation",
                     slugId: "changed",
-                    projectSlug: "changed-project",
+                    listed: "listed",
+                    indexed: true,
+                    publicSlug: "changed-project",
                     autoProvisionedForOrganizationId: null,
                     templateVersion,
                     conversationUrlSnapshot:
                         templateVersion === null
                             ? null
-                            : "https://reviewed.example/exact/path/?a=b",
+                            : "https://reviewed.example/conversation/changed/",
                 },
             ]);
             if (kind === "participant") {
@@ -312,6 +305,7 @@ describe("immutable review store", () => {
                     leaseToken: "recipient-lease",
                 },
                 siteBaseUrl: "https://current.example",
+                managementSiteBaseUrl: "https://reviewed.example",
                 leaseSeconds: 120,
             });
             expect(authorized?.branding).toEqual(
@@ -320,10 +314,15 @@ describe("immutable review store", () => {
                     : work.branding,
             );
             expect(authorized?.templateVersion).toBe(templateVersion);
+            expect(new URL(authorized?.actions.reportUrl ?? "").origin).toBe(
+                templateVersion === null
+                    ? "https://current.example"
+                    : "https://reviewed.example",
+            );
             expect(authorized?.conversations[0].url).toBe(
                 templateVersion === null
                     ? "https://current.example/project/changed-project/conversation/changed/"
-                    : "https://reviewed.example/exact/path/?a=b",
+                    : "https://reviewed.example/conversation/changed/",
             );
             const sql = queries.mock.calls
                 .map(([query]) => query.sql)
@@ -406,30 +405,5 @@ describe("immutable review store", () => {
                 }),
             ).toBeUndefined();
         }
-    });
-
-    it("preserves exact stored URLs and refuses to reconstruct missing reviewed URLs", () => {
-        const conversation = {
-            conversationId: 9,
-            title: "Snapshot title",
-            slugId: "changed",
-            projectSlug: "changed",
-            autoProvisionedForOrganizationId: null,
-            baseUrl: new URL("https://changed.example"),
-            templateVersion: EMAIL_TEMPLATE_VERSION,
-        };
-        const url = "https://reviewed.example/exact/%2f/?x=1&y=2";
-        expect(
-            toAuthorizedConversation({
-                ...conversation,
-                conversationUrlSnapshot: url,
-            }).url,
-        ).toBe(url);
-        expect(() =>
-            toAuthorizedConversation({
-                ...conversation,
-                conversationUrlSnapshot: null,
-            }),
-        ).toThrow("URL snapshot");
     });
 });

@@ -16,6 +16,7 @@ from sqlalchemy.engine import Engine, make_url
 
 from .capture import capture
 from .filenames import filename_and_disposition
+from .generated_diagnostics import error_summary, worker_boundary
 from .generated_models import ActivityExportFormat, ExportFailureReasonEnum
 from .jobs import (
     LEASE,
@@ -28,6 +29,7 @@ from .jobs import (
     claim,
     failed,
     publish,
+    register_upload,
     renew,
     retry_after_redaction,
 )
@@ -60,7 +62,7 @@ def attempt_directory() -> Iterator[Path]:
 
 
 def process(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     done, lost = Event(), Event()
 
@@ -70,7 +72,7 @@ def process(
                 if renew(engine, job=job):
                     continue
             except Exception as exc:
-                log.warning("Lease renewal failed: %s", type(exc).__name__)
+                log.warning("Lease renewal failed: %s", error_summary(exc))
             lost.set()
             return
 
@@ -100,6 +102,7 @@ def process(
                 metadata=metadata, format_suffix=format_suffix
             )
             key = f"exports/conversations/v2/{job.slug}/{job.token}/{path.name}"
+            register_upload(engine, job=job, key=key, bucket=bucket, region=region)
             s3.upload_file(
                 str(path),
                 bucket,
@@ -117,7 +120,10 @@ def process(
                 try:
                     s3.delete_object(Bucket=bucket, Key=key)
                 except Exception as exc:
-                    log.warning("Unpublished upload left to lifecycle: %s", type(exc).__name__)
+                    log.warning(
+                        "Unpublished upload left to lifecycle: %s",
+                        error_summary(exc, region=region),
+                    )
                 raise
     finally:
         done.set()
@@ -125,10 +131,10 @@ def process(
 
 
 def run_job(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     try:
-        process(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+        process(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
     except Superseded:
         log.info("Export superseded")
     except DisclosureChanged:
@@ -139,13 +145,19 @@ def run_job(
             if isinstance(exc, SnapshotDeleted)
             else ExportFailureReasonEnum.snapshot_incomplete
         )
-        failed(engine, job=job, retryable=False, reason=reason)
+        outcome = failed(engine, job=job, retryable=False, reason=reason)
+        log.warning("Export failed outcome=%s reason=%s", outcome, reason.value)
     except Exception as exc:
-        log.warning("Export failed category=%s attempt=%d", type(exc).__name__, job.attempt)
-        failed(
+        outcome = failed(
             engine,
             job=job,
             retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError)),
+        )
+        log.warning(
+            "Export failed outcome=%s attempt=%d %s",
+            outcome,
+            job.attempt,
+            error_summary(exc, region=region),
         )
     else:
         log.info("Export completed format=%s attempt=%d", job.format, job.attempt)
@@ -166,11 +178,11 @@ def database_engine(connection_string: str, *, pool_size: int) -> Engine:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     bucket = os.environ["EXPORT_CONVOS_AWS_S3_BUCKET_NAME"]
+    region = os.environ["EXPORT_CONVOS_AWS_S3_REGION"]
     s3 = boto3.client(
         "s3",
-        region_name=os.environ["EXPORT_CONVOS_AWS_S3_REGION"],
+        region_name=region,
         config=Config(retries={"mode": "standard", "total_max_attempts": 4}),
     )
     if not isinstance(s3, ObjectStore):
@@ -183,6 +195,8 @@ def main() -> None:
         signal.signal(sig, lambda *_: stop.set())
     delay = 1
     next_prune = 0.0
+    ready = False
+    failures = 0
     try:
         while not stop.is_set():
             if monotonic() >= next_prune:
@@ -191,19 +205,30 @@ def main() -> None:
                         pruned = conn.scalar(select(func.prune_one_export_conversation()))
                     next_prune = monotonic() + (1 if pruned else 30)
                 except Exception as exc:
-                    log.warning("Export cleanup deferred: %s", type(exc).__name__)
+                    log.warning("Export cleanup deferred: %s", error_summary(exc))
                     next_prune = monotonic() + 30
             try:
                 job = claim(engine)
+                if not ready or failures:
+                    log.info("event=export_queue_ready previous_failures=%d", failures)
+                    ready = True
+                    failures = 0
                 if job == "retired":
                     delay = 1
                     continue
                 if job is not None:
                     delay = 1
-                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
                     continue
             except Exception as exc:
-                log.warning("Queue unavailable category=%s", type(exc).__name__)
+                failures += 1
+                if failures == 1 or failures % 12 == 0:
+                    log.warning(
+                        "Export iteration failed failures=%d retry_seconds=%d %s",
+                        failures,
+                        delay,
+                        error_summary(exc),
+                    )
             stop.wait(delay)
             delay = min(delay * 2, 5)
     finally:
@@ -211,7 +236,9 @@ def main() -> None:
             replica.dispose()
         engine.dispose()
         s3.close()
+    log.info("Export worker stopped")
 
 
 if __name__ == "__main__":
-    main()
+    with worker_boundary():
+        main()
