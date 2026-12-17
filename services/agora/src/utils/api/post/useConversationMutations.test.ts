@@ -278,6 +278,31 @@ function request(
 }
 
 describe("conversation lifecycle freshness", () => {
+  it("drops closed results on reopen even when an old read finishes late", async () => {
+    const { lifecycle, queryClient } = mountMutation({
+      conversationType: "polis",
+      votingPresentation: "list",
+    });
+    const checkpoint = ["analysis", slug, "auto", 42];
+    const survey = ["survey-results-aggregated", slug, "auto", 42];
+    const other = ["analysis", "other123", "auto", 42];
+    queryClient.setQueryData(checkpoint, "closed results");
+    queryClient.setQueryData(other, "other conversation");
+    const late = Promise.withResolvers<string>();
+    const pending = queryClient.prefetchQuery({
+      queryKey: survey,
+      queryFn: () => late.promise,
+    });
+    mocks.open.mockResolvedValueOnce({ success: true });
+    await lifecycle.open.mutateAsync({ conversationSlugId: slug });
+    late.resolve("closed survey results");
+    await pending;
+
+    expect(queryClient.getQueryData(checkpoint)).toBeUndefined();
+    expect(queryClient.getQueryData(survey)).toBeUndefined();
+    expect(queryClient.getQueryData(other)).toBe("other conversation");
+  });
+
   it.each(["close", "open"] as const)(
     "refreshes server permissions after %s without inventing the reverse permission",
     async (operation) => {

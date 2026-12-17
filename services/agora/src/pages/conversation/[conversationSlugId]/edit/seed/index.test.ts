@@ -1003,6 +1003,29 @@ describe("edit conversation statement step", () => {
     });
   });
 
+  it("sends only changed Mapping preferences, including explicit false and automatic group count", async () => {
+    const { store } = await mountFlow({ newSeeds: [] });
+    const session = store.session;
+    if (session === undefined) throw new Error("Missing edit fixture");
+    session.original.preferredOpinionGroupCount = 3;
+    session.form.preferredOpinionGroupCount = 3;
+    const presentation = {
+      conversationType: "polis",
+      votingPresentation: "list",
+    };
+    const config = () =>
+      buildEditConversationRequest(session).conversationTypeConfig;
+    expect(config()).toEqual(presentation);
+    session.form.aiLabelingEnabled = false;
+    expect(config()).toEqual({ ...presentation, aiLabelingEnabled: false });
+    session.form.aiLabelingEnabled = true;
+    session.form.preferredOpinionGroupCount = null;
+    expect(config()).toEqual({
+      ...presentation,
+      preferredOpinionGroupCount: null,
+    });
+  });
+
   it("keeps hidden inheritance on No project when only the title changes", async () => {
     const { store } = await mountFlow({ newSeeds: [] });
     const session = store.session;

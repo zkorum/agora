@@ -21,6 +21,7 @@ import { useBackendAuthApi } from "../auth";
 import { api } from "../client";
 import type { AxiosErrorResponse, AxiosSuccessResponse } from "../common";
 import { useCommonApi } from "../common";
+import { isCommunityResultsRestricted } from "../communityResults";
 
 export function useComparisonApi() {
   const { applyAcceptedParticipationAuth } = useBackendAuthApi();
@@ -136,6 +137,7 @@ export function useComparisonApi() {
     AxiosSuccessResponse<ComparisonResultsResponse>;
   type GetComparisonResultsResponse =
     | GetComparisonResultsSuccessResponse
+    | { status: "restricted" }
     | AxiosErrorResponse;
 
   async function getComparisonResults({
@@ -169,13 +171,10 @@ export function useComparisonApi() {
         data: Dto.comparisonResultsResponse.parse(response.data),
       };
     } catch (e) {
+      if (isCommunityResultsRestricted(e)) return { status: "restricted" };
       return createAxiosErrorResponse(e);
     }
   }
-
-  type FetchRankingStatsCheckpointsResponse =
-    | AxiosSuccessResponse<RankingStatsCheckpointsResponse>
-    | AxiosErrorResponse;
 
   async function fetchRankingStatsCheckpoints({
     conversationSlugId,
@@ -183,32 +182,22 @@ export function useComparisonApi() {
   }: {
     conversationSlugId: string;
     requestedRankingStatsSnapshotId: number | undefined;
-  }): Promise<FetchRankingStatsCheckpointsResponse> {
-    try {
-      const params = {
-        conversationSlugId,
-        requestedRankingStatsSnapshotId,
-      };
-      const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1RankingBwsStatsCheckpointsPost(
-          params
-        );
-      const encodedUcan = await buildEncodedUcan(url, options);
-      const response = await DefaultApiFactory(
-        undefined,
-        undefined,
-        api
-      ).apiV1RankingBwsStatsCheckpointsPost(
-        params,
-        createRawAxiosRequestConfig({ encodedUcan })
+  }): Promise<RankingStatsCheckpointsResponse> {
+    const params = { conversationSlugId, requestedRankingStatsSnapshotId };
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1RankingBwsStatsCheckpointsPost(
+        params
       );
-      return {
-        status: "success",
-        data: Dto.rankingStatsCheckpointsResponse.parse(response.data),
-      };
-    } catch (e) {
-      return createAxiosErrorResponse(e);
-    }
+    const encodedUcan = await buildEncodedUcan(url, options);
+    const response = await DefaultApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1RankingBwsStatsCheckpointsPost(
+      params,
+      createRawAxiosRequestConfig({ encodedUcan })
+    );
+    return Dto.rankingStatsCheckpointsResponse.parse(response.data);
   }
 
   interface FetchComparisonItemsParams {

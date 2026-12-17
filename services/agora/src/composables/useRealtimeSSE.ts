@@ -46,6 +46,10 @@ import { createOpinionManagementRefresher } from "src/utils/api/comment/opinionM
 import { applyOpinionVoteCountUpdate } from "src/utils/api/comment/opinionVoteCountUpdate";
 import { fetchAnalysisDataWithCache } from "src/utils/api/comment/useCommentQueries";
 import { useCommonApi } from "src/utils/api/common";
+import {
+  onCommunityResultsReset,
+  resetCommunityResults,
+} from "src/utils/api/communityResults";
 import { signalComparisonCloseRefresh } from "src/utils/api/comparison/comparisonCloseRefresh";
 import {
   type ProjectContentFetchResponse,
@@ -132,6 +136,7 @@ interface ParsedRealtimeSSEEvent {
     AnySSEEvent,
     {
       event:
+        | "gathering_responses_updated"
         | "conversation_qv_calculation_updated"
         | "conversation_qv_stats_updated";
     }
@@ -378,6 +383,11 @@ export function useRealtimeSSE({
         analysisQueryKey: undefined,
         viewerScope: params.viewerScope,
       }),
+  });
+  onCommunityResultsReset({
+    conversationSlugId: getSubscribedConversationSlugId,
+    reset: (conversationSlugId) =>
+      liveAnalysisCatchUpController.clearConversation({ conversationSlugId }),
   });
   watch(
     viewerScope,
@@ -819,6 +829,20 @@ export function useRealtimeSSE({
           event: { event: frame.event, data: result.data },
         };
       }
+      case "conversation_results_visibility_updated": {
+        const result =
+          zodSSEEventDataByType.conversation_results_visibility_updated.safeParse(
+            rawData
+          );
+        if (!result.success) {
+          logInvalidSSEPayload({ event: frame.event, error: result.error });
+          return undefined;
+        }
+        return {
+          id: frame.id,
+          event: { event: frame.event, data: result.data },
+        };
+      }
       case "conversation_analysis_updated": {
         const result =
           zodSSEEventDataByType.conversation_analysis_updated.safeParse(
@@ -873,6 +897,7 @@ export function useRealtimeSSE({
           event: { event: frame.event, data: result.data },
         };
       }
+      case "gathering_responses_updated":
       case "conversation_qv_calculation_updated":
       case "conversation_qv_stats_updated":
         return undefined;
@@ -1374,6 +1399,13 @@ export function useRealtimeSSE({
           void homeFeedStore.hasNewPostCheck("following");
           break;
         }
+        case "conversation_results_visibility_updated": {
+          resetCommunityResults({
+            queryClient,
+            conversationSlugId: sseEvent.data.conversationSlugId,
+          });
+          break;
+        }
         case "conversation_analysis_updated": {
           const data = sseEvent.data;
           if (
@@ -1631,6 +1663,13 @@ export function useRealtimeSSE({
           });
 
           notifyConversationSettingsUpdated({ previousMetadata, data });
+          // Closing and reopening can change access even with the same policy.
+          if (previousMetadata?.isClosed !== data.settings.isClosed) {
+            resetCommunityResults({
+              queryClient,
+              conversationSlugId: data.conversationSlugId,
+            });
+          }
           if (typeChanged) {
             for (const family of [
               "comparison-items",
@@ -2027,6 +2066,8 @@ export function useRealtimeSSE({
       stats
     );
 
+    // Stats can arrive before the settings event for the same transition.
+    let closedChanged = false;
     updateConversationQueryCache({
       queryClient,
       conversationSlugId: data.conversationSlugId,
@@ -2041,6 +2082,7 @@ export function useRealtimeSSE({
           return conversation;
         }
 
+        closedChanged ||= conversation.metadata.isClosed !== data.isClosed;
         return {
           ...conversation,
           metadata: {
@@ -2059,6 +2101,12 @@ export function useRealtimeSSE({
         };
       },
     });
+    if (closedChanged) {
+      resetCommunityResults({
+        queryClient,
+        conversationSlugId: data.conversationSlugId,
+      });
+    }
   }
 
   function recordConversationStatsEventTimestamp(data: {
@@ -2090,14 +2138,27 @@ export function useRealtimeSSE({
       return;
     }
 
+    let closedChanged = false;
     updateConversationQueryCache({
       queryClient,
       conversationSlugId: data.conversationSlugId,
-      updateConversation: (conversation) =>
-        applyConversationRankingStatsUpdate({ conversation, data }),
+      updateConversation: (conversation) => {
+        const updated = applyConversationRankingStatsUpdate({
+          conversation,
+          data,
+        });
+        closedChanged ||=
+          updated.metadata.isClosed !== conversation.metadata.isClosed;
+        return updated;
+      },
     });
 
-    if (data.checkpointChanged) {
+    if (closedChanged) {
+      resetCommunityResults({
+        queryClient,
+        conversationSlugId: data.conversationSlugId,
+      });
+    } else if (data.checkpointChanged) {
       void queryClient.invalidateQueries({
         queryKey: ["ranking-stats-checkpoints", data.conversationSlugId],
       });
@@ -2359,6 +2420,12 @@ export function useRealtimeSSE({
 
       if (conversationSlugId === previousConversationSlugId) {
         return;
+      }
+
+      // Visibility events are scoped to the subscribed conversation. A cached
+      // page may have missed a change while the reader was elsewhere.
+      if (conversationSlugId !== undefined) {
+        resetCommunityResults({ queryClient, conversationSlugId });
       }
 
       if (document.hidden) {

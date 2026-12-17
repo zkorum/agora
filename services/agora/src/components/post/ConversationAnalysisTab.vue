@@ -1,7 +1,9 @@
 <template>
   <!-- RouterView/KeepAlive can briefly clear route props while switching tabs. -->
   <div v-if="conversationData !== undefined">
+    <CommunityResultsRestricted v-if="resultsRestricted" />
     <AnalysisPage
+      v-else
       ref="analysisPageRef"
       :conversation-slug-id="conversationData.metadata.conversationSlugId"
       :conversation-author-username="conversationData.metadata.authorUsername"
@@ -49,6 +51,7 @@ import {
   useAnalysisCheckpointsQuery,
   useAnalysisQuery,
 } from "src/utils/api/comment/useCommentQueries";
+import { isCommunityResultsRestricted } from "src/utils/api/communityResults";
 import { useSurveyResultsAggregatedQuery } from "src/utils/api/survey/useSurveyQueries";
 import {
   type ConversationRouteContext,
@@ -68,6 +71,7 @@ import type { RouteLocationRaw } from "vue-router";
 import { useRoute } from "vue-router";
 
 import AnalysisPage from "./analysis/AnalysisPage.vue";
+import CommunityResultsRestricted from "./CommunityResultsRestricted.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -168,6 +172,13 @@ const surveyResultsQuery = useSurveyResultsAggregatedQuery({
   checkpointViewSnapshotId,
   enabled: isSurveyQueryEnabled,
 });
+const resultsRestricted = computed(() =>
+  [
+    analysisQuery.error.value,
+    analysisCheckpointsQuery.error.value,
+    surveyResultsQuery.error.value,
+  ].some(isCommunityResultsRestricted)
+);
 const hasSurvey = computed(
   () =>
     hasCurrentSurvey.value ||
@@ -189,7 +200,9 @@ const isSurveyResultsLoading = computed(
 // Report loading state to parent (for spinner in PostActionBar)
 const isLoading = computed(
   () =>
+    props.conversationData !== undefined &&
     isTabActive.value &&
+    !resultsRestricted.value &&
     ((analysisQuery.isPending.value &&
       analysisQuery.data.value === undefined) ||
       (analysisCheckpointsQuery.isPending.value &&

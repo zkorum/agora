@@ -6,10 +6,14 @@
         :label="t('disagree')"
         :is-selected="userVoteAction === 'disagree'"
         :disabled="isDisabled('disagree')"
-        :set-aria-label="`${t('disagreeAriaLabel')} ${localNumDisagrees}`"
+        :set-aria-label="
+          showVoteCounts
+            ? `${t('disagreeAriaLabel')} ${localNumDisagrees}`
+            : t('disagree')
+        "
         :vote-count="localNumDisagrees"
         :percentage="formatPercentage(relativeTotalPercentageDisagrees)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
+        :show-vote-count="showVoteCounts"
         @click="selectVote('disagree')"
       />
 
@@ -18,10 +22,12 @@
         :label="t('pass')"
         :is-selected="userVoteAction === 'pass'"
         :disabled="isDisabled('pass')"
-        :set-aria-label="`${t('passAriaLabel')} ${localNumPasses}`"
+        :set-aria-label="
+          showVoteCounts ? `${t('passAriaLabel')} ${localNumPasses}` : t('pass')
+        "
         :vote-count="localNumPasses"
         :percentage="formatPercentage(relativeTotalPercentagePasses)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
+        :show-vote-count="showVoteCounts"
         @click="selectVote('pass')"
       />
 
@@ -30,10 +36,14 @@
         :label="t('agree')"
         :is-selected="userVoteAction === 'agree'"
         :disabled="isDisabled('agree')"
-        :set-aria-label="`${t('agreeAriaLabel')} ${localNumAgrees}`"
+        :set-aria-label="
+          showVoteCounts
+            ? `${t('agreeAriaLabel')} ${localNumAgrees}`
+            : t('agree')
+        "
         :vote-count="localNumAgrees"
         :percentage="formatPercentage(relativeTotalPercentageAgrees)"
-        :show-vote-count="props.showVoteResults && userCastedVote"
+        :show-vote-count="showVoteCounts"
         @click="selectVote('agree')"
       />
     </div>
@@ -159,6 +169,11 @@ const localNumPasses = computed(() => props.commentItem.numPasses);
 const totalVotes = computed(() => {
   return localNumAgrees.value + localNumDisagrees.value + localNumPasses.value;
 });
+
+// The legacy API sends all zeros for both restricted and pending snapshots.
+const showVoteCounts = computed(
+  () => props.showVoteResults && userCastedVote.value && totalVotes.value > 0
+);
 
 const relativeTotalPercentageAgrees = computed(() => {
   return calculatePercentage(localNumAgrees.value, totalVotes.value);

@@ -148,9 +148,13 @@ export function useReportDownload({ fileName }: UseReportDownloadParams) {
   );
   let isActive = true;
 
+  function cancelDownload(): void {
+    activeDownload.value?.controller.abort();
+  }
+
   function deactivate(): void {
     isActive = false;
-    activeDownload.value?.controller.abort();
+    cancelDownload();
   }
 
   onActivated(() => {
@@ -299,5 +303,11 @@ export function useReportDownload({ fileName }: UseReportDownloadParams) {
     });
   }
 
-  return { downloadAsZip, downloadAsPdf, isGeneratingZip, isGeneratingPdf };
+  return {
+    downloadAsZip,
+    downloadAsPdf,
+    isGeneratingZip,
+    isGeneratingPdf,
+    cancelDownload,
+  };
 }

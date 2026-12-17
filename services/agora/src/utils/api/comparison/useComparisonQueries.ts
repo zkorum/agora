@@ -169,14 +169,10 @@ export function useRankingStatsCheckpointsQuery({
           : retainedSnapshotId === undefined
             ? requestedSnapshotId
             : Math.max(requestedSnapshotId, retainedSnapshotId);
-      const response = await fetchRankingStatsCheckpoints({
+      return await fetchRankingStatsCheckpoints({
         conversationSlugId: toValue(conversationSlugId),
         requestedRankingStatsSnapshotId: freshnessSnapshotId,
       });
-      if (response.status !== "success") {
-        throw new Error("Failed to fetch ranking checkpoints");
-      }
-      return response.data;
     },
     enabled: computed(() => toValue(enabled)),
     staleTime: 60 * 1000,

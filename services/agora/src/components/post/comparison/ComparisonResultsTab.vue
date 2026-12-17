@@ -1,5 +1,6 @@
 <template>
-  <div class="container flexStyle">
+  <CommunityResultsRestricted v-if="resultsRestricted" />
+  <div v-else class="container flexStyle">
     <div v-if="currentTab !== 'Survey'" class="checkpoint-section">
       <PageLoadingSpinner
         v-if="checkpointsQuery.isPending.value && !hasCheckpointData"
@@ -302,6 +303,7 @@ import {
   surveyTabTranslations,
 } from "src/components/post/analysis/surveyTab/SurveyTab.i18n";
 import SurveyTab from "src/components/post/analysis/surveyTab/SurveyTab.vue";
+import CommunityResultsRestricted from "src/components/post/CommunityResultsRestricted.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
 import ZKBottomDialogContainer from "src/components/ui-library/ZKBottomDialogContainer.vue";
@@ -333,6 +335,10 @@ import {
   getUpdatedAnalysisRouteQuery,
   parseCheckpointQuery,
 } from "src/utils/analysis/analysisRoute";
+import {
+  isCommunityResultsRestricted,
+  onCommunityResultsReset,
+} from "src/utils/api/communityResults";
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import { useComparisonCloseRefresh } from "src/utils/api/comparison/comparisonCloseRefresh";
 import {
@@ -731,6 +737,13 @@ async function normalizeCheckpointForCurrentTab(): Promise<boolean> {
 // Results data
 const isInitialLoading = ref(true);
 const hasError = ref(false);
+const rankingRestricted = ref(false);
+const resultsRestricted = computed(
+  () =>
+    rankingRestricted.value ||
+    isCommunityResultsRestricted(checkpointsQuery.error.value) ||
+    isCommunityResultsRestricted(surveyResultsQuery.error.value)
+);
 const resultItems = ref<ComparisonListItem[]>([]);
 const receivedSelection = ref<ClosedAnalysisSelection>();
 const closedSelection = computed(() =>
@@ -919,24 +932,38 @@ function mapApiResultItemsToListItems({
   );
 }
 
-watch(
-  () => opinionRedactionStore.resyncVersion,
-  async () => {
-    latestResultsRequestId += 1;
-    lifecycleRequestIds.completed += 1;
-    lifecycleRequestIds.canceled += 1;
-    clearLivePause();
-    loadedLiveRankingFrame.value = undefined;
-    resultItems.value = [];
-    completedItems.value = [];
-    canceledItems.value = [];
-    expandedDisplayContent.value = undefined;
-    expandedExternalUrl.value = null;
-    expandedItemSlugId.value = undefined;
-    showStatementDialog.value = false;
-    if (isActive.value) await handleChildRefresh();
+function clearSavedResults() {
+  latestResultsRequestId += 1;
+  latestCheckpointValidationId += 1;
+  lifecycleRequestIds.completed += 1;
+  lifecycleRequestIds.canceled += 1;
+  if (!clearLivePause() && receivedSelection.value !== undefined) {
+    emit("analysisLivePauseStats", undefined);
   }
-);
+  loadedLiveRankingFrame.value = undefined;
+  receivedSelection.value = undefined;
+  resultItems.value = [];
+  completedItems.value = [];
+  canceledItems.value = [];
+  expandedDisplayContent.value = undefined;
+  expandedExternalUrl.value = null;
+  expandedItemSlugId.value = undefined;
+  showStatementDialog.value = false;
+}
+
+function resetResults() {
+  clearSavedResults();
+  isInitialLoading.value = true;
+  hasError.value = false;
+  rankingRestricted.value = false;
+  // Query reset already refreshes checkpoints and the survey. Only reload
+  // locally held results here, not the participant's saved ballot.
+  if (isActive.value && isRankingContentVisible.value) {
+    void loadRankingContent({ showLoading: true });
+  }
+}
+watch(() => opinionRedactionStore.resyncVersion, resetResults);
+onCommunityResultsReset({ conversationSlugId, reset: resetResults });
 
 async function fetchLifecycleItems({
   lifecycle,
@@ -1053,7 +1080,11 @@ async function performResultsFetch({
     return;
   }
 
-  if (response.status === "success") {
+  if (response.status === "restricted") {
+    clearSavedResults();
+    rankingRestricted.value = true;
+  } else if (response.status === "success") {
+    rankingRestricted.value = false;
     const loadedResultItems = mapApiResultItemsToListItems({
       apiItems: response.data.rankings,
     });
@@ -1212,7 +1243,7 @@ async function fetchAllLifecycleItems({
 }: {
   showLoading: boolean;
 }): Promise<void> {
-  if (!hasLifecycleTabs.value) {
+  if (!hasLifecycleTabs.value || resultsRestricted.value) {
     return;
   }
 

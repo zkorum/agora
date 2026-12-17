@@ -408,6 +408,7 @@ import {
 import { getLiveAnalysisClosedTransitionAction } from "src/utils/analysis/liveAnalysisClosedTransition";
 import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
 import type { AnalysisData } from "src/utils/api/comment/comment";
+import { onCommunityResultsReset } from "src/utils/api/communityResults";
 import {
   getAnalysisViewGroupCount,
   getDisplayedAnalysisView,
@@ -518,16 +519,17 @@ const pausedLiveSurveyResults = ref<
   SurveyResultsAggregatedResponse | undefined
 >();
 const lastLoadedAnalysisViewState = ref<AnalysisViewState | undefined>();
-watch(
-  () => sourceRedactions.resyncVersion,
-  () => {
-    // A missing replay prefix may contain source redactions. Re-anchor a paused
-    // frame instead of retaining a private copy that cannot be revalidated.
-    clearLivePause();
-    lastLoadedAnalysisViewState.value = undefined;
-  },
-  { flush: "sync" }
-);
+function clearSavedResults() {
+  clearLivePause();
+  lastLoadedAnalysisViewState.value = undefined;
+}
+watch(() => sourceRedactions.resyncVersion, clearSavedResults, {
+  flush: "sync",
+});
+onCommunityResultsReset({
+  conversationSlugId: () => props.conversationSlugId,
+  reset: clearSavedResults,
+});
 
 const { currentTab, handleSameTabClick } = useTabNavigation({
   schema: shortcutItemSchema,

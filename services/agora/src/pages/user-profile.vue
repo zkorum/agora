@@ -30,8 +30,9 @@
         </div>
 
         <div class="profileMetadataBar">
-          <div>
-            {{ profileData.activePostCount }} {{ t("conversations") }}
+          <div v-if="conversationCount !== undefined">
+            <bdi>{{ conversationCount }}</bdi>
+            {{ t("conversations") }}
             <span class="dotPadding">•</span>
           </div>
           <div>{{ formatDateJoined(profileData.createdAt) }}</div>
@@ -77,7 +78,7 @@ import { isNetworkOffline } from "src/composables/useNetworkStatus";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
 import { useUserStore } from "src/stores/user";
-import { onActivated, ref, watch } from "vue";
+import { computed, onActivated, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import {
@@ -87,7 +88,11 @@ import {
 
 defineOptions({ name: "UserProfilePage" });
 
-const { isActive } = usePageLayout({ enableFooter: false, reducedWidth: true, addBottomPadding: true });
+const { isActive } = usePageLayout({
+  enableFooter: false,
+  reducedWidth: true,
+  addBottomPadding: true,
+});
 
 const { loadUserProfile } = useUserStore();
 const authStore = useAuthenticationStore();
@@ -122,6 +127,14 @@ const tabList: CustomTab[] = [
 ];
 
 const { profileData } = storeToRefs(useUserStore());
+// The account total also includes activities this client cannot display.
+const conversationCount = computed(() => {
+  const { userPostList, postsComplete } = profileData.value;
+  if (postsComplete) return userPostList.length;
+  return userPostList.length > 0
+    ? `${userPostList.length.toString()}+`
+    : undefined;
+});
 
 const currentTab = ref(0);
 const isLoading = ref(true);

@@ -86,15 +86,13 @@ useConversationLanguageFallback({
   conversationSlugId: metadataConversationSlugId,
 });
 const realtimeConversationSlugId = computed(() => {
-  if (!isConversationRouteName(route.name)) {
-    return undefined;
+  if (
+    isConversationRouteName(route.name) ||
+    route.name === "/conversation/[conversationSlugId]/report"
+  ) {
+    return metadataConversationSlugId.value;
   }
-
-  if (!("postSlugId" in route.params)) {
-    return undefined;
-  }
-
-  return getSingleRouteParam(route.params.postSlugId) || undefined;
+  return undefined;
 });
 const realtimeProjectSlug = computed(() => {
   if (!isProjectRouteName(route.name)) {

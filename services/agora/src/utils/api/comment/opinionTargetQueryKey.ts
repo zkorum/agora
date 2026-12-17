@@ -4,11 +4,13 @@ import type {
 } from "src/shared/languages";
 
 export function getOpinionTargetQueryKey({
+  conversationSlugId,
   opinionSlugId,
   viewerUserId,
   displayLanguage,
   spokenLanguages,
 }: {
+  conversationSlugId: string;
   opinionSlugId: string;
   viewerUserId: string | undefined;
   displayLanguage: SupportedDisplayLanguageCodes;
@@ -20,5 +22,6 @@ export function getOpinionTargetQueryKey({
     viewerUserId,
     displayLanguage,
     [...spokenLanguages].sort(),
+    conversationSlugId,
   ];
 }

@@ -47,6 +47,7 @@ import type { z } from "zod";
 
 import { useNotify } from "../../ui/notify";
 import { useCommonApi } from "../common";
+import { analysisFamilies, onCommunityResultsReset } from "../communityResults";
 import { classifyApiError } from "../error";
 import { updateConversationQueryCache } from "../post/useConversationQuery";
 import type { AnalysisData } from "./comment";
@@ -760,6 +761,12 @@ export function useEditOpinionMutation(conversationSlugId: string) {
   const { userId } = storeToRefs(useAuthenticationStore());
   const { displayLanguage, spokenLanguages } = storeToRefs(useLanguageStore());
   let viewerGeneration = 0;
+  onCommunityResultsReset({
+    conversationSlugId,
+    reset: () => {
+      viewerGeneration += 1;
+    },
+  });
   watch(
     [userId, displayLanguage, spokenLanguages],
     () => {
@@ -867,6 +874,7 @@ export function useEditOpinionMutation(conversationSlugId: string) {
           : current;
       queryClient.setQueryData<DisplayedOpinionItem>(
         getOpinionTargetQueryKey({
+          conversationSlugId,
           opinionSlugId: opinion.opinionSlugId,
           ...scope,
         }),
@@ -893,14 +901,6 @@ export function useEditOpinionMutation(conversationSlugId: string) {
     retry: false,
   });
 }
-
-const analysisFamilies = new Set([
-  "analysis",
-  "analysisCheckpoints",
-  "analysisFrameManifest",
-  "analysisFrameContent",
-  "analysisFrameGroupLabels",
-]);
 
 export function useInvalidateCommentQueries() {
   const queryClient = useQueryClient();

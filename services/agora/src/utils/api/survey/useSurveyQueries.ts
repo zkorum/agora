@@ -230,16 +230,12 @@ export function useSurveyResultsAggregatedQuery({
       displayLanguage,
       computed(() => [...spokenLanguages.value].sort()),
     ],
-    queryFn: async () => {
-      const response = await fetchSurveyResultsAggregated({
+    queryFn: () =>
+      fetchSurveyResultsAggregated({
         conversationSlugId: toValue(conversationSlugId),
         analysisView: toValue(analysisView),
         checkpointViewSnapshotId: toValue(checkpointViewSnapshotId),
-      });
-      if (response.status !== "success")
-        throw new Error("Failed to load survey results");
-      return response.data;
-    },
+      }),
     enabled: computed(
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
     ),

@@ -305,33 +305,23 @@ export function useBackendSurveyApi() {
     conversationSlugId: string;
     analysisView?: AnalysisView;
     checkpointViewSnapshotId?: number;
-  }): Promise<
-    AxiosSuccessResponse<SurveyResultsAggregatedResponse> | AxiosErrorResponse
-  > {
-    try {
-      const params = Dto.surveyResultsAggregatedRequest.parse({
-        conversationSlugId,
-        analysisView,
-        checkpointViewSnapshotId,
-      } satisfies z.input<typeof Dto.surveyResultsAggregatedRequest>);
-      const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1SurveyResultsAggregatedPost(
-          params
-        );
-      const config = await createOptionalAuthConfig({ url, options });
-      const response = await DefaultApiFactory(
-        undefined,
-        undefined,
-        api
-      ).apiV1SurveyResultsAggregatedPost(params, config);
-
-      return {
-        status: "success",
-        data: Dto.surveyResultsAggregatedResponse.parse(response.data),
-      };
-    } catch (error) {
-      return createAxiosErrorResponse(error);
-    }
+  }): Promise<SurveyResultsAggregatedResponse> {
+    const params = Dto.surveyResultsAggregatedRequest.parse({
+      conversationSlugId,
+      analysisView,
+      checkpointViewSnapshotId,
+    } satisfies z.input<typeof Dto.surveyResultsAggregatedRequest>);
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1SurveyResultsAggregatedPost(
+        params
+      );
+    const config = await createOptionalAuthConfig({ url, options });
+    const response = await DefaultApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1SurveyResultsAggregatedPost(params, config);
+    return Dto.surveyResultsAggregatedResponse.parse(response.data);
   }
 
   async function fetchSurveyCompletionCounts({

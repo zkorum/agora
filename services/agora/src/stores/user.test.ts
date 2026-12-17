@@ -105,6 +105,20 @@ describe("user profile loading and account isolation", () => {
     expect(userStore.profileData.userName).toBe("account-a");
   });
 
+  it("distinguishes a failed activity read from an empty filtered profile", async () => {
+    const store = useUserStore();
+    mocks.fetchUserPosts.mockResolvedValueOnce(null);
+    await store.loadUserProfile();
+    expect(store.profileData.postsComplete).toBe(false);
+
+    await store.retryUserPosts();
+    await store.loadUserProfileMetadata();
+    expect(store.profileData.postsComplete).toBe(true);
+    expect(store.profileData.userPostList).toHaveLength(0);
+    store.invalidateActivity({ refresh: false });
+    expect(store.profileData.postsComplete).toBe(false);
+  });
+
   it("preserves activity state during a metadata-only refresh", async () => {
     const userStore = useUserStore();
     mocks.fetchUserPosts.mockResolvedValueOnce(null);

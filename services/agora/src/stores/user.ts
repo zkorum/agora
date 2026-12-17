@@ -17,7 +17,7 @@ export const useUserStore = defineStore("user", () => {
   const authStore = useAuthenticationStore();
 
   interface UserProfile {
-    activePostCount: number;
+    postsComplete: boolean;
     createdAt: Date;
     userName: string;
     userPostList: ExtendedConversation[];
@@ -32,7 +32,7 @@ export const useUserStore = defineStore("user", () => {
 
   function createEmptyProfile(): UserProfile {
     return {
-      activePostCount: 0,
+      postsComplete: false,
       createdAt: new Date(),
       userName: "",
       userPostList: [],
@@ -102,7 +102,6 @@ export const useUserStore = defineStore("user", () => {
 
     profileData.value = {
       ...profileData.value,
-      activePostCount: userProfile.activePostCount,
       createdAt: userProfile.createdAt,
       userName: userProfile.username,
       isSiteModerator: userProfile.isSiteModerator,
@@ -123,6 +122,7 @@ export const useUserStore = defineStore("user", () => {
     profileData.value = {
       ...profileData.value,
       userPostList: userPosts ?? [],
+      postsComplete: userPosts?.length === 0,
       userCommentList: userComments ?? [],
       postsLoadFailed: userPosts === null,
       commentsLoadFailed: userComments === null,
@@ -142,6 +142,7 @@ export const useUserStore = defineStore("user", () => {
   function invalidateActivity({ refresh }: { refresh: boolean }): void {
     activityGeneration++;
     profileData.value.userPostList = [];
+    profileData.value.postsComplete = false;
     profileData.value.userCommentList = [];
     if (refresh) void loadUserActivity();
   }
@@ -154,6 +155,7 @@ export const useUserStore = defineStore("user", () => {
     }
     if (userPosts) {
       profileData.value.userPostList = userPosts;
+      profileData.value.postsComplete = userPosts.length === 0;
       profileData.value.postsLoadFailed = false;
     }
   }
@@ -171,6 +173,7 @@ export const useUserStore = defineStore("user", () => {
   }
 
   async function loadMoreUserPosts() {
+    if (profileData.value.postsComplete) return { reachedEndOfFeed: true };
     let lastPostSlugId: undefined | string = undefined;
     if (profileData.value.userPostList.length > 0) {
       const lastPostItem = profileData.value.userPostList.at(-1);
@@ -190,7 +193,8 @@ export const useUserStore = defineStore("user", () => {
     }
     if (userPosts) {
       profileData.value.userPostList.push(...userPosts);
-      return { reachedEndOfFeed: userPosts.length == 0 };
+      profileData.value.postsComplete = userPosts.length === 0;
+      return { reachedEndOfFeed: profileData.value.postsComplete };
     } else {
       return { reachedEndOfFeed: true };
     }

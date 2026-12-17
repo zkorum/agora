@@ -768,6 +768,29 @@ describe("project and organization deletion", () => {
         );
     });
 
+    it("preserves an independently saved Email Updates default on a project title edit", async () => {
+        await db.insert(projectContactTable).values({
+            projectId,
+            email: "contact@example.org",
+        });
+        const data = await projectRequest(["first-org"]);
+        await db
+            .update(projectTable)
+            .set({ conversationEmailUpdateDefaultEnabled: true })
+            .where(eq(projectTable.id, projectId));
+        const result = await updateProject({
+            db,
+            userId: OWNER,
+            googleCloudCredentials: undefined,
+            data: { ...data, projectTitle: "New title" },
+        });
+        expect(result.success).toBe(true);
+        expect(first(await db.select().from(projectTable))).toMatchObject({
+            title: "New title",
+            conversationEmailUpdateDefaultEnabled: true,
+        });
+    });
+
     it("clears an older project body even when its plain text was never stored", async () => {
         await db
             .update(projectContentTable)

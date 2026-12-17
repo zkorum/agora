@@ -14,6 +14,7 @@ import { useLanguageStore } from "src/stores/language";
 import { useUserStore } from "src/stores/user";
 import { cacheCreatedSeedOpinions } from "src/utils/api/comment/createdOpinionCache";
 import type { OpinionQueryScope } from "src/utils/api/comment/opinionQueryScope";
+import { resetCommunityResults } from "src/utils/api/communityResults";
 import { invalidateConversationContentQueries } from "src/utils/api/contentTranslation/conversationContentQuery";
 import { applyConversationProjectAssignment } from "src/utils/api/post/conversationProjectCache";
 import { useBackendPostApi } from "src/utils/api/post/post";
@@ -103,6 +104,9 @@ function settleConversationLifecycleMutation({
   queryClient: QueryClient;
   conversationSlugId: string;
 }) {
+  // Optimistic metadata can already match the incoming settings event. Check
+  // results access after the server transition, even if the response was lost.
+  resetCommunityResults({ queryClient, conversationSlugId });
   void queryClient.invalidateQueries({
     queryKey: ["conversation", conversationSlugId],
   });

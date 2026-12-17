@@ -19,6 +19,7 @@ import { onboardingFlowStore } from "src/stores/onboarding/flow";
 import { useUserStore } from "src/stores/user";
 import type { useBackendCommentApi } from "src/utils/api/comment/comment";
 import { getOpinionTargetQueryKey } from "src/utils/api/comment/opinionTargetQueryKey";
+import { resetCommunityResults } from "src/utils/api/communityResults";
 import { resetLocalAuthState } from "src/utils/auth/localAuthState";
 import type { CommentFilterOptions } from "src/utils/component/opinion";
 import { getConversationRouteContextFromRoute } from "src/utils/router/conversationRouteContext";
@@ -866,6 +867,19 @@ describe("statement URL navigation", () => {
     );
   });
 
+  it("discards a highlighted statement until its vote breakdown is rechecked", async () => {
+    const { container } = await mountStatementLink();
+    await vi.waitFor(() => expect(highlighted(container)).toBe("statement"));
+    if (!queryClient) throw new Error("Missing query client");
+    const response = Promise.withResolvers<GetOpinionBySlugIdListResponse>();
+    mocks.fetchTargets.mockReturnValueOnce(response.promise);
+    resetCommunityResults({ queryClient, conversationSlugId: "conversa" });
+    await nextTick();
+    expect(highlighted(container)).toBeFalsy();
+    response.resolve([target()]);
+    await vi.waitFor(() => expect(highlighted(container)).toBe("statement"));
+  });
+
   it("ignores responses for the previous authenticated viewer", async () => {
     const response = Promise.withResolvers<GetOpinionBySlugIdListResponse>();
     mocks.fetchTargets.mockReturnValueOnce(response.promise);
@@ -881,6 +895,7 @@ describe("statement URL navigation", () => {
     expect(
       queryClient?.getQueryData(
         getOpinionTargetQueryKey({
+          conversationSlugId: "conversa",
           opinionSlugId: "statement",
           viewerUserId: "viewer",
           displayLanguage: "en",
@@ -921,6 +936,7 @@ describe("statement URL navigation", () => {
     expect(
       queryClient?.getQueryData(
         getOpinionTargetQueryKey({
+          conversationSlugId: "conversa",
           opinionSlugId: "statement",
           viewerUserId: "viewer",
           displayLanguage: "en",
@@ -944,6 +960,7 @@ describe("statement URL navigation", () => {
     expect(
       queryClient?.getQueryData(
         getOpinionTargetQueryKey({
+          conversationSlugId: "conversa",
           opinionSlugId: "statement",
           viewerUserId: "viewer",
           displayLanguage: "en",

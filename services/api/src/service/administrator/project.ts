@@ -1970,7 +1970,11 @@ async function readProjects({
             : createHash("sha256")
                   .update(
                       JSON.stringify([
-                          projectRows,
+                          // Email Updates saves independently. Validate its live
+                          // value against contact and participation edits below.
+                          projectRows.map(
+                              ({ emailUpdatesEnabled: _enabled, ...row }) => row,
+                          ),
                           ownerRows,
                           targetLanguageRows,
                           bannerLocalizationRows,

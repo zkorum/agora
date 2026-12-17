@@ -183,8 +183,15 @@ export function buildEditConversationRequest(
         ? {
             conversationType: "polis",
             votingPresentation: form.conversationTypeConfig.votingPresentation,
-            aiLabelingEnabled: form.aiLabelingEnabled,
-            preferredOpinionGroupCount: form.preferredOpinionGroupCount,
+            aiLabelingEnabled:
+              form.aiLabelingEnabled === original.aiLabelingEnabled
+                ? undefined
+                : form.aiLabelingEnabled,
+            preferredOpinionGroupCount:
+              form.preferredOpinionGroupCount ===
+              original.preferredOpinionGroupCount
+                ? undefined
+                : form.preferredOpinionGroupCount,
           }
         : form.conversationTypeConfig,
     expectedConversationTypeConfig: areConversationTypeConfigsEqual({
