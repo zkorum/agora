@@ -5,7 +5,10 @@ import {
     emailSiteOrigin,
     historicalEmailSiteOrigin,
 } from "./shared-backend/email/linkOrigin.js";
-import { organizationInvitationSesSettingsSchema } from "./service/organizationInvitationEmailConfig.js";
+import {
+    organizationInvitationSesSettingsSchema,
+    productionInvitationSettings,
+} from "./service/organizationInvitationEmailConfig.js";
 import Fastify from "fastify";
 import { zodDidWeb } from "./shared/types/zod.js";
 import {
@@ -31,11 +34,11 @@ import { PROJECT_DOCUMENT_MAX_URL_EXPIRY_SECONDS } from "./service/projectDocume
 export type Environment = "development" | "production" | "staging" | "test";
 
 const defaultPort = 8080;
+const booleanSetting = z
+    .enum(["true", "false"])
+    .transform((value) => value === "true");
 const environmentBoolean = (defaultValue: boolean) =>
-    z
-        .enum(["true", "false"])
-        .default(defaultValue ? "true" : "false")
-        .transform((value) => value === "true");
+    booleanSetting.default(defaultValue);
 
 const turnstileHostnamesSchema = z
     .array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/))
@@ -51,6 +54,7 @@ const countryListSchema = z
     .pipe(z.array(phoneCountrySchema));
 
 const baseConfigSchema = sharedConfigSchema.extend({
+    AGORA_DEV_MODE: environmentBoolean(false),
     AGORA_SIMULATION_ID: z.uuid().optional(),
     AGORA_SIMULATION_DETECTION: z.enum(["success", "error"]).optional(),
     AGORA_OTP_INBOX: z.string().startsWith("/").optional(),
@@ -69,11 +73,11 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .pipe(z.string().array()),
     PORT: z.coerce.number().int().nonnegative().default(defaultPort),
     MODE: z.enum(["web", "capacitor", "test"]).default("web"),
-    IMAGES_SERVICE_BASE_URL: z
-        .url()
-        .default("https://staging.agoracitizen.app/images/"),
-    MANAGED_MEDIA_S3_BUCKET: z.string().min(1).optional(),
-    MANAGED_MEDIA_S3_REGION: z.string().min(1).optional(),
+    IMAGES_SERVICE_BASE_URL: z.url().optional(),
+    MANAGED_MEDIA_MODE: z.enum(["disabled", "s3", "simulated"]).optional(),
+    MANAGED_MEDIA_S3_BUCKET: z.string().trim().min(1).optional(),
+    MANAGED_MEDIA_S3_REGION: z.string().trim().min(1).optional(),
+    AWS_ENDPOINT_URL_S3: z.string().optional(),
     SERVER_URL_DEV: z
         .url()
         .default(`http://localhost:${defaultPort.toString()}`),
@@ -133,9 +137,9 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .min(0)
         .max(5000)
         .default(500),
-    TWILIO_ACCOUNT_SID: z.string().min(1).optional(),
-    TWILIO_AUTH_TOKEN: z.string().min(1).optional(),
-    TWILIO_SERVICE_SID: z.string().min(1).optional(),
+    TWILIO_ACCOUNT_SID: z.string().trim().min(1).optional(),
+    TWILIO_AUTH_TOKEN: z.string().trim().min(1).optional(),
+    TWILIO_SERVICE_SID: z.string().trim().min(1).optional(),
     TURNSTILE_ENABLED: environmentBoolean(false),
     TURNSTILE_SECRET_KEY: z.string().trim().min(1).optional(),
     TURNSTILE_ALLOWED_HOSTNAMES: z
@@ -164,7 +168,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
     ...organizationInvitationSesSettingsSchema.partial().shape,
     ORGANIZATION_INVITATION_EMAIL_MODE: z
         .enum(["disabled", "mock", "ses"])
-        .default("disabled"),
+        .optional(),
     ORGANIZATION_INVITATION_EMAIL_KILL_SWITCH: environmentBoolean(false),
     ORGANIZATION_INVITATION_PAUSE_FILE: z.string().startsWith("/").optional(),
     EMAIL_FROM_ADDRESS: z
@@ -196,7 +200,8 @@ const baseConfigSchema = sharedConfigSchema.extend({
                 return item.trim();
             }),
         )
-        .pipe(z.string().min(16).array().nonempty()),
+        .pipe(z.string().min(16).array().nonempty())
+        .optional(),
     VERIFICATOR_SVC_BASE_URL: z.url(),
     BASE_EVENT_ID: z.string().min(20).default("63957849393154643868"),
     REACHER_BASE_URL: z.url().optional(),
@@ -238,20 +243,10 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .default(300),
     EXPORT_CONVOS_ENABLED: z
         .string()
-        .default("true")
-        .transform((value, ctx) => {
-            if (value.toLowerCase().trim() === "true") {
-                return true;
-            } else if (value.toLowerCase().trim() === "false") {
-                return false;
-            } else {
-                ctx.addIssue({
-                    code: "custom",
-                    message: "Value must be true or false",
-                });
-                return z.NEVER;
-            }
-        }),
+        .trim()
+        .toLowerCase()
+        .pipe(booleanSetting)
+        .optional(),
     PROJECT_DOCUMENTS_AWS_S3_REGION: z.string().optional(),
     PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME: z.string().optional(),
     PROJECT_DOCUMENTS_S3_PRESIGNED_URL_EXPIRY_SECONDS: z.coerce
@@ -278,8 +273,8 @@ const baseConfigSchema = sharedConfigSchema.extend({
         }),
     MAXDIFF_GITHUB_ALLOWED_ORGS: z.string().default(""), // Comma-separated org names allowed to use GitHub connector when posting as org.
     MAXDIFF_GITHUB_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to use GitHub connector when posting as user.
-    GITHUB_WEBHOOK_SECRET: z.string().optional(), // HMAC secret for verifying GitHub webhook payloads
-    GITHUB_ACCESS_TOKEN: z.string().optional(), // GitHub personal access token for API calls (sync endpoint)
+    GITHUB_WEBHOOK_SECRET: z.string().regex(/\S/).optional(), // HMAC secret for verifying GitHub webhook payloads
+    GITHUB_ACCESS_TOKEN: z.string().trim().min(1).optional(), // GitHub personal access token for API calls (sync endpoint)
     IS_ORG_IMPORT_ONLY: z
         .string()
         .default("false")
@@ -300,10 +295,8 @@ const baseConfigSchema = sharedConfigSchema.extend({
     IMPORT_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to import conversations when posting as user (empty = all users allowed)
     // AI seed suggestions on the "Add Seed Statements" page. Off by default.
     AI_SUGGESTIONS_ENABLED: environmentBoolean(false),
-    GATHERING_TO_POLIS_ENABLED: environmentBoolean(true),
-    GATHERING_TO_POLIS_PROVIDER: z
-        .enum(["bedrock", "simulated"])
-        .default("bedrock"),
+    GATHERING_TO_POLIS_ENABLED: booleanSetting.optional(),
+    GATHERING_TO_POLIS_PROVIDER: z.enum(["bedrock", "simulated"]).optional(),
     GATHERING_TO_POLIS_CHECK_MODEL: z
         .string()
         .trim()
@@ -311,7 +304,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .default(qwen3.model),
     // Where suggestions come from: "bedrock" (the real model, with the AWS credentials
     // of the process) or "simulated" (canned answers with no model call, for tests).
-    AI_SUGGESTIONS_SOURCE: z.enum(seedSuggestionSourceNames).default("bedrock"),
+    AI_SUGGESTIONS_SOURCE: z.enum(seedSuggestionSourceNames).optional(),
     AI_SUGGESTIONS_BEDROCK_REGION: z
         .string()
         .trim()
@@ -371,7 +364,170 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .default(30000),
 });
 
-export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
+const productionMediaBucket = "agora-prod-managed-media";
+type ManagedMediaSettings =
+    | { mode: "s3"; bucketName: string; region: string }
+    | {
+          mode: "simulated";
+          bucketName: "agora-workshop-media";
+          region: "us-east-1";
+          endpoint: string;
+      };
+
+function resolveManagedMedia({
+    value,
+    ctx,
+}: {
+    value: z.infer<typeof baseConfigSchema>;
+    ctx: z.RefinementCtx;
+}): ManagedMediaSettings | undefined {
+    const production = value.NODE_ENV === "production";
+    const bucket = value.MANAGED_MEDIA_S3_BUCKET;
+    const mode =
+        value.MANAGED_MEDIA_MODE ?? (production || bucket ? "s3" : "disabled");
+    if (mode === "disabled") return undefined;
+    if (mode === "simulated") {
+        const endpoint = value.AWS_ENDPOINT_URL_S3;
+        if (
+            !value.AGORA_SIMULATION_ID ||
+            !endpoint ||
+            endpoint !== value.REACHER_BASE_URL ||
+            bucket ||
+            value.MANAGED_MEDIA_S3_REGION
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["MANAGED_MEDIA_MODE"],
+                message:
+                    "Simulated media requires the local workshop endpoint and no S3 bucket or region overrides",
+            });
+            return z.NEVER;
+        }
+        return {
+            mode,
+            bucketName: "agora-workshop-media",
+            region: "us-east-1",
+            endpoint,
+        };
+    }
+    const bucketName =
+        bucket ?? (production ? productionMediaBucket : undefined);
+    if (!bucketName) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["MANAGED_MEDIA_S3_BUCKET"],
+            message:
+                "Non-production S3 storage requires a dedicated managed media bucket",
+        });
+        return z.NEVER;
+    }
+    return {
+        mode,
+        bucketName,
+        region: value.MANAGED_MEDIA_S3_REGION ?? "eu-west-1",
+    };
+}
+
+const resolvedConfigSchema = baseConfigSchema.transform((value, ctx) => {
+    const production = value.NODE_ENV === "production";
+    const local = value.NODE_ENV === "development" || value.NODE_ENV === "test";
+    const serverUrl = production
+        ? value.SERVER_URL_PROD
+        : local
+          ? value.SERVER_URL_DEV
+          : value.SERVER_URL_STAGING;
+    const provider = local ? "simulated" : "bedrock";
+    for (const key of [
+        "GATHERING_TO_POLIS_PROVIDER",
+        "AI_SUGGESTIONS_SOURCE",
+    ] as const) {
+        if (value[key] !== undefined && value[key] !== provider)
+            ctx.addIssue({
+                code: "custom",
+                path: [key],
+                message:
+                    "Use simulated in development and tests, bedrock in staging and production",
+            });
+    }
+    const mode =
+        value.ORGANIZATION_INVITATION_EMAIL_MODE ??
+        (production ? "ses" : "disabled");
+    const invitation = {
+        ORGANIZATION_INVITATION_EMAIL_MODE: mode,
+        ...(production &&
+            mode === "ses" &&
+            productionInvitationSettings(value)),
+    } satisfies Partial<typeof value>;
+    return {
+        ...value,
+        ...invitation,
+        serverUrl,
+        IMAGES_SERVICE_BASE_URL:
+            value.IMAGES_SERVICE_BASE_URL ?? new URL("/images/", serverUrl).href,
+        AI_SUGGESTIONS_SOURCE: value.AI_SUGGESTIONS_SOURCE ?? provider,
+        GATHERING_TO_POLIS_PROVIDER:
+            value.GATHERING_TO_POLIS_PROVIDER ?? provider,
+        GATHERING_TO_POLIS_ENABLED:
+            value.GATHERING_TO_POLIS_ENABLED ?? (production || local),
+        EXPORT_CONVOS_ENABLED:
+            value.EXPORT_CONVOS_ENABLED ??
+            (production || Boolean(value.EXPORT_CONVOS_AWS_S3_BUCKET_NAME)),
+        managedMedia: resolveManagedMedia({ value, ctx }),
+    };
+});
+
+export const configSchema = resolvedConfigSchema.superRefine((value, ctx) => {
+    const local = value.NODE_ENV === "development" || value.NODE_ENV === "test";
+    if (value.NODE_ENV === "production") {
+        const images = new URL(value.IMAGES_SERVICE_BASE_URL);
+        if (
+            images.protocol !== "https:" ||
+            images.hostname === "staging.agoracitizen.app" ||
+            images.username ||
+            images.password ||
+            images.search ||
+            images.hash ||
+            !images.pathname.endsWith("/")
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["IMAGES_SERVICE_BASE_URL"],
+                message: "Expected a production HTTPS image base ending in /",
+            });
+        }
+    }
+    if (!local && (value.AGORA_DEV_MODE || value.MODE === "test")) {
+        ctx.addIssue({
+            code: "custom",
+            message:
+                "Development and test modes cannot run on staging or production",
+        });
+    }
+    if (value.NODE_ENV !== "production") {
+        for (const key of [
+            "MANAGED_MEDIA_S3_BUCKET",
+            "EXPORT_CONVOS_AWS_S3_BUCKET_NAME",
+            "PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME",
+        ] as const) {
+            if (value[key]?.startsWith("agora-prod-"))
+                ctx.addIssue({
+                    code: "custom",
+                    path: [key],
+                    message: "Production storage requires NODE_ENV=production",
+                });
+        }
+    }
+    if (
+        value.ORGANIZATION_DELETION_SIGNING_KEY &&
+        value.ORGANIZATION_DELETION_SIGNING_KEY.toLowerCase() ===
+            value.ORGANIZATION_INVITATION_SUPPRESSION_KEY?.toLowerCase()
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["ORGANIZATION_DELETION_SIGNING_KEY"],
+            message: "Use independent signing and suppression keys",
+        });
+    }
     if (
         (value.GITHUB_WEBHOOK_SECRET === undefined) !==
         (value.GITHUB_ACCESS_TOKEN === undefined)
@@ -386,11 +542,7 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
             code: "custom",
             message: "Local detection requires an isolated simulation",
         });
-    if (
-        (value.AGORA_OTP_INBOX || value.AGORA_SIMULATION_ID) &&
-        value.NODE_ENV !== "development" &&
-        value.NODE_ENV !== "test"
-    ) {
+    if ((value.AGORA_OTP_INBOX || value.AGORA_SIMULATION_ID) && !local) {
         ctx.addIssue({
             code: "custom",
             message: "Local OTP capture requires development or test",
@@ -422,15 +574,8 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
             value.SPECIALLY_AUTHORIZED_EMAILS ||
             value.SPECIALLY_AUTHORIZED_PHONES ||
             value.TEST_CODE !== 0 ||
-            value.ORGANIZATION_INVITATION_EMAIL_MODE === "ses" ||
-            value.AI_SUGGESTIONS_SOURCE !== "simulated" ||
-            (value.GATHERING_TO_POLIS_ENABLED &&
-                value.GATHERING_TO_POLIS_PROVIDER !== "simulated") ||
             !localOrigin.test(value.REACHER_BASE_URL ?? "") ||
-            (value.MANAGED_MEDIA_S3_BUCKET !== undefined &&
-                (value.MANAGED_MEDIA_S3_BUCKET !== "agora-workshop-media" ||
-                    process.env.AWS_ENDPOINT_URL_S3 !==
-                        value.REACHER_BASE_URL)) ||
+            value.managedMedia?.mode === "s3" ||
             value.GOOGLE_APPLICATION_CREDENTIALS ||
             value.GOOGLE_CLOUD_SERVICE_ACCOUNT_AWS_SECRET_KEY ||
             value.EXPORT_CONVOS_ENABLED ||
@@ -494,7 +639,7 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
     }
 
     if (
-        value.NODE_ENV === "production" &&
+        !local &&
         value.TURNSTILE_ENABLED &&
         [
             "1x0000000000000000000000000000000AA",
@@ -506,12 +651,12 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
             code: "custom",
             path: ["TURNSTILE_SECRET_KEY"],
             message:
-                "Cloudflare Turnstile test secrets cannot enforce production challenges",
+                "Cloudflare Turnstile test secrets require development or test",
         });
     }
 
     if (
-        (value.NODE_ENV === "production" || value.NODE_ENV === "staging") &&
+        !local &&
         (value.SPECIALLY_AUTHORIZED_PHONES !== undefined ||
             value.SPECIALLY_AUTHORIZED_EMAILS !== undefined ||
             value.TEST_CODE !== 0)
@@ -525,38 +670,14 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
     }
 
     if (
-        value.GATHERING_TO_POLIS_PROVIDER === "simulated" &&
-        value.NODE_ENV !== "development" &&
-        value.NODE_ENV !== "test"
-    ) {
-        ctx.addIssue({
-            code: "custom",
-            path: ["GATHERING_TO_POLIS_PROVIDER"],
-            message:
-                "Simulated Mapping generation requires development or test mode",
-        });
-    }
-    if (
-        (value.NODE_ENV === "production" || value.NODE_ENV === "staging") &&
-        value.AI_SUGGESTIONS_SOURCE !== "bedrock"
-    ) {
-        ctx.addIssue({
-            code: "custom",
-            path: ["AI_SUGGESTIONS_SOURCE"],
-            message:
-                "AI_SUGGESTIONS_SOURCE must be bedrock outside development and tests",
-        });
-    }
-
-    if (
-        value.NODE_ENV === "production" &&
+        !local &&
         (value.AI_SUGGESTIONS_ENABLED || value.GATHERING_TO_POLIS_ENABLED)
     ) {
         if (!value.TURNSTILE_ENABLED) {
             ctx.addIssue({
                 code: "custom",
                 path: ["TURNSTILE_ENABLED"],
-                message: "Production AI suggestions require Turnstile",
+                message: "Bedrock generation requires Turnstile",
             });
         }
         if (
@@ -567,7 +688,7 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
                 code: "custom",
                 path: ["QUEUE_VALKEY_URL"],
                 message:
-                    "Production AI suggestions require Valkey for cross-instance rate limits",
+                    "Bedrock seed suggestions require Valkey for cross-instance rate limits",
             });
         }
     }
@@ -613,6 +734,13 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
         });
     }
     if (value.ORGANIZATION_INVITATION_EMAIL_MODE === "ses") {
+        if (local)
+            ctx.addIssue({
+                code: "custom",
+                path: ["ORGANIZATION_INVITATION_EMAIL_MODE"],
+                message:
+                    "SES invitation delivery requires staging or production",
+            });
         const settings =
             organizationInvitationSesSettingsSchema.safeParse(value);
         if (!settings.success) {

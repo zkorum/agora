@@ -11,7 +11,7 @@
         "email:build": "node src/shared-backend/email/build.mjs",
         "build": "rm -rf dist && pnpm email:build && tsc --sourceMap -p tsconfig.build.json && node src/shared-backend/email/build.mjs --copy-dist && node assertProductionBuild.mjs",
         "start": "node --loader esm-module-alias/loader --no-warnings dist/index.js",
-        "start:dev": "node src/shared-backend/email/build.mjs --dev",
+        "start:dev": "AGORA_DEV_MODE=true node src/shared-backend/email/build.mjs --dev",
         "dev:exercise": "./run-dev-exercise.sh",
         "typecheck": "pnpm email:build && tsc -p tsconfig.json",
         "lint": "eslint .",

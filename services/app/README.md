@@ -43,7 +43,7 @@ or port gives the browser a different key store, even with the same API.
 
 For local phone verification use an allowed number from the API's
 `SPECIALLY_AUTHORIZED_PHONES` and the configured `TEST_CODE`. See the
-[phone policy](../api/README.md#phone-country-policy). `/dev/session` lets
+[phone policy](../api/AUTHENTICATION.md#phone-country-policy). `/dev/session` lets
 you inspect the device session separately.
 
 ## Routes and rendering
@@ -266,7 +266,7 @@ pnpm preview
 
 [netlify.toml](netlify.toml) sets public production defaults.
 [production-config.ts](production-config.ts) validates the API origin, signing
-audience and [Turnstile site key](../api/README.md#cloudflare-turnstile).
+audience and [Turnstile site key](../api/AUTHENTICATION.md#cloudflare-turnstile).
 Set `SENTRY_AUTH_TOKEN` in Netlify for source map uploads.
 
 The adapter writes server output to `.netlify/v1/` and prerendered pages and

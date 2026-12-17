@@ -46,6 +46,7 @@ for (const extra of [
     { SPECIALLY_AUTHORIZED_PHONES: "+12025550123" },
     { AGORA_OTP_INBOX: "inbox" },
     { GATHERING_TO_POLIS_PROVIDER: "simulated" },
+    { MANAGED_MEDIA_MODE: "simulated" },
     { AI_SUGGESTIONS_SOURCE: "simulated" },
     { CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED: "true" },
     { ORGANIZATION_INVITATION_EMAIL_MODE: "mock" },

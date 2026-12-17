@@ -109,6 +109,14 @@ const environmentSchema = z
     .superRefine((value, ctx) => {
         const simulatedProvider =
             value.CONVERSATION_EMAIL_UPDATE_PROVIDER === "simulated";
+        const deployed =
+            value.NODE_ENV === "production" || value.NODE_ENV === "staging";
+        if (deployed && value.AGORA_DEV_MODE)
+            ctx.addIssue({
+                code: "custom",
+                path: ["AGORA_DEV_MODE"],
+                message: "Development mode cannot run on staging or production",
+            });
         if (
             value.CONVERSATION_EMAIL_UPDATE_SIMULATOR_ENABLED &&
             (value.NODE_ENV !== "development" || !value.AGORA_DEV_MODE)
@@ -152,6 +160,12 @@ const environmentSchema = z
             ],
         ];
         if (!simulatedProvider) {
+            if (!deployed)
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CONVERSATION_EMAIL_UPDATE_PROVIDER"],
+                    message: "SES delivery requires staging or production",
+                });
             required.push(
                 [
                     "CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS",

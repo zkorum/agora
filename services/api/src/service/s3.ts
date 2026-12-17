@@ -11,7 +11,7 @@ import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 
 function storagePurpose(bucket: string) {
     const project = bucket === config.PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME;
-    const media = bucket === config.MANAGED_MEDIA_S3_BUCKET;
+    const media = bucket === config.managedMedia?.bucketName;
     const exports = bucket === config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME;
     if ([project, media, exports].filter(Boolean).length !== 1)
         return undefined;
@@ -30,7 +30,14 @@ function getS3Client({ region }: { region: string | undefined }): S3Client {
         return existingClient;
     }
 
-    const client = new S3Client({ region });
+    // Workshop storage must stay on loopback even if the SDK ignores endpoint variables.
+    const client = new S3Client({
+        region,
+        ...(config.managedMedia?.mode === "simulated" && {
+            endpoint: config.managedMedia.endpoint,
+            forcePathStyle: true,
+        }),
+    });
     s3ClientsByRegion.set(regionKey, client);
     return client;
 }

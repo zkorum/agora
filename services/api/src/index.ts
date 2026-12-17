@@ -104,7 +104,7 @@ import { configureStorage } from "@/startup/storage.js";
 import { configureTranslation } from "@/startup/translation.js";
 import axios from "axios";
 
-await configureHttp(server);
+const { peppers } = await configureHttp(server);
 const db = await createDb({
     config,
     log,
@@ -126,12 +126,7 @@ const {
 const { voteBuffer, importBuffer, realtimeSSEManager } =
     await startBackgroundServices({ server, db, queueValkeyRef });
 
-const SERVER_URL =
-    config.NODE_ENV === "production"
-        ? config.SERVER_URL_PROD
-        : config.NODE_ENV === "staging"
-          ? config.SERVER_URL_STAGING
-          : config.SERVER_URL_DEV;
+const SERVER_URL = config.serverUrl;
 
 const SERVER_DID =
     config.NODE_ENV === "production"
@@ -156,7 +151,7 @@ const {
     requireSiteOrgAdmin,
     refuseUnreviewedDeletion,
 } = createManagementAccess({ db, auth });
-const phone = configurePhone({ db, server });
+const phone = configurePhone({ db, server, peppers });
 const speciallyAuthorizedEmails = new Set(
     config.NODE_ENV !== "production" && config.SPECIALLY_AUTHORIZED_EMAILS
         ? config.SPECIALLY_AUTHORIZED_EMAILS.replace(/\s/g, "")
@@ -212,15 +207,7 @@ const conversationDraftService = createConversationDraftService({
     createConversation: conversationWriteService.create,
 });
 
-const media = createManagedMedia({
-    db,
-    settings: config.MANAGED_MEDIA_S3_BUCKET
-        ? {
-              bucketName: config.MANAGED_MEDIA_S3_BUCKET,
-              region: config.MANAGED_MEDIA_S3_REGION,
-          }
-        : undefined,
-});
+const media = createManagedMedia({ db, settings: config.managedMedia });
 
 const apiPrefix = "/api/v1";
 const api = { prefix: apiPrefix, db, auth };

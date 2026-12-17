@@ -10,6 +10,24 @@ const baseEnvironment: NodeJS.ProcessEnv = {
 };
 
 describe("Conversation Email Updates simulator configuration", () => {
+    it("cannot send real email from a development worker even with SES settings", () => {
+        const settings = {
+            ...baseEnvironment,
+            CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS: "updates@example.org",
+            CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: "updates",
+        };
+        expect(() => parseConversationEmailWorkerEnvironment(settings)).toThrow(
+            /SES delivery/,
+        );
+        expect(() =>
+            parseConversationEmailWorkerEnvironment({
+                ...settings,
+                NODE_ENV: "production",
+                AGORA_DEV_MODE: "false",
+            }),
+        ).not.toThrow();
+    });
+
     it.each([
         "http://localhost:5173",
         "http://localhost:3200",

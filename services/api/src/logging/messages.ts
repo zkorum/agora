@@ -24,11 +24,7 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
             "[API] Google Cloud Translation not configured - translations disabled",
         ],
     },
-    {
-        parts: [
-            "[API] Failed to initialize Google Cloud Translation - translations will be disabled",
-        ],
-    },
+    { parts: ["[API] Failed to initialize Google Cloud Translation"] },
     { parts: ["[API] S3 configuration missing but export feature is enabled"] },
     {
         parts: [
@@ -69,7 +65,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[Survey] Failed to queue ranking recomputation"] },
     { parts: ["[ConversationCounters] Scheduled math work"] },
     { parts: ["API server ready"] },
-    { parts: ["[API] Signed requests disabled: QUEUE_VALKEY_URL is missing"] },
     { parts: ["[API] Signed requests paused until Valkey is available"] },
     { parts: ["AGORA_AI_SUGGESTION_EVENT"] },
     { parts: ["Log details omitted"] },

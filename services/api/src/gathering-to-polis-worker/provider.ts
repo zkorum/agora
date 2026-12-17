@@ -178,6 +178,12 @@ export function createBedrockProvider({
     return {
         generate: handleProviderErrors,
         regions,
+        async checkCredentials() {
+            await Promise.all([
+                clients.writer.config.credentials(),
+                clients.checker.config.credentials(),
+            ]);
+        },
         close: () => {
             clients.writer.destroy();
             clients.checker.destroy();

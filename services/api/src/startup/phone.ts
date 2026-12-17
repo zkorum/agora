@@ -56,9 +56,11 @@ function initializePhoneAuth({
 export function configurePhone({
     db,
     server,
+    peppers,
 }: {
     db: PostgresDatabase;
     server: FastifyInstance;
+    peppers: string[];
 }) {
     const alertRecipient = config.PHONE_SMS_BUDGET_ALERT_EMAIL;
     const phoneSmsCosts = new Map<PhoneCountry, number>();
@@ -154,7 +156,7 @@ export function configurePhone({
                   log,
               })
             : undefined,
-        peppers: config.PEPPERS,
+        peppers,
         minutesBeforeSmsCodeExpiry: config.MINUTES_BEFORE_SMS_OTP_EXPIRY,
         throttleSmsSecondsInterval: config.THROTTLE_SMS_SECONDS_INTERVAL,
     };

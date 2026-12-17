@@ -282,7 +282,6 @@ export function stack(engine: Engine) {
                 CONNECTION_STRING_READ: db,
                 QUEUE_VALKEY_URL: valkey,
                 VERIFICATOR_SVC_BASE_URL: api,
-                IMAGES_SERVICE_BASE_URL: `${api}/images/`,
                 AGORA_OTP_INBOX: inbox,
                 AGORA_SIMULATION_ID: instance,
                 ...(detection === "off"
@@ -302,8 +301,7 @@ export function stack(engine: Engine) {
                           AWS_ACCESS_KEY_ID: instance,
                           AWS_SECRET_ACCESS_KEY:
                               randomBytes(24).toString("hex"),
-                          MANAGED_MEDIA_S3_BUCKET: "agora-workshop-media",
-                          MANAGED_MEDIA_S3_REGION: "us-east-1",
+                          MANAGED_MEDIA_MODE: "simulated",
                       }
                     : {}),
                 ...updateEnvironment,

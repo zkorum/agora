@@ -19,7 +19,7 @@ import { downloadFromS3, uploadToS3 } from "./s3.js";
 
 interface Settings {
     bucketName: string;
-    region: string | undefined;
+    region: string;
 }
 const maxPixels = 16_000_000;
 const uploadLifetimeMs = 24 * 60 * 60 * 1000;

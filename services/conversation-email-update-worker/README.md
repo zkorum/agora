@@ -241,7 +241,7 @@ fields @timestamp, event, outcome, attemptId, testAttemptId, deliveryId, error.c
 
 ## Image
 
-The production image runs the compiled worker as an unprivileged Node.js user. See the [production Compose configuration](../../scripts/infra/docker-compose-production.yml) for the deployment wiring. Production must provide AWS credentials with permission to call `ses:SendEmail`; the AWS SDK default credential provider chain supports environment credentials and workload roles.
+The production image runs the compiled worker as an unprivileged Node.js user. See the [production Compose configuration](../../scripts/infra/docker-compose-production.yml) for the deployment wiring. Enabled SES delivery requires staging or production with development mode off. Production must provide AWS credentials with permission to call `ses:SendEmail`; the AWS SDK default credential provider chain supports environment credentials and workload roles.
 
 For a fresh image rebuild, use `make image-buildx TAG=YOUR_TAG NO_CACHE=1`, then
 `make image-push TAG=YOUR_TAG`. See the

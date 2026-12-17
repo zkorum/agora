@@ -16,6 +16,7 @@ if (
     process.env.AI_SUGGESTIONS_SOURCE === "simulated" ||
     process.env.GATHERING_TO_POLIS_PROVIDER === "simulated" ||
     process.env.GATHERING_TO_POLIS_SCENARIO !== undefined ||
+    process.env.MANAGED_MEDIA_MODE === "simulated" ||
     process.env.CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED === "true" ||
     process.env.ORGANIZATION_INVITATION_EMAIL_MODE === "mock"
 ) {

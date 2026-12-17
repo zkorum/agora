@@ -26,7 +26,7 @@ export function deliverLocalCode({
 }) {
     const directory =
         process.env.AGORA_OTP_INBOX ??
-        (process.env.NODE_ENV === "development"
+        ((process.env.NODE_ENV ?? "development") === "development"
             ? join(homedir(), ".local/state/agora/otp")
             : undefined);
     if (!directory) return;

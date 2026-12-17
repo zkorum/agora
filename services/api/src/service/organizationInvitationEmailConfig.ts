@@ -36,3 +36,26 @@ export const organizationInvitationSesSettingsSchema = z.object({
 export type OrganizationInvitationSesSettings = z.infer<
     typeof organizationInvitationSesSettingsSchema
 >;
+
+export function productionInvitationSettings(
+    settings: Partial<OrganizationInvitationSesSettings>,
+) {
+    const region = settings.ORGANIZATION_INVITATION_SES_REGION ?? "eu-west-1";
+    const account = settings.ORGANIZATION_INVITATION_SES_ACCOUNT_ID;
+    return {
+        ORGANIZATION_INVITATION_FRONTEND_ORIGIN:
+            settings.ORGANIZATION_INVITATION_FRONTEND_ORIGIN ??
+            "https://www.agoracitizen.network",
+        ORGANIZATION_INVITATION_SES_REGION: region,
+        ORGANIZATION_INVITATION_SES_FROM_ADDRESS:
+            settings.ORGANIZATION_INVITATION_SES_FROM_ADDRESS ??
+            "noreply@invites.agoracitizen.network",
+        ORGANIZATION_INVITATION_SES_CONFIGURATION_SET:
+            settings.ORGANIZATION_INVITATION_SES_CONFIGURATION_SET ??
+            "organization-invitations",
+        ORGANIZATION_INVITATION_SNS_TOPIC_ARN:
+            settings.ORGANIZATION_INVITATION_SNS_TOPIC_ARN ??
+            (account &&
+                `arn:aws:sns:${region}:${account}:organization-invitations`),
+    };
+}

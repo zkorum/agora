@@ -41,6 +41,7 @@ async function runWorker() {
                       config.GATHERING_TO_POLIS_SCENARIO,
                   ),
                   regions: undefined,
+                  checkCredentials: undefined,
                   close: undefined,
               };
     const shutdown = new AbortController();
@@ -48,6 +49,7 @@ async function runWorker() {
         shutdown.abort();
     };
     try {
+        await provider.checkCredentials?.();
         const database = await createManagedPostgresDatabase({ config, log });
         process.once("SIGINT", stop);
         process.once("SIGTERM", stop);

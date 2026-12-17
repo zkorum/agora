@@ -77,9 +77,15 @@ export async function loadGoogleCredentials() {
                     dependency: "google-cloud",
                     operation: "LoadCredentials",
                 }),
-                "[API] Failed to initialize Google Cloud Translation - translations will be disabled",
+                "[API] Failed to initialize Google Cloud Translation",
             );
-            // Continue without translations - this is not a fatal error
+            if (
+                config.NODE_ENV === "production" ||
+                config.NODE_ENV === "staging"
+            )
+                throw new Error(
+                    "Cannot load configured Google Cloud credentials",
+                );
         }
     } else {
         log.info(
@@ -168,7 +174,7 @@ export async function configureSeedSuggestions({
             script: seedSuggestionRateLimitScript,
             logger: log,
             fallback:
-                config.NODE_ENV === "production"
+                config.AI_SUGGESTIONS_SOURCE === "bedrock"
                     ? undefined
                     : {
                           generate: createInMemorySeedSuggestionRateLimiter(),

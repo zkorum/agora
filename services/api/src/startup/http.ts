@@ -18,6 +18,19 @@ import { getGovernanceConstraint } from "@/service/organizationIntegrity.js";
 import { UcanReplayStoreUnavailable } from "@/service/ucanReplayGuard.js";
 
 export async function configureHttp(server: FastifyInstance) {
+    // The invitation sender also loads app.ts, but needs no HTTP credentials.
+    const peppers = config.PEPPERS;
+    if (!peppers) throw new Error("API requires PEPPERS");
+    if (config.NODE_ENV === "production") {
+        if (!config.ORGANIZATION_DELETION_SIGNING_KEY)
+            throw new Error(
+                "Production API requires ORGANIZATION_DELETION_SIGNING_KEY",
+            );
+        if (!config.QUEUE_VALKEY_URL)
+            throw new Error("Production API requires QUEUE_VALKEY_URL");
+        if (!config.TURNSTILE_ENABLED)
+            throw new Error("Production API requires Turnstile");
+    }
     if (config.AGORA_SIMULATION_ID) {
         const instance = config.AGORA_SIMULATION_ID;
         server.addHook("onRequest", async (request, reply) => {
@@ -131,4 +144,5 @@ export async function configureHttp(server: FastifyInstance) {
         if (projected) projected.cause = error;
         reply.send(projected ?? error);
     });
+    return { peppers };
 }

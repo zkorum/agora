@@ -1,7 +1,7 @@
 # Activity export worker
 
 Run `make dev-export-worker` with the writer `CONNECTION_STRING`, a private writable
-`TMPDIR`, and the [API’s export bucket and region](../api/README.md#conversation-exports).
+`TMPDIR`, and the [API’s export bucket and region](../api/STORAGE.md#conversation-exports).
 Optionally set `CONNECTION_STRING_READ` to a physical replica of the writer.
 The generation pins a report checkpoint. Capture uses the writer if the replica
 cannot see the checkpoint, the active request, or the current disclosure revision.
@@ -62,7 +62,7 @@ Apply `V0118.2` before deploying the export worker with group descriptions. Chan
 to the AI labeling setting then invalidate in-flight exports of that conversation.
 
 Build from the repository root with `-f services/export-worker/Dockerfile`.
-Set `EXPORT_WORKER_IMAGE_TAG` in [Compose](../../scripts/infra/docker-compose-production.yml).
+Use the same [release tag](../../scripts/infra/CONFIGURATION.md#image-versions) as the API.
 
 | S3 scope | API permissions | Worker permissions |
 | --- | --- | --- |

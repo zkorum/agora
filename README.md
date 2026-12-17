@@ -84,9 +84,8 @@ to follow SvelteKit (`api` for Fastify, `agora` for Vue).
 ## Deployment
 
 SvelteKit uses [Netlify](services/app/netlify.toml). The `app` container on EC2
-runs legacy Vue. The [Compose example](scripts/infra/docker-compose-production.yml)
-uses placeholder values; maintain the [host configuration](scripts/infra/CONFIGURATION.md)
-separately.
+runs legacy Vue. Keep the [Compose file](scripts/infra/docker-compose-production.yml)
+beside the private [host configuration](scripts/infra/CONFIGURATION.md) on EC2.
 
 Apply [database migrations and backfills](services/api/database/flyway/README.md)
 before using the release helper. It starts the full EC2 stack, including Vue.
@@ -97,8 +96,8 @@ In Netlify, keep builds and auto publishing active. Create a [build hook](https:
 for the production branch `main`. Git pushes skip production builds; hooks bypass
 that rule. Deploy Previews keep their existing change detection.
 
-On EC2, place [update-agora.sh](scripts/infra/update-agora.sh) beside your
-existing `docker-compose-production.yml`. As the user who runs the script,
+On EC2, place [update-agora.sh](scripts/infra/update-agora.sh) beside the
+[active Compose file](scripts/infra/CONFIGURATION.md#host-directory). As the user who runs the script,
 save the private hook URL once in Bash:
 
 ```bash
@@ -109,8 +108,10 @@ echo
 unset hook
 ```
 
-Push the intended commit to `main`, publish the versioned images to Quay and
-update the image tags in your EC2 configuration as applicable. Run **one** command:
+Publish the versioned images to Quay. To prepare a release before a database
+upgrade, [set the tags and pull first](scripts/infra/CONFIGURATION.md#image-versions).
+After migrations and backfills, `./update-agora.sh apply` uses local images only.
+For routine compatible releases:
 
 | On EC2 | Action |
 |---|---|

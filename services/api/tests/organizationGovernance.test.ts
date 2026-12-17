@@ -2214,12 +2214,17 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         });
         expect(await dispatch()).toBe("permanent");
         expect(await dispatch()).toBe("idle");
-        for (let retry = 0; retry < 4; retry += 1) {
+        for (const outcome of [
+            "retryable",
+            "retryable",
+            "retryable",
+            "exhausted",
+        ]) {
             await db
                 .update(organizationInvitationTable)
                 .set({ nextDeliveryAt: new Date(0) })
                 .where(eq(organizationInvitationTable.id, offer.invitationId));
-            expect(await dispatch()).toBe("retryable");
+            expect(await dispatch()).toBe(outcome);
         }
         expect(await dispatch()).toBe("idle");
         expect(

@@ -2,8 +2,8 @@
 
 Python owns the current QV **participant count**, independently of calculation
 state, and processes generation-scoped closed-result work. Build the
-[image](Dockerfile) from the repository root and set `CREDIT_VOTING_WORKER_IMAGE_TAG`
-in [Compose](../../scripts/infra/docker-compose-production.yml).
+[image](Dockerfile) from the repository root with the
+[release tag](../../scripts/infra/CONFIGURATION.md#image-versions).
 
 ## Development
 

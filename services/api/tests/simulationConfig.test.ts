@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { configSchema } from "../src/app.js";
+import { gatheringToPolisWorkerConfig } from "../src/gathering-to-polis-worker/config.js";
 import { isWorkshopDestination } from "../src/localDelivery.js";
 
 const instance = randomUUID();
@@ -17,14 +18,58 @@ const workshop = {
     CORS_ORIGIN_LIST: "http://127.0.0.1:35173",
     SERVER_URL_DEV: api,
     VERIFICATOR_SVC_BASE_URL: api,
-    IMAGES_SERVICE_BASE_URL: `${api}/images/`,
     REACHER_BASE_URL: "http://127.0.0.1:35353",
     AI_SUGGESTIONS_SOURCE: "simulated",
     GATHERING_TO_POLIS_PROVIDER: "simulated",
     EXPORT_CONVOS_ENABLED: "false",
 };
 
-describe("workshop isolation", () => {
+describe("environment isolation", () => {
+    it("defaults to local generation and no cloud storage without NODE_ENV", () => {
+        const input = {
+            CORS_ORIGIN_LIST: api,
+            VERIFICATOR_SVC_BASE_URL: api,
+            AI_SUGGESTIONS_ENABLED: "true",
+        };
+        expect(configSchema.parse(input)).toMatchObject({
+            NODE_ENV: "development",
+            AI_SUGGESTIONS_SOURCE: "simulated",
+            GATHERING_TO_POLIS_PROVIDER: "simulated",
+            EXPORT_CONVOS_ENABLED: false,
+            managedMedia: undefined,
+        });
+        for (const override of [
+            { AI_SUGGESTIONS_SOURCE: "bedrock" },
+            { GATHERING_TO_POLIS_PROVIDER: "bedrock" },
+            {
+                EXPORT_CONVOS_AWS_S3_BUCKET_NAME:
+                    "agora-prod-conversation-exports",
+            },
+            { PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME: "agora-prod-documents" },
+        ])
+            expect(
+                configSchema.safeParse({ ...input, ...override }).success,
+            ).toBe(false);
+    });
+
+    it("requires an explicit deployed environment for the Bedrock worker", () => {
+        const input = { GATHERING_TO_POLIS_PROVIDER: "bedrock" };
+        for (const NODE_ENV of [undefined, "development", "test"])
+            expect(
+                gatheringToPolisWorkerConfig.safeParse({ ...input, NODE_ENV })
+                    .success,
+            ).toBe(false);
+        expect(
+            gatheringToPolisWorkerConfig.parse({
+                ...input,
+                NODE_ENV: "production",
+            }),
+        ).toMatchObject({
+            AI_SUGGESTIONS_BEDROCK_REGION: "us-east-1",
+            GATHERING_TO_POLIS_CHECK_REGION: "eu-west-1",
+        });
+    });
+
     it("limits workshop OTPs to reserved destinations", () => {
         expect(isWorkshopDestination("fresh@example.org")).toBe(true);
         expect(isWorkshopDestination("+12025550199")).toBe(true);
@@ -44,8 +89,19 @@ describe("workshop isolation", () => {
             PEPPERS: workshop.PEPPERS,
             VERIFICATOR_SVC_BASE_URL: "https://verificator.example.invalid",
         };
-        expect(configSchema.safeParse(staging).success).toBe(true);
+        expect(configSchema.parse(staging)).toMatchObject({
+            IMAGES_SERVICE_BASE_URL: "https://staging.agoracitizen.app/images/",
+            managedMedia: undefined,
+            GATHERING_TO_POLIS_ENABLED: false,
+            ORGANIZATION_INVITATION_EMAIL_MODE: "disabled",
+        });
         for (const override of [
+            { GATHERING_TO_POLIS_ENABLED: "true" },
+            { MODE: "test" },
+            { AGORA_DEV_MODE: "true" },
+            { MANAGED_MEDIA_MODE: "simulated" },
+            { MANAGED_MEDIA_MODE: "s3" },
+            { MANAGED_MEDIA_S3_BUCKET: "agora-prod-managed-media" },
             { AGORA_OTP_INBOX: "/private/inbox" },
             { SPECIALLY_AUTHORIZED_EMAILS: "fresh@example.org" },
             { SPECIALLY_AUTHORIZED_PHONES: "+12025550199" },
@@ -56,6 +112,30 @@ describe("workshop isolation", () => {
             expect(
                 configSchema.safeParse({ ...staging, ...override }).success,
                 Object.keys(override).join(","),
+            ).toBe(false);
+        }
+    });
+
+    it("keeps simulated image storage on the workshop provider", () => {
+        expect(configSchema.parse(workshop).IMAGES_SERVICE_BASE_URL).toBe(
+            `${api}/images/`,
+        );
+        const media = {
+            ...workshop,
+            MANAGED_MEDIA_MODE: "simulated",
+            AWS_ENDPOINT_URL_S3: workshop.REACHER_BASE_URL,
+        };
+        expect(configSchema.parse(media).managedMedia).toMatchObject({
+            mode: "simulated",
+            endpoint: workshop.REACHER_BASE_URL,
+        });
+        for (const override of [
+            { MANAGED_MEDIA_S3_BUCKET: "other-bucket" },
+            { AWS_ENDPOINT_URL_S3: undefined },
+            { AWS_ENDPOINT_URL_S3: "https://remote.invalid" },
+        ]) {
+            expect(
+                configSchema.safeParse({ ...media, ...override }).success,
             ).toBe(false);
         }
     });

@@ -42,11 +42,7 @@ export async function connectQueue(server: FastifyInstance) {
 
     if (!queueValkeyRef.current) {
         if (config.NODE_ENV === "production") {
-            log.warn(
-                valkeyUrl === undefined
-                    ? "[API] Signed requests disabled: QUEUE_VALKEY_URL is missing"
-                    : "[API] Signed requests paused until Valkey is available",
-            );
+            log.warn("[API] Signed requests paused until Valkey is available");
         } else if (valkeyUrl === undefined) {
             log.warn(
                 "[API] Valkey not configured — UCAN replay protection uses in-memory store. This provides single-instance protection only. Set QUEUE_VALKEY_URL for cross-instance replay prevention.",

@@ -37,11 +37,11 @@ and service-specific rollout requirements before deploying.
 
 Two additional processes live in [api](api/package.json):
 
-- [Gathering to Mapping](api/README.md#gathering--mapping-seed-suggestions):
+- [Gathering to Mapping](api/AI_GENERATION.md#gathering--mapping-seed-suggestions):
   `make dev-gathering-to-polis-worker` runs the simulated provider locally.
 - [Organization invitation delivery](api/ORGANIZATION_INVITATION_DELIVERY.md):
   `pnpm start:organization-invitation-email-worker` runs the built worker from
-  `services/api`. For local testing, [capture an invitation](api/README.md#capture-an-organization-invitation-email)
+  `services/api`. For local testing, [capture an invitation](api/ORGANIZATION_INVITATION_DELIVERY.md#capture-an-organization-invitation-email)
   without sending it.
 
 ## Local simulators
@@ -77,7 +77,7 @@ Use `--help` for per-worker overrides. Unlisted workers in a partial list use
 their normal development targets, which may call external providers.
 
 - [Email updates](conversation-email-update-worker/README.md) and
-  [Gathering to Mapping](api/README.md#gathering--mapping-seed-suggestions)
+  [Gathering to Mapping](api/AI_GENERATION.md#gathering--mapping-seed-suggestions)
   have separate scenario controls.
 - For [isolated workshops and participation benchmarks](load-testing/README.md#disposable-workshop), use `make sim`, `make sim-check` or `make sim-load`. These start their own stack.
 - For [k6 scenario 1](load-testing/README.md), `make load-test-scenario1`

@@ -19,11 +19,35 @@ the offer. Deploy the worker and API together after the schema migration.
 Only explicit acceptance grants access. Both flows clear the delivery address
 and any outstanding lease on resolution.
 
+## Capture an organization invitation email
+
+On a development or staging database, create an invitation from the roster for
+a test address. Use its `invitationSlugId` from the create response and run this
+from `services/api`:
+
+```bash
+NODE_ENV=staging ORGANIZATION_INVITATION_EMAIL_MODE=mock \
+  ORGANIZATION_INVITATION_FRONTEND_ORIGIN=https://staging.agoracitizen.app \
+  pnpm invitations:capture --invitation='<slugId>' --output /private/path/invitation.json
+```
+
+In development, use `NODE_ENV=development`, a trusted HTTPS frontend origin,
+and `pnpm dev:invitations:capture`. Both commands run from source. Use the intended
+non-production database configuration. The command claims only the specified
+due offer, captures the actual email to a new owner-only file, and records the
+mock send on that offer. It does not send SMTP or SES email. Use a disposable
+test invitation, keep the captured address and link private, and remove the
+capture when finished. Exit status `2` means the offer was not captured as a
+completed mock send. The API and CLI reject mock configuration on production
+startup. Delivery defaults to `disabled` outside production. Production defaults
+to `ses` and requires `ORGANIZATION_INVITATION_SES_ACCOUNT_ID` and
+`ORGANIZATION_INVITATION_SUPPRESSION_KEY` at startup.
+
 ## Production Compose settings
 
-[Production Compose](../../scripts/infra/docker-compose-production.yml) shares
-these defaults between Fastify and the invitation worker. Override them only
-if the deployed site or provisioned resources differ.
+Fastify and the invitation worker use the same [production SES defaults](src/service/organizationInvitationEmailConfig.ts).
+[Production Compose](../../scripts/infra/docker-compose-production.yml) passes
+overrides to both containers when set.
 
 | `ORGANIZATION_INVITATION_` suffix | Default |
 | --- | --- |
@@ -31,16 +55,20 @@ if the deployed site or provisioned resources differ.
 | `SES_REGION` | `eu-west-1` (Ireland) |
 | `SES_FROM_ADDRESS` | `noreply@invites.agoracitizen.network` |
 | `SES_CONFIGURATION_SET` | `organization-invitations` |
+| `SNS_TOPIC_ARN` | `arn:aws:sns:<region>:<account-id>:organization-invitations` from the resolved SES region and account |
 
-Supply these five additional values through the deployment environment:
+Supply these three values through the deployment environment:
 
 | Variable | Value to supply |
 | --- | --- |
-| `ORGANIZATION_INVITATION_SES_ACCOUNT_ID` | Existing 12-digit AWS account ID used for OTP and Email Updates |
-| `ORGANIZATION_INVITATION_SNS_TOPIC_ARN` | `arn:aws:sns:eu-west-1:<account-id>:organization-invitations` (Standard topic) |
-| `ORGANIZATION_INVITATION_SUPPRESSION_KEY` | Generate once with `openssl rand -hex 32` and store in the deployment secret manager |
-| `ORGANIZATION_INVITATION_AWS_ROLE_ARN` | `arn:aws:iam::<account-id>:role/agora-organization-invitations` (invitation sender role) |
+| `ORGANIZATION_INVITATION_SUPPRESSION_KEY` | Generate once with `openssl rand -hex 32`, separately from the deletion signing key. Both processes require it at startup. |
+| `ORGANIZATION_INVITATION_SES_ACCOUNT_ID` | 12-digit AWS account ID, including any leading zeros |
 | `ORGANIZATION_INVITATION_CONTROL_DIR` | Existing host directory for the optional `pause` file |
+
+Compose derives the `agora-organization-invitations` role ARN and the
+Conversation Email Updates SNS topic ARN from that account ID. Override
+`ORGANIZATION_INVITATION_AWS_ROLE_ARN` for a different role name or path, or
+`CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN` for a different Updates topic.
 
 Use Docker Compose 2.23.1 or later for inline `configs.content`. Only the
 invitation worker gets the generated `organization-invitations` AWS profile.
@@ -99,8 +127,7 @@ disables Updates in both the API and its worker.
    `arn:aws:ses:<region>:<account>:configuration-set/<name>`. Send signed SNS
    HTTPS notifications to the **Fastify API origin** (`VITE_API_ORIGIN` in
    the Svelte deployment), not the site that renders invitation links.
-   With the production Compose `SERVER_URL_PROD`, subscribe
-   `https://agoracitizen.app/api/v1/webhook/organization-invitation/sns`, with raw
+    Subscribe `https://www.agoracitizen.app/api/v1/webhook/organization-invitation/sns`, with raw
    message delivery off, signature version 2, and a subscription dead-letter
    queue. Restrict queue access to the invitation topic and alert on failed
    notifications/DLQ backlog. Create the HTTPS subscription once the new

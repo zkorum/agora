@@ -14,6 +14,8 @@ export const gatheringToPolisWorkerConfig = z.discriminatedUnion(
         }),
         sharedConfigSchema.extend({
             GATHERING_TO_POLIS_PROVIDER: z.literal("bedrock"),
+            NODE_ENV: z.enum(["staging", "production"]),
+            AGORA_DEV_MODE: z.literal("false").optional(),
             GATHERING_TO_POLIS_SCENARIO: z.never().optional(),
             AI_SUGGESTIONS_BEDROCK_REGION: z
                 .string()
