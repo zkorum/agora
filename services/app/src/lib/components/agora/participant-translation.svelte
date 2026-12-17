@@ -12,13 +12,13 @@
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
-  import Button from "$ui/shared/button.svelte";
 
   import { buildContentTranslationTopic } from "../../../../../shared/src/types/sse.js";
   import { TRANSLATION_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
   import { getLiveRefresh } from "./live-refresh.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import TranslationControl from "./translation-control.svelte";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
 
   type Mode = ReadingTranslation["mode"];
@@ -92,9 +92,7 @@
     translation?.status === "pending" || translation?.status === "running",
   );
   const waiting = $derived(!hasAlternate && (pending || reading.interested));
-  const retryAt = $derived(
-    !waiting && !hasAlternate ? requests.retryAt : undefined,
-  );
+  const retryAt = $derived(!hasAlternate ? requests.retryAt : undefined);
   const canSubmit = $derived(
     requestable &&
       !!session.client &&
@@ -104,13 +102,20 @@
       !retryAt,
   );
   const challenging = $derived(canSubmit && !!reading.challenge);
-  const retryTime = $derived(
-    retryAt &&
-      new Intl.DateTimeFormat(locale, {
-        dateStyle: "short",
-        timeStyle: "medium",
-      }).format(retryAt),
-  );
+  const status = $derived.by(() => {
+    if (mode === "translated") return;
+    if (retryAt && reading.preferred) return { retryAt, locale };
+    if (
+      (reading.busy && !challenging) ||
+      (waiting && !reading.failed && !reading.exhausted)
+    )
+      return m.participant_translation_translating();
+    if (
+      !reading.challenge &&
+      (reading.failed || translation?.status === "failed")
+    )
+      return m.authoring_action_failed();
+  });
   let trigger = $state<HTMLButtonElement | null>(null);
   let disposed = false;
   onDestroy(() => {
@@ -142,7 +147,7 @@
     exhausted: boolean;
   }) {
     await tick();
-    if (!isCurrent(target)) return;
+    if (!isCurrent(target) || target.exhausted || retryAt) return;
     target.failed = isError;
     target.exhausted = exhausted;
     if (
@@ -212,6 +217,7 @@
           return await requestParticipantTranslation({
             client: session.client,
             locale,
+            signal,
             body: { subject, sourceVersion: translation.sourceVersion },
             token,
           });
@@ -221,7 +227,8 @@
       target.request = undefined;
       target.busy = false;
     }
-    if (!outcome || !isCurrent(target) || !needsTranslation()) return;
+    if (!outcome || signal.aborted || !isCurrent(target) || !needsTranslation())
+      return;
     if (outcome === "challenge") {
       target.failed = true;
       return;
@@ -241,7 +248,18 @@
 
   function observeRecovery() {
     const target = reading;
-    if (!liveRefresh || !waiting || !requestable || !sourceVersion) return;
+    if (
+      !liveRefresh ||
+      !waiting ||
+      !requestable ||
+      !sourceVersion ||
+      target.exhausted
+    )
+      return;
+    if (retryAt) {
+      target.exhausted = true;
+      return;
+    }
     const checks = liveRefresh.recovery.watch({
       key: pageScope,
       refresh: () => refresh(),
@@ -279,44 +297,18 @@
 
 {#snippet control()}
   {#if translation && (translation.alternate ?? subject)}
-    <div
-      class="flex flex-wrap items-center gap-x-2 text-sm text-ink-light"
+    <TranslationControl
+      bind:trigger
+      translated={mode === "translated"}
+      {sourceLanguageLabel}
+      {status}
+      action={challenging ? "cancel" : waiting ? "check" : undefined}
+      unavailable={!hasAlternate &&
+        (!session.client || (reading.busy && !challenging) || !!retryAt)}
+      ontoggle={toggle}
       {@attach observeAdmission}
       {@attach observeRecovery}
     >
-      <span role="status">
-        {#if mode === "translated"}{m.participant_translation_translated()}
-        {:else if retryTime}{m.participant_translation_limited({
-            time: retryTime,
-          })}
-        {:else if (reading.busy && !challenging) || (waiting && !reading.failed && !reading.exhausted)}{m.participant_translation_translating()}
-        {:else if !reading.challenge && (reading.failed || translation.status === "failed")}{m.authoring_action_failed()}{/if}
-      </span>
-      <Button
-        bind:ref={trigger}
-        variant="unstyled"
-        class="
-          relative min-h-8 rounded-sm text-start font-medium text-primary-base
-          hover:underline
-          focus-visible:outline-2 focus-visible:outline-primary-base
-        "
-        disabled={!translation.alternate && !session.client}
-        aria-disabled={!hasAlternate &&
-          ((reading.busy && !challenging) || !!retryAt)}
-        onclick={toggle}
-      >
-        {challenging
-          ? m.project_create_cancel()
-          : waiting
-            ? m.project_create_check_again()
-            : mode === "translated"
-              ? sourceLanguageLabel
-                ? m.participant_translation_show_original_language({
-                    language: sourceLanguageLabel,
-                  })
-                : m.participant_translation_show_original()
-              : m.participant_translation_show_translation()}
-      </Button>
       {#if challenging && turnstileSiteKey}
         {@const target = reading}
         <div class="w-full max-w-80">
@@ -329,7 +321,7 @@
           />
         </div>
       {/if}
-    </div>
+    </TranslationControl>
   {/if}
 {/snippet}
 

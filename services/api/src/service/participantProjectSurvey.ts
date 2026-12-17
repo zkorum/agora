@@ -392,20 +392,23 @@ export async function readParticipantProjectSurveyDisplay({
     conversationSlugId,
     participantId,
     headerDisplayLanguage,
+    displayLanguageSource = "account",
 }: {
     db: PostgresTransaction;
     project: NonNullable<ParticipantProjectSurvey>;
     conversationSlugId: string;
     participantId: string | undefined;
     headerDisplayLanguage: SupportedDisplayLanguageCodes;
+    displayLanguageSource?: "account" | "request";
 }) {
     // getLanguagePreferences can persist defaults. This form snapshot is read only.
-    const stored = participantId
-        ? await db
-              .select({ language: userDisplayLanguageTable.languageCode })
-              .from(userDisplayLanguageTable)
-              .where(eq(userDisplayLanguageTable.userId, participantId))
-        : [];
+    const stored =
+        participantId && displayLanguageSource === "account"
+            ? await db
+                  .select({ language: userDisplayLanguageTable.languageCode })
+                  .from(userDisplayLanguageTable)
+                  .where(eq(userDisplayLanguageTable.userId, participantId))
+            : [];
     const translations = await readProjectSurveyTranslations({
         db,
         projectId: project.projectId,

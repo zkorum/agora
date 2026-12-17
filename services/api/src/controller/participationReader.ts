@@ -6,7 +6,7 @@ import {
     isSiteModeratorAccount,
 } from "@/service/authUtil.js";
 import type { createContentTranslationAvailabilityService } from "@/service/contentTranslationAvailability.js";
-import { getRequestDisplayLanguage } from "./request.js";
+import { readerLanguage } from "./request.js";
 import type { RequestAuthenticator } from "./requestAuthentication.js";
 import type { ContentDisplayRequest } from "@/service/displayContent.js";
 
@@ -24,7 +24,7 @@ export function createLocalizedReader({
         const { didWrite, deviceStatus } = await auth.optionalDevice(request);
         const preferences = await getContentDisplayLanguagePreferences({
             personalizationUserId: getPersonalizationUserId(deviceStatus),
-            headerDisplayLanguage: getRequestDisplayLanguage(request),
+            ...readerLanguage(request),
         });
         const displayPreferences: ContentDisplayRequest = {
             kind: "localized",

@@ -128,6 +128,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                 conversationSlugId: request.body.conversationSlugId,
                 personalizationUserId: getPersonalizationUserId(deviceStatus),
                 headerDisplayLanguage: getRequestDisplayLanguage(request),
+                displayLanguageSource: "request",
             });
         },
     });
@@ -473,7 +474,12 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                                       request,
                                   ),
                               }
-                            : { kind },
+                            : {
+                                  kind,
+                                  userId: await auth.getOptionalReaderId(
+                                      request,
+                                  ),
+                              },
                 });
             },
         );

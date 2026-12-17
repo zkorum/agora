@@ -2576,6 +2576,7 @@ export type PostApiV1ContentTranslationRequestData = {
             kind: 'survey_question';
             conversationSlugId: string;
             questionSlugId: string;
+            sourceVersion?: string;
         } | {
             kind: 'project';
             projectSlug: string;
@@ -8506,7 +8507,7 @@ export type PostApiV1GatheringLoadResponse = PostApiV1GatheringLoadResponses[key
 export type PostApiV1GatheringResponsesListData = {
     body: {
         conversationSlugId: string;
-        view?: 'active' | 'moderation' | 'own';
+        view?: 'active' | 'moderation' | 'own' | 'public';
         beforeResponseId?: number;
         limit?: number;
     };
@@ -13276,6 +13277,60 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
         }>;
+        questionDisplayContents?: Array<{
+            questionSlugId: string | string;
+            sourceContent: {
+                questionText: string;
+                options: Array<{
+                    optionSlugId: string | string;
+                    optionText: string;
+                }>;
+            };
+            displayContent: {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'original';
+                content: {
+                    questionText: string;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                    }>;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'translated';
+                content: {
+                    questionText: string;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                    }>;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'not_requested' | 'pending' | 'running' | 'failed';
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            };
+        }>;
         suppressionThreshold: number;
     };
 };
@@ -13326,6 +13381,60 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
             isSuppressed: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
+        }>;
+        questionDisplayContents?: Array<{
+            questionSlugId: string | string;
+            sourceContent: {
+                questionText: string;
+                options: Array<{
+                    optionSlugId: string | string;
+                    optionText: string;
+                }>;
+            };
+            displayContent: {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'original';
+                content: {
+                    questionText: string;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                    }>;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'translated';
+                content: {
+                    questionText: string;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                    }>;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'not_requested' | 'pending' | 'running' | 'failed';
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            };
         }>;
         suppressionThreshold: number;
     };

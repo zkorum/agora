@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
 
   import {
     hasHttpStatus,
@@ -19,12 +19,14 @@
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
   import { isProjectSurveyAnswerComplete } from "$logic/agora/project-survey.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
+  import type { SurveyQuestionLabels } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import ProgressBar from "$ui/shared/progress-bar.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
+  import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
   type Resolution = Extract<
     Extract<ParticipationStatus, { status: "onboarding_required" }>["nextStep"],
@@ -90,25 +92,15 @@
   // Use the same controls as Preview, with the live option IDs for submission.
   const field = $derived.by((): ProjectSurveyQuestion | undefined => {
     if (!question) return;
-    const display =
-      question.displayContent.status === "available"
-        ? question.displayContent.content
-        : undefined;
-    const labels = new Map(
-      display?.options.map((option) => [
-        option.optionSlugId,
-        option.optionText,
-      ]),
-    );
     const base = {
       id: question.questionSlugId,
-      prompt: display?.questionText ?? question.questionText,
+      prompt: question.questionText,
       required: question.isRequired,
       isPublicAggregateSuppressionEnabled:
         question.isPublicAggregateSuppressionEnabled,
       options: question.options.map(({ optionSlugId, optionText }) => ({
         id: optionSlugId,
-        label: labels.get(optionSlugId) ?? optionText,
+        label: optionText,
       })),
     };
     const { minSelections, maxSelections } = question.constraints;
@@ -314,18 +306,37 @@
     <div class="grid min-w-0 gap-3">
       {#key field.id}
         <div class="min-w-0" {@attach focusQuestion}>
-          <ProjectSurveyPreview
-            id={fieldId}
-            dir={getTextDirection()}
-            question={field}
-            displays={{ [field.id]: question.choiceDisplay }}
-            {page}
-            response={{ selected: choices, select: choose }}
-            pending={working || disabled}
-            onadvance={() => {
-              if (valid) void save();
-            }}
-          />
+          <SurveyQuestionTranslation
+            {conversationSlugId}
+            {locale}
+            scope={question.scope ?? "activity"}
+            questionSlugId={question.questionSlugId}
+            sourceContent={question}
+            displayContent={question.displayContent}
+          >
+            {#snippet children(labels: SurveyQuestionLabels, control?: Snippet)}
+              <ProjectSurveyPreview
+                id={fieldId}
+                dir={getTextDirection()}
+                question={{
+                  ...field,
+                  prompt: labels.prompt,
+                  options: field.options.map(({ id, label }) => ({
+                    id,
+                    label: labels.options.get(id) ?? label,
+                  })),
+                }}
+                translation={control}
+                displays={{ [field.id]: question.choiceDisplay }}
+                {page}
+                response={{ selected: choices, select: choose }}
+                pending={working || disabled}
+                onadvance={() => {
+                  if (valid) void save();
+                }}
+              />
+            {/snippet}
+          </SurveyQuestionTranslation>
         </div>
       {/key}
       {#if failed}<p role="status">{m.participant_conversation_load_error()}</p

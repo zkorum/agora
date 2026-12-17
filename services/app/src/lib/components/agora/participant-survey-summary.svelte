@@ -1,12 +1,19 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { ParticipantSurveyScope } from "$state/agora/participant-surveys.svelte.js";
+  import type {
+    SurveyQuestionLabels,
+    SurveyQuestionReading,
+  } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
 
   let {
     id,
     sections,
+    reading,
     activityOpen,
     onedit,
     onwithdraw,
@@ -19,9 +26,10 @@
         prompt: string;
         required: boolean;
         stale?: boolean;
-        selectedOptions: { label: string }[] | undefined;
+        selectedOptions: { id: string; label: string }[] | undefined;
       }[];
     }[];
+    reading?: SurveyQuestionReading;
     activityOpen: boolean;
     onedit?: (options: {
       scope: ParticipantSurveyScope;
@@ -59,57 +67,67 @@
         {#each questions as question (question.id)}
           {@const promptId = `${id}-${scope}-${question.id}`}
           <li class="grid min-w-0 gap-2 px-4 py-3">
-            <p id={promptId} dir="auto" class="font-medium wrap-anywhere">
-              {question.prompt}
-            </p>
-            <div
-              class="
-                grid min-w-0 items-center gap-x-3 gap-y-1
-                @min-[24rem]/review:grid-cols-[minmax(0,1fr)_auto]
-              "
-            >
-              {#if question.stale}
-                <p class="text-sm text-ink-light"
-                  >{m.participant_survey_stale()}</p
-                >
-              {:else if question.selectedOptions?.length}
-                <p dir="auto" class="text-sm wrap-anywhere text-ink-dark"
-                  >{list.format(
-                    question.selectedOptions.map(({ label }) => label),
-                  )}</p
-                >
-              {:else}
-                <p class="text-sm text-ink-light">
-                  {question.selectedOptions
-                    ? m.participant_survey_manage_skipped()
-                    : question.required
-                      ? m.participant_survey_manage_required_missing()
-                      : m.participant_survey_manage_unanswered()}
-                </p>
-              {/if}
-              {#if activityOpen && onedit}
-                <Button
-                  id={`${promptId}-edit`}
-                  variant="ghost"
-                  size="control"
-                  class="justify-self-end"
-                  aria-describedby={promptId}
-                  onclick={(
-                    event: MouseEvent & { currentTarget: HTMLElement },
-                  ) => {
-                    onedit({
-                      scope,
-                      questionId: question.id,
-                      trigger: event.currentTarget,
-                    });
-                  }}
-                >
-                  {question.selectedOptions !== undefined || question.stale
-                    ? m.participant_survey_manage_edit_answer()
-                    : m.participant_survey_manage_answer_question()}
-                </Button>
-              {/if}
-            </div>
+            {#snippet answer(labels?: SurveyQuestionLabels, control?: Snippet)}
+              <p id={promptId} dir="auto" class="font-medium wrap-anywhere">
+                {labels?.prompt ?? question.prompt}
+              </p>
+              {@render control?.()}
+              <div
+                class="
+                  grid min-w-0 items-center gap-x-3 gap-y-1
+                  @min-[24rem]/review:grid-cols-[minmax(0,1fr)_auto]
+                "
+              >
+                {#if question.stale}
+                  <p class="text-sm text-ink-light"
+                    >{m.participant_survey_stale()}</p
+                  >
+                {:else if question.selectedOptions?.length}
+                  <p dir="auto" class="text-sm wrap-anywhere text-ink-dark"
+                    >{list.format(
+                      question.selectedOptions.map(
+                        ({ id, label }) => labels?.options.get(id) ?? label,
+                      ),
+                    )}</p
+                  >
+                {:else}
+                  <p class="text-sm text-ink-light">
+                    {question.selectedOptions
+                      ? m.participant_survey_manage_skipped()
+                      : question.required
+                        ? m.participant_survey_manage_required_missing()
+                        : m.participant_survey_manage_unanswered()}
+                  </p>
+                {/if}
+                {#if activityOpen && onedit}
+                  <Button
+                    id={`${promptId}-edit`}
+                    variant="ghost"
+                    size="control"
+                    class="justify-self-end"
+                    aria-describedby={promptId}
+                    onclick={(
+                      event: MouseEvent & { currentTarget: HTMLElement },
+                    ) => {
+                      onedit({
+                        scope,
+                        questionId: question.id,
+                        trigger: event.currentTarget,
+                      });
+                    }}
+                  >
+                    {question.selectedOptions !== undefined || question.stale
+                      ? m.participant_survey_manage_edit_answer()
+                      : m.participant_survey_manage_answer_question()}
+                  </Button>
+                {/if}
+              </div>
+            {/snippet}
+            {#if reading}
+              {@render reading(question.id, scope, answer)}
+            {:else}
+              {@render answer()}
+            {/if}
           </li>
         {/each}
       </ul>

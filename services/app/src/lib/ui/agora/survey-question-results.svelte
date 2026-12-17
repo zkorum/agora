@@ -1,15 +1,26 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import type { SurveyObservation } from "$logic/agora/survey-observations.js";
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
 
+  import type {
+    SurveyQuestionLabels,
+    SurveyQuestionReading,
+  } from "./view-types.js";
+
   let {
     results,
     scopeLabel,
+    scope = "activity",
+    reading,
     compact = false,
   }: {
     results: readonly SurveyObservation[];
     scopeLabel: string;
+    scope?: "project" | "activity";
+    reading?: SurveyQuestionReading;
     compact?: boolean;
   } = $props();
   const previewLimit = 3;
@@ -42,77 +53,90 @@
   >
     {#each displayedResults as result (result.id)}
       <article class="min-w-0">
-        <h3 class="text-lg font-semibold wrap-anywhere">{result.title}</h3>
-        {#if result.kind === "available"}
-          {@const empty =
-            (result.total === undefined || result.total === 0) &&
-            result.answers.length > 0 &&
-            result.answers.every(
-              ({ count, percent }) => count === 0 && percent === undefined,
-            )}
-          {@const total = result.total ?? (empty ? 0 : undefined)}
-          {#if total !== undefined}
-            <p class="mt-1 text-sm wrap-anywhere text-ink-base">
-              {m.polis_analysis_answers({
-                count: fmt(total),
-                group: scopeLabel,
-              })}
-            </p>
-          {/if}
-          <dl class="mt-3 grid gap-3">
-            {#each result.answers as answer, i (answer.id ?? `${i}:${answer.label}`)}
-              <div
-                class="
-                  grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3
-                  gap-y-1.5 text-base
-                "
-              >
-                <dt class="wrap-anywhere">{answer.label}</dt>
-                <dd class="contents">
-                  <span class="font-medium whitespace-nowrap tabular-nums"
-                    >{#if answer.count !== undefined && answer.percent !== undefined}
-                      {fmt(answer.count)} · {fmt(answer.percent)}%
-                    {:else if answer.count !== undefined}
-                      {fmt(answer.count)}
-                    {:else if answer.percent !== undefined}
-                      {fmt(answer.percent)}%
-                    {:else}
-                      <span aria-hidden="true">—</span>
-                      <span class="sr-only"
-                        >{m.polis_analysis_no_observations()}</span
-                      >
-                    {/if}</span
-                  >
-                  {#if empty || answer.percent !== undefined}
-                    <span
-                      class="
-                        col-span-2 h-1.5 overflow-hidden rounded-full
-                        bg-sky-lighter
-                      "
-                      aria-hidden="true"
-                    >
-                      {#if answer.percent !== undefined}
-                        <span
-                          class="
-                            block h-full w-(--share) rounded-full
-                            bg-primary-base
-                          "
-                          style:--share={`${answer.percent}%`}
-                        ></span>
-                      {/if}
-                    </span>
-                  {/if}
-                </dd>
-              </div>
-            {/each}
-          </dl>
-        {:else if result.kind === "suppressed"}
-          <p class="mt-2 text-base text-ink-base"
-            >{m.participant_activity_survey_suppressed()}</p
+        {#snippet body(labels?: SurveyQuestionLabels, control?: Snippet)}
+          <h3 class="text-lg font-semibold wrap-anywhere" dir="auto"
+            >{labels?.prompt ?? result.title}</h3
           >
-        {:else}<p class="mt-2 text-base text-ink-base"
-            >{m.polis_analysis_no_observations()}</p
-          >{/if}
+          {@render control?.()}
+          {#if result.kind === "available"}
+            {@const empty =
+              (result.total === undefined || result.total === 0) &&
+              result.answers.length > 0 &&
+              result.answers.every(
+                ({ count, percent }) => count === 0 && percent === undefined,
+              )}
+            {@const total = result.total ?? (empty ? 0 : undefined)}
+            {#if total !== undefined}
+              <p class="mt-1 text-sm wrap-anywhere text-ink-base">
+                {m.polis_analysis_answers({
+                  count: fmt(total),
+                  group: scopeLabel,
+                })}
+              </p>
+            {/if}
+            <dl class="mt-3 grid gap-3">
+              {#each result.answers as answer, i (answer.id ?? `${i}:${answer.label}`)}
+                <div
+                  class="
+                    grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3
+                    gap-y-1.5 text-base
+                  "
+                >
+                  <dt class="wrap-anywhere" dir="auto"
+                    >{(answer.id && labels?.options.get(answer.id)) ??
+                      answer.label}</dt
+                  >
+                  <dd class="contents">
+                    <span class="font-medium whitespace-nowrap tabular-nums"
+                      >{#if answer.count !== undefined && answer.percent !== undefined}
+                        {fmt(answer.count)} · {fmt(answer.percent)}%
+                      {:else if answer.count !== undefined}
+                        {fmt(answer.count)}
+                      {:else if answer.percent !== undefined}
+                        {fmt(answer.percent)}%
+                      {:else}
+                        <span aria-hidden="true">—</span>
+                        <span class="sr-only"
+                          >{m.polis_analysis_no_observations()}</span
+                        >
+                      {/if}</span
+                    >
+                    {#if empty || answer.percent !== undefined}
+                      <span
+                        class="
+                          col-span-2 h-1.5 overflow-hidden rounded-full
+                          bg-sky-lighter
+                        "
+                        aria-hidden="true"
+                      >
+                        {#if answer.percent !== undefined}
+                          <span
+                            class="
+                              block h-full w-(--share) rounded-full
+                              bg-primary-base
+                            "
+                            style:--share={`${answer.percent}%`}
+                          ></span>
+                        {/if}
+                      </span>
+                    {/if}
+                  </dd>
+                </div>
+              {/each}
+            </dl>
+          {:else if result.kind === "suppressed"}
+            <p class="mt-2 text-base text-ink-base"
+              >{m.participant_activity_survey_suppressed()}</p
+            >
+          {:else}<p class="mt-2 text-base text-ink-base"
+              >{m.polis_analysis_no_observations()}</p
+            >{/if}
+        {/snippet}
+        {#if reading}
+          {@render reading(result.id, scope, body)}
+        {:else}
+          {@render body()}
+        {/if}
       </article>
     {/each}
   </div>
@@ -122,12 +146,14 @@
   <div class="relative mt-4">
     {#if compact}
       <div
-        class="max-h-88 overflow-hidden"
-        {@attach omitsQuestions ? undefined : observePreview}
+        class={reading
+          ? "max-h-88 overflow-y-auto"
+          : "max-h-88 overflow-hidden"}
+        {@attach omitsQuestions || reading ? undefined : observePreview}
       >
         {@render questions()}
       </div>
-      {#if omitsQuestions || clipped}
+      {#if !reading && (omitsQuestions || clipped)}
         <div
           aria-hidden="true"
           data-survey-fade

@@ -335,10 +335,11 @@ export async function requestParticipantTranslation({
                         priority,
                     });
                 if (!admitted) return "needs_admission";
+                // Repeatable read already protects the output check. A worker
+                // changing this row forces a fresh snapshot in prepareWithRetry.
                 return await prepareContentTranslationWork({
                     db: tx,
                     input: resolved.input,
-                    translationExists: false,
                     now: new Date(),
                     priority,
                     log,

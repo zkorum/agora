@@ -7,6 +7,7 @@ import { postApiV1ContentTranslationRequest } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ContentTranslationRequestData,
   PostApiV1ContentTranslationRequestResponse,
+  PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
   PostApiV1GatheringResponsesListResponse,
 } from "./generated/types.gen.js";
 import type { MappingOpinion } from "./mapping-vote.js";
@@ -15,16 +16,28 @@ import {
   type TranslationOutcome,
 } from "./participant-translation.js";
 import { readUncachedOutcome } from "./safe-read-retry.js";
+import { boundedBallotRequest } from "./write-recovery.js";
 
 type Request = PostApiV1ContentTranslationRequestData["body"];
 export type ContributionSubject = Extract<
   Request["subject"],
-  { kind: "opinion" | "ranking_item" | "gathering_response" }
->;
+  {
+    kind: "opinion" | "ranking_item" | "gathering_response" | "survey_question";
+  }
+> & { sourceVersion: string };
+type SurveyQuestion = Extract<
+  PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
+  { success: true }
+>["questions"][number];
 export type ContributionDisplay = Extract<
   | MappingOpinion["displayContent"]
+  | SurveyQuestion["displayContent"]
   | PostApiV1GatheringResponsesListResponse["responses"][number]["displayContent"],
   { status: "available" }
+>;
+type SurveySource = Extract<
+  ContributionDisplay["content"],
+  { questionText: string }
 >;
 type Mode = ContributionDisplay["mode"];
 type Outcome =
@@ -40,12 +53,21 @@ export function matchesContribution({
 }) {
   if (
     !("conversationSlugId" in candidate) ||
-    !("sourceVersion" in candidate) ||
     candidate.conversationSlugId !== subject.conversationSlugId ||
-    candidate.sourceVersion !== subject.sourceVersion
+    (candidate.kind !== "survey_question" &&
+      (!("sourceVersion" in candidate) ||
+        candidate.sourceVersion !== subject.sourceVersion))
   )
     return false;
   switch (subject.kind) {
+    case "survey_question":
+      // The response carries the revision in content; SSE carries it on the subject.
+      return (
+        candidate.kind === "survey_question" &&
+        candidate.questionSlugId === subject.questionSlugId &&
+        (candidate.sourceVersion === undefined ||
+          candidate.sourceVersion === subject.sourceVersion)
+      );
     case "opinion":
       return (
         candidate.kind === "opinion" &&
@@ -71,11 +93,13 @@ function resolveVariant({
   subject,
   mode,
   targetLanguageCode,
+  surveySource,
 }: {
   data: PostApiV1ContentTranslationRequestResponse;
   subject: ContributionSubject;
   mode: Mode;
   targetLanguageCode: Request["targetLanguageCode"];
+  surveySource?: SurveySource;
 }): Outcome {
   if (
     !data.success ||
@@ -100,6 +124,34 @@ function resolveVariant({
         ? content.variants.translated
         : undefined;
   if (!variant) return "rejected";
+  if (subject.kind === "survey_question") {
+    // Choices can change independently of the question revision. Accept a
+    // complete matching bundle only, never mix old choices and new labels.
+    const source = content.variants.original;
+    if (
+      !surveySource ||
+      !source ||
+      !("questionText" in source) ||
+      !("questionText" in variant) ||
+      source.questionText !== surveySource.questionText ||
+      source.options.length !== surveySource.options.length ||
+      variant.options.length !== surveySource.options.length
+    )
+      return "rejected";
+    const options = new Map(
+      surveySource.options.map((o) => [o.optionSlugId, o.optionText]),
+    );
+    if (
+      new Set(source.options.map((o) => o.optionSlugId)).size !==
+        source.options.length ||
+      !source.options.every(
+        (o) => options.get(o.optionSlugId) === o.optionText,
+      ) ||
+      !variant.options.every((o) => options.delete(o.optionSlugId))
+    )
+      return "rejected";
+    return { kind: "available", content: variant };
+  }
   if (subject.kind === "gathering_response" && "answers" in variant)
     return { kind: "available", content: variant };
   if (subject.kind !== "gathering_response" && "content" in variant)
@@ -113,6 +165,7 @@ export async function requestContributionTranslation({
   locale,
   mode,
   generate,
+  surveySource,
   token,
   signal,
 }: {
@@ -121,34 +174,49 @@ export async function requestContributionTranslation({
   locale: Locale;
   mode: Mode;
   generate: boolean;
+  surveySource?: SurveySource;
   token?: string;
   signal: AbortSignal;
 }): Promise<Outcome> {
   const targetLanguageCode = displayLanguageCode(locale);
   const queue = generate && mode === "translated";
   async function send() {
-    const { data } = await postApiV1ContentTranslationRequest({
-      client,
+    const { data } = await boundedBallotRequest({
       signal,
-      cache: "no-store",
-      headers: {
-        ...apiLanguageHeaders(locale),
-        ...(queue && token ? { "x-turnstile-token": token } : {}),
-      },
-      body: {
-        subject,
-        targetLanguageCode,
-        requestMode: queue ? "queue_if_missing" : "read_existing",
-      },
-      throwOnError: true,
+      request: (signal) =>
+        postApiV1ContentTranslationRequest({
+          client,
+          signal,
+          cache: "no-store",
+          headers: {
+            ...apiLanguageHeaders(locale),
+            ...(queue && token ? { "x-turnstile-token": token } : {}),
+          },
+          body: {
+            subject,
+            targetLanguageCode,
+            requestMode: queue ? "queue_if_missing" : "read_existing",
+          },
+          throwOnError: true,
+        }),
     });
     return data;
   }
   try {
     const data = queue
       ? await send()
-      : await readUncachedOutcome({ signal, read: send });
-    return resolveVariant({ data, subject, mode, targetLanguageCode });
+      : await readUncachedOutcome({
+          signal,
+          read: send,
+          retryRateLimit: false,
+        });
+    return resolveVariant({
+      data,
+      subject,
+      mode,
+      targetLanguageCode,
+      surveySource,
+    });
   } catch (error) {
     return translationFailure({ error, token });
   }

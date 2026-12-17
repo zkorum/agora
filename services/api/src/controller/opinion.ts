@@ -1,9 +1,9 @@
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import type { FastifyRequest } from "fastify";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Dto } from "@/shared/types/dto.js";
 import {
     getRequestDisplayLanguage,
+    readerLanguage,
     type RequestAuthentication,
 } from "./request.js";
 import { nowZeroMs } from "@/shared/util.js";
@@ -30,19 +30,6 @@ import { editOpinion } from "@/service/opinionEdit.js";
 import { requireOpinionManagement } from "@/service/organizationAuthorization.js";
 
 const pageSize = 30;
-
-// These reads are shared with Vue, which uses the account's display language.
-// Localized Svelte routes opt into the same language choice as Analysis.
-function opinionLanguage(request: FastifyRequest) {
-    const displayLanguageSource =
-        request.headers["x-agora-display-language-source"] === "request"
-            ? "request"
-            : "account";
-    return {
-        headerDisplayLanguage: getRequestDisplayLanguage(request),
-        displayLanguageSource,
-    } as const;
-}
 
 function toOpinionPage(
     result: Awaited<ReturnType<typeof fetchOpinionsByPostId>>,
@@ -263,7 +250,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
                     ...(await getDisplayContentPreferencesForConversation({
                         conversationSlugId,
                         personalizationUserId,
-                        ...opinionLanguage(request),
+                        ...readerLanguage(request),
                     })),
                     viewerUserId: personalizationUserId,
                 },
@@ -311,7 +298,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
                     ...(await getDisplayContentPreferencesForConversation({
                         conversationSlugId,
                         personalizationUserId,
-                        ...opinionLanguage(request),
+                        ...readerLanguage(request),
                     })),
                     viewerUserId: personalizationUserId,
                 },
@@ -356,7 +343,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
                     viewerUserId,
                     ...(await getContentDisplayLanguagePreferences({
                         personalizationUserId: viewerUserId,
-                        ...opinionLanguage(request),
+                        ...readerLanguage(request),
                     })),
                 },
             });

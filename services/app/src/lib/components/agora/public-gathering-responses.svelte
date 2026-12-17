@@ -2,41 +2,36 @@
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
 
+  import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
   import {
     publicGatheringRefreshInterval,
     publicGatheringResponsesOptions,
   } from "#lib/api/gathering-participant-read.js";
-  import type { Client } from "#lib/api/generated/client/index.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import type { Locale } from "#lib/paraglide/runtime.js";
   import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import Button from "$ui/shared/button.svelte";
 
   import GatheringAnalysisView from "./gathering-analysis-view.svelte";
+  import { provideReportTranslations } from "./report-translations.svelte.js";
 
   let {
-    client,
-    conversationSlugId,
-    locale,
+    scope,
     responseFormat,
     headingId,
   }: {
-    client: Client | undefined;
-    conversationSlugId: string;
-    locale: Locale;
+    scope: ActivityReportScope;
     responseFormat: Readonly<GatheringResponseFormat>;
     headingId: string;
   } = $props();
 
+  provideReportTranslations(() => scope.locale);
   let requiredCount = 0;
   const options = $derived(
     publicGatheringResponsesOptions({
-      client,
-      conversationSlugId,
-      locale,
+      ...scope,
       getRequiredCount: () => requiredCount,
     }),
   );
@@ -67,7 +62,7 @@
 {/if}
 {#if query.data && (!query.isError || isTransientReadFailure(query.error))}
   <GatheringAnalysisView
-    {conversationSlugId}
+    conversationSlugId={scope.conversationSlugId}
     {responseFormat}
     responses={query.data.responses}
     paging={{

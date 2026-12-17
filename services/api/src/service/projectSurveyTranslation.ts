@@ -14,7 +14,10 @@ import {
     MAX_LENGTH_SURVEY_OPTION,
     MAX_LENGTH_SURVEY_QUESTION,
 } from "@/shared/shared.js";
-import type { SurveyAggregateRow } from "@/shared/types/zod.js";
+import type {
+    SurveyAggregateRow,
+    SurveyQuestionResultDisplayContent,
+} from "@/shared/types/zod.js";
 import { createContentTranslationAvailabilityService } from "./contentTranslationAvailability.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
 import {
@@ -155,6 +158,7 @@ export async function readCapturedProjectSurveyWording({
         .select({
             projectId: revision.projectId,
             revision: revision.revision,
+            sourceVersion: revision.sourceVersion,
             definition: revision.definition,
         })
         .from(capture)
@@ -214,18 +218,74 @@ export async function readCapturedProjectSurveyWording({
         ),
         scope: { kind: "activity", conversationSlugId, displayLanguage },
     });
-    return projectSurveyWording(bundles);
+    return projectSurveyWording({
+        bundles,
+        sourceVersion: pinned.sourceVersion,
+        rows,
+    });
 }
 
-export function projectSurveyWording(
-    bundles: ReadonlyMap<string, Bundle> | undefined,
-) {
-    return (row: SurveyAggregateRow): SurveyAggregateRow => {
+export function projectSurveyWording({
+    bundles,
+    sourceVersion,
+    rows,
+}: {
+    bundles: ReadonlyMap<string, Bundle>;
+    sourceVersion: string;
+    rows: readonly SurveyAggregateRow[];
+}) {
+    // Project questions have no reader queue. Return the two already authorized
+    // variants once per question, using only options present in the report.
+    const originals = new Map<
+        string,
+        SurveyQuestionResultDisplayContent["sourceContent"]
+    >();
+    for (const row of rows) {
+        if (
+            row.surveyScope !== "project" ||
+            row.scope !== "overall" ||
+            bundles.get(row.questionId)?.sourceKind !== "machine"
+        )
+            continue;
+        const question = originals.get(row.questionId) ?? {
+            questionText: row.question,
+            options: [],
+        };
+        question.options.push({
+            optionSlugId: row.optionId,
+            optionText: row.option,
+        });
+        originals.set(row.questionId, question);
+    }
+    const readings: SurveyQuestionResultDisplayContent[] = [];
+    for (const [questionSlugId, sourceContent] of originals) {
+        const bundle = bundles.get(questionSlugId);
+        if (!bundle) continue;
+        readings.push({
+            questionSlugId,
+            sourceContent,
+            displayContent: {
+                sourceVersion,
+                status: "available",
+                mode: "translated",
+                translationControl: null,
+                content: {
+                    questionText: bundle.translatedPrompt,
+                    options: sourceContent.options.map(({ optionSlugId }) => ({
+                        optionSlugId,
+                        optionText: bundle.translatedOptions[optionSlugId],
+                    })),
+                },
+            },
+        });
+    }
+    function localize(row: SurveyAggregateRow): SurveyAggregateRow {
         if (row.surveyScope !== "project") return row;
-        const bundle = bundles?.get(row.questionId);
+        const bundle = bundles.get(row.questionId);
         const option = bundle?.translatedOptions[row.optionId];
         return bundle && option
             ? { ...row, question: bundle.translatedPrompt, option }
             : row;
-    };
+    }
+    return { localize, readings };
 }

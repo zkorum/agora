@@ -26138,6 +26138,99 @@ export const zPostApiV1ConversationParticipantSurveyReportResponse = z.union([
             isPublicAggregateSuppressionEnabled: z.boolean().default(false),
             suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional()
         })),
+        questionDisplayContents: z.array(z.object({
+            questionSlugId: z.union([
+                z.string().max(10),
+                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+            ]),
+            sourceContent: z.object({
+                questionText: z.string().min(1).max(500),
+                options: z.array(z.object({
+                    optionSlugId: z.union([
+                        z.string().max(10),
+                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    ]),
+                    optionText: z.string().min(1).max(200)
+                }))
+            }),
+            displayContent: z.union([
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['original']),
+                    content: z.object({
+                        questionText: z.string().min(1).max(500),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            optionText: z.string().min(1).max(200)
+                        }))
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['translated']),
+                    content: z.object({
+                        questionText: z.string(),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            optionText: z.string()
+                        }))
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed'
+                    ]),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                })
+            ])
+        })).optional(),
         suppressionThreshold: z.int().lte(9007199254740991)
     })
 ]);
@@ -26182,6 +26275,99 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
             isPublicAggregateSuppressionEnabled: z.boolean().default(false),
             suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional()
         })),
+        questionDisplayContents: z.array(z.object({
+            questionSlugId: z.union([
+                z.string().max(10),
+                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+            ]),
+            sourceContent: z.object({
+                questionText: z.string().min(1).max(500),
+                options: z.array(z.object({
+                    optionSlugId: z.union([
+                        z.string().max(10),
+                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    ]),
+                    optionText: z.string().min(1).max(200)
+                }))
+            }),
+            displayContent: z.union([
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['original']),
+                    content: z.object({
+                        questionText: z.string().min(1).max(500),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            optionText: z.string().min(1).max(200)
+                        }))
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['translated']),
+                    content: z.object({
+                        questionText: z.string(),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            optionText: z.string()
+                        }))
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed'
+                    ]),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                })
+            ])
+        })).optional(),
         suppressionThreshold: z.int().lte(9007199254740991)
     })
 ]);

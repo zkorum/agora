@@ -8,7 +8,7 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { hasHttpStatus } from "./api-request-error.js";
-import { opinionLanguageHeaders } from "./create-api-client.js";
+import { readerLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationParticipantMappingVotes,
@@ -248,7 +248,7 @@ export function mappingOpinionPageOptions({
         const { data } = await postApiV1OpinionFetchPage({
           client,
           body: pageRequest({ conversationSlugId, filter, cursor: pageParam }),
-          headers: opinionLanguageHeaders(locale),
+          headers: readerLanguageHeaders(locale),
           signal,
           cache: "no-store",
           throwOnError: true,
@@ -342,7 +342,7 @@ export function nextMappingOpinionOptions({
           order,
           excludedOpinionSlugIds: [...excludedOpinionSlugIds],
         },
-        headers: opinionLanguageHeaders(locale),
+        headers: readerLanguageHeaders(locale),
         signal,
         cache: "no-store",
         throwOnError: true,

@@ -6,6 +6,7 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 import { getTranslationRequests } from "./translation-requests.svelte.js";
 
 export interface TranslationChoice {
+  surveyScope?: string;
   alternate: ContributionDisplay["content"];
   showAlternate: boolean;
 }

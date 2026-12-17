@@ -6,11 +6,13 @@
   import type { SelectItem } from "$ui/shared/view-types.js";
 
   import SurveyQuestionResults from "./survey-question-results.svelte";
+  import type { SurveyQuestionReading } from "./view-types.js";
 
   let {
     groups,
     group,
     observations,
+    reading,
     compact = false,
     onselect,
   }: {
@@ -20,10 +22,12 @@
       project: readonly SurveyObservation[];
       activity: readonly SurveyObservation[];
     };
+    reading?: SurveyQuestionReading;
     compact?: boolean;
     onselect?: (value: string | undefined) => void;
   } = $props();
   const id = $props.id();
+  const scopes: ("project" | "activity")[] = ["project", "activity"];
   const project = $derived(observations.project);
   // Single-scope lists apply their own preview cap and fade. A second scope
   // may only use the remaining slots in the same three-question preview.
@@ -49,7 +53,7 @@
 
 {#if project.length && activity.length}
   <div class="grid min-w-0 gap-7">
-    {#each ["project", "activity"] as scope (scope)}
+    {#each scopes as scope (scope)}
       <section class="min-w-0" aria-labelledby={`${id}-${scope}`}>
         <p id={`${id}-${scope}`} class="text-sm font-semibold text-ink-base">
           {scope === "project"
@@ -58,6 +62,8 @@
         </p>
         <SurveyQuestionResults
           {compact}
+          {scope}
+          {reading}
           results={scope === "project" ? project : activity}
           scopeLabel={group.label}
         />
@@ -67,6 +73,8 @@
 {:else if project.length || activity.length}
   <SurveyQuestionResults
     {compact}
+    scope={project.length ? "project" : "activity"}
+    {reading}
     results={project.length ? project : activity}
     scopeLabel={group.label}
   />

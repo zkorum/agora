@@ -476,7 +476,9 @@ export async function listGatheringResponses({
 }): Promise<z.infer<typeof Dto.gatheringListResponse>> {
     return await readGatheringCollection({
         db,
-        didWrite,
+        // A signed public read personalizes language only. A visibility change
+        // between pages must not switch the collection to private or own rows.
+        didWrite: request.view === "public" ? undefined : didWrite,
         conversationSlugId: request.conversationSlugId,
         read: async ({ tx, conversation, userId }) => {
             const access = await getGatheringPermissions({
@@ -1521,7 +1523,10 @@ export async function saveGatheringResponse({
                 tx,
                 conversationSlugId: request.conversationSlugId,
                 now,
-                scope: { kind: "response", contentId: response.currentContentId },
+                scope: {
+                    kind: "response",
+                    contentId: response.currentContentId,
+                },
             });
         }
         if (response.moderation === null)

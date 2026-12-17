@@ -26,6 +26,7 @@
     refreshActiveSession,
   } from "#lib/api/active-session.js";
   import { resetActivityReports } from "#lib/api/activity-report-cache.js";
+  import { activitySurveyReportKey } from "#lib/api/activity-survey-report.js";
   import { isUncertainWrite } from "#lib/api/api-request-error.js";
   import {
     deviceSessionsKey,
@@ -394,7 +395,9 @@
         predicate: ({ meta, queryKey }) =>
           (queryKey[0] === "participation-survey" && queryKey[2] === viewer) ||
           (meta?.privateResultsUserId === viewer &&
-            meta.participantMethodReportSlugId !== undefined),
+            (meta.participantMethodReportSlugId !== undefined ||
+              (queryKey[0] === activitySurveyReportKey &&
+                queryKey[2] === "participant"))),
       });
       queryClient.removeQueries({
         queryKey: [ownGatheringResponseKey, viewer],

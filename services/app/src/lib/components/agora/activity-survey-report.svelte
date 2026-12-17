@@ -17,6 +17,7 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
+  import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import {
@@ -29,6 +30,7 @@
   import SectionHelp from "./polis-analysis/section-help.svelte";
   import SurveyGroupSelector from "./polis-analysis/survey-group-selector.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
   let {
     scope,
@@ -109,6 +111,14 @@
         (configured || report?.hasSurvey === true)),
   );
   const rows = $derived(report?.rows ?? []);
+  const readings = $derived(
+    new Map(
+      report?.questionDisplayContents?.map((item) => [
+        item.questionSlugId,
+        item,
+      ]),
+    ),
+  );
   const sameFrame = $derived(
     !!report?.surveyFrame && report.surveyFrame === mappingFrame?.surveyFrame,
   );
@@ -169,11 +179,33 @@
   <SectionHelp section="survey" />
 {/snippet}
 
+{#snippet reading(
+  questionSlugId: string,
+  surveyScope: "project" | "activity",
+  render: SurveyQuestionBody,
+)}
+  {@const question = readings.get(questionSlugId)}
+  {#if question}
+    <SurveyQuestionTranslation
+      conversationSlugId={scope.conversationSlugId}
+      locale={scope.locale}
+      scope={surveyScope}
+      {questionSlugId}
+      sourceContent={question.sourceContent}
+      displayContent={question.displayContent}
+      children={render}
+    />
+  {:else}
+    {@render render()}
+  {/if}
+{/snippet}
+
 {#snippet questions()}
   <SurveyResultGroups
     {groups}
     {group}
     {observations}
+    reading={readings.size ? reading : undefined}
     compact={!!summary}
     onselect={map ? undefined : select}
   />

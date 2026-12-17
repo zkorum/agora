@@ -4,7 +4,7 @@ import type {
 } from "@tanstack/svelte-query";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
-import { ApiRequestError } from "./api-request-error.js";
+import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -55,15 +55,19 @@ export const safeReadRetry = {
 export async function readUncachedOutcome<T>({
   read,
   signal,
+  retryRateLimit = true,
 }: {
   read: () => Promise<T>;
   signal: AbortSignal;
+  /** A shared cooldown must see the first 429 before other reads start. */
+  retryRateLimit?: boolean;
 }): Promise<T> {
   try {
     return await read();
   } catch (error) {
     if (
       signal.aborted ||
+      (!retryRateLimit && hasHttpStatus(error, 429)) ||
       !(error instanceof Error) ||
       !safeReadRetry.retry(0, error)
     )

@@ -8,6 +8,7 @@ import type { Client } from "./generated/client/index.js";
 import { postApiV1ParticipantTranslationRequest } from "./generated/sdk.gen.js";
 import type { PostApiV1ParticipantTranslationRequestData } from "./generated/types.gen.js";
 import { retryAfterMs } from "./safe-read-retry.js";
+import { boundedBallotRequest } from "./write-recovery.js";
 
 type TranslationRequest = PostApiV1ParticipantTranslationRequestData["body"];
 export type ParticipantTranslationSubject = TranslationRequest["subject"];
@@ -46,21 +47,28 @@ export async function requestParticipantTranslation({
   locale,
   body,
   token,
+  signal,
 }: {
   client: Client;
   locale: Locale;
   body: TranslationRequest;
   token?: string;
+  signal: AbortSignal;
 }): Promise<TranslationOutcome> {
   try {
-    const { data } = await postApiV1ParticipantTranslationRequest({
-      client,
-      headers: {
-        ...apiLanguageHeaders(locale),
-        ...(token ? { "x-turnstile-token": token } : {}),
-      },
-      body,
-      throwOnError: true,
+    const { data } = await boundedBallotRequest({
+      signal,
+      request: (signal) =>
+        postApiV1ParticipantTranslationRequest({
+          client,
+          signal,
+          headers: {
+            ...apiLanguageHeaders(locale),
+            ...(token ? { "x-turnstile-token": token } : {}),
+          },
+          body,
+          throwOnError: true,
+        }),
     });
     return data.status;
   } catch (error) {

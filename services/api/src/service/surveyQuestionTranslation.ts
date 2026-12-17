@@ -7,6 +7,9 @@ import {
 } from "@/shared-backend/schema.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
+import type { SurveyQuestionResultDisplayContent } from "@/shared/types/zod.js";
+import { toSurveyQuestionDisplayContent } from "./conversationContent.js";
+import type { ContentDisplayPreferences } from "./displayContent.js";
 import {
     buildLocalizedSurveyQuestionContent,
     type ContentTranslationRequestMode,
@@ -19,6 +22,45 @@ interface SurveyTranslationRead {
     db: ReplicaDatabase;
     sources: readonly SurveyQuestionLocalizedContentSource[];
     targetLanguageCode: SupportedDisplayLanguageCodes;
+}
+
+export async function surveyQuestionReadings({
+    db,
+    sources,
+    preferences,
+}: Omit<SurveyTranslationRead, "targetLanguageCode"> & {
+    preferences: ContentDisplayPreferences;
+}): Promise<SurveyQuestionResultDisplayContent[]> {
+    const targetLanguageCode = preferences.targetLanguage;
+    const localized = preferences.translationAllowed
+        ? await buildSurveyQuestionResponses({
+              db,
+              sources,
+              targetLanguageCode,
+              requestMode: "read_existing",
+          })
+        : sources.map((source) =>
+              buildLocalizedSurveyQuestionContent({
+                  source,
+                  targetLanguageCode,
+                  translation: undefined,
+                  missingTranslationStatus: "not_requested",
+              }),
+          );
+    return localized.flatMap(({ subject, content }) => {
+        const sourceContent = content.variants.original;
+        if (!sourceContent) return [];
+        return [
+            {
+                questionSlugId: subject.questionSlugId,
+                sourceContent,
+                displayContent: toSurveyQuestionDisplayContent({
+                    content,
+                    ...preferences,
+                }),
+            },
+        ];
+    });
 }
 
 interface VersionedText {

@@ -5,6 +5,7 @@
   import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
+  import { contentAuthorName } from "$logic/agora/content-author.js";
   import {
     type GatheringResponseFormat,
     getGatheringResponseFields,
@@ -29,6 +30,7 @@
     prepareGatheringRows,
     sortGatheringRows,
   } from "./gathering-response-presentation.js";
+  import { getReportChoices } from "./report-translations.svelte.js";
 
   let {
     conversationSlugId,
@@ -54,6 +56,7 @@
 
   const dir = $derived(getTextDirection());
   const locale = $derived(getLocale());
+  const choices = getReportChoices();
   // The list cursor orders response identities, not the last saved edits.
   // Both saved-date sorts and search must include rows beyond that cursor.
   const sortOptions = $derived([
@@ -78,12 +81,34 @@
   const needle = $derived(
     normalizeGatheringSearch({ text: query.trim(), locale }),
   );
+  let readingId = $state<string>();
+  function matchesSearch(row: GatheringRow) {
+    // Changing language in the reader must not close it mid-read. Reapply
+    // the search to this response when navigating away or closing.
+    if (row.id === readingId) return true;
+    const { displayContent, moderation, sourceVersion } = row.source;
+    const choice =
+      !moderation &&
+      displayContent?.status === "available" &&
+      displayContent.sourceVersion === sourceVersion
+        ? choices?.get(displayContent)
+        : undefined;
+    if (choice?.showAlternate && "answers" in choice.alternate) {
+      const fields = getGatheringResponseFields({
+        responseFormat,
+        answers: choice.alternate.answers,
+      });
+      return [
+        contentAuthorName(row.author),
+        ...fields.map(({ value }) => value),
+      ].some((text) =>
+        normalizeGatheringSearch({ text, locale }).includes(needle),
+      );
+    }
+    return row.searchTerms.some((text) => text.includes(needle));
+  }
   const matchingRows = $derived(
-    needle
-      ? sortedRows.filter((row) =>
-          row.searchTerms.some((text) => text.includes(needle)),
-        )
-      : sortedRows,
+    needle ? sortedRows.filter(matchesSearch) : sortedRows,
   );
   const needsAll = $derived(sort !== "added" || !!needle);
   const total = $derived(
@@ -129,7 +154,6 @@
     });
   });
 
-  let readingId = $state<string>();
   // The dialog can navigate past the current grid page. Reuse mounted cards'
   // readings so opening one keeps its language and never needs a second request.
   const readers = new SvelteMap<string, Snippet>();

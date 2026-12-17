@@ -1,7 +1,7 @@
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { hasHttpStatus } from "./api-request-error.js";
-import { opinionLanguageHeaders } from "./create-api-client.js";
+import { readerLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import { postApiV1OpinionFetchBySlugIdList } from "./generated/sdk.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
@@ -45,7 +45,7 @@ export function linkedOpinionOptions({
         const { data } = await postApiV1OpinionFetchBySlugIdList({
           client,
           body: { opinionSlugIdList: [opinionSlugId] },
-          headers: opinionLanguageHeaders(locale),
+          headers: readerLanguageHeaders(locale),
           signal,
           throwOnError: true,
         });

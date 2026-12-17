@@ -140,16 +140,26 @@ export async function requestGatheringContentTranslation({
                     return { response, work: { kind: "prepared", ...joined } };
                 if (mode === "read")
                     return { response, work: { kind: "needed" } };
+                let completed: GatheringTranslationResponse | undefined;
                 const work = await prepareContentTranslationWork({
                     db: tx,
                     input,
-                    translationExists: false,
+                    async recheckCompleted() {
+                        const current = await reload();
+                        if (
+                            current?.content.kind !== "translatable" ||
+                            current.content.variants.translated === undefined
+                        )
+                            return false;
+                        completed = current;
+                        return true;
+                    },
                     now,
                     log,
                     priority:
                         CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
                 });
-                const updated = await reload();
+                const updated = completed ?? (await reload());
                 return updated === undefined
                     ? undefined
                     : {

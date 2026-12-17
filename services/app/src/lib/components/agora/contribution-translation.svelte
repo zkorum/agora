@@ -11,7 +11,6 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
-  import Button from "$ui/shared/button.svelte";
 
   import { buildContentTranslationTopic } from "../../../../../shared/src/types/sse.js";
   import { TRANSLATION_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
@@ -22,12 +21,17 @@
     getReportChoices,
     type TranslationChoice,
   } from "./report-translations.svelte.js";
+  import TranslationControl from "./translation-control.svelte";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
 
   type Answers = Extract<
     ContributionDisplay["content"],
     { answers: unknown }
   >["answers"];
+  type Question = Extract<
+    ContributionDisplay["content"],
+    { questionText: string }
+  >;
   let {
     subject,
     displayContent,
@@ -35,6 +39,8 @@
     enabled = true,
     text,
     answers,
+    question,
+    surveySource,
   }: { locale: Locale; enabled?: boolean } & (
     | {
         subject: Extract<
@@ -47,6 +53,8 @@
         >;
         text: Snippet<[string, Snippet]>;
         answers?: never;
+        question?: never;
+        surveySource?: never;
       }
     | {
         subject: Extract<ContributionSubject, { kind: "gathering_response" }>;
@@ -56,6 +64,16 @@
         >;
         text?: never;
         answers: Snippet<[Answers, Snippet]>;
+        question?: never;
+        surveySource?: never;
+      }
+    | {
+        subject: Extract<ContributionSubject, { kind: "survey_question" }>;
+        displayContent: Extract<ContributionDisplay, { content: Question }>;
+        text?: never;
+        answers?: never;
+        question: Snippet<[Question, Snippet]>;
+        surveySource: Question;
       }
   ) = $props();
 
@@ -75,7 +93,8 @@
   // Keep the ballot and its controls mounted. Retire only the reader's
   // alternate on a change of identity, authorization, revision or language.
   const scope = $derived(
-    admission && JSON.stringify([subject, locale, displayContent.mode]),
+    admission &&
+      JSON.stringify([subject, locale, displayContent.mode, surveySource]),
   );
   function createReading(scope: string | undefined) {
     const owner = requests.owner;
@@ -84,15 +103,32 @@
       choice?: TranslationChoice;
       request?: AbortController;
       challenge?: (token: string) => void;
+      interacted: boolean;
       status: "idle" | "pending" | "check" | "failed";
-    }>({ status: "idle" });
+    }>({ status: "idle", interacted: false });
     return { scope, owner, reading, display };
   }
   const reader = $derived(createReading(scope));
   const reading = $derived(reader.reading);
-  const choice = $derived(
-    reader.display ? reportChoices?.get(reader.display) : reading.choice,
-  );
+  const choice = $derived.by(() => {
+    const saved = reader.display
+      ? reportChoices?.get(reader.display)
+      : reading.choice;
+    // An option can be edited without changing the question's sourceVersion
+    // or the cache identity of its displayed translation.
+    if (!surveySource || (saved && saved.surveyScope === reader.scope))
+      return saved;
+    // The survey read already authorized both variants for this reader.
+    if (
+      displayContent.mode === "translated" &&
+      admission?.alternateMode === "original"
+    )
+      return {
+        surveyScope: reader.scope,
+        alternate: surveySource,
+        showAlternate: false,
+      };
+  });
   function select(choice: TranslationChoice) {
     if (reader.display && reportChoices)
       reportChoices.set({ display: reader.display, choice });
@@ -107,9 +143,16 @@
       : displayContent.mode === "translated",
   );
   const retryAt = $derived(!choice ? requests.retryAt : undefined);
-  const checking = $derived(
-    reading.status === "pending" || reading.status === "check",
-  );
+  const pending = $derived(reading.status === "pending");
+  const status = $derived.by(() => {
+    if (choice) return;
+    if (retryAt && reading.interacted) return { retryAt, locale };
+    if (reading.challenge) return;
+    if (reading.request || pending)
+      return m.participant_translation_translating();
+    if (reading.status === "failed" || reading.status === "check")
+      return m.authoring_action_failed();
+  });
   const canGenerate = $derived(
     admission?.alternateMode === "translated" &&
       (admission.status === "not_requested" || admission.status === "failed"),
@@ -152,17 +195,22 @@
             generate,
             signal,
             token,
+            surveySource,
           }),
       });
       if (!result && target.status === "pending") target.status = "check";
       if (!current() || !result) return;
       if (typeof result === "object" && result.kind === "available") {
-        select({ alternate: result.content, showAlternate: true });
+        select({
+          surveyScope: surveySource && reader.scope,
+          alternate: result.content,
+          showAlternate: true,
+        });
         target.status = "idle";
       } else if (result === "pending" || (generate && result === "uncertain")) {
         // Even a lost acknowledgment may have queued work. Only a signed
         // read can resolve it; never automatically repeat generation.
-        target.status = "pending";
+        target.status = liveRefresh ? "pending" : "check";
       } else {
         target.status = result === "uncertain" ? "check" : "failed";
       }
@@ -180,18 +228,26 @@
       select({ ...choice, showAlternate: !choice.showAlternate });
       return;
     }
-    // This click is the only path to new work. Originals and completed or
-    // in-progress translations are always fetched with read_existing.
-    void load(!checking && canGenerate);
+    if (pending || retryAt) return;
+    reading.interacted = true;
+    // This click is the only path to new work. Fetch missing originals and
+    // completed or in-progress translations with read_existing.
+    void load(reading.status !== "check" && canGenerate);
   }
 
   function observeRecovery() {
     const target = reading;
-    if (!liveRefresh || target.status !== "pending" || retryAt) return;
+    if (!liveRefresh || target.status !== "pending") return;
+    // A cooldown ends this schedule. Only a manual check can start another.
+    if (retryAt) {
+      target.status = "check";
+      return;
+    }
     // Unlike a page refresh, each authorized read resolves exactly one
     // contribution. Never refetch or reorder the surrounding ballot.
     const checks = liveRefresh.recovery.watch({
       key: `contribution:${id}:${reader.scope}`,
+      individual: true,
       async refresh() {
         await load(false);
         return { isError: target.status === "check" };
@@ -229,52 +285,27 @@
 
 {#snippet control()}
   {#if admission}
-    <div
-      class="flex flex-wrap items-center gap-x-2 text-sm text-ink-light"
+    <TranslationControl
+      bind:trigger
+      {translated}
+      sourceLanguageLabel={admission.sourceLanguageLabel}
+      {status}
+      action={reading.challenge
+        ? "cancel"
+        : !choice && reading.status === "check"
+          ? "check"
+          : undefined}
+      unavailable={!choice &&
+        !reading.challenge &&
+        (!session.client ||
+          !reader.owner ||
+          !!retryAt ||
+          !!reading.request ||
+          pending)}
+      ontoggle={toggle}
       {@attach observeAdmission}
       {@attach observeRecovery}
     >
-      <span role="status">
-        {#if retryAt}
-          {m.participant_translation_limited({
-            time: new Intl.DateTimeFormat(locale, {
-              dateStyle: "short",
-              timeStyle: "medium",
-            }).format(retryAt),
-          })}
-        {:else if !reading.challenge && (!!reading.request || reading.status === "pending")}
-          {m.participant_translation_translating()}
-        {:else if !reading.challenge && (reading.status === "failed" || reading.status === "check")}
-          {m.authoring_action_failed()}
-        {:else if translated}
-          {m.participant_translation_translated()}
-        {/if}
-      </span>
-      <Button
-        bind:ref={trigger}
-        type="button"
-        variant="unstyled"
-        class="
-          relative min-h-8 rounded-sm text-start font-medium text-primary-base
-          hover:underline
-          focus-visible:outline-2 focus-visible:outline-primary-base
-        "
-        disabled={(!session.client || !reader.owner) && !choice}
-        aria-disabled={!!retryAt || (!!reading.request && !reading.challenge)}
-        onclick={toggle}
-      >
-        {reading.challenge
-          ? m.project_create_cancel()
-          : checking
-            ? m.project_create_check_again()
-            : translated
-              ? admission.sourceLanguageLabel
-                ? m.participant_translation_show_original_language({
-                    language: admission.sourceLanguageLabel,
-                  })
-                : m.participant_translation_show_original()
-              : m.participant_translation_show_translation()}
-      </Button>
       {#if reading.challenge && turnstileSiteKey}
         {@const target = reading}
         <div class="w-full max-w-80" {@attach observeVerification}>
@@ -287,7 +318,7 @@
           />
         </div>
       {/if}
-    </div>
+    </TranslationControl>
   {/if}
 {/snippet}
 
@@ -295,4 +326,6 @@
   {@render text(displayed.content, control)}
 {:else if answers && "answers" in displayed}
   {@render answers(displayed.answers, control)}
+{:else if question && "questionText" in displayed}
+  {@render question(displayed, control)}
 {/if}

@@ -9,7 +9,10 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import {
+  apiLanguageHeaders,
+  readerLanguageHeaders,
+} from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationParticipantGatheringRead,
@@ -28,6 +31,8 @@ interface ReadScope {
   client: Client | undefined;
   conversationSlugId: string;
   locale: Locale;
+  getUserId?: () => string | undefined;
+  onSessionError?: (error: unknown) => void;
 }
 
 export const publicGatheringFormatKey = "public-gathering-format";
@@ -67,47 +72,59 @@ export function gatheringFormatOptions({
   client,
   conversationSlugId,
   locale,
+  getUserId,
+  onSessionError,
 }: ReadScope) {
-  const headers = apiLanguageHeaders(locale);
+  const userId = getUserId?.();
+  const headers = readerLanguageHeaders(locale);
   return queryOptions({
-    meta: { participantMethodReportSlugId: conversationSlugId },
+    meta: {
+      participantMethodReportSlugId: conversationSlugId,
+      privateResultsUserId: userId,
+    },
     queryKey: [
       publicGatheringFormatKey,
       conversationSlugId,
       headers["Accept-Language"],
+      userId,
     ],
-    queryFn: client
-      ? async ({ signal, client: cache }) => {
-          const collection = {
-            queryKey: [publicGatheringResponsesKey, conversationSlugId],
-          };
-          try {
-            const { data } =
-              await postApiV1ConversationParticipantGatheringReport({
-                client,
-                body: { conversationSlugId },
-                headers,
-                signal,
-                throwOnError: true,
-              });
-            throwIfAborted(signal);
-            if (
-              data.collectionRestriction !== undefined ||
-              data.responseVisibility !== "everyone"
-            ) {
-              retireParticipantSurvey({ cache, conversationSlugId });
-              await cache.cancelQueries(collection);
+    queryFn:
+      client && (!getUserId || userId)
+        ? async ({ signal, client: cache }) => {
+            const collection = {
+              queryKey: [publicGatheringResponsesKey, conversationSlugId],
+            };
+            try {
+              const { data } =
+                await postApiV1ConversationParticipantGatheringReport({
+                  client,
+                  body: { conversationSlugId },
+                  headers,
+                  signal,
+                  throwOnError: true,
+                });
               throwIfAborted(signal);
-              cache.removeQueries(collection);
+              if (getUserId?.() !== userId) throw new SessionChangedError();
+              if (
+                data.collectionRestriction !== undefined ||
+                data.responseVisibility !== "everyone"
+              ) {
+                retireParticipantSurvey({ cache, conversationSlugId });
+                await cache.cancelQueries(collection);
+                throwIfAborted(signal);
+                if (getUserId?.() !== userId) throw new SessionChangedError();
+                cache.removeQueries(collection);
+              }
+              return data;
+            } catch (error) {
+              if (signal.aborted || getUserId?.() !== userId) throw error;
+              onSessionError?.(error);
+              if (hasHttpStatus(error, [401, 403, 404]))
+                cache.removeQueries(collection);
+              throw error;
             }
-            return data;
-          } catch (error) {
-            if (!signal.aborted && hasHttpStatus(error, [401, 403, 404]))
-              cache.removeQueries(collection);
-            throw error;
           }
-        }
-      : skipToken,
+        : skipToken,
     refetchInterval: (query) =>
       query.state.status === "success" ? publicGatheringRefreshInterval : false,
     ...safeReadRetry,
@@ -124,55 +141,67 @@ export function publicGatheringResponsesOptions({
   conversationSlugId,
   locale,
   getRequiredCount,
+  getUserId,
+  onSessionError,
 }: ReadScope & { getRequiredCount: () => number }) {
+  const userId = getUserId?.();
   const first: GatheringCursor = { offset: 0 };
   const resource = [publicGatheringResponsesKey, conversationSlugId];
   const language = apiLanguageHeaders(locale)["Accept-Language"];
   return infiniteQueryOptions({
-    meta: { participantMethodReportSlugId: conversationSlugId },
-    queryKey: [...resource, language],
+    meta: {
+      participantMethodReportSlugId: conversationSlugId,
+      privateResultsUserId: userId,
+    },
+    queryKey: [...resource, language, userId],
     gcTime: publicGatheringRefreshInterval,
     initialPageParam: first,
-    queryFn: client
-      ? async ({ signal, pageParam, client: cache, queryKey }) => {
-          function retireOtherLanguages() {
-            cache.removeQueries({
-              queryKey: resource,
-              predicate: (query) => query.queryKey[2] !== language,
-            });
-          }
-          try {
-            const page = await readGatheringWindow({
-              client,
-              conversationSlugId,
-              locale,
-              signal,
-              cursor: pageParam,
-              getRequiredCount,
-            });
-            throwIfAborted(signal);
-            if (page.accessibleCount === 0) {
-              retireOtherLanguages();
-              if (pageParam.offset > 0) {
-                // Replace the whole collection, not just the requested tail.
-                void cache.cancelQueries({ queryKey, exact: true });
-                cache.setQueryData(queryKey, {
-                  pages: [page],
-                  pageParams: [first],
-                });
+    queryFn:
+      client && (!getUserId || userId)
+        ? async ({ signal, pageParam, client: cache, queryKey }) => {
+            function retireOtherWindows() {
+              cache.removeQueries({
+                queryKey: resource,
+                predicate: (query) =>
+                  query.queryKey[2] !== language ||
+                  query.queryKey[3] !== userId,
+              });
+            }
+            try {
+              const page = await readGatheringWindow({
+                client,
+                conversationSlugId,
+                locale,
+                signal,
+                cursor: pageParam,
+                getRequiredCount,
+              });
+              throwIfAborted(signal);
+              if (getUserId?.() !== userId) throw new SessionChangedError();
+              if (page.accessibleCount === 0) {
+                retireOtherWindows();
+                if (pageParam.offset > 0) {
+                  // Replace the whole collection, not just the requested tail.
+                  void cache.cancelQueries({ queryKey, exact: true });
+                  cache.setQueryData(queryKey, {
+                    pages: [page],
+                    pageParams: [first],
+                  });
+                }
               }
+              return page;
+            } catch (error) {
+              if (signal.aborted || getUserId?.() !== userId) throw error;
+              onSessionError?.(error);
+              if (hasHttpStatus(error, [401, 403, 404])) {
+                retireOtherWindows();
+                // Keep Retry, but never let a later outage revive denied text.
+                cache.setQueryData(queryKey, { pages: [], pageParams: [] });
+              }
+              throw error;
             }
-            return page;
-          } catch (error) {
-            if (!signal.aborted && hasHttpStatus(error, [401, 403, 404])) {
-              retireOtherLanguages();
-              // Keep Retry, but never let a later outage revive denied text.
-              cache.setQueryData(queryKey, { pages: [], pageParams: [] });
-            }
-            throw error;
           }
-        }
-      : skipToken,
+        : skipToken,
     // Navigation appends from the current cursor. A refresh starts from the
     // head and replaces the whole visible prefix atomically, even when a
     // previous search had loaded substantially more.
@@ -262,11 +291,11 @@ async function readGatheringWindow({
       client,
       body: {
         conversationSlugId,
-        view: "active",
+        view: "public",
         beforeResponseId,
         limit: 100,
       },
-      headers: apiLanguageHeaders(locale),
+      headers: readerLanguageHeaders(locale),
       signal,
       throwOnError: true,
     });

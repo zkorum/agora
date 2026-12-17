@@ -339,6 +339,7 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
                               kind: "localized",
                               ...(await getContentDisplayLanguagePreferences({
                                   personalizationUserId: userId,
+                                  displayLanguageSource: "request",
                                   headerDisplayLanguage:
                                       getRequestDisplayLanguage(request),
                               })),

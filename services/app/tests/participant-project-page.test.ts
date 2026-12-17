@@ -699,6 +699,7 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
   } as const;
   const translated = "Plus de parcs";
   let writes = 0;
+  let reads = 0;
   let complete = false;
   await page.route("**/content-translation/request", (route) => {
     const { requestMode } = z
@@ -708,6 +709,7 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
       })
       .parse(route.request().postDataJSON());
     if (requestMode === "queue_if_missing") writes++;
+    else reads++;
     return route.fulfill({
       json: {
         success: true,
@@ -746,6 +748,14 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
   await expect
     .poll(() => [...projectApi.streams.values()].flat())
     .toContain(topic);
+  await expect(
+    dialog.getByText(fr.participant_translation_translating),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", {
+      name: fr.participant_translation_show_translation,
+    }),
+  ).toBeDisabled();
   complete = true;
   for (const [stream, topics] of projectApi.streams)
     if (topics.includes(topic))
@@ -758,6 +768,20 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
         })}\n\n`,
       );
   await expect(dialog.getByText(translated)).toBeVisible();
+  const completedReads = reads;
+  await dialog
+    .getByRole("button", {
+      name: fr.participant_translation_show_original,
+    })
+    .press("Enter");
+  await expect(dialog.getByText("More parks")).toBeVisible();
+  await dialog
+    .getByRole("button", {
+      name: fr.participant_translation_show_translation,
+    })
+    .press("Space");
+  await expect(dialog.getByText(translated)).toBeVisible();
+  expect(reads).toBe(completedReads);
   await page.keyboard.press("Escape");
   await expect(
     main.getByRole("button", { name: /Plus de parcs/ }),
@@ -2073,6 +2097,68 @@ test("participant onboarding revisits saved survey questions and Close skips the
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: question("first") }),
   );
+  const original = {
+    questionText: "Continuer ?",
+    options: [
+      { optionSlugId: "yes", optionText: "Oui" },
+      { optionSlugId: "no", optionText: "Non" },
+    ],
+  };
+  const translated = {
+    questionText: "Continue?",
+    options: [
+      { optionSlugId: "yes", optionText: "yes" },
+      { optionSlugId: "no", optionText: "no" },
+    ],
+  };
+  let reads = 0;
+  await page.route("**/content-translation/request", (route) => {
+    const subject = {
+      kind: "survey_question",
+      conversationSlugId: "activity",
+      questionSlugId: "first",
+    } as const;
+    expect(route.request().postDataJSON()).toEqual({
+      subject: { ...subject, sourceVersion: firstVersion },
+      targetLanguageCode: "en",
+      requestMode: "read_existing",
+    });
+    // An option-only edit can race the read without changing sourceVersion.
+    reads++;
+    return route.fulfill({
+      json: {
+        success: true,
+        subject,
+        content: {
+          kind: "translatable",
+          sourceVersion: firstVersion,
+          initialMode: "original",
+          translation: {
+            status: "completed",
+            sourceLanguage: {
+              kind: "recognized",
+              languageCode: "fr",
+              label: "French",
+            },
+            targetLanguageCode: "en",
+          },
+          variants: {
+            original:
+              reads === 1
+                ? {
+                    ...original,
+                    options: original.options.map((o) => ({
+                      ...o,
+                      optionText: "Autre",
+                    })),
+                  }
+                : original,
+            translated,
+          },
+        },
+      } satisfies PostApiV1ContentTranslationRequestResponse,
+    });
+  });
   let saves = 0;
   await page.route("**/participant/onboarding/survey/read", (route) =>
     route.fulfill({
@@ -2096,7 +2182,10 @@ test("participant onboarding revisits saved survey questions and Close skips the
             return {
               questionSlugId,
               displayOrder,
-              questionText: `Question ${questionSlugId}`,
+              questionText:
+                questionSlugId === "first"
+                  ? original.questionText
+                  : `Question ${questionSlugId}`,
               questionType: "choice",
               choiceDisplay: "list",
               constraints: {
@@ -2114,16 +2203,31 @@ test("participant onboarding revisits saved survey questions and Close skips the
               currentAnswer: saved
                 ? { questionType: "choice", optionSlugIds: ["yes"] }
                 : undefined,
-              options: ["yes", "no"].map((optionText, index) => ({
-                optionText,
-                optionSlugId: optionText,
+              options: (questionSlugId === "first"
+                ? original
+                : translated
+              ).options.map((option, index) => ({
+                ...option,
                 displayOrder: index,
               })),
-              displayContent: {
-                sourceVersion: firstVersion,
-                status: "not_requested",
-                translationControl: null,
-              },
+              displayContent:
+                questionSlugId === "first"
+                  ? {
+                      sourceVersion: firstVersion,
+                      status: "available",
+                      mode: "original",
+                      content: original,
+                      translationControl: {
+                        status: "completed",
+                        alternateMode: "translated",
+                        canRequestAlternate: true,
+                      },
+                    }
+                  : {
+                      sourceVersion: firstVersion,
+                      status: "not_requested",
+                      translationControl: null,
+                    },
             };
           },
         ),
@@ -2141,19 +2245,34 @@ test("participant onboarding revisits saved survey questions and Close skips the
   const yes = dialog.getByRole("radio", { name: "yes" });
   const progress = dialog.getByRole("progressbar");
   await expect(progress).toHaveJSProperty("max", 3);
-  await yes.check();
+  const oui = dialog.getByRole("radio", { name: "Oui" });
+  await oui.check();
+  const translate = dialog.getByRole("button", {
+    name: en.participant_translation_show_translation,
+  });
+  await translate.click();
+  await expect(dialog.getByText(en.authoring_action_failed)).toBeVisible();
+  await expect(oui).toBeChecked();
+  await translate.click();
+  await expect(yes).toBeChecked();
+  await expect(dialog).toContainText("Continue?");
+  await dialog
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(oui).toBeChecked();
+  expect(reads).toBe(2);
   await expect(progress).toHaveJSProperty("value", 1);
   await dialog.getByRole("button", { name: en.auth_continue }).click();
   await expect(dialog.getByText("Question last")).toBeVisible();
   await expect(progress).toHaveJSProperty("value", 2);
   await page.goBack();
-  await expect(yes).toBeChecked();
+  await expect(oui).toBeChecked();
   await page.goForward();
   await expect(dialog.getByText("Question last")).toBeVisible();
   await dialog
     .getByRole("button", { name: en.participant_activity_back })
     .click();
-  await expect(yes).toBeChecked();
+  await expect(oui).toBeChecked();
   await dialog.getByRole("button", { name: en.auth_continue }).click();
   await expect(dialog.getByText("Question last")).toBeVisible();
   await dialog.getByRole("button", { name: en.workspace_dialog_close }).click();
@@ -3518,6 +3637,153 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
   await expect(page).toHaveURL(/view=approved/);
 });
 
+test("Survey results and saved answers switch project wording locally without changing the selected option", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 3;
+  await provisionSignedInDevice(page);
+  const questionSlugId = "9cf74e9d-8883-4b5d-8e51-1a01497ae101";
+  const north = "f3490ea1-7b9d-42ad-9873-f5a672008591";
+  const south = "93bad13d-9988-4219-a784-d75864a1dd3f";
+  const sourceContent = {
+    questionText: "Quartier",
+    options: [
+      { optionSlugId: north, optionText: "Nord" },
+      { optionSlugId: south, optionText: "Sud" },
+    ],
+  };
+  const displayContent = {
+    sourceVersion: firstVersion,
+    status: "available" as const,
+    mode: "translated" as const,
+    translationControl: null,
+    content: {
+      questionText: "District",
+      options: [
+        { optionSlugId: north, optionText: "North" },
+        { optionSlugId: south, optionText: "South" },
+      ],
+    },
+  };
+  let requests = 0;
+  await page.route("**/content-translation/request", (route) => {
+    requests++;
+    return route.abort();
+  });
+  await page.route("**/participant/onboarding/survey/read", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        canEdit: true,
+        isClosed: false,
+        currentRevision: 1,
+        reviewToken: "a".repeat(64),
+        surveyGate: {
+          hasSurvey: true,
+          canParticipate: true,
+          status: "complete_valid",
+        },
+        questions: [
+          {
+            scope: "project",
+            questionSlugId,
+            questionText: sourceContent.questionText,
+            displayOrder: 0,
+            questionType: "choice",
+            choiceDisplay: "list",
+            constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
+            isRequired: true,
+            isPublicAggregateSuppressionEnabled: false,
+            isPassed: false,
+            isMissingRequired: false,
+            isStale: false,
+            currentSemanticVersion: 1,
+            isCurrentAnswerValid: true,
+            currentAnswer: { questionType: "choice", optionSlugIds: [north] },
+            options: sourceContent.options.map((o, displayOrder) => ({
+              ...o,
+              displayOrder,
+            })),
+            displayContent,
+          },
+        ],
+      } satisfies PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
+    }),
+  );
+  await page.route("**/participant/survey/report", (route) =>
+    route.fulfill({
+      json: {
+        kind: "report",
+        hasSurvey: true,
+        basis: "current",
+        suppressionThreshold: 5,
+        questionDisplayContents: [
+          { questionSlugId, sourceContent, displayContent },
+        ],
+        rows: displayContent.content.options.map(
+          ({ optionSlugId, optionText }) => ({
+            scope: "overall",
+            surveyScope: "project",
+            clusterId: "",
+            clusterLabel: "",
+            questionId: questionSlugId,
+            questionType: "choice",
+            question: "District",
+            optionId: optionSlugId,
+            option: optionText,
+            count: 1,
+            respondentCount: 2,
+            percentage: 50,
+            isSuppressed: false,
+            isPublicAggregateSuppressionEnabled: false,
+          }),
+        ),
+      } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+    }),
+  );
+  await page.goto("/conversation/activity?tab=analysis");
+  await expect(
+    page.getByRole("button", { name: en.app_account_menu }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: en.polis_analysis_survey, exact: true })
+    .click();
+  const results = page.getByRole("region", {
+    name: en.polis_analysis_survey_results,
+  });
+  await expect(results).toContainText("District");
+  await results
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(results).toContainText("Quartier");
+  await expect(results).toContainText("Sud");
+  const review = page.getByRole("button", {
+    name: en.participant_survey_review,
+    exact: true,
+  });
+  await expect(review).toBeVisible();
+  await review.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("North");
+  await dialog
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(dialog).toContainText("Nord");
+  await expect(dialog).not.toContainText("Sud");
+  await dialog
+    .getByRole("button", { name: en.participant_survey_manage_edit_answer })
+    .click();
+  await dialog.getByRole("radio", { name: "South" }).check();
+  await dialog
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(dialog.getByRole("radio", { name: "Sud" })).toBeChecked();
+  expect(requests).toBe(0);
+});
+
 test("Mapping Survey follows the selected checkpoint and returns to current answers", async ({
   page,
   projectApi,
@@ -4216,6 +4482,29 @@ test("Gathering refreshes only the requested window and searches all translated 
   projectApi,
 }) => {
   const fieldId = firstVersion;
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  await page.route("**/content-translation/request", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        subject: {
+          kind: "gathering_response",
+          conversationSlugId: "activity",
+          responseSlugId: "r1",
+          sourceVersion: firstVersion,
+        },
+        content: {
+          kind: "original_only",
+          sourceVersion: firstVersion,
+          initialMode: "original",
+          variants: {
+            original: { answers: [{ fieldId, value: "Proposition" }] },
+          },
+        },
+      } satisfies PostApiV1ContentTranslationRequestResponse,
+    }),
+  );
   await page.route(
     "**/api/v1/conversation/participant/gathering/report",
     (route) =>
@@ -4239,9 +4528,17 @@ test("Gathering refreshes only the requested window and searches all translated 
   let generation = 1;
   const ids = Array.from({ length: 101 }, (_, index) => 101 - index);
   const delayed = Promise.withResolvers<undefined>();
+  let signed = false;
   await page.route("**/api/v1/gathering/responses/list", async (route) => {
+    signed ||= !!route.request().headers().authorization;
+    expect(route.request().headers()["x-agora-display-language-source"]).toBe(
+      "request",
+    );
     const { beforeResponseId } = z
-      .object({ beforeResponseId: z.number().optional() })
+      .object({
+        view: z.literal("public"),
+        beforeResponseId: z.number().optional(),
+      })
       .parse(route.request().postDataJSON());
     cursors.push(beforeResponseId);
     const current = String(generation);
@@ -4270,7 +4567,14 @@ test("Gathering refreshes only the requested window and searches all translated 
                 status: "available",
                 sourceVersion: firstVersion,
                 content: { answers: [{ fieldId, value }] },
-                translationControl: null,
+                translationControl:
+                  id === 1
+                    ? {
+                        alternateMode: "original",
+                        canRequestAlternate: true,
+                        status: "completed",
+                      }
+                    : null,
               },
             };
           },
@@ -4288,6 +4592,7 @@ test("Gathering refreshes only the requested window and searches all translated 
       );
   }
   await page.goto("/conversation/activity?tab=analysis");
+  await expect.poll(() => signed).toBe(true);
   await expect(page.getByText("Idea 101 v1")).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
   const list = page.getByRole("group", { name: en.gathering_analysis_all });
@@ -4318,6 +4623,15 @@ test("Gathering refreshes only the requested window and searches all translated 
   await search.fill("EDITED");
   await expect(list.getByText("Edited tail 3")).toBeVisible();
   expect(cursors).toEqual([undefined, 2]);
+  await list
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(list.getByRole("article")).toHaveCount(0);
+  await search.fill("proposition");
+  await expect(list.getByText("Proposition")).toBeVisible();
+  await list
+    .getByRole("button", { name: en.participant_translation_show_translation })
+    .click();
   await search.clear();
   await page
     .getByRole("combobox", { name: en.gathering_analysis_sort })

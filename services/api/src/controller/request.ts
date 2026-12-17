@@ -25,3 +25,15 @@ export function getRequestDisplayLanguage(request: FastifyRequest) {
     );
     return language.success ? language.data : "en";
 }
+
+// Shared reads default to Vue's saved display language. A localized Svelte
+// route selects its own display language without changing account settings.
+export function readerLanguage(request: FastifyRequest) {
+    return {
+        headerDisplayLanguage: getRequestDisplayLanguage(request),
+        displayLanguageSource:
+            request.headers["x-agora-display-language-source"] === "request"
+                ? "request"
+                : "account",
+    } as const;
+}

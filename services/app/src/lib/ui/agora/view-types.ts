@@ -131,6 +131,19 @@ export type QvItemReading = Snippet<
 
 export type ReadQvItem = (id: string, reading: Snippet) => void;
 
+export interface SurveyQuestionLabels {
+  prompt: string;
+  options: ReadonlyMap<string, string>;
+}
+
+export type SurveyQuestionBody = Snippet<
+  [labels?: SurveyQuestionLabels, control?: Snippet]
+>;
+
+export type SurveyQuestionReading = Snippet<
+  [id: string, scope: "project" | "activity", render: SurveyQuestionBody]
+>;
+
 export type WorkspaceNavigationIcon = "folder" | "history" | "explore" | "bell";
 export type WorkspaceNavigationId =
   "projects" | "history" | "explore" | "notifications";

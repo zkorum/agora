@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createQuery,
+    matchQuery,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
+  import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import type { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import {
     gatheringFormatOptions,
@@ -63,9 +68,36 @@
   const cache = useQueryClient();
   const headingId = $props.id();
   let pinnedHeight = $state(0);
-  const query = createQuery(() =>
-    gatheringFormatOptions({ client, conversationSlugId, locale }),
+  const scope = $derived(
+    participantReportScope({
+      session,
+      client,
+      conversationSlugId,
+      locale,
+      getUserId: () => viewerId,
+    }),
   );
+  const query = createQuery(() => ({
+    ...gatheringFormatOptions(scope),
+    // The first guest save can establish a session while its confirmation
+    // is in flight. Keep the form mounted using only this public format.
+    placeholderData: (previous, query) =>
+      viewerId &&
+      query &&
+      matchQuery(
+        {
+          queryKey: gatheringFormatOptions({
+            client,
+            conversationSlugId,
+            locale,
+          }).queryKey,
+          exact: true,
+        },
+        query,
+      )
+        ? previous
+        : undefined,
+  }));
   const report = $derived(
     !query.isError || isTransientReadFailure(query.error)
       ? query.data
@@ -234,12 +266,7 @@
         {/snippet}
         {#if activeSection === "survey"}
           <ActivitySurveyReport
-            scope={{
-              client,
-              conversationSlugId,
-              locale,
-              audience: "participant",
-            }}
+            {scope}
             restriction={report.collectionRestriction}
             {headingId}
           />
@@ -283,11 +310,9 @@
             />
           </AnalysisReportSection>
         {:else if report.responseVisibility === "everyone"}
-          {#key JSON.stringify([conversationSlugId, locale])}
+          {#key JSON.stringify([conversationSlugId, locale, viewerId])}
             <PublicGatheringResponses
-              {client}
-              {conversationSlugId}
-              {locale}
+              {scope}
               responseFormat={fields}
               {headingId}
             />

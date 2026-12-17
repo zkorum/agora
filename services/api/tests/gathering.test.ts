@@ -237,7 +237,7 @@ describe("Gathering backend", () => {
     }: {
         f: Awaited<ReturnType<typeof fixture>>;
         actor?: { didWrite: string };
-        view?: "active" | "own" | "moderation";
+        view?: "active" | "own" | "moderation" | "public";
     }) {
         return await gathering.listGatheringResponses({
             db,
@@ -251,7 +251,7 @@ describe("Gathering backend", () => {
     }
 
     it("aggregates project survey answers within the Gathering population and applies visibility first", async () => {
-        const f = await fixture();
+        const f = await fixture({ translationEnabled: true });
         const contributors = await Promise.all([identity(), identity()]);
         const [eligible, moderated] = contributors;
         const surveyOnly = await identity();
@@ -295,6 +295,14 @@ describe("Gathering backend", () => {
                 ],
             },
         });
+        await db.insert(schema.projectSurveyQuestionTranslationTable).values({
+            projectId: activity.projectId,
+            revision: 1,
+            questionId,
+            displayLanguageCode: "fr",
+            translatedPrompt: "Où habitez-vous ?",
+            translatedOptions: { [included]: "À proximité", [excluded]: "Loin" },
+        });
         await db.insert(schema.projectSurveyAnswerTable).values(
             [eligible, moderated, surveyOnly].map(({ userId }) => ({
                 projectId: activity.projectId,
@@ -309,7 +317,7 @@ describe("Gathering backend", () => {
         const scope = {
             db,
             conversationSlugId: f.conversationSlugId,
-            displayLanguage: "en" as const,
+            displayLanguage: "fr" as const,
         };
         const participant = { kind: "participant" } as const;
         const facilitator = {
@@ -320,13 +328,21 @@ describe("Gathering backend", () => {
             ...scope,
             audience: participant,
         });
-        expect(publicReport).toMatchObject({
+        expect(Dto.activitySurveyReportResponse.parse(publicReport)).toMatchObject({
             kind: "report",
             rows: [
-                { optionId: included, isSuppressed: true, count: undefined },
-                { optionId: excluded, isSuppressed: true, count: undefined },
+                { optionId: included, option: "À proximité", isSuppressed: true, count: undefined },
+                { optionId: excluded, option: "Loin", isSuppressed: true, count: undefined },
             ],
+            questionDisplayContents: [{
+                questionSlugId: questionId,
+                sourceContent: { questionText: "Where do you live?" },
+                displayContent: { mode: "translated", content: { questionText: "Où habitez-vous ?" } },
+            }],
         });
+        await db.update(schema.conversationTable)
+            .set({ dynamicTranslationEnabled: false })
+            .where(eq(schema.conversationTable.id, activity.id));
         const managedReport = await readActivitySurveyReport({
             ...scope,
             audience: facilitator,
@@ -334,8 +350,9 @@ describe("Gathering backend", () => {
         expect(managedReport).toMatchObject({
             kind: "report",
             basis: "current",
+            questionDisplayContents: [],
             rows: [
-                { optionId: included, count: 1, surveyScope: "project" },
+                { optionId: included, option: "Nearby", count: 1, surveyScope: "project" },
                 { optionId: excluded, count: 0, surveyScope: "project" },
             ],
         });
@@ -1073,6 +1090,11 @@ describe("Gathering backend", () => {
             f,
             actor: await identity(),
             change: { action: "submit", answers: f.answer("Private") },
+        });
+        expect((await list({ f, actor: f.actor })).accessibleCount).toBe(1);
+        expect(await list({ f, actor: f.actor, view: "public" })).toMatchObject({
+            accessibleCount: 0,
+            responses: [],
         });
         const loaded = await fetchPostBySlugId({
             db,

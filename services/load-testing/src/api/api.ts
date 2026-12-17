@@ -2911,7 +2911,7 @@ export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf3ContentAnyOf
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4 {
     'success': boolean;
-    'subject': ApiV1ContentTranslationRequestPostRequestSubjectOneOf4;
+    'subject': ApiV1ContentTranslationRequestPost200ResponseAnyOf4Subject;
     'content': ApiV1ContentTranslationRequestPost200ResponseAnyOf4Content;
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4Content {
@@ -3018,6 +3018,18 @@ export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId {
 }
+export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4Subject {
+    'kind': ApiV1ContentTranslationRequestPost200ResponseAnyOf4SubjectKindEnum;
+    'conversationSlugId': string;
+    'questionSlugId': string;
+}
+
+export const ApiV1ContentTranslationRequestPost200ResponseAnyOf4SubjectKindEnum = {
+    SurveyQuestion: 'survey_question',
+} as const;
+
+export type ApiV1ContentTranslationRequestPost200ResponseAnyOf4SubjectKindEnum = typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4SubjectKindEnum[keyof typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4SubjectKindEnum];
+
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf5 {
     'success': boolean;
     'subject': ApiV1ContentTranslationRequestPostRequestSubjectOneOf5;
@@ -3938,6 +3950,7 @@ export interface ApiV1ContentTranslationRequestPostRequestSubjectOneOf4 {
     'kind': ApiV1ContentTranslationRequestPostRequestSubjectOneOf4KindEnum;
     'conversationSlugId': string;
     'questionSlugId': string;
+    'sourceVersion'?: string;
 }
 
 export const ApiV1ContentTranslationRequestPostRequestSubjectOneOf4KindEnum = {
@@ -12508,6 +12521,7 @@ export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2 {
     'basis': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum;
     'surveyFrame'?: string;
     'rows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
+    'questionDisplayContents'?: Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2QuestionDisplayContentsInner>;
     'suppressionThreshold': number;
 }
 
@@ -12523,6 +12537,11 @@ export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisE
 
 export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum];
 
+export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2QuestionDisplayContentsInner {
+    'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'sourceContent': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginal;
+    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent;
+}
 export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner {
     'scope': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum;
     'surveyScope'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum;
@@ -13543,6 +13562,7 @@ export const ApiV1GatheringResponsesListPostRequestViewEnum = {
     Active: 'active',
     Moderation: 'moderation',
     Own: 'own',
+    Public: 'public',
 } as const;
 
 export type ApiV1GatheringResponsesListPostRequestViewEnum = typeof ApiV1GatheringResponsesListPostRequestViewEnum[keyof typeof ApiV1GatheringResponsesListPostRequestViewEnum];

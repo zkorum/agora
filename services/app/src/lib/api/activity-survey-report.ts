@@ -1,15 +1,15 @@
 import {
+  matchQuery,
   type QueryClient,
+  type QueryFilters,
   queryOptions,
   skipToken,
 } from "@tanstack/svelte-query";
 
-import type { Locale } from "#lib/paraglide/runtime.js";
-
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import type { ActivityReportScope } from "./activity-report-scope.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
-import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementSurveyReport,
   postApiV1ConversationParticipantSurveyReport,
@@ -26,19 +26,9 @@ export type ActivitySurveyReport = Extract<
   { kind: "report" }
 >;
 
-export type ActivitySurveyReportScope = {
-  conversationSlugId: string;
+export type ActivitySurveyReportScope = ActivityReportScope & {
   mapping?: PostApiV1ConversationParticipantSurveyReportData["body"]["mapping"];
-  locale: Locale;
-  client: Client | undefined;
-} & (
-  | { audience: "participant" }
-  | {
-      audience: "management";
-      getUserId: () => string | undefined;
-      onSessionError: (error: unknown) => void;
-    }
-);
+};
 
 export const activitySurveyReportKey = "activity-survey-report";
 
@@ -73,8 +63,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
     scope.mapping?.analysisView === "facilitator_preference"
       ? undefined
       : scope.mapping;
-  const userId =
-    scope.audience === "management" ? scope.getUserId() : undefined;
+  const userId = scope.getUserId?.();
   const resource = [
     activitySurveyReportKey,
     conversationSlugId,
@@ -100,17 +89,9 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
       mapping?.checkpointSlugId,
     ],
     queryFn:
-      client && (audience === "participant" || userId)
+      client && (!scope.getUserId || userId)
         ? async ({ signal, client: cache, queryKey }) => {
-            const sessionChanged = () =>
-              scope.audience === "management" && userId !== scope.getUserId();
-            const otherFrames = {
-              queryKey: resource,
-              predicate: (query: { queryKey: readonly unknown[] }) =>
-                query.queryKey[4] !== language ||
-                query.queryKey[5] !== mapping?.analysisView ||
-                query.queryKey[6] !== mapping?.checkpointSlugId,
-            };
+            const sessionChanged = () => userId !== scope.getUserId?.();
             let data:
               | PostApiV1ConversationParticipantSurveyReportResponse
               | { kind: "unavailable" };
@@ -133,14 +114,16 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                 hasHttpStatus(error, [400, 404])
               )
                 return { kind: "unavailable" } as const;
-              if (scope.audience === "management") scope.onSessionError(error);
+              scope.onSessionError?.(error);
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               data = { kind: "unavailable" };
             }
             if (data.kind !== "report") {
               // Survey and the method share participant results visibility.
               // Either read can be the first to observe a missed revocation.
-              if (audience === "participant" && data.kind === "restricted") {
+              const restricted =
+                audience === "participant" && data.kind === "restricted";
+              if (restricted) {
                 const previous =
                   cache.getQueryData<PostApiV1ConversationParticipantSurveyReportResponse>(
                     queryKey,
@@ -152,6 +135,15 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                       conversationSlugId,
                   });
               }
+              // Public visibility also covers an unsigned frame cached before
+              // sign-in. Session failures remain specific to the current reader.
+              const otherFrames = {
+                queryKey: restricted
+                  ? [activitySurveyReportKey, conversationSlugId, audience]
+                  : resource,
+                predicate: (query) =>
+                  !matchQuery({ queryKey, exact: true }, query),
+              } satisfies QueryFilters;
               await cache.cancelQueries(otherFrames);
               throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();

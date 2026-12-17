@@ -13,6 +13,7 @@
 
   let { author, fields, position, onread, translation }: ContentCardProps =
     $props();
+  const previewId = $props.id();
   const preview = $derived(
     getGatheringCardFields({ fields, locale: getLocale() }),
   );
@@ -31,6 +32,7 @@
       variant="neutral"
       size="control"
       aria-haspopup="dialog"
+      aria-describedby={previewId}
       title={m.gathering_analysis_read()}
       aria-label={`${m.gathering_analysis_read()}: ${contentAuthorName(author)} · ${m.gathering_response_position(
         {
@@ -54,6 +56,8 @@
       >
     </Button>
   </div>
-  <GatheringAnswerList fields={preview} compact />
+  <div id={previewId}>
+    <GatheringAnswerList fields={preview} compact />
+  </div>
   {@render translation?.()}
 </article>

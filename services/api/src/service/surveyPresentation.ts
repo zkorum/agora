@@ -14,8 +14,6 @@ import type {
     SurveyQuestionResultDisplayContent,
 } from "@/shared/types/zod.js";
 import { fetchCurrentSurveyQuestionSources } from "./contentTranslation.js";
-import { buildLocalizedSurveyQuestionContent } from "./contentTranslationContent.js";
-import { toSurveyQuestionDisplayContent } from "./conversationContent.js";
 import { toParticipantOnboardingSurvey } from "./conversationOnboarding.js";
 import type { ContentDisplayPreferences } from "./displayContent.js";
 import { hasConversationCapabilityBySlug } from "./organizationAuthorization.js";
@@ -24,12 +22,13 @@ import {
     fetchSurveyConfig,
     fetchSurveyForm,
 } from "./survey.js";
-import { buildSurveyQuestionResponses } from "./surveyQuestionTranslation.js";
+import { surveyQuestionReadings } from "./surveyQuestionTranslation.js";
 
 interface SurveyRead {
     conversationSlugId: string;
     personalizationUserId: string | undefined;
     headerDisplayLanguage: SupportedDisplayLanguageCodes;
+    displayLanguageSource?: "account" | "request";
 }
 
 // Translations are read after the form snapshot. An edit between reads must
@@ -94,35 +93,10 @@ export function createSurveyPresentationService({
         const sources = slugs
             .map((slug) => bySlug.get(slug))
             .filter((source) => source !== undefined);
-        const targetLanguageCode = preferences.targetLanguage;
-        const localized = preferences.translationAllowed
-            ? await buildSurveyQuestionResponses({
-                  db: reader,
-                  sources,
-                  targetLanguageCode,
-                  requestMode: "read_existing",
-              })
-            : sources.map((source) =>
-                  buildLocalizedSurveyQuestionContent({
-                      source,
-                      targetLanguageCode,
-                      translation: undefined,
-                      missingTranslationStatus: "not_requested",
-                  }),
-              );
-        return localized.flatMap(({ subject, content }) => {
-            const sourceContent = content.variants.original;
-            if (!sourceContent) return [];
-            return [
-                {
-                    questionSlugId: subject.questionSlugId,
-                    sourceContent,
-                    displayContent: toSurveyQuestionDisplayContent({
-                        content,
-                        ...preferences,
-                    }),
-                },
-            ];
+        return await surveyQuestionReadings({
+            db: reader,
+            sources,
+            preferences,
         });
     }
 
@@ -136,6 +110,7 @@ export function createSurveyPresentationService({
                 conversationSlugId,
                 participantId: personalizationUserId,
                 headerDisplayLanguage: input.headerDisplayLanguage,
+                displayLanguageSource: input.displayLanguageSource,
             });
         const activityQuestions = form.questions.filter(
             (question) => question.scope === "activity",

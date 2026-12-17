@@ -18,6 +18,7 @@
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
 
@@ -26,6 +27,7 @@
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getSurveyEntry } from "./survey-entry.js";
+  import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
   let {
     client,
@@ -64,39 +66,33 @@
   );
   type Scope = "project" | "activity";
   const scopes: Scope[] = ["project", "activity"];
+  const byId = $derived(
+    new Map(form?.questions.map((q) => [q.questionSlugId, q])),
+  );
   const sections = $derived(
     scopes
       .map((scope) => ({
         scope,
         questions: (form?.questions ?? [])
-          .filter((q) => q.scope === scope)
-          .map((q) => {
-            const display =
-              q.displayContent.status === "available"
-                ? q.displayContent.content
-                : undefined;
-            return {
-              id: q.questionSlugId,
-              prompt: display?.questionText ?? q.questionText,
-              required: q.isRequired,
-              stale:
-                q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
-              selectedOptions: q.isPassed
-                ? []
-                : q.currentAnswer
-                  ? q.options
-                      .filter((o) =>
-                        q.currentAnswer?.optionSlugIds.includes(o.optionSlugId),
-                      )
-                      .map((o) => ({
-                        label:
-                          display?.options.find(
-                            (item) => item.optionSlugId === o.optionSlugId,
-                          )?.optionText ?? o.optionText,
-                      }))
-                  : undefined,
-            };
-          }),
+          .filter((q) => (q.scope ?? "activity") === scope)
+          .map((q) => ({
+            id: q.questionSlugId,
+            prompt: q.questionText,
+            required: q.isRequired,
+            stale: q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
+            selectedOptions: q.isPassed
+              ? []
+              : q.currentAnswer
+                ? q.options
+                    .filter((o) =>
+                      q.currentAnswer?.optionSlugIds.includes(o.optionSlugId),
+                    )
+                    .map((o) => ({
+                      id: o.optionSlugId,
+                      label: o.optionText,
+                    }))
+                : undefined,
+          })),
       }))
       .filter((section) => section.questions.length),
   );
@@ -284,6 +280,23 @@
   }
 </script>
 
+{#snippet reading(questionId: string, scope: Scope, render: SurveyQuestionBody)}
+  {@const question = byId.get(questionId)}
+  {#if question}
+    <SurveyQuestionTranslation
+      {conversationSlugId}
+      {locale}
+      {scope}
+      questionSlugId={questionId}
+      sourceContent={question}
+      displayContent={question.displayContent}
+      children={render}
+    />
+  {:else}
+    {@render render()}
+  {/if}
+{/snippet}
+
 {#if (query.isError && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
   <Button
     variant="neutral"
@@ -341,6 +354,7 @@
         {:else if !uncertain}
           <ParticipantSurveySummary
             {id}
+            {reading}
             sections={sections.filter((section) => section.scope === scope)}
             activityOpen={false}
           />
@@ -378,6 +392,7 @@
         <div id={`${id}-summary`} tabindex="-1">
           <ParticipantSurveySummary
             {id}
+            {reading}
             {sections}
             activityOpen={!!form?.canEdit}
             onedit={({

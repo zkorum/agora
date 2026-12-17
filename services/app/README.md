@@ -162,8 +162,10 @@ require per-event validation.
 Switching between cached languages is local. For new translations the
 workspace admits four submissions at a time and shows one verification
 widget at a time. [Pending translations](src/lib/components/agora/translation-recovery.ts)
-share a bounded read schedule per page query, including work another reader
-started. Reads pause while hidden or offline.
+share a bounded read schedule per page query. Individual statements and
+responses need their own signed reads, so they use the same four slots and
+stagger fallback checks while waiting for live updates. Reads pause while
+hidden or offline. A timeout never resubmits work.
 
 Keep the [activity stream](src/lib/components/agora/live-refresh.ts) stable
 while translation interest changes. A separate public stream covers up to

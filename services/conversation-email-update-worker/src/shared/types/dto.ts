@@ -2454,7 +2454,7 @@ export class Dto {
         });
     static gatheringListRequest = Dto.gatheringLoadRequest
         .extend({
-            view: z.enum(["active", "moderation", "own"]).default("active"),
+            view: z.enum(["active", "moderation", "own", "public"]).default("active"),
             beforeResponseId: z.number().int().positive().optional(),
             limit: z.number().int().min(1).max(100).default(30),
         })
@@ -3622,6 +3622,11 @@ export class Dto {
             basis: z.enum(["current", "captured"]),
             surveyFrame: z.string().optional(),
             rows: z.array(zodSurveyAggregateRow),
+            questionDisplayContents: z.array(
+                zodSurveyQuestionResultDisplayContent.extend({
+                    questionSlugId: Dto.participantOnboardingQuestionId,
+                }),
+            ).optional(),
             suppressionThreshold: z.number().int().positive(),
         }),
     ]);

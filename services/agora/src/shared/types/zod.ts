@@ -428,6 +428,7 @@ export const zodContentTranslationSubject = z.discriminatedUnion("kind", [
             kind: z.literal("survey_question"),
             conversationSlugId: zodSlugId,
             questionSlugId: zodSlugId,
+            sourceVersion: z.uuid().optional(),
         })
         .strict(),
     z

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import {
@@ -25,6 +25,7 @@
     pending = false,
     response,
     displays,
+    translation,
   }: {
     question: ProjectSurveyQuestion | undefined;
     page: number;
@@ -35,6 +36,7 @@
     pending?: boolean;
     response?: { selected: string[]; select: (selection: string[]) => void };
     displays?: Record<string, "auto" | "list" | "dropdown">;
+    translation?: Snippet;
   } = $props();
 
   const previewAnswers = $state<Partial<Record<string, string[]>>>({});
@@ -147,6 +149,7 @@
           >
         {/if}
       </legend>
+      {@render translation?.()}
       <div class="flex items-center gap-1 text-ink-light">
         {#if invalid}
           <p id={describedBy} role="alert" class="font-medium text-red-darkest">

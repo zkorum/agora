@@ -86,6 +86,9 @@ export function participationSurveyOptions({
       viewerId,
       headers["Accept-Language"],
     ],
+    // Onboarding and My answers share this private snapshot. Release it only
+    // once the last observer leaves, including when switching Analysis tabs.
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       const { data } = await boundedBallotRequest({
         signal,

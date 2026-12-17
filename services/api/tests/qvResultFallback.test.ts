@@ -24,6 +24,7 @@ import { refreshClosedQvLiveInputs } from "../src/service/qvLifecycle.js";
 import { manageQvPlural } from "../src/service/qvPluralManagement.js";
 import { publishedActivitySaveOutcome } from "../src/service/publishedActivitySave.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
+import { setSurveyConfigForConversation } from "../src/service/survey.js";
 import {
     moderateRankingItem,
     readRankingItemModerationHistory,
@@ -328,6 +329,92 @@ describe("QV accepted-result fallback", () => {
         expect(await fetchManagedQvResults(management)).toMatchObject({
             status: "ready",
             participantCount: 3,
+        });
+    });
+
+    it("localizes captured choices only while the complete source still matches", async () => {
+        const { conversation, snapshot } = await fixture();
+        const { id: conversationId, slugId: conversationSlugId } = conversation;
+        await db.update(schema.conversationTable)
+            .set({ dynamicTranslationEnabled: true, languageSettingsSource: "conversation_override" })
+            .where(eq(schema.conversationTable.id, conversationId));
+        await db.insert(schema.conversationTranslationTargetLanguageTable)
+            .values({ conversationId, languageCode: "fr" });
+        const userId = randomUUID();
+        await db.insert(schema.userTable).values({ id: userId, username: randomUUID().slice(0, 8) });
+        await db.insert(schema.userDisplayLanguageTable).values({ userId, languageCode: "de" });
+        const { currentQuestionSources } = await setSurveyConfigForConversation({
+            db, conversationId, conversationSlugId, now: new Date(),
+            sourceLanguageMetadata: {
+                sourceLanguageCode: "en", sourceRawLanguageCode: null,
+                sourceLanguageProvider: null, sourceLanguageConfidence: null,
+            },
+            surveyConfig: { questions: [{
+                questionText: "Where?", questionType: "choice", choiceDisplay: "list",
+                displayOrder: 0, isRequired: false, isPublicAggregateSuppressionEnabled: false,
+                constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
+                options: [{ optionText: "North", displayOrder: 0 }, { optionText: "South", displayOrder: 1 }],
+            }] },
+        });
+        const question = first(currentQuestionSources);
+        await expect(requestContentTranslation({
+            db,
+            valkey: undefined,
+            queueScript: new Script(""),
+            subject: {
+                kind: "survey_question",
+                conversationSlugId,
+                questionSlugId: question.questionSlugId,
+                sourceVersion: randomUUID(),
+            },
+            targetLanguageCode: "fr",
+            requestMode: "queue_if_missing",
+            requesterIsSiteModerator: false,
+            now: new Date(),
+            log: pino({ enabled: false }),
+            beforeQueueTranslationWork: async () => {
+                throw new Error("A stale prompt must not queue work");
+            },
+        })).resolves.toBeUndefined();
+        await db.insert(schema.surveyQuestionContentTranslationTable).values({
+            surveyQuestionContentId: question.contentId, displayLanguageCode: "fr",
+            sourceLanguageCode: "en", translatedQuestionText: "Où ?",
+        });
+        for (const option of question.options) {
+            await db.insert(schema.surveyQuestionOptionContentTranslationTable).values({
+                surveyQuestionOptionContentId: option.contentId, displayLanguageCode: "fr",
+                sourceLanguageCode: option.sourceLanguageCode,
+                translatedOptionText: option.optionText === "North" ? "Nord" : "Sud",
+            });
+        }
+        const capture = async (north: string) => {
+            await db.update(schema.qvInputSnapshotTable).set({
+                surveyReport: { version: 1, questions: [{
+                    questionId: question.questionSlugId, scope: "activity",
+                    question: "Where?", protected: false, respondents: 3,
+                    options: question.options.map((o, i) => ({
+                        optionId: o.optionSlugId, option: i === 0 ? north : o.optionText, count: i + 1,
+                    })),
+                }] },
+            }).where(eq(schema.qvInputSnapshotTable.id, snapshot.id));
+        };
+        const read = async () => Dto.activitySurveyReportResponse.parse(await readActivitySurveyReport({
+            db, conversationSlugId, displayLanguage: "fr", audience: { kind: "participant", userId },
+        }));
+        await capture("North");
+        expect(await read()).toMatchObject({
+            rows: [{ question: "Où ?", option: "Nord", count: 1 }, { option: "Sud", count: 2 }],
+            questionDisplayContents: [{ displayContent: { mode: "translated", sourceVersion: question.publicId } }],
+        });
+        await db.insert(schema.userSpokenLanguagesTable).values({ userId, languageCode: "en" });
+        expect(await read()).toMatchObject({
+            rows: [{ question: "Where?", option: "North" }, { option: "South" }],
+            questionDisplayContents: [{ displayContent: { mode: "original", translationControl: { alternateMode: "translated" } } }],
+        });
+        await capture("Old district");
+        expect(await read()).toMatchObject({
+            rows: [{ question: "Where?", option: "Old district" }, { option: "South" }],
+            questionDisplayContents: [],
         });
     });
 

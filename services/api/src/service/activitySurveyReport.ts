@@ -16,9 +16,16 @@ import {
 import { getEligibleParticipantIdsForAnalysis } from "@/shared-backend/surveyAnalysis.js";
 import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
 import type { Dto } from "@/shared/types/dto.js";
+import type {
+    SurveyAggregateRow,
+    SurveyQuestionResultDisplayContent,
+} from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
+import { fetchCurrentSurveyQuestionSources } from "./contentTranslation.js";
+import { createContentTranslationAvailabilityService } from "./contentTranslationAvailability.js";
+import { surveyQuestionReadings } from "./surveyQuestionTranslation.js";
 import { gatheringResponseEligibility } from "./gatheringEligibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
@@ -62,18 +69,109 @@ const capturedSurvey = z.strictObject({
     ),
 });
 
+// Captures retain prompt and option wording, but activity translation work is
+// for the current question. Never apply a later edit to a historical result.
+async function localizeActivityRows({
+    db,
+    conversationSlugId,
+    conversationId,
+    displayLanguage,
+    userId,
+    rows,
+    questionDisplayContents = [],
+}: {
+    db: PostgresJsDatabase;
+    conversationSlugId: string;
+    conversationId: number;
+    displayLanguage: SupportedDisplayLanguageCodes;
+    userId?: string;
+    rows: SurveyAggregateRow[];
+    questionDisplayContents?: SurveyQuestionResultDisplayContent[];
+}) {
+    const unchanged = { rows, questionDisplayContents };
+    const questions = new Map<string, SurveyAggregateRow[]>();
+    for (const row of rows) {
+        if (row.surveyScope === "project") continue;
+        const group = questions.get(row.questionId);
+        if (group) group.push(row);
+        else questions.set(row.questionId, [row]);
+    }
+    if (!questions.size) return unchanged;
+    const preferences = await createContentTranslationAvailabilityService(
+        db,
+    ).getDisplayContentPreferencesForConversation({
+        conversationSlugId,
+        personalizationUserId: userId,
+        headerDisplayLanguage: displayLanguage,
+        displayLanguageSource: "request",
+    });
+    if (!preferences.translationAllowed) return unchanged;
+    const current = await fetchCurrentSurveyQuestionSources({
+        db,
+        conversationSlugId,
+        conversationId,
+    });
+    const sources = current.filter((source) => {
+        const recorded = questions.get(source.questionSlugId);
+        if (!recorded) return false;
+        const options = new Map(
+            source.options.map((o) => [o.optionSlugId, o.optionText]),
+        );
+        return (
+            options.size ===
+                new Set(recorded.map((row) => row.optionId)).size &&
+            recorded.every(
+                (row) =>
+                    row.question === source.questionText &&
+                    options.get(row.optionId) === row.option,
+            )
+        );
+    });
+    const readings = await surveyQuestionReadings({ db, sources, preferences });
+    const translated = new Map<
+        string,
+        { question: string; options: Map<string, string> }
+    >();
+    for (const { questionSlugId, displayContent } of readings) {
+        if (
+            displayContent.status !== "available" ||
+            displayContent.mode !== "translated"
+        )
+            continue;
+        const { questionText, options } = displayContent.content;
+        translated.set(questionSlugId, {
+            question: questionText,
+            options: new Map(
+                options.map((o) => [o.optionSlugId, o.optionText]),
+            ),
+        });
+    }
+    return {
+        rows: rows.map((row) => {
+            const wording = translated.get(row.questionId);
+            const option = wording?.options.get(row.optionId);
+            return wording && option !== undefined
+                ? { ...row, question: wording.question, option }
+                : row;
+        }),
+        questionDisplayContents: [...questionDisplayContents, ...readings],
+    };
+}
+
 async function readCapturedQvSurvey({
     db,
     conversationId,
     conversationSlugId,
     displayLanguage,
     publicAudience,
+    userId,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     conversationSlugId: string;
     displayLanguage: SupportedDisplayLanguageCodes;
     publicAudience: boolean;
+    userId?: string;
 }): Promise<z.infer<typeof Dto.activitySurveyReportResponse>> {
     const snapshot = (await servedQvCaptureQuery({ db, conversationId })).at(0);
     if (snapshot === undefined)
@@ -133,7 +231,15 @@ async function readCapturedQvSurvey({
         basis: "captured",
         hasSurvey: report.questions.length > 0,
         suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-        rows: wording ? rows.map(wording) : rows,
+        ...(await localizeActivityRows({
+            db,
+            conversationId,
+            conversationSlugId,
+            displayLanguage,
+            userId,
+            rows: wording ? rows.map(wording.localize) : rows,
+            questionDisplayContents: wording?.readings,
+        })),
     };
 }
 
@@ -239,7 +345,9 @@ export async function readActivitySurveyReport({
 }: z.infer<typeof Dto.activitySurveyReportRequest> & {
     db: PostgresJsDatabase;
     displayLanguage: SupportedDisplayLanguageCodes;
-    audience: { kind: "participant" } | { kind: "management"; userId: string };
+    audience:
+        | { kind: "participant"; userId?: string }
+        | { kind: "management"; userId: string };
 }): Promise<z.infer<typeof Dto.activitySurveyReportResponse>> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
@@ -294,12 +402,16 @@ export async function readActivitySurveyReport({
 
             if (mapping && activity.type !== "polis")
                 throw httpErrors.badRequest("Expected a Mapping activity");
+            const reader = {
+                db: tx,
+                conversationId: activity.id,
+                conversationSlugId,
+                displayLanguage,
+                userId: audience.userId,
+            };
             if (activity.prioritizationType === "qv")
                 return await readCapturedQvSurvey({
-                    db: tx,
-                    conversationId: activity.id,
-                    conversationSlugId,
-                    displayLanguage,
+                    ...reader,
                     publicAudience,
                 });
             if (activity.type === "polis") {
@@ -336,7 +448,11 @@ export async function readActivitySurveyReport({
                         report.source?.kind === "original_close"
                             ? "captured"
                             : "current",
-                    rows: report.fullRows ?? report.suppressedRows,
+                    ...(await localizeActivityRows({
+                        ...reader,
+                        rows: report.fullRows ?? report.suppressedRows,
+                        questionDisplayContents: report.questionDisplayContents,
+                    })),
                     suppressionThreshold: report.suppressionThreshold,
                 };
             }
@@ -393,19 +509,33 @@ export async function readActivitySurveyReport({
                           }),
                       ])
                     : [[], undefined];
+            const wording =
+                project && translations
+                    ? projectSurveyWording({
+                          bundles: translations,
+                          sourceVersion: project.sourceVersion,
+                          rows: projectRows,
+                      })
+                    : undefined;
             return {
                 ...report,
                 hasSurvey: true,
-                rows: [
-                    ...projectRows.map(projectSurveyWording(translations)),
-                    ...(publicAudience
-                        ? activityRows.suppressedRows
-                        : activityRows.fullRows
-                    ).map((row) => ({
-                        ...row,
-                        surveyScope: "activity" as const,
-                    })),
-                ],
+                ...(await localizeActivityRows({
+                    ...reader,
+                    questionDisplayContents: wording?.readings,
+                    rows: [
+                        ...(wording
+                            ? projectRows.map(wording.localize)
+                            : projectRows),
+                        ...(publicAudience
+                            ? activityRows.suppressedRows
+                            : activityRows.fullRows
+                        ).map((row) => ({
+                            ...row,
+                            surveyScope: "activity" as const,
+                        })),
+                    ],
+                })),
             };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },

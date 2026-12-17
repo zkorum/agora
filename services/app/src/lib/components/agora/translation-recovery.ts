@@ -1,7 +1,10 @@
 // All pending subjects on an admitted page share one read and one retry
 // schedule. This is also the fallback for projects (no public SSE handle),
 // excess topics and lost signals. No recovery path submits a request.
-const delays = [450, 700, 1300, 2000, 4000, 8000, 15000, 30000];
+const pageDelays = [450, 700, 1300, 2000, 4000, 8000, 15000, 30000];
+// Each contribution needs its own signed read. Give live completions time to
+// arrive, then spread fallback reads across readers without delaying the UI.
+const individualDelays = [1000, 4000, 10000, 18000, 30000];
 const burstWindow = 100;
 
 interface Reader {
@@ -9,7 +12,8 @@ interface Reader {
   onResult: (result: { isError: boolean; exhausted: boolean }) => void;
 }
 
-function createPageChecks() {
+function createPageChecks(individual: boolean) {
+  const delays = individual ? individualDelays : pageDelays;
   const readers = new Set<Reader>();
   const controller = new AbortController();
   let timer: number | undefined;
@@ -19,7 +23,11 @@ function createPageChecks() {
   let attempt = 0;
 
   function schedule(delay: number) {
-    due = Math.min(due, Date.now() + delay);
+    const jitter =
+      individual && Number.isFinite(delay)
+        ? Math.random() * Math.min(delay, 1000)
+        : 0;
+    due = Math.min(due, Date.now() + delay + jitter);
     if (running || controller.signal.aborted) return;
     window.clearTimeout(timer);
     if (!document.hidden && navigator.onLine && Number.isFinite(due))
@@ -96,8 +104,12 @@ function createPageChecks() {
 export function createTranslationRecovery() {
   const pages = new Map<string, ReturnType<typeof createPageChecks>>();
   return {
-    watch({ key, ...reader }: Reader & { key: string }) {
-      const page = pages.get(key) ?? createPageChecks();
+    watch({
+      key,
+      individual = false,
+      ...reader
+    }: Reader & { key: string; individual?: boolean }) {
+      const page = pages.get(key) ?? createPageChecks(individual);
       pages.set(key, page);
       page.add(reader);
       return {

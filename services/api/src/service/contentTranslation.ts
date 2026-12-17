@@ -75,6 +75,7 @@ import type {
     LocalizedOpinionContent,
     LocalizedProjectContent,
     LocalizedRankingItemContent,
+    LocalizedSurveyQuestionContent,
 } from "@/shared/types/zod.js";
 import type {
     SupportedDisplayLanguageCodes,
@@ -202,6 +203,7 @@ interface RequestSurveyQuestionContentTranslationParams extends Omit<
 > {
     conversationSlugId: string;
     questionSlugId: string;
+    sourceVersion?: string;
 }
 
 interface ScheduleEagerKnownConversationContentTranslationParams {
@@ -580,17 +582,12 @@ export async function joinTranslationInProgress({
 async function resolveMissingContentTranslationStatus({
     db,
     input,
-    translationExists,
     requestMode,
 }: {
     db: PostgresDatabase;
     input: TranslationWorkInput;
-    translationExists: boolean;
     requestMode: ContentTranslationRequestMode;
 }): Promise<MissingContentTranslationStatus> {
-    if (translationExists) {
-        return "not_requested";
-    }
     if (requestMode === "queue_if_missing") {
         return "pending";
     }
@@ -731,14 +728,14 @@ export async function createEagerTranslationWorkBatch({
 export async function prepareContentTranslationWork({
     db,
     input,
-    translationExists,
+    recheckCompleted,
     now,
     priority,
     log,
 }: {
     db: PostgresDatabase;
     input: TranslationWorkInput;
-    translationExists: boolean;
+    recheckCompleted?: (tx: PostgresTransaction) => Promise<boolean>;
     now: Date;
     priority: ContentTranslationQueuePriority;
     log: Pick<BaseLogger, "info">;
@@ -792,13 +789,15 @@ export async function prepareContentTranslationWork({
                 priority,
             });
 
-        const completedTranslationExists =
-            existing.status === "completed" && translationExists;
+        // A worker can publish between the initial miss and this lock. Only
+        // restart completed work if its output really is stale or missing.
+        if (existing.status === "completed" && (await recheckCompleted?.(tx)))
+            return { workId: existing.id, shouldQueue: false };
         const nextPriorityRank = Math.min(existing.priorityRank, priority);
         await tx
             .update(contentTranslationWorkTable)
             .set({
-                status: completedTranslationExists ? "completed" : "pending",
+                status: "pending",
                 priorityRank: nextPriorityRank,
                 leaseOwner: null,
                 leaseToken: null,
@@ -806,7 +805,7 @@ export async function prepareContentTranslationWork({
                 lastErrorCode: null,
                 lastErrorMessage: null,
                 requestedAt: now,
-                completedAt: completedTranslationExists ? now : null,
+                completedAt: null,
                 failedAt: null,
                 updatedAt: now,
             })
@@ -819,15 +818,11 @@ export async function prepareContentTranslationWork({
                 previousPriorityRank: existing.priorityRank,
                 nextPriorityRank,
                 queueMode: getContentTranslationQueueMode(priority),
-                translationExists,
-                shouldQueue: !completedTranslationExists,
+                shouldQueue: true,
             },
             "[ContentTranslation] Reused translation work row",
         );
-        return {
-            workId: existing.id,
-            shouldQueue: !completedTranslationExists,
-        };
+        return { workId: existing.id, shouldQueue: true };
     });
 }
 
@@ -902,40 +897,74 @@ async function queueTranslationWork({
     });
 }
 
-async function queueMissingTranslationWork({
+type ReaderContent =
+    | LocalizedOpinionContent
+    | LocalizedRankingItemContent
+    | LocalizedSurveyQuestionContent
+    | LocalizedConversationContent
+    | LocalizedProjectContent;
+
+async function readOrQueueTranslation<T extends { content: ReaderContent }>({
     beforeQueueTranslationWork,
     db,
     valkey,
     queueScript,
     input,
-    translationExists,
+    requestMode,
+    read,
     now,
     log,
-    priority,
-}: {
-    beforeQueueTranslationWork: BeforeQueue;
-    db: PostgresDatabase;
-    valkey: Valkey | undefined;
-    queueScript: Script;
+}: Pick<
+    RequestContentTranslationParams,
+    | "db"
+    | "valkey"
+    | "queueScript"
+    | "beforeQueueTranslationWork"
+    | "requestMode"
+    | "now"
+    | "log"
+> & {
     input: TranslationWorkInput;
-    translationExists: boolean;
-    now: Date;
-    log: Pick<BaseLogger, "info" | "error">;
-    priority: ContentTranslationQueuePriority;
-}): Promise<void> {
+    read: (options: {
+        db: PostgresDatabase;
+        requestMode: ContentTranslationRequestMode;
+    }) => Promise<T>;
+}): Promise<T> {
+    // The authorized read already checks source freshness. Use that result
+    // for both presentation and admission, including manual project wording.
+    let response = await read({ db, requestMode });
+    function available() {
+        const { content } = response;
+        return (
+            content.kind === "original_only" ||
+            content.variants.translated !== undefined
+        );
+    }
+    if (
+        !shouldQueueTranslationWork({
+            requestMode,
+            translationExists: available(),
+        })
+    )
+        return response;
+    const priority = CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive;
     let work = await joinTranslationInProgress({ db, input });
     if (!work) {
-        if ((await beforeQueueTranslationWork(input)) === "recheck") return;
+        if ((await beforeQueueTranslationWork(input)) === "recheck")
+            return response;
         work = await prepareContentTranslationWork({
             db,
             input,
-            translationExists,
+            async recheckCompleted(tx) {
+                response = await read({ db: tx, requestMode });
+                return available();
+            },
             now,
             priority,
             log,
         });
     }
-    if (!work.shouldQueue) return;
+    if (!work.shouldQueue) return response;
     await queueTranslationWork({
         valkey,
         queueScript,
@@ -953,6 +982,7 @@ async function queueMissingTranslationWork({
         },
         "[ContentTranslation] Queued translation work",
     );
+    return response;
 }
 
 export async function fetchConversationSource({
@@ -1385,44 +1415,6 @@ export async function hasConversationTranslation({
                 ),
                 eq(
                     conversationContentTranslationTable.displayLanguageCode,
-                    targetLanguageCode,
-                ),
-            ),
-        )
-        .limit(1);
-    const row = rows.at(0);
-    return (
-        row !== undefined &&
-        translationSourceMatchesCurrentSource({
-            translationSourceLanguageCode: row.sourceLanguageCode,
-            currentSourceLanguageCode: source.sourceLanguageCode,
-        })
-    );
-}
-
-async function hasRankingItemTranslation({
-    db,
-    source,
-    targetLanguageCode,
-}: {
-    db: PostgresDatabase;
-    source: RankingItemContentSource;
-    targetLanguageCode: SupportedDisplayLanguageCodes;
-}): Promise<boolean> {
-    const rows = await db
-        .select({
-            sourceLanguageCode:
-                rankingItemContentTranslationTable.sourceLanguageCode,
-        })
-        .from(rankingItemContentTranslationTable)
-        .where(
-            and(
-                eq(
-                    rankingItemContentTranslationTable.rankingItemContentId,
-                    source.contentId,
-                ),
-                eq(
-                    rankingItemContentTranslationTable.displayLanguageCode,
                     targetLanguageCode,
                 ),
             ),
@@ -2830,7 +2822,6 @@ async function buildConversationResponse({
                       sourceContentId: source.contentId,
                       targetLanguageCode,
                   },
-                  translationExists: false,
                   requestMode,
               })
             : "not_requested";
@@ -2979,7 +2970,6 @@ async function buildProjectResponse({
                             projectContentId: source.contentId,
                             targetLanguageCode,
                         },
-                        translationExists: false,
                         requestMode,
                     }),
                 }),
@@ -3058,7 +3048,6 @@ async function buildRankingItemResponse({
                           rankingItemContentId: source.contentId,
                           targetLanguageCode,
                       },
-                      translationExists: false,
                       requestMode,
                   })
                 : "not_requested",
@@ -3166,7 +3155,6 @@ async function buildOpinionResponse({
                             sourceContentId: source.contentId,
                             targetLanguageCode,
                         },
-                        translationExists: false,
                         requestMode,
                     }),
                 }),
@@ -3196,6 +3184,7 @@ export async function requestContentTranslation({
             ...request,
             conversationSlugId: subject.conversationSlugId,
             questionSlugId: subject.questionSlugId,
+            sourceVersion: subject.sourceVersion,
         });
     }
 
@@ -3206,16 +3195,7 @@ export async function requestContentTranslation({
         });
     }
 
-    const {
-        db,
-        valkey,
-        queueScript,
-        targetLanguageCode,
-        requestMode,
-        now,
-        log,
-        beforeQueueTranslationWork,
-    } = request;
+    const { db, targetLanguageCode, requestMode } = request;
     if (subject.kind === "ranking_item") {
         const source = await fetchRankingItemSource({
             db,
@@ -3226,48 +3206,26 @@ export async function requestContentTranslation({
         if (source === undefined) {
             return undefined;
         }
-        const translationExists = await hasRankingItemTranslation({
-            db,
-            source,
-            targetLanguageCode,
-        });
-        const skipTranslation = !shouldTranslateContent({
+        const permitted = shouldTranslateContent({
             sourceLanguageCode: source.sourceLanguageCode,
             sourceRawLanguageCode: source.sourceRawLanguageCode,
             targetLanguageCode,
         });
-        const effectiveRequestMode = skipTranslation
-            ? "read_existing"
-            : requestMode;
-        if (
-            shouldQueueTranslationWork({
-                requestMode: effectiveRequestMode,
-                translationExists,
-            }) &&
-            !skipTranslation
-        ) {
-            await queueMissingTranslationWork({
-                beforeQueueTranslationWork,
-                db,
-                valkey,
-                queueScript,
-                input: {
-                    conversationId: source.conversationId,
-                    sourceKind: "ranking_item",
-                    rankingItemContentId: source.contentId,
+        return await readOrQueueTranslation({
+            ...request,
+            requestMode: permitted ? requestMode : "read_existing",
+            input: {
+                conversationId: source.conversationId,
+                sourceKind: "ranking_item",
+                rankingItemContentId: source.contentId,
+                targetLanguageCode,
+            },
+            read: (options) =>
+                buildRankingItemResponse({
+                    ...options,
+                    source,
                     targetLanguageCode,
-                },
-                translationExists,
-                now,
-                log,
-                priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
-            });
-        }
-        return await buildRankingItemResponse({
-            db,
-            source,
-            targetLanguageCode,
-            requestMode: effectiveRequestMode,
+                }),
         });
     }
 
@@ -3281,47 +3239,24 @@ export async function requestContentTranslation({
     if (source === undefined) {
         return undefined;
     }
-    const translationExists = await hasOpinionTranslation({
-        db,
-        source,
-        targetLanguageCode,
-    });
-    const skipTranslation = !shouldTranslateContent({
-        sourceLanguageCode: source.sourceLanguageCode,
-        sourceRawLanguageCode: source.sourceRawLanguageCode,
-        targetLanguageCode,
-    });
-    const effectiveRequestMode =
-        skipTranslation || source.isHidden ? "read_existing" : requestMode;
-    if (
-        shouldQueueTranslationWork({
-            requestMode: effectiveRequestMode,
-            translationExists,
-        }) &&
-        !skipTranslation
-    ) {
-        await queueMissingTranslationWork({
-            beforeQueueTranslationWork,
-            db,
-            valkey,
-            queueScript,
-            input: {
-                conversationId: source.conversationId,
-                sourceKind: "opinion",
-                sourceContentId: source.contentId,
-                targetLanguageCode,
-            },
-            translationExists,
-            now,
-            log,
-            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
+    const permitted =
+        !source.isHidden &&
+        shouldTranslateContent({
+            sourceLanguageCode: source.sourceLanguageCode,
+            sourceRawLanguageCode: source.sourceRawLanguageCode,
+            targetLanguageCode,
         });
-    }
-    return await buildOpinionResponse({
-        db,
-        source,
-        targetLanguageCode,
-        requestMode: effectiveRequestMode,
+    return await readOrQueueTranslation({
+        ...request,
+        requestMode: permitted ? requestMode : "read_existing",
+        input: {
+            conversationId: source.conversationId,
+            sourceKind: "opinion",
+            sourceContentId: source.contentId,
+            targetLanguageCode,
+        },
+        read: (options) =>
+            buildOpinionResponse({ ...options, source, targetLanguageCode }),
     });
 }
 
@@ -3351,49 +3286,27 @@ export async function requestProjectContentTranslation({
     // The legacy UUID survives edits. Check the text before returning a
     // replacement translation or joining its newly scheduled eager work.
     checkProjectRevision?.(source);
-    const translated = await translatedProjectLanguages({
-        db,
-        source,
-        targetLanguageCodes: [targetLanguageCode],
-    });
-    const translationExists = translated.includes(targetLanguageCode);
-    const skipTranslation = !shouldTranslateContent({
+    const permitted = shouldTranslateContent({
         sourceLanguageCode: source.sourceLanguageCode,
         sourceRawLanguageCode: source.sourceRawLanguageCode,
         targetLanguageCode,
     });
-    const effectiveRequestMode = skipTranslation
-        ? "read_existing"
-        : requestMode;
-    if (
-        shouldQueueTranslationWork({
-            requestMode: effectiveRequestMode,
-            translationExists,
-        }) &&
-        !skipTranslation
-    ) {
-        await queueMissingTranslationWork({
-            beforeQueueTranslationWork,
-            db,
-            valkey,
-            queueScript,
-            input: {
-                conversationId: null,
-                sourceKind: "project",
-                projectContentId: source.contentId,
-                targetLanguageCode,
-            },
-            translationExists,
-            now,
-            log,
-            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
-        });
-    }
-    return await buildProjectResponse({
+    return await readOrQueueTranslation({
         db,
-        source,
-        targetLanguageCode,
-        requestMode: effectiveRequestMode,
+        valkey,
+        queueScript,
+        beforeQueueTranslationWork,
+        now,
+        log,
+        requestMode: permitted ? requestMode : "read_existing",
+        input: {
+            conversationId: null,
+            sourceKind: "project",
+            projectContentId: source.contentId,
+            targetLanguageCode,
+        },
+        read: (options) =>
+            buildProjectResponse({ ...options, source, targetLanguageCode }),
     });
 }
 
@@ -3437,48 +3350,31 @@ export async function requestConversationContentTranslation({
     if (sourceVersion !== undefined && source.publicId !== sourceVersion) {
         return undefined;
     }
-    const translationExists = await hasConversationTranslation({
-        db,
-        source,
-        targetLanguageCode,
-    });
-    const skipTranslation = !shouldTranslateContent({
+    const permitted = shouldTranslateContent({
         sourceLanguageCode: source.sourceLanguageCode,
         sourceRawLanguageCode: source.sourceRawLanguageCode,
         targetLanguageCode,
     });
-    const effectiveRequestMode = skipTranslation
-        ? "read_existing"
-        : requestMode;
-    if (
-        shouldQueueTranslationWork({
-            requestMode: effectiveRequestMode,
-            translationExists,
-        }) &&
-        !skipTranslation
-    ) {
-        await queueMissingTranslationWork({
-            beforeQueueTranslationWork,
-            db,
-            valkey,
-            queueScript,
-            input: {
-                conversationId: source.conversationId,
-                sourceKind: "conversation",
-                sourceContentId: source.contentId,
-                targetLanguageCode,
-            },
-            translationExists,
-            now,
-            log,
-            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
-        });
-    }
-    return await buildConversationResponse({
+    return await readOrQueueTranslation({
         db,
-        source,
-        targetLanguageCode,
-        requestMode: effectiveRequestMode,
+        valkey,
+        queueScript,
+        beforeQueueTranslationWork,
+        now,
+        log,
+        requestMode: permitted ? requestMode : "read_existing",
+        input: {
+            conversationId: source.conversationId,
+            sourceKind: "conversation",
+            sourceContentId: source.contentId,
+            targetLanguageCode,
+        },
+        read: (options) =>
+            buildConversationResponse({
+                ...options,
+                source,
+                targetLanguageCode,
+            }),
     });
 }
 
@@ -3488,6 +3384,7 @@ export async function requestSurveyQuestionContentTranslation({
     queueScript,
     conversationSlugId,
     questionSlugId,
+    sourceVersion,
     targetLanguageCode,
     requestMode,
     now,
@@ -3499,7 +3396,10 @@ export async function requestSurveyQuestionContentTranslation({
         conversationSlugId,
         questionSlugId,
     });
-    if (source === undefined) {
+    if (
+        !source ||
+        (sourceVersion !== undefined && source.publicId !== sourceVersion)
+    ) {
         return undefined;
     }
     const effectiveRequestMode = shouldTranslateSurveyQuestionSource({
@@ -3508,39 +3408,29 @@ export async function requestSurveyQuestionContentTranslation({
     })
         ? requestMode
         : "read_existing";
-    const [response] = await buildSurveyQuestionResponses({
+    return await readOrQueueTranslation({
         db,
-        sources: [source],
-        targetLanguageCode,
+        valkey,
+        queueScript,
+        beforeQueueTranslationWork,
+        now,
+        log,
         requestMode: effectiveRequestMode,
-    });
-    if (response.content.kind !== "translatable") return response;
-    const translationExists =
-        response.content.variants.translated !== undefined;
-    if (
-        shouldQueueTranslationWork({
-            requestMode: effectiveRequestMode,
-            translationExists,
-        })
-    ) {
-        await queueMissingTranslationWork({
-            beforeQueueTranslationWork,
-            db,
-            valkey,
-            queueScript,
-            input: {
-                conversationId: source.conversationId,
-                sourceKind: "survey_question",
-                surveyQuestionContentId: source.contentId,
-                surveyQuestionOptionContentIds:
-                    getSurveyQuestionOptionContentIds(source),
+        input: {
+            conversationId: source.conversationId,
+            sourceKind: "survey_question",
+            surveyQuestionContentId: source.contentId,
+            surveyQuestionOptionContentIds:
+                getSurveyQuestionOptionContentIds(source),
+            targetLanguageCode,
+        },
+        async read(options) {
+            const [response] = await buildSurveyQuestionResponses({
+                ...options,
+                sources: [source],
                 targetLanguageCode,
-            },
-            translationExists,
-            now,
-            log,
-            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
-        });
-    }
-    return response;
+            });
+            return response;
+        },
+    });
 }

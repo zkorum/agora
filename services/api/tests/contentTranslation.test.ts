@@ -528,6 +528,38 @@ describe("opinion content translation boundary", () => {
         expect(await schedule()).toEqual([]);
     });
 
+    it("does not restart a translation that completed between lookup and insertion", async () => {
+        const result = await requestOpinionTranslation({
+            sourceVersion: currentSourceVersion,
+            requestMode: "queue_if_missing",
+            requesterUserId: normalUserId,
+            beforeQueueTranslationWork: async () => {
+                await db.insert(opinionContentTranslationTable).values({
+                    opinionContentId: currentContentId,
+                    displayLanguageCode: "en",
+                    sourceLanguageCode: "es",
+                    translatedContent: "Done",
+                });
+                await db.insert(contentTranslationWorkTable).values({
+                    conversationId: 1,
+                    sourceKind: "opinion",
+                    opinionContentId: currentContentId,
+                    displayLanguageCode: "en",
+                    status: "completed",
+                    completedAt: new Date(),
+                });
+            },
+        });
+        expect(result?.content.variants).toMatchObject({
+            translated: { content: "Done" },
+        });
+        expect(
+            await db
+                .select({ status: contentTranslationWorkTable.status })
+                .from(contentTranslationWorkTable),
+        ).toEqual([{ status: "completed" }]);
+    });
+
     it("creates and enqueues one job when two readers both miss before admission", async () => {
         const enqueue = vi.spyOn(queue, "enqueueContentTranslationWork");
         try {

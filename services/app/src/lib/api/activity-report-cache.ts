@@ -15,6 +15,7 @@ import {
 import type { PostApiV1ProjectManagementOverviewResponse } from "./generated/types.gen.js";
 import { linkedOpinionKey } from "./linked-opinion.js";
 import { mappingLabelsKey, mappingReportKey } from "./mapping-report.js";
+import { projectManagementListKey } from "./project-management-cache.js";
 import { projectManagementOverviewKey } from "./project-management-overview.js";
 import { managedGatheringResponsesKey } from "./published-gathering.js";
 import { mappingResultPreferenceKey } from "./published-mapping-setup.js";
@@ -33,18 +34,33 @@ export function refreshReaderLanguages({
   return refreshLiveReportQueries({
     cache,
     filters: {
-      predicate: ({ meta, queryKey: [key, first, second] }) => {
+      predicate: ({ meta, queryKey: [key, first, second, third] }) => {
+        if (key === "branded-conversation-page") return third === userId;
         if (
+          key === "participant-project-page" ||
+          key === "conversation-page" ||
+          key === "participation-survey" ||
           key === "comparison-ballot" ||
           key === "mapping-next-opinion" ||
           key === "mapping-opinion-page"
         )
           return second === userId;
-        if (key === "qv-ballot" || key === linkedOpinionKey)
+        if (
+          key === "qv-ballot" ||
+          key === linkedOpinionKey ||
+          key === projectManagementListKey ||
+          key === "moderation-feed" ||
+          key === "contribution-submissions"
+        )
           return first === userId;
         return (
           meta?.privateResultsUserId === userId &&
-          (key === mappingReportKey ||
+          (key === publicGatheringFormatKey ||
+            key === publicGatheringResponsesKey ||
+            key === managedGatheringResponsesKey ||
+            key === activitySurveyReportKey ||
+            key === projectManagementOverviewKey ||
+            key === mappingReportKey ||
             key === comparisonReportKey ||
             key === qvResultsKey)
         );

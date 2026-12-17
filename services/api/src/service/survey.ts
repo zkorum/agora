@@ -104,6 +104,7 @@ import {
     type RankingMode,
     type SurveyAnswerDraft,
     type SurveyAggregateRow,
+    type SurveyQuestionResultDisplayContent,
     type SurveyAggregateSuppressionReason,
     type SurveyAnswerSubmission,
     type SurveyCompletionCounts,
@@ -1757,11 +1758,13 @@ export async function fetchSurveyForm({
     conversationSlugId,
     participantId,
     headerDisplayLanguage,
+    displayLanguageSource,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     participantId: string | undefined;
     headerDisplayLanguage?: SupportedDisplayLanguageCodes;
+    displayLanguageSource?: "account" | "request";
 }) {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
@@ -1786,6 +1789,7 @@ export async function fetchSurveyForm({
                               project,
                               conversationSlugId,
                               participantId,
+                              displayLanguageSource,
                               headerDisplayLanguage,
                           })
                         : undefined,
@@ -1817,6 +1821,7 @@ export async function getSurveyParticipationStatus({
 }
 
 interface SurveyAggregateRowsFromSnapshot {
+    questionDisplayContents?: SurveyQuestionResultDisplayContent[];
     suppressedRows: SurveyAggregateRow[];
     fullRows: SurveyAggregateRow[];
     hasPublicAggregateSuppressionEnabled: boolean;
@@ -2085,8 +2090,11 @@ async function fetchSurveyAggregateRowsFromSnapshot({
               })
             : undefined;
     return {
-        suppressedRows: wording ? suppressedRows.map(wording) : suppressedRows,
-        fullRows: wording ? fullRows.map(wording) : fullRows,
+        suppressedRows: wording
+            ? suppressedRows.map(wording.localize)
+            : suppressedRows,
+        fullRows: wording ? fullRows.map(wording.localize) : fullRows,
+        questionDisplayContents: wording?.readings,
         hasPublicAggregateSuppressionEnabled,
     };
 }
@@ -2254,7 +2262,11 @@ export async function fetchSurveyAggregatedResults({
     checkpointViewSnapshotId: number | undefined;
     accessLevel: SurveyResultsAccessLevel;
     displayLanguage: SupportedDisplayLanguageCodes;
-}): Promise<Omit<SurveyResultsAggregatedResponse, "questionDisplayContents">> {
+}): Promise<
+    Omit<SurveyResultsAggregatedResponse, "questionDisplayContents"> & {
+        questionDisplayContents?: SurveyQuestionResultDisplayContent[];
+    }
+> {
     // The survey follows the current served frame, including switches back to
     // an older result. Exact requests still resolve the explicit checkpoint ID.
     const db = getPrimaryDatabase(database);
@@ -2390,6 +2402,7 @@ export async function fetchSurveyAggregatedResults({
         accessLevel,
         suppressionThreshold: snapshot.suppressionThreshold,
         source: snapshot.source,
+        questionDisplayContents: aggregateRows.questionDisplayContents,
         suppressedRows: aggregateRows.suppressedRows,
         fullRows:
             accessLevel === "owner" &&

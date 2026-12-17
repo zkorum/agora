@@ -244,16 +244,17 @@
   }
   $effect(observeClosure);
 
-  function releasePrivateReads() {
-    const identity = viewerId;
-    const slug = conversationSlugId;
+  // Parent route updates can reevaluate both props without changing the
+  // reader. The shared survey query follows its own observers, not this entry.
+  const statusViewerId = $derived(viewerId);
+  const statusSlug = $derived(conversationSlugId);
+  function releaseParticipationStatus() {
+    const queryKey = ["participation-status", statusSlug, statusViewerId];
     return () => {
-      for (const key of ["participation-status", "participation-survey"]) {
-        cache.removeQueries({ queryKey: [key, slug, identity] });
-      }
+      cache.removeQueries({ queryKey });
     };
   }
-  $effect(releasePrivateReads);
+  $effect(releaseParticipationStatus);
 
   function close(result?: Exclude<ParticipationResult, { kind: "ready" }>) {
     navigation.leave(() => void finishClose(result));
