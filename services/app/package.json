@@ -109,6 +109,7 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "sanitize-html": "2.18.2",
+    "uint8arrays": "5.1.0",
     "unified": "^11.0.5",
     "zod": "^4.6.7"
   }

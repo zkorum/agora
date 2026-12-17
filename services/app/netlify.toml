@@ -1,5 +1,6 @@
 [build]
-command = "pnpm build"
+# Keep the per-asset listing from obscuring build failures in deploy logs.
+command = "pnpm build --logLevel warn"
 publish = "build"
 # Build hooks bypass this Git check. Fall back to the production branch if
 # only Git metadata is available when Netlify evaluates the ignore command.
