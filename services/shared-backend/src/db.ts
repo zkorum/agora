@@ -11,6 +11,7 @@ import {
 } from "@aws-sdk/client-secrets-manager";
 import type pino from "pino";
 import { DrizzleFastifyLogger, safeDependencyError } from "./logger.js";
+import { identifyFailure } from "./dependencyDiagnostics.js";
 
 export type { PostgresTransaction, ReplicaDatabase } from "./dbTypes.js";
 
@@ -146,14 +147,26 @@ export async function createPostgresClient(
                     ssl: "require",
                     ...resourceOptions,
                 });
-            } catch {
+            } catch (error) {
                 log.error(
+                    safeDependencyError(error),
                     "Unable to parse received SecretString in JSON or connect to DB",
                 );
                 process.exit(1);
             }
-        } catch {
-            log.error("Unable to receive response from AWS Secrets Manager");
+        } catch (error) {
+            log.error(
+                safeDependencyError(
+                    identifyFailure({
+                        error,
+                        dependency: "secretsmanager",
+                        operation: "GetSecretValue",
+                        purpose: "database",
+                        region: awsSecretRegion,
+                    }),
+                ),
+                "Unable to receive response from AWS Secrets Manager",
+            );
             process.exit(1);
         } finally {
             awsSecretsManagerClient.destroy();
@@ -164,8 +177,9 @@ export async function createPostgresClient(
                 ...resourceOptions,
                 ssl: config.NODE_ENV === "production" ? "require" : undefined,
             });
-        } catch {
+        } catch (error) {
             log.error(
+                safeDependencyError(error),
                 `Unable to connect to the database (${useReadReplica ? "read replica" : "primary"})`,
             );
             process.exit(1);
@@ -390,7 +404,18 @@ async function createReadyPostgresClient({
             readyClient = client;
         } catch (error: unknown) {
             log.error(
-                safeDependencyError(error),
+                {
+                    ...safeDependencyError(
+                        identifyFailure({
+                            error,
+                            dependency: "postgresql",
+                            operation: "Connect",
+                        }),
+                    ),
+                    role: useReadReplica ? "read_replica" : "primary",
+                    retrying: true,
+                    retryDelayMs: POSTGRES_STARTUP_RETRY_MS,
+                },
                 `[DB] PostgreSQL ${role} unavailable; retrying in ${String(POSTGRES_STARTUP_RETRY_MS)}ms`,
             );
             await closePostgresClient({ client, log });

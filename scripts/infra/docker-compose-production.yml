@@ -15,6 +15,11 @@ configs:
 services:
   api:
     container_name: agora_api
+    logging:
+      driver: awslogs
+      options:
+        <<: *aws-logging-options
+        awslogs-stream: api
     # Publish a fresh image from the patched Dockerfile; old tags retain old Node.
     image: quay.io/zkorum/agora-api:${API_IMAGE_TAG:?Set API_IMAGE_TAG to an image rebuilt with Node 26.13.1 or newer}
     environment:

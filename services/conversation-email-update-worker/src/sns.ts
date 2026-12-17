@@ -327,363 +327,376 @@ function attemptCorrelation({
 export async function applySnsInboxItem({
     db,
     item,
+    onApplied,
 }: {
     db: PostgresDatabase;
     item: ClaimedSnsInboxItem;
+    onApplied?: (kind: SesEvent["eventType"]) => void;
 }): Promise<SnsInboxItemOutcome> {
+    let kind: SesEvent["eventType"] | undefined;
     try {
-        return await db.transaction(async (tx) => {
-            const ownedInboxItem = (
-                await tx
-                    .select({
-                        id: conversationEmailUpdateSnsEventInboxTable.id,
-                    })
-                    .from(conversationEmailUpdateSnsEventInboxTable)
-                    .where(inboxLeaseFence(item))
-                    .limit(1)
-                    .for("update")
-            ).at(0);
-            if (ownedInboxItem === undefined) return "lease_lost";
-
-            const envelope = snsNotificationSchema.parse(item.rawPayload);
-            const event = sesEventSchema.parse(JSON.parse(envelope.Message));
-            const occurredAt = getEventOccurredAt(event);
-            const suppressionSource = {
-                sourceSnsTopicArn: envelope.TopicArn,
-                sourceSnsMessageId: envelope.MessageId,
-                sourceSesMessageId: event.mail.messageId,
-                sourceEventOccurredAt: occurredAt,
-            };
-
-            const testMatch = attemptCorrelation({
-                table: conversationEmailUpdateTestAttemptTable,
-                mail: event.mail,
-            });
-            const correlatedTest = (
-                await tx
-                    .select({
-                        id: conversationEmailUpdateTestAttemptTable.id,
-                        status: conversationEmailUpdateTestAttemptTable.status,
-                        providerMessageId:
-                            conversationEmailUpdateTestAttemptTable.providerMessageId,
-                        destinationEmailCredentialId:
-                            conversationEmailUpdateTestAttemptTable.destinationEmailCredentialId,
-                        destinationEmailSnapshot:
-                            conversationEmailUpdateTestAttemptTable.destinationEmailSnapshot,
-                        requestedByUserId:
-                            conversationEmailUpdateTestAttemptTable.requestedByUserId,
-                    })
-                    .from(conversationEmailUpdateTestAttemptTable)
-                    .where(testMatch.condition)
-                    .orderBy(testMatch.order)
-                    .limit(1)
-                    .for("update", {
-                        of: conversationEmailUpdateTestAttemptTable,
-                    })
-            ).at(0);
-            if (correlatedTest !== undefined) {
-                const transition = decideTestSnsTransition({
-                    status: correlatedTest.status,
-                    providerMessageId: correlatedTest.providerMessageId,
-                    eventType: event.eventType,
-                    eventMessageId: event.mail.messageId,
-                });
-                if (transition.kind !== "no_change") {
+        const outcome = await db.transaction<SnsInboxItemOutcome>(
+            async (tx) => {
+                const ownedInboxItem = (
                     await tx
-                        .update(conversationEmailUpdateTestAttemptTable)
-                        .set({
-                            ...(transition.kind === "provider_accepted"
-                                ? {
-                                      status: "provider_accepted",
-                                      errorCategory: null,
-                                      errorCode: null,
-                                      errorDetails: null,
-                                      finishedAt: sql<Date>`coalesce(${conversationEmailUpdateTestAttemptTable.finishedAt}, ${occurredAt})`,
-                                      leaseOwner: null,
-                                      leaseToken: null,
-                                      leaseExpiresAt: null,
-                                  }
-                                : {}),
-                            providerMessageId: transition.messageId,
+                        .select({
+                            id: conversationEmailUpdateSnsEventInboxTable.id,
                         })
-                        .where(
-                            eq(
-                                conversationEmailUpdateTestAttemptTable.id,
-                                correlatedTest.id,
-                            ),
-                        );
-                }
+                        .from(conversationEmailUpdateSnsEventInboxTable)
+                        .where(inboxLeaseFence(item))
+                        .limit(1)
+                        .for("update")
+                ).at(0);
+                if (ownedInboxItem === undefined) return "lease_lost";
 
-                const suppressions = decideTestSnsSuppressions({
-                    eventType: event.eventType,
-                    bounceType:
-                        event.eventType === "Bounce"
-                            ? event.bounce.bounceType
-                            : undefined,
+                const envelope = snsNotificationSchema.parse(item.rawPayload);
+                const event = sesEventSchema.parse(
+                    JSON.parse(envelope.Message),
+                );
+                kind = event.eventType;
+                const occurredAt = getEventOccurredAt(event);
+                const suppressionSource = {
+                    sourceSnsTopicArn: envelope.TopicArn,
+                    sourceSnsMessageId: envelope.MessageId,
+                    sourceSesMessageId: event.mail.messageId,
+                    sourceEventOccurredAt: occurredAt,
+                };
+
+                const testMatch = attemptCorrelation({
+                    table: conversationEmailUpdateTestAttemptTable,
+                    mail: event.mail,
                 });
-                if (
-                    correlatedTest.requestedByUserId !== null &&
-                    correlatedTest.destinationEmailSnapshot !== null
-                ) {
-                    if (
-                        suppressions.emailReason !== undefined ||
-                        suppressions.suppressUserForComplaint
-                    ) {
+                const correlatedTest = (
+                    await tx
+                        .select({
+                            id: conversationEmailUpdateTestAttemptTable.id,
+                            status: conversationEmailUpdateTestAttemptTable.status,
+                            providerMessageId:
+                                conversationEmailUpdateTestAttemptTable.providerMessageId,
+                            destinationEmailCredentialId:
+                                conversationEmailUpdateTestAttemptTable.destinationEmailCredentialId,
+                            destinationEmailSnapshot:
+                                conversationEmailUpdateTestAttemptTable.destinationEmailSnapshot,
+                            requestedByUserId:
+                                conversationEmailUpdateTestAttemptTable.requestedByUserId,
+                        })
+                        .from(conversationEmailUpdateTestAttemptTable)
+                        .where(testMatch.condition)
+                        .orderBy(testMatch.order)
+                        .limit(1)
+                        .for("update", {
+                            of: conversationEmailUpdateTestAttemptTable,
+                        })
+                ).at(0);
+                if (correlatedTest !== undefined) {
+                    const transition = decideTestSnsTransition({
+                        status: correlatedTest.status,
+                        providerMessageId: correlatedTest.providerMessageId,
+                        eventType: event.eventType,
+                        eventMessageId: event.mail.messageId,
+                    });
+                    if (transition.kind !== "no_change") {
                         await tx
-                            .select({ id: userTable.id })
-                            .from(userTable)
+                            .update(conversationEmailUpdateTestAttemptTable)
+                            .set({
+                                ...(transition.kind === "provider_accepted"
+                                    ? {
+                                          status: "provider_accepted",
+                                          errorCategory: null,
+                                          errorCode: null,
+                                          errorDetails: null,
+                                          finishedAt: sql<Date>`coalesce(${conversationEmailUpdateTestAttemptTable.finishedAt}, ${occurredAt})`,
+                                          leaseOwner: null,
+                                          leaseToken: null,
+                                          leaseExpiresAt: null,
+                                      }
+                                    : {}),
+                                providerMessageId: transition.messageId,
+                            })
                             .where(
                                 eq(
-                                    userTable.id,
-                                    correlatedTest.requestedByUserId,
+                                    conversationEmailUpdateTestAttemptTable.id,
+                                    correlatedTest.id,
                                 ),
-                            )
-                            .for("update");
+                            );
                     }
-                    if (suppressions.emailReason !== undefined) {
-                        await tx
-                            .insert(
-                                conversationEmailUpdateEmailSuppressionTable,
-                            )
-                            .values({
-                                canonicalEmail:
-                                    correlatedTest.destinationEmailSnapshot,
-                                emailCredentialId:
-                                    correlatedTest.destinationEmailCredentialId,
-                                reason: suppressions.emailReason,
-                                ...suppressionSource,
-                            })
-                            .onConflictDoNothing();
+
+                    const suppressions = decideTestSnsSuppressions({
+                        eventType: event.eventType,
+                        bounceType:
+                            event.eventType === "Bounce"
+                                ? event.bounce.bounceType
+                                : undefined,
+                    });
+                    if (
+                        correlatedTest.requestedByUserId !== null &&
+                        correlatedTest.destinationEmailSnapshot !== null
+                    ) {
+                        if (
+                            suppressions.emailReason !== undefined ||
+                            suppressions.suppressUserForComplaint
+                        ) {
+                            await tx
+                                .select({ id: userTable.id })
+                                .from(userTable)
+                                .where(
+                                    eq(
+                                        userTable.id,
+                                        correlatedTest.requestedByUserId,
+                                    ),
+                                )
+                                .for("update");
+                        }
+                        if (suppressions.emailReason !== undefined) {
+                            await tx
+                                .insert(
+                                    conversationEmailUpdateEmailSuppressionTable,
+                                )
+                                .values({
+                                    canonicalEmail:
+                                        correlatedTest.destinationEmailSnapshot,
+                                    emailCredentialId:
+                                        correlatedTest.destinationEmailCredentialId,
+                                    reason: suppressions.emailReason,
+                                    ...suppressionSource,
+                                })
+                                .onConflictDoNothing();
+                        }
+                        if (suppressions.suppressUserForComplaint) {
+                            await tx
+                                .insert(
+                                    conversationEmailUpdateUserComplaintSuppressionTable,
+                                )
+                                .values({
+                                    userId: correlatedTest.requestedByUserId,
+                                    ...suppressionSource,
+                                })
+                                .onConflictDoNothing();
+                        }
                     }
-                    if (suppressions.suppressUserForComplaint) {
-                        await tx
-                            .insert(
-                                conversationEmailUpdateUserComplaintSuppressionTable,
-                            )
-                            .values({
-                                userId: correlatedTest.requestedByUserId,
-                                ...suppressionSource,
-                            })
-                            .onConflictDoNothing();
-                    }
+
+                    return await completeSnsInboxItem({ tx, item });
                 }
 
-                return await completeSnsInboxItem({ tx, item });
-            }
+                const deliveryMatch = attemptCorrelation({
+                    table: conversationEmailUpdateDeliveryAttemptTable,
+                    mail: event.mail,
+                });
+                const correlated = (
+                    await tx
+                        .select({
+                            attemptId:
+                                conversationEmailUpdateDeliveryAttemptTable.id,
+                            recipientId:
+                                conversationEmailUpdateDeliveryAttemptTable.recipientId,
+                            attemptNumber:
+                                conversationEmailUpdateDeliveryAttemptTable.attemptNumber,
+                            emailCredentialId:
+                                conversationEmailUpdateDeliveryAttemptTable.emailCredentialId,
+                            emailSnapshot:
+                                conversationEmailUpdateDeliveryAttemptTable.emailSnapshot,
+                            outcome:
+                                conversationEmailUpdateDeliveryAttemptTable.outcome,
+                            providerMessageId:
+                                conversationEmailUpdateDeliveryAttemptTable.providerMessageId,
+                            finishedAt:
+                                conversationEmailUpdateDeliveryAttemptTable.finishedAt,
+                            deliveredAt:
+                                conversationEmailUpdateDeliveryAttemptTable.deliveredAt,
+                            deliveryDelayedAt:
+                                conversationEmailUpdateDeliveryAttemptTable.deliveryDelayedAt,
+                            providerFailedAt:
+                                conversationEmailUpdateDeliveryAttemptTable.providerFailedAt,
+                            permanentBouncedAt:
+                                conversationEmailUpdateDeliveryAttemptTable.permanentBouncedAt,
+                            complainedAt:
+                                conversationEmailUpdateDeliveryAttemptTable.complainedAt,
+                        })
+                        .from(conversationEmailUpdateDeliveryAttemptTable)
+                        .where(deliveryMatch.condition)
+                        .orderBy(deliveryMatch.order)
+                        .limit(1)
+                        .for("update", {
+                            of: conversationEmailUpdateDeliveryAttemptTable,
+                        })
+                ).at(0);
+                if (correlated === undefined) {
+                    return requireSnsInboxPersistence(
+                        await persistSnsFailure({
+                            db: tx,
+                            item,
+                            lastError: "No correlated delivery attempt",
+                        }),
+                    );
+                }
 
-            const deliveryMatch = attemptCorrelation({
-                table: conversationEmailUpdateDeliveryAttemptTable,
-                mail: event.mail,
-            });
-            const correlated = (
+                const recipient = (
+                    await tx
+                        .select({
+                            deliveryId:
+                                conversationEmailUpdateRecipientTable.deliveryId,
+                            userId: conversationEmailUpdateRecipientTable.userId,
+                            status: conversationEmailUpdateRecipientTable.status,
+                            providerAcceptedAt:
+                                conversationEmailUpdateRecipientTable.providerAcceptedAt,
+                        })
+                        .from(conversationEmailUpdateRecipientTable)
+                        .where(
+                            eq(
+                                conversationEmailUpdateRecipientTable.id,
+                                correlated.recipientId,
+                            ),
+                        )
+                        .limit(1)
+                        .for("update")
+                ).at(0);
+                if (recipient === undefined) {
+                    throw new Error("Correlated recipient no longer exists");
+                }
+                // A late provider event may still update delivery statistics.
+                // Never reconstruct a purged destination from the event payload.
+                const suppressionReason =
+                    event.eventType === "Complaint"
+                        ? "complaint"
+                        : event.eventType === "Bounce" &&
+                            event.bounce.bounceType === "Permanent"
+                          ? "permanent_bounce"
+                          : undefined;
+                if (
+                    recipient.userId !== null &&
+                    suppressionReason !== undefined
+                ) {
+                    await tx
+                        .select({ id: userTable.id })
+                        .from(userTable)
+                        .where(eq(userTable.id, recipient.userId))
+                        .for("update");
+                }
+
+                const acceptance = decideSendFinalization({
+                    attemptOutcome: correlated.outcome,
+                    attemptProviderMessageId: correlated.providerMessageId,
+                    recipientStatus: recipient.status,
+                    failureFenced: false,
+                    result: {
+                        kind: "provider_accepted",
+                        messageId: event.mail.messageId,
+                    },
+                    attemptNumber: correlated.attemptNumber,
+                });
+                if (acceptance.kind !== "provider_accepted") {
+                    throw new Error(
+                        "SES acceptance did not produce an acceptance transition",
+                    );
+                }
+
                 await tx
-                    .select({
-                        attemptId:
-                            conversationEmailUpdateDeliveryAttemptTable.id,
-                        recipientId:
-                            conversationEmailUpdateDeliveryAttemptTable.recipientId,
-                        attemptNumber:
-                            conversationEmailUpdateDeliveryAttemptTable.attemptNumber,
-                        emailCredentialId:
-                            conversationEmailUpdateDeliveryAttemptTable.emailCredentialId,
-                        emailSnapshot:
-                            conversationEmailUpdateDeliveryAttemptTable.emailSnapshot,
-                        outcome:
-                            conversationEmailUpdateDeliveryAttemptTable.outcome,
-                        providerMessageId:
-                            conversationEmailUpdateDeliveryAttemptTable.providerMessageId,
-                        finishedAt:
-                            conversationEmailUpdateDeliveryAttemptTable.finishedAt,
+                    .update(conversationEmailUpdateDeliveryAttemptTable)
+                    .set({
+                        providerMessageId: acceptance.messageId,
+                        outcome: "provider_accepted",
+                        errorCategory: null,
+                        errorCode: null,
+                        errorDetails: null,
+                        finishedAt: correlated.finishedAt ?? occurredAt,
                         deliveredAt:
-                            conversationEmailUpdateDeliveryAttemptTable.deliveredAt,
+                            event.eventType === "Delivery"
+                                ? earlierDate({
+                                      current: correlated.deliveredAt,
+                                      candidate: occurredAt,
+                                  })
+                                : correlated.deliveredAt,
                         deliveryDelayedAt:
-                            conversationEmailUpdateDeliveryAttemptTable.deliveryDelayedAt,
+                            event.eventType === "DeliveryDelay"
+                                ? earlierDate({
+                                      current: correlated.deliveryDelayedAt,
+                                      candidate: occurredAt,
+                                  })
+                                : correlated.deliveryDelayedAt,
                         providerFailedAt:
-                            conversationEmailUpdateDeliveryAttemptTable.providerFailedAt,
+                            event.eventType === "Reject" ||
+                            event.eventType === "Rendering Failure"
+                                ? earlierDate({
+                                      current: correlated.providerFailedAt,
+                                      candidate: occurredAt,
+                                  })
+                                : correlated.providerFailedAt,
                         permanentBouncedAt:
-                            conversationEmailUpdateDeliveryAttemptTable.permanentBouncedAt,
+                            event.eventType === "Bounce" &&
+                            event.bounce.bounceType === "Permanent"
+                                ? earlierDate({
+                                      current: correlated.permanentBouncedAt,
+                                      candidate: occurredAt,
+                                  })
+                                : correlated.permanentBouncedAt,
                         complainedAt:
-                            conversationEmailUpdateDeliveryAttemptTable.complainedAt,
+                            event.eventType === "Complaint"
+                                ? earlierDate({
+                                      current: correlated.complainedAt,
+                                      candidate: occurredAt,
+                                  })
+                                : correlated.complainedAt,
                     })
-                    .from(conversationEmailUpdateDeliveryAttemptTable)
-                    .where(deliveryMatch.condition)
-                    .orderBy(deliveryMatch.order)
-                    .limit(1)
-                    .for("update", {
-                        of: conversationEmailUpdateDeliveryAttemptTable,
-                    })
-            ).at(0);
-            if (correlated === undefined) {
-                return requireSnsInboxPersistence(
-                    await persistSnsFailure({
-                        db: tx,
-                        item,
-                        lastError: "No correlated delivery attempt",
-                    }),
-                );
-            }
+                    .where(
+                        eq(
+                            conversationEmailUpdateDeliveryAttemptTable.id,
+                            correlated.attemptId,
+                        ),
+                    );
 
-            const recipient = (
                 await tx
-                    .select({
-                        deliveryId:
-                            conversationEmailUpdateRecipientTable.deliveryId,
-                        userId: conversationEmailUpdateRecipientTable.userId,
-                        status: conversationEmailUpdateRecipientTable.status,
-                        providerAcceptedAt:
-                            conversationEmailUpdateRecipientTable.providerAcceptedAt,
-                    })
-                    .from(conversationEmailUpdateRecipientTable)
+                    .update(conversationEmailUpdateRecipientTable)
+                    .set(
+                        recipient.status === "provider_accepted"
+                            ? { updatedAt: sql<Date>`now()` }
+                            : acceptedRecipientValues(
+                                  recipient.providerAcceptedAt ?? occurredAt,
+                              ),
+                    )
                     .where(
                         eq(
                             conversationEmailUpdateRecipientTable.id,
                             correlated.recipientId,
                         ),
-                    )
-                    .limit(1)
-                    .for("update")
-            ).at(0);
-            if (recipient === undefined) {
-                throw new Error("Correlated recipient no longer exists");
-            }
-            // A late provider event may still update delivery statistics.
-            // Never reconstruct a purged destination from the event payload.
-            const suppressionReason =
-                event.eventType === "Complaint"
-                    ? "complaint"
-                    : event.eventType === "Bounce" &&
-                        event.bounce.bounceType === "Permanent"
-                      ? "permanent_bounce"
-                      : undefined;
-            if (recipient.userId !== null && suppressionReason !== undefined) {
-                await tx
-                    .select({ id: userTable.id })
-                    .from(userTable)
-                    .where(eq(userTable.id, recipient.userId))
-                    .for("update");
-            }
+                    );
 
-            const acceptance = decideSendFinalization({
-                attemptOutcome: correlated.outcome,
-                attemptProviderMessageId: correlated.providerMessageId,
-                recipientStatus: recipient.status,
-                failureFenced: false,
-                result: {
-                    kind: "provider_accepted",
-                    messageId: event.mail.messageId,
-                },
-                attemptNumber: correlated.attemptNumber,
-            });
-            if (acceptance.kind !== "provider_accepted") {
-                throw new Error(
-                    "SES acceptance did not produce an acceptance transition",
-                );
-            }
-
-            await tx
-                .update(conversationEmailUpdateDeliveryAttemptTable)
-                .set({
-                    providerMessageId: acceptance.messageId,
-                    outcome: "provider_accepted",
-                    errorCategory: null,
-                    errorCode: null,
-                    errorDetails: null,
-                    finishedAt: correlated.finishedAt ?? occurredAt,
-                    deliveredAt:
-                        event.eventType === "Delivery"
-                            ? earlierDate({
-                                  current: correlated.deliveredAt,
-                                  candidate: occurredAt,
-                              })
-                            : correlated.deliveredAt,
-                    deliveryDelayedAt:
-                        event.eventType === "DeliveryDelay"
-                            ? earlierDate({
-                                  current: correlated.deliveryDelayedAt,
-                                  candidate: occurredAt,
-                              })
-                            : correlated.deliveryDelayedAt,
-                    providerFailedAt:
-                        event.eventType === "Reject" ||
-                        event.eventType === "Rendering Failure"
-                            ? earlierDate({
-                                  current: correlated.providerFailedAt,
-                                  candidate: occurredAt,
-                              })
-                            : correlated.providerFailedAt,
-                    permanentBouncedAt:
-                        event.eventType === "Bounce" &&
-                        event.bounce.bounceType === "Permanent"
-                            ? earlierDate({
-                                  current: correlated.permanentBouncedAt,
-                                  candidate: occurredAt,
-                              })
-                            : correlated.permanentBouncedAt,
-                    complainedAt:
-                        event.eventType === "Complaint"
-                            ? earlierDate({
-                                  current: correlated.complainedAt,
-                                  candidate: occurredAt,
-                              })
-                            : correlated.complainedAt,
-                })
-                .where(
-                    eq(
-                        conversationEmailUpdateDeliveryAttemptTable.id,
-                        correlated.attemptId,
-                    ),
-                );
-
-            await tx
-                .update(conversationEmailUpdateRecipientTable)
-                .set(
-                    recipient.status === "provider_accepted"
-                        ? { updatedAt: sql<Date>`now()` }
-                        : acceptedRecipientValues(
-                              recipient.providerAcceptedAt ?? occurredAt,
-                          ),
-                )
-                .where(
-                    eq(
-                        conversationEmailUpdateRecipientTable.id,
-                        correlated.recipientId,
-                    ),
-                );
-
-            if (
-                suppressionReason !== undefined &&
-                correlated.emailSnapshot !== null
-            ) {
-                await tx
-                    .insert(conversationEmailUpdateEmailSuppressionTable)
-                    .values({
-                        canonicalEmail: correlated.emailSnapshot,
-                        emailCredentialId: correlated.emailCredentialId,
-                        reason: suppressionReason,
-                        ...suppressionSource,
-                    })
-                    .onConflictDoNothing();
-            }
-            if (
-                suppressionReason === "complaint" &&
-                recipient.userId !== null
-            ) {
-                await tx
-                    .insert(
-                        conversationEmailUpdateUserComplaintSuppressionTable,
-                    )
-                    .values({
-                        userId: recipient.userId,
-                        ...suppressionSource,
-                    })
-                    .onConflictDoNothing();
-            }
-            await aggregateDeliveryStateInTransaction({
-                tx,
-                deliveryId: recipient.deliveryId,
-            });
-            return await completeSnsInboxItem({ tx, item });
-        });
+                if (
+                    suppressionReason !== undefined &&
+                    correlated.emailSnapshot !== null
+                ) {
+                    await tx
+                        .insert(conversationEmailUpdateEmailSuppressionTable)
+                        .values({
+                            canonicalEmail: correlated.emailSnapshot,
+                            emailCredentialId: correlated.emailCredentialId,
+                            reason: suppressionReason,
+                            ...suppressionSource,
+                        })
+                        .onConflictDoNothing();
+                }
+                if (
+                    suppressionReason === "complaint" &&
+                    recipient.userId !== null
+                ) {
+                    await tx
+                        .insert(
+                            conversationEmailUpdateUserComplaintSuppressionTable,
+                        )
+                        .values({
+                            userId: recipient.userId,
+                            ...suppressionSource,
+                        })
+                        .onConflictDoNothing();
+                }
+                await aggregateDeliveryStateInTransaction({
+                    tx,
+                    deliveryId: recipient.deliveryId,
+                });
+                return await completeSnsInboxItem({ tx, item });
+            },
+        );
+        if (outcome === "applied" && kind !== undefined) onApplied?.(kind);
+        return outcome;
     } catch (error: unknown) {
         if (error instanceof SnsInboxLeaseLostError) return "lease_lost";
         throw error;

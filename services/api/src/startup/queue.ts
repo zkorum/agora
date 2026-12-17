@@ -25,6 +25,10 @@ export async function connectQueue(server: FastifyInstance) {
             await replayGuard.syncToValkey({ valkey: client });
             queueValkeyRef.current = client;
             clearInterval(retry);
+            log.info(
+                { event: "queue_recovered", valkeyAvailable: true },
+                "Queue Valkey recovered and replay tokens synchronized",
+            );
         } catch (error) {
             client?.close();
             log.error(

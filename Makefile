@@ -106,7 +106,16 @@ dev-sync-ts-backend-raw:
 # Backward-compatible alias for existing scripts and documentation.
 dev-sync-backend: dev-sync-ts-backend
 
-sync-python-artifacts: sync-python-models sync-python-shared-types sync-import-worker-contracts
+sync-python-artifacts: sync-python-models sync-python-shared-types sync-import-worker-contracts sync-python-logging
+
+.PHONY: sync-python-logging
+sync-python-logging:
+	@set -e; for service in export-worker import-worker scoring-worker content-translation-worker; do \
+		package=$$(echo "$$service" | tr - _); \
+		{ echo '# Generated from shared-analysis-worker/diagnostics.py. Run make sync-python-logging.'; \
+		  cat services/shared-analysis-worker/src/agora_analysis_worker_shared/diagnostics.py; \
+		} > "services/$$service/src/$$package/generated_diagnostics.py"; \
+	done
 
 sync-python-models: sync-ts-backend
 	set -eu; \

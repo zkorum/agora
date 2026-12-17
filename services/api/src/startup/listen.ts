@@ -35,12 +35,18 @@ export async function listen(server: FastifyInstance) {
     async function shutdown() {
         if (closing) return;
         closing = true;
+        log.info({ event: "server_stopping" }, "API server stopping");
         try {
             await server.close();
-            log.info("[API] Server closed");
+            log.info({ event: "server_stopped" }, "[API] Server closed");
             process.exit(0);
         } catch (error) {
-            log.error(error, "[API] Error during shutdown");
+            logApiError({
+                logger: log,
+                level: "error",
+                event: { event: "server_shutdown_failed" },
+                error,
+            });
             process.exit(1);
         }
     }

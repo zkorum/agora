@@ -1,3 +1,4 @@
+import { reportCleanupFailure } from "./cleanupLogger.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -48,6 +49,7 @@ try {
         intervalSeconds,
         force: mode === "run-once",
       });
+      if (outcome.status === "failed") reportCleanupFailure({ job: "survey" });
       if (mode === "run-once") {
         process.exitCode = {
           done: 0,
@@ -64,8 +66,10 @@ try {
 } catch (error) {
   if (
     !(signal.aborted && error instanceof Error && error.name === "AbortError")
-  )
+  ) {
+    reportCleanupFailure({ job: "survey", error });
     process.exitCode = 1;
+  }
 } finally {
   await client.end();
   process.off("SIGTERM", stop);

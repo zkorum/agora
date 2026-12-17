@@ -1,4 +1,6 @@
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
 import {
     buildNotification,
@@ -26,14 +28,14 @@ export function createImportWorkerEventBridge({
     maxBatchSize,
 }: CreateImportWorkerEventBridgeParams): ImportWorkerEventBridge {
     let pollTimer: NodeJS.Timeout | undefined;
-    let pollInProgress: Promise<void> | null = null;
+    let pollInProgress = false;
+    let failedPolls = 0;
+    let nextReport = 0;
 
     function processEvent(rawItem: unknown): void {
         const parsed = zodImportWorkerEvent.safeParse(rawItem);
         if (!parsed.success) {
-            log.warn(
-                `[ImportWorkerEventBridge] Skipping invalid event: ${parsed.error.message}`,
-            );
+            log.warn("[ImportWorkerEventBridge] Skipping invalid event");
             return;
         }
 
@@ -98,6 +100,13 @@ export function createImportWorkerEventBridge({
             VALKEY_QUEUE_KEYS.IMPORT_EVENTS,
             maxBatchSize,
         );
+        if (failedPolls > 0) {
+            log.info(
+                { count: failedPolls },
+                "[ImportWorkerEventBridge] Polling recovered",
+            );
+            failedPolls = 0;
+        }
         if (items === null || items.length === 0) {
             return;
         }
@@ -107,23 +116,46 @@ export function createImportWorkerEventBridge({
                 const parsedItem: unknown = JSON.parse(String(item));
                 processEvent(parsedItem);
             } catch (error) {
-                log.error(
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: { event: "import_event_failed" },
                     error,
-                    "[ImportWorkerEventBridge] Failed to process event",
-                );
+                });
             }
         }
     }
 
-    pollTimer = setInterval(() => {
-        pollInProgress ??= poll()
-            .catch((error: unknown) => {
-                log.error(error, "[ImportWorkerEventBridge] Poll failed");
-            })
-            .finally(() => {
-                pollInProgress = null;
-            });
-    }, pollIntervalMs);
+    async function tick(): Promise<void> {
+        if (pollInProgress) return;
+        pollInProgress = true;
+        try {
+            await poll();
+        } catch (error) {
+            failedPolls++;
+            if (failedPolls === 1 || Date.now() >= nextReport) {
+                nextReport = Date.now() + 60_000;
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: {
+                        event: "dependency_failed",
+                        attemptCount: failedPolls,
+                        retryDelayMs: pollIntervalMs,
+                    },
+                    error: identifyFailure({
+                        error,
+                        dependency: "valkey",
+                        purpose: "queue",
+                        operation: "PollImportEvents",
+                    }),
+                });
+            }
+        } finally {
+            pollInProgress = false;
+        }
+    }
+    pollTimer = setInterval(() => void tick(), pollIntervalMs);
     pollTimer.unref();
 
     function shutdown(): void {

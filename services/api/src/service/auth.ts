@@ -83,6 +83,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isBlockedPhoneNumber } from "./blockedPhoneNumber.js";
 import type { PhoneSmsBudget } from "./phoneSmsBudget.js";
 import { logApiError } from "@/logging/privacy.js";
+import {
+    dependencyCall,
+    identifyFailure,
+} from "@/shared-backend/dependencyDiagnostics.js";
 import { provisionSignup } from "./signup.js";
 
 const OTP_DESTINATION_STREAK_RESET_MS = 24 * 60 * 60 * 1000;
@@ -1641,12 +1645,18 @@ async function sendOtpPhoneNumber({
     const country = parsePhoneNumberFromString(phoneNumber)?.country;
     if (country === undefined) return;
     if (!(await delivery.budget.reserve({ isRegistration, country }))) return;
-    const verification = await delivery.client.verify.v2
-        .services(delivery.serviceSid)
-        .verifications.create({
-            channel: "sms",
-            to: phoneNumber,
-        });
+    const verification = await dependencyCall({
+        dependency: "twilio",
+        operation: "CreateVerification",
+        purpose: "otp",
+        run: () =>
+            delivery.client.verify.v2
+                .services(delivery.serviceSid)
+                .verifications.create({
+                    channel: "sms",
+                    to: phoneNumber,
+                }),
+    });
     if (verification.status !== "pending") {
         throw httpErrors.internalServerError("Error while sending SMS");
     }
@@ -1689,6 +1699,12 @@ async function checkOtpPhoneNumber({
             });
         return verification.status === "approved";
     } catch (error) {
+        identifyFailure({
+            error,
+            dependency: "twilio",
+            operation: "CheckVerification",
+            purpose: "otp",
+        });
         logApiError({
             logger: log,
             level: "error",

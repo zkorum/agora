@@ -19,6 +19,7 @@ from agora_analysis_worker_shared.description_services import (
     build_description_generator,
     build_description_language_detector,
 )
+from agora_analysis_worker_shared.diagnostics import worker_boundary
 from agora_analysis_worker_shared.logging_utils import LOG_FORMAT, configure_worker_logging
 from agora_analysis_worker_shared.simulation_providers import (
     build_simulation_runtime,
@@ -77,12 +78,10 @@ def main() -> None:
         log.info("%s AI description generation disabled", LOG_PREFIX)
         return
     log.info(
-        "%s AI description generation enabled provider_mode=%s model=%s region=%s "
+        "%s AI description generation enabled provider_mode=%s "
         "connect_timeout=%ss read_timeout=%ss max_tokens=%d concurrency=%d",
         LOG_PREFIX,
         "simulation" if settings.ai_description_simulation_enabled else "bedrock",
-        settings.aws_ai_label_summary_model_id,
-        settings.aws_ai_label_summary_region,
         settings.aws_client_connect_timeout_seconds,
         settings.aws_ai_label_summary_read_timeout_seconds,
         settings.aws_ai_label_summary_max_tokens,
@@ -102,4 +101,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with worker_boundary():
+        main()

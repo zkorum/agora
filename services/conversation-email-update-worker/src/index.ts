@@ -1,3 +1,4 @@
+import "./shared-backend/processFailure.js";
 import { createSimulatedConversationEmailProvider } from "./simulatedProvider.js";
 import { createManagedPostgresDatabase } from "@/shared-backend/db.js";
 import { initializeValkey } from "@/shared-backend/valkey.js";
@@ -88,7 +89,15 @@ let forceShutdownTimer: NodeJS.Timeout | undefined;
 
 const shutdown = (signal: "SIGINT" | "SIGTERM"): void => {
     if (shutdownPromise !== undefined) {
-        log.error("Second shutdown signal received; forcing process exit");
+        writeStructuredLog({
+            log,
+            level: "error",
+            event: {
+                event: "forced_shutdown",
+                outcome: "failure",
+                reason: "second_signal",
+            },
+        });
         process.exit(1);
     }
     writeStructuredLog({
@@ -97,7 +106,15 @@ const shutdown = (signal: "SIGINT" | "SIGTERM"): void => {
         event: { event: "signal_received", outcome: "received", signal },
     });
     forceShutdownTimer = setTimeout(() => {
-        log.error("Graceful shutdown deadline exceeded; forcing process exit");
+        writeStructuredLog({
+            log,
+            level: "error",
+            event: {
+                event: "forced_shutdown",
+                outcome: "failure",
+                reason: "deadline",
+            },
+        });
         process.exit(1);
     }, FORCE_SHUTDOWN_AFTER_MS);
     forceShutdownTimer.unref();

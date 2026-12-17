@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { LoggerOptions } from "pino";
 import { z } from "zod";
+import { diagnosticFields, diagnostics } from "./dependencyDiagnostics.js";
 import { gatheringToPolisGenerationFailures } from "@/shared/gatheringToPolisGeneration.js";
 
 export interface LogMessageTemplate {
@@ -47,6 +48,14 @@ const errorCodeSchema = z.enum([
     "40P01",
     "53300",
     "57P01",
+    "28P01",
+    "28000",
+    "42501",
+    "3D000",
+    "42P01",
+    "42703",
+    "08006",
+    "57014",
     "ThrottlingException",
     "TooManyRequestsException",
     "MessageRejected",
@@ -84,6 +93,14 @@ const errorCodeMessages: Record<z.infer<typeof errorCodeSchema>, string> = {
     "40P01": "Database deadlock detected",
     "53300": "Too many database connections",
     "57P01": "Database shutting down",
+    "28P01": "Database password rejected",
+    "28000": "Database authentication failed",
+    "42501": "Insufficient database privileges",
+    "3D000": "Database does not exist",
+    "42P01": "Database relation missing",
+    "42703": "Database column missing",
+    "08006": "Database connection failed",
+    "57014": "Database query cancelled",
     ThrottlingException: "Provider throttled the request",
     TooManyRequestsException: "Provider request limit exceeded",
     MessageRejected: "Email provider rejected the message",
@@ -178,6 +195,7 @@ const responseIssueSchema = z.object({
         .optional(),
 });
 const errorSummarySchema = z.object({
+    ...diagnosticFields,
     type: errorTypeSchema,
     message: z.string().max(1024),
     code: errorCodeSchema.optional(),
@@ -237,6 +255,24 @@ export type GatheringToPolisLogEvent = z.infer<typeof gatheringToPolisLogEvent>;
 // Every admitted string has a defined domain. Unknown fields and arbitrary text
 // are omitted instead of guessing whether their contents contain personal data.
 export const logContextSchema = z.object({
+    failureOrigin: z
+        .enum(["uncaughtException", "unhandledRejection"])
+        .optional(),
+    configurationArea: z
+        .enum([
+            "database",
+            "valkey",
+            "ses",
+            "invitation",
+            "email_updates",
+            "turnstile",
+            "twilio",
+            "google",
+            "storage",
+            "bedrock",
+            "other",
+        ])
+        .optional(),
     gatheringToPolis: gatheringToPolisLogEvent.optional(),
     reqId: requestId.optional(),
     requestId: requestId.optional(),
@@ -294,10 +330,32 @@ export const logContextSchema = z.object({
     errorType: errorTypeSchema.optional(),
     role: z.enum(["primary", "read_replica"]).optional(),
     provider: z.enum(["reacher", "twilio", "ses", "simulated"]).optional(),
+    purpose: diagnosticFields.purpose,
+    deliveryOutcome: z
+        .enum([
+            "accepted",
+            "retryable",
+            "permanent",
+            "unknown",
+            "provider_blocked",
+            "exhausted",
+        ])
+        .optional(),
+    pauseReason: z
+        .enum(["kill_switch", "pause_file", "provider_backoff"])
+        .optional(),
     environment: z
         .enum(["development", "production", "staging", "test"])
         .optional(),
-    service: z.enum(["api", "conversation-email-update-worker"]).optional(),
+    service: z
+        .enum([
+            "api",
+            "conversation-email-update-worker",
+            "organization-invitation-email-worker",
+            "gathering-to-polis-worker",
+            "deletion-worker",
+        ])
+        .optional(),
     event: z
         .enum([
             "email_deliverability_check_failed",
@@ -305,6 +363,20 @@ export const logContextSchema = z.object({
             "application_event",
             "server_start_failed",
             "server_ready",
+            "server_stopping",
+            "server_stopped",
+            "server_shutdown_failed",
+            "cleanup_failed",
+            "queue_recovered",
+            "dependency_failed",
+            "import_event_failed",
+            "worker_failed",
+            "process_failed",
+            "worker_stopped",
+            "email_accepted",
+            "invitation_dispatch",
+            "feedback_applied",
+            "sns_confirmed",
             "seed_suggestion",
             "seed_suggestion_failed",
             "database_query",
@@ -463,16 +535,28 @@ function errorStack(value: unknown): unknown {
 
 function stackFrames({
     stack,
+    message,
     sourceRoot,
 }: {
     stack: unknown;
+    message: unknown;
     sourceRoot: URL;
 }): z.infer<typeof frameSchema>[] {
     if (typeof stack !== "string") return [];
     const root = fileURLToPath(sourceRoot);
     const frames: z.infer<typeof frameSchema>[] = [];
     // Never include the message line, cause messages, absolute paths, or function arguments.
-    for (const line of stack.slice(0, 16_384).split("\n").slice(1, 33)) {
+    // A multiline SDK message can itself contain something that looks like
+    // a frame. Skip the entire native message before looking for locations.
+    const bounded = stack.slice(0, 16_384);
+    let trace = bounded;
+    if (typeof message === "string" && message.includes("\n")) {
+        const start = bounded.indexOf(message);
+        if (start < 0) return [];
+        trace = bounded.slice(start + message.length);
+    }
+    for (const line of trace.split("\n").slice(1, 33)) {
+        if (!/^\s+at /.test(line)) continue;
         const match =
             /(?:\(|\s)((?:node:|file:\/\/\/|\/)[^\n)]+):(\d+):(\d+)\)?$/.exec(
                 line,
@@ -557,6 +641,13 @@ function describeResponseIssue(issue: z.infer<typeof responseIssueSchema>) {
 
 function withErrorStack(error: z.infer<typeof logErrorSchema>): LogError {
     const summaries = [error, ...error.causes];
+    for (const summary of summaries) {
+        if (summary.awsCode && summary.message === "Error details omitted") {
+            summary.message = summary.deniedAction
+                ? `AWS denied ${summary.deniedAction}`
+                : `AWS failure: ${summary.awsCode}`;
+        }
+    }
     const stack = summaries
         .map((summary, index) => {
             const code = summary.code === undefined ? "" : ` [${summary.code}]`;
@@ -618,6 +709,7 @@ export function toLogError({
                     ? undefined
                     : statusCodeSchema.safeParse(statusValue);
             return {
+                ...diagnostics({ value, ownValue, status: status?.data }),
                 type: type?.success
                     ? type.data
                     : (nativeErrorKinds.find(({ matches }) => matches(value))
@@ -635,6 +727,7 @@ export function toLogError({
                 statusCode: status?.success ? status.data : undefined,
                 frames: stackFrames({
                     stack: errorStack(value),
+                    message: ownValue({ value, key: "message" }),
                     sourceRoot,
                 }),
             };

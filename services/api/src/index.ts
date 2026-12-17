@@ -1,3 +1,4 @@
+import "./shared-backend/processFailure.js";
 import {
     config,
     log,

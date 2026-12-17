@@ -356,12 +356,7 @@ def initialize_google_translation_service(
         msg = "Google Cloud Translation client does not expose translate_text()"
         raise ContentTranslationProviderError(msg)
     project_id = google_cloud_project_id or service_account.project_id
-    log.info(
-        "[Translator] Google Cloud Translation initialized project=%s location=%s endpoint=%s",
-        project_id,
-        google_cloud_translation_location,
-        google_cloud_translation_endpoint,
-    )
+    log.info("[Translator] Google Cloud Translation initialized")
     return GoogleTranslationService(
         client=client,
         config=GoogleTranslationConfig(

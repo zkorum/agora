@@ -3,6 +3,8 @@ import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ConversationEmailUpdateSnsIngressService } from "@/service/conversationEmailUpdateSns.js";
+import { confirmSubscription } from "@/service/snsFeedback.js";
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 import type { ConversationEmailUpdateSnsSimulator } from "@/service/conversationEmailUpdateSnsSimulator.js";
 import { Dto } from "@/shared/types/dto.js";
 
@@ -85,17 +87,18 @@ export const conversationEmailUpdateSnsRoutes: FastifyPluginCallbackZod<
                     "Conversation Email Updates SNS ingress is not configured",
                 );
             }
-            const result = await ingress.ingest(
-                parseSnsRequestBody(request.body),
-            );
+            const result = await dependencyCall({
+                dependency: "sns",
+                operation: "IngestNotification",
+                purpose: "conversation_update",
+                run: () => ingress.ingest(parseSnsRequestBody(request.body)),
+            });
             if (result.kind === "subscription_confirmation") {
-                const confirmationResponse = await fetch(result.subscribeUrl, {
-                    redirect: "error",
-                    signal: AbortSignal.timeout(5_000),
+                await confirmSubscription({
+                    url: result.subscribeUrl,
+                    purpose: "conversation_update",
+                    log: request.log,
                 });
-                if (!confirmationResponse.ok) {
-                    throw new Error("Unable to confirm SNS subscription");
-                }
             }
             await reply.status(204).send();
         },

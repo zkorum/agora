@@ -3,6 +3,8 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { OrganizationInvitationSesSettings } from "@/service/organizationInvitationEmailConfig.js";
 import { createOrganizationInvitationFeedbackIngress } from "@/service/organizationInvitationEmailFeedback.js";
+import { confirmSubscription } from "@/service/snsFeedback.js";
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 
 interface OrganizationInvitationEmailFeedbackOptions {
     db: PostgresJsDatabase;
@@ -38,16 +40,18 @@ export const organizationInvitationEmailFeedbackRoutes: FastifyPluginCallbackZod
                     throw httpErrors.badRequest("Invalid invitation SNS JSON");
                 }
             }
-            const subscribeUrl = await ingest(payload);
+            const subscribeUrl = await dependencyCall({
+                dependency: "sns",
+                operation: "IngestNotification",
+                purpose: "invitation",
+                run: () => ingest(payload),
+            });
             if (subscribeUrl !== undefined) {
-                const response = await fetch(subscribeUrl, {
-                    redirect: "error",
-                    signal: AbortSignal.timeout(5_000),
+                await confirmSubscription({
+                    url: subscribeUrl,
+                    purpose: "invitation",
+                    log: request.log,
                 });
-                if (!response.ok)
-                    throw httpErrors.serviceUnavailable(
-                        "Invitation SNS confirmation failed",
-                    );
             }
             await reply.code(204).send();
         },

@@ -65,9 +65,11 @@ export type BedrockConverse = (
 ) => Promise<string>;
 
 export function createBedrockConverse({
+    region,
     client,
     reserve,
 }: {
+    region?: string;
     client: BedrockRuntimeClient;
     reserve: (bytes: number) => Promise<SettleAi>;
 }): BedrockConverse {
@@ -82,6 +84,8 @@ export function createBedrockConverse({
             Buffer.byteLength(JSON.stringify(command.input)),
         );
         const output = await meteredConverse({
+            region,
+            purpose: "seed_suggestion",
             client,
             command,
             settle,

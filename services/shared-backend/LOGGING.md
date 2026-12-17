@@ -1,8 +1,10 @@
 # Privacy-minimized TypeScript backend logging
 
-The canonical implementation is `src/logPrivacy.ts`. It is synced into the API
-and Conversation Email Updates worker with `make sync-ts-backend`. Edit the
+The canonical implementation is `src/logPrivacy.ts`. It is synced into the API,
+Conversation Email Updates and deletion workers with `make sync-ts-backend`. Edit the
 canonical source, not generated service copies.
+See the [production runbook](../../scripts/infra/OBSERVABILITY.md) for examples,
+deployment steps, Logs Insights queries and monitoring gaps.
 
 ## Rule for new logs
 
@@ -45,6 +47,30 @@ Sanitization catches malformed input and emits a fixed failure event without
 including the original data. Stack input, cause chains, message length, and final
 record size are bounded. The emitted envelope retains level and timestamp.
 Objects supplied by callers are not mutated.
+
+## Dependency failures
+
+Use `dependencyCall({dependency, operation, purpose, region, run})` at the
+actual SDK boundary, or `identifyFailure` in an existing catch before converting
+the error into a domain result. These functions preserve error identity, causes
+and SDK retry semantics. A private weak map carries the innermost known operation
+on each exception. Project errors **before** crossing a serialization boundary.
+`src/dependencyDiagnostics.ts` owns the permitted values and classifications.
+
+- The attempted operation, content mode and purpose come from source code.
+  `deniedAction` comes only from a recognized denial code with an explicit,
+  allowlisted action in a bounded denial clause. Never emit the underlying
+  sentence. `deniedResource` is a kind, not a name. Absence means unknown.
+- `awsRequestId` accepts UUIDs and, for S3, 16 uppercase alphanumeric characters.
+  No extended IDs, principals, account IDs, ARNs, object keys or headers.
+  `sdkAttempts` includes the initial call; `sdkRetryDelayMs` is SDK delay,
+  not the application retry decision. gRPC and Twilio codes are operation-scoped.
+- `src/processFailure.ts` is an executable-only first import. It emits a synchronous
+  privacy-projected fatal record and exits nonzero on uncaught errors, including
+  environment validation before the application logger exists. Configuration
+  areas are coarse hints from the first issue, never configuration values.
+  The deletion worker uses the same projection, reporting at most one example
+  exception per managed-image sweep. Do not log deletion journals or identities.
 
 ## API integration
 
@@ -127,6 +153,16 @@ The frontend already has dedicated Sentry event/replay projections. Infrastructu
 and Python logging must be reviewed through their own integrations before making
 an all-services privacy guarantee. No prototype/global monkey patches or logging
 message code-generation step are used by this component.
+
+The Python workers use `services/shared-analysis-worker/src/agora_analysis_worker_shared/diagnostics.py`.
+Run `make sync-python-logging` for the four standalone workers. The handler
+filters out SDK logger namespaces and emits single-line records, replacing
+exception traces with reviewed types, provider facts and bounded local file/line
+locations. Use `error_summary` at catches, including when a provider failure
+becomes a fallback result. Never interpolate exception strings or untrusted
+values: the formatter cannot undo an already formatted string. Python's existing
+database helper additionally permits constrained schema identifiers. Check
+`services/shared-analysis-worker/tests/test_logging_utils.py` with pytest.
 
 ## Verification
 

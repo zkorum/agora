@@ -83,7 +83,7 @@ export function createBudgetedSeedSource({
                   systemPrompt,
                   timeoutMs,
                   logError,
-                  converse: createBedrockConverse({ client, reserve }),
+                  converse: createBedrockConverse({ client, reserve, region }),
               })
             : createSeedSuggestionSource({ source: "simulated" });
         return {

@@ -29,9 +29,8 @@ describe("safeDependencyError", () => {
         );
 
         const safeError = safeDependencyError(error);
-        expect(safeError).toEqual({
-            errorType: "Error",
-            errorCode: "PostgresSqlState",
+        expect(safeError).toMatchObject({
+            err: { type: "Error", code: "08006", category: "network" },
         });
         expect(JSON.stringify(safeError)).not.toContain("database-password");
     });

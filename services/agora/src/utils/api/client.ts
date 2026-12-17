@@ -4,6 +4,8 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import { detectInitialDisplayLanguage } from "src/utils/language";
 import { processEnv } from "src/utils/processEnv";
 
+import { getErrorLogContext } from "./errorLog";
+
 // Create axios instances that can be imported
 export const axiosInstance = axios;
 export const api = axios.create({ baseURL: processEnv.VITE_API_BASE_URL });
@@ -78,7 +80,10 @@ async function refreshAuthStateAfterUnauthorizedRequest(): Promise<void> {
         await useUserStore().loadUserProfileMetadata();
       }
     } catch (error) {
-      console.error("Failed to refresh auth state after 401", error);
+      console.error(
+        "Failed to refresh auth state after 401",
+        getErrorLogContext(error)
+      );
     } finally {
       authRefreshAfterUnauthorizedPromise = undefined;
     }

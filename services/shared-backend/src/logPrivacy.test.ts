@@ -4,6 +4,7 @@ import { once } from "node:events";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { dependencyCall, identifyFailure } from "./dependencyDiagnostics.js";
 import {
     createLogPrivacy,
     logContextSchema,
@@ -56,6 +57,151 @@ function captureLogger() {
 }
 
 describe("log privacy", () => {
+    it("interprets numeric provider codes only within the identified operation", () => {
+        const capture = captureLogger();
+        for (const code of [7, 20003]) {
+            for (const call of [
+                { dependency: "google-cloud", operation: "DetectLanguage" },
+                { dependency: "twilio", operation: "CreateVerification" },
+            ] satisfies Pick<
+                Parameters<typeof identifyFailure>[0],
+                "operation" | "dependency"
+            >[]) {
+                const error = Object.assign(
+                    new Error(privateValues.join(" ")),
+                    { code, details: "private-token" },
+                );
+                identifyFailure({ ...call, error });
+                capture.log.warn(error);
+            }
+        }
+        expect(capture.records()[0]).toMatchObject({
+            err: { grpcCode: 7, category: "authorization" },
+        });
+        expect(capture.records()[3]).toMatchObject({
+            err: { twilioCode: 20003 },
+        });
+        expect(capture.lines[1]).not.toMatch(/grpcCode|twilioCode/);
+        expect(capture.lines[2]).not.toMatch(/grpcCode|twilioCode/);
+        for (const value of privateValues)
+            expect(capture.lines.join("")).not.toContain(value);
+    });
+    it("does not interpret arbitrary HTTP 403 bodies or truncated stacks as AWS evidence", () => {
+        const capture = captureLogger();
+        const error = Object.assign(
+            new Error(
+                "private is not authorized to perform: ses:SendRawEmail\n    at /application/src/private-forged.ts:1:3\n" +
+                    "x".repeat(20000),
+            ),
+            { status: 403, $metadata: { httpStatusCode: 403 } },
+        );
+        capture.log.error(error);
+        expect(capture.records()[0]).toMatchObject({
+            err: { category: "authorization", statusCode: 403 },
+        });
+        expect(capture.lines.join("")).not.toMatch(
+            /deniedAction|private-|SendRawEmail/,
+        );
+    });
+    it("retains a denied raw MIME action independently of the SESv2 operation through child and cause projection", async () => {
+        const capture = captureLogger();
+        const id = "591e8500-cb31-4ae5-b904-6e9203f82604";
+        const error = Object.assign(
+            new Error(
+                "User: arn:aws:sts::123456789012:assumed-role/private-role/session is not authorized to perform: ses:SendRawEmail on resource: arn:aws:ses:eu-west-1:123456789012:identity/person@example.invalid because no identity-based policy allows the ses:SendRawEmail action\n    at /application/src/private-forged.ts:2:3",
+            ),
+            {
+                name: "AccessDeniedException",
+                $metadata: {
+                    httpStatusCode: 403,
+                    requestId: id,
+                    attempts: 2,
+                    totalRetryDelay: 107,
+                    extendedRequestId: "private-token",
+                },
+                cause: new Error(privateValues.join(" ")),
+            },
+        );
+        await expect(
+            dependencyCall({
+                dependency: "ses",
+                operation: "SendEmail",
+                contentMode: "raw",
+                purpose: "otp",
+                region: "eu-west-1",
+                run: () => Promise.reject(error),
+            }),
+        ).rejects.toBe(error);
+        capture.log.child({ reqId: "req-52" }).error(
+            Object.assign(new Error("private-outer", { cause: error }), {
+                statusCode: 500,
+            }),
+        );
+        expect(capture.records()[0]).toMatchObject({
+            reqId: "req-52",
+            err: {
+                statusCode: 500,
+                causes: [
+                    {
+                        type: "AccessDeniedException",
+                        category: "authorization",
+                        statusCode: 403,
+                        dependency: "ses",
+                        operation: "SendEmail",
+                        purpose: "otp",
+                        contentMode: "raw",
+                        region: "eu-west-1",
+                        deniedAction: "ses:SendRawEmail",
+                        deniedResource: "identity",
+                        denialReason: "no_identity_policy_allow",
+                        awsRequestId: id,
+                        sdkAttempts: 2,
+                        sdkRetryDelayMs: 107,
+                    },
+                    { type: "Error" },
+                ],
+            },
+        });
+        for (const value of [
+            ...privateValues,
+            "123456789012",
+            "private-",
+            "arn:aws",
+        ])
+            expect(capture.lines.join("")).not.toContain(value);
+    });
+    it("omits guesses, injected context and invalid metadata on ambiguous AWS denials", () => {
+        const capture = captureLogger();
+        for (const message of [
+            "Access denied",
+            "private is not authorized to perform: ses:SendRawEmail-private",
+            "check ses:SendEmail",
+        ]) {
+            const error = Object.assign(new Error(message), {
+                name: "AccessDenied",
+                $metadata: {
+                    httpStatusCode: 403,
+                    requestId: "private-secret",
+                    attempts: 100000,
+                },
+            });
+            identifyFailure({
+                error,
+                dependency: "ses",
+                operation: "SendEmail",
+                region: "private-region",
+                contentMode: "raw",
+            });
+            capture.log.warn(error);
+        }
+        expect(capture.lines).toHaveLength(3);
+        for (const line of capture.lines) {
+            expect(line).toContain('"category":"authorization"');
+            expect(line).not.toMatch(
+                /deniedAction|deniedResource|private|awsRequestId|sdkAttempts/,
+            );
+        }
+    });
     it("projects raw Axios/Drizzle errors without config, SQL, messages or cause values", () => {
         const capture = captureLogger();
         const provider = Object.assign(new Error(privateValues.join(" | ")), {

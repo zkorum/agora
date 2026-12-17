@@ -1,3 +1,4 @@
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 import {
     type BedrockRuntimeClient,
     BedrockRuntimeServiceException,
@@ -400,11 +401,15 @@ function failedBeforeInference(error: unknown) {
 }
 
 export async function meteredConverse({
+    region,
+    purpose,
     client,
     command,
     settle,
     signal,
 }: {
+    region: string | undefined;
+    purpose: "mapping_generation" | "seed_suggestion";
     client: BedrockRuntimeClient;
     command: ConverseCommand;
     settle: SettleAi | undefined;
@@ -424,7 +429,13 @@ export async function meteredConverse({
             },
             { name: "markAiDispatch", step: "deserialize", priority: "low" },
         );
-        output = await client.send(command, { abortSignal: signal });
+        output = await dependencyCall({
+            dependency: "bedrock-runtime",
+            operation: "Converse",
+            region,
+            purpose,
+            run: () => client.send(command, { abortSignal: signal }),
+        });
     } catch (error) {
         if (!attempt.transportStarted || failedBeforeInference(error))
             await settle?.(zeroTokenUsage);

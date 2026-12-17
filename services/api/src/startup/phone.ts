@@ -83,7 +83,12 @@ export function configurePhone({
             alertRecipient === undefined
                 ? undefined
                 : async ({ subject, text }) => {
-                      await sendEmail({ to: alertRecipient, subject, text });
+                      await sendEmail({
+                          to: alertRecipient,
+                          subject,
+                          text,
+                          purpose: "budget_alert",
+                      });
                   },
     });
     const phoneAuth = initializePhoneAuth({

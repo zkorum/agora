@@ -35,8 +35,8 @@ async function reportError({
     sentryPromise ??= initializeSentry();
     const sentry = await sentryPromise;
     sentry.captureException(error, { tags: { kitRoute: route.id } });
-  } catch (reportingError) {
-    console.error("[Sentry] Failed to report client error", reportingError);
+  } catch {
+    console.error("[Sentry] Failed to report client error", route.id);
   }
 }
 
@@ -60,6 +60,10 @@ export const handleError = (({
     // Rendering errors require a synchronous hook unless experimental async is enabled.
     void reportError({ error, route: event.route });
   } else {
-    console.error("[Client Error]", error);
+    // Error messages and stacks can contain private links even with Sentry off.
+    console.error(
+      "[Client Error]",
+      import.meta.env.PROD ? event.route.id : error,
+    );
   }
 }) satisfies HandleClientError;

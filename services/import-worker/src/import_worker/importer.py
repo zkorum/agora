@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -271,6 +272,11 @@ def now_zero_ms() -> datetime:
     return datetime.now(UTC).replace(microsecond=0, tzinfo=None)
 
 
+def _log_import_id(value: str) -> str:
+    # Queue requests are external input; the generated contract only checks str.
+    return value if re.fullmatch(r"[a-zA-Z0-9_-]{7,10}", value) else "invalid"
+
+
 def _elapsed_ms(started_at: float) -> float:
     return (time.perf_counter() - started_at) * 1000
 
@@ -329,7 +335,7 @@ def _build_imported_polis_conversation(
         LOGGER.info(
             "Loaded import source importSlugId=%s importType=csv comments=%s votes=%s "
             "durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             len(imported.comments_data),
             len(imported.votes_data),
             _elapsed_ms(load_started_at),
@@ -367,7 +373,7 @@ def _build_imported_polis_conversation(
     LOGGER.info(
         "Loaded import source importSlugId=%s importType=url polisUrlType=%s comments=%s "
         "votes=%s durationMs=%.1f",
-        request.import_slug_id,
+        _log_import_id(request.import_slug_id),
         polis_url_type,
         len(imported.comments_data),
         len(imported.votes_data),
@@ -1506,9 +1512,9 @@ def process_import_request(
             google_detector=active_google_detector,
         )
         conversation_id = conversation_ids.conversation_id
-        LOGGER.info(
+        LOGGER.debug(
             "Created imported conversation importSlugId=%s conversationSlugId=%s durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             _elapsed_ms(phase_started_at),
         )
@@ -1518,10 +1524,10 @@ def process_import_request(
             imported=imported,
             conversation_slug_id=conversation_ids.conversation_slug_id,
         )
-        LOGGER.info(
+        LOGGER.debug(
             "Inserted imported participants importSlugId=%s conversationSlugId=%s "
             "participants=%s totalParticipants=%s durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             participant_data.participant_count,
             participant_data.total_participant_count,
@@ -1535,11 +1541,11 @@ def process_import_request(
             participant_data=participant_data,
             google_detector=active_google_detector,
         )
-        LOGGER.info(
+        LOGGER.debug(
             "Inserted imported statements importSlugId=%s conversationSlugId=%s "
             "statements=%s totalStatements=%s moderatedStatements=%s hiddenStatements=%s "
             "durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             participant_data.opinion_count,
             participant_data.total_opinion_count,
@@ -1555,10 +1561,10 @@ def process_import_request(
             participant_data=participant_data,
             conversation_slug_id=conversation_ids.conversation_slug_id,
         )
-        LOGGER.info(
+        LOGGER.debug(
             "Inserted imported votes importSlugId=%s conversationSlugId=%s votes=%s "
             "totalVotes=%s durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             participant_data.vote_count,
             participant_data.total_vote_count,
@@ -1570,10 +1576,10 @@ def process_import_request(
             conversation_ids=conversation_ids,
             opinions=opinions,
         )
-        LOGGER.info(
+        LOGGER.debug(
             "Created imported content translation work importSlugId=%s conversationSlugId=%s "
             "workCount=%s durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             0
             if content_translation_schedule is None
@@ -1586,10 +1592,10 @@ def process_import_request(
             conversation_id=conversation_ids.conversation_id,
             participant_data=participant_data,
         )
-        LOGGER.info(
+        LOGGER.debug(
             "Updated imported conversation counts importSlugId=%s conversationSlugId=%s "
             "shouldEnqueueAnalysis=%s durationMs=%.1f",
-            request.import_slug_id,
+            _log_import_id(request.import_slug_id),
             conversation_ids.conversation_slug_id,
             schedule.should_enqueue_analysis,
             _elapsed_ms(phase_started_at),
@@ -1655,7 +1661,7 @@ def process_import_request(
     LOGGER.info(
         "Finalized imported conversation row importSlugId=%s conversationSlugId=%s "
         "durationMs=%.1f totalDurationMs=%.1f",
-        request.import_slug_id,
+        _log_import_id(request.import_slug_id),
         conversation_ids.conversation_slug_id,
         _elapsed_ms(phase_started_at),
         _elapsed_ms(import_started_at),

@@ -122,7 +122,9 @@ describe("client error hook", () => {
         "VITE_SENTRY_ENABLED",
         environment === "opted-out production" ? "false" : "true",
       );
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const diagnostic = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
       const { handleError } = await import("./hooks.client.js");
 
       handleError({
@@ -132,6 +134,10 @@ describe("client error hook", () => {
       });
       expect(init).not.toHaveBeenCalled();
       expect(captureException).not.toHaveBeenCalled();
+      if (environment !== "development")
+        expect(diagnostic.mock.calls).toEqual([
+          ["[Client Error]", event.route.id],
+        ]);
     },
   );
 
@@ -146,7 +152,9 @@ describe("client error hook", () => {
 
     handleError({ kind: "unknown", error: new Error("original"), event });
     await vi.waitFor(() => {
-      expect(diagnostic).toHaveBeenCalledOnce();
+      expect(diagnostic.mock.calls).toEqual([
+        ["[Sentry] Failed to report client error", event.route.id],
+      ]);
     });
     expect(captureException).not.toHaveBeenCalled();
   });

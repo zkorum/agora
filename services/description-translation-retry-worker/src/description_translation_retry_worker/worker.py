@@ -16,6 +16,7 @@ from agora_analysis_worker_shared.config import (
 from agora_analysis_worker_shared.description_retry_processor import TranslateDescriptions
 from agora_analysis_worker_shared.description_retry_worker import run_description_retry_worker
 from agora_analysis_worker_shared.description_services import build_description_translator
+from agora_analysis_worker_shared.diagnostics import worker_boundary
 from agora_analysis_worker_shared.logging_utils import LOG_FORMAT, configure_worker_logging
 from agora_analysis_worker_shared.simulation_providers import (
     build_simulation_runtime,
@@ -76,12 +77,10 @@ def main() -> None:
         log.info("%s Description translation disabled", LOG_PREFIX)
         return
     log.info(
-        "%s Description translation mode=%s bedrock_model=%s bedrock_region=%s "
+        "%s Description translation mode=%s "
         "connect_timeout=%ss bedrock_read_timeout=%ss google_timeout=%ss concurrency=%d",
         LOG_PREFIX,
         translator_bundle.mode,
-        settings.aws_description_translation_model_id,
-        settings.aws_description_translation_region,
         settings.aws_client_connect_timeout_seconds,
         settings.aws_description_translation_read_timeout_seconds,
         settings.google_cloud_translation_timeout_seconds,
@@ -102,4 +101,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with worker_boundary():
+        main()

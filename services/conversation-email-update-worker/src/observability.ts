@@ -20,6 +20,11 @@ const safeErrorNameSchema = z.enum([
 ]);
 
 const safeErrorCodeSchema = z.enum([
+    "AccessDeniedException",
+    "AccessDenied",
+    "CredentialsProviderError",
+    "ExpiredToken",
+    "SignatureDoesNotMatch",
     "AbortError",
     "AccountSuspendedException",
     "BadRequestException",
@@ -197,14 +202,18 @@ export function normalizeError(
 export function normalizeProviderError({
     code,
     outcome,
+    exception,
 }: {
+    exception?: LogError;
     code: string;
     outcome: "retryable_rejected" | "permanent_rejected" | "unknown";
 }): SafeError {
     const parsedCode = safeErrorCodeSchema.safeParse(code);
     return {
         name: "ProviderError",
-        diagnostics: { kind: "provider_result" },
+        diagnostics: exception
+            ? { kind: "exception", error: exception }
+            : { kind: "provider_result" },
         code: parsedCode.success ? parsedCode.data : "ProviderError",
         category:
             outcome === "retryable_rejected"
@@ -234,6 +243,11 @@ const eventCountsSchema = z
         recipientSendLeasesRecovered: z.number().int().nonnegative().optional(),
         recipientsClaimed: z.number().int().nonnegative().optional(),
         snsApplied: z.number().int().nonnegative().optional(),
+        snsDelivered: z.number().int().nonnegative().optional(),
+        snsBounced: z.number().int().nonnegative().optional(),
+        snsComplaints: z.number().int().nonnegative().optional(),
+        snsDelayed: z.number().int().nonnegative().optional(),
+        snsRejected: z.number().int().nonnegative().optional(),
         snsClaimed: z.number().int().nonnegative().optional(),
         snsDeadLetter: z.number().int().nonnegative().optional(),
         snsLeaseLost: z.number().int().nonnegative().optional(),
@@ -246,7 +260,11 @@ const eventCountsSchema = z
     })
     .strict();
 
-const dependencySchema = z.enum(["aws_secrets_manager", "postgresql"]);
+const dependencySchema = z.enum([
+    "aws_secrets_manager",
+    "postgresql",
+    "valkey",
+]);
 const dependencyOperationSchema = z.enum([
     "close_connection",
     "configure",
@@ -281,6 +299,13 @@ const materializationReasonSchema = z.enum([
 ]);
 
 export const structuredEventSchema = z.discriminatedUnion("event", [
+    z
+        .object({
+            event: z.literal("forced_shutdown"),
+            outcome: z.literal("failure"),
+            reason: z.enum(["second_signal", "deadline"]),
+        })
+        .strict(),
     z
         .object({
             event: z.literal("dependency_failed"),
@@ -366,6 +391,11 @@ export const structuredEventSchema = z.discriminatedUnion("event", [
     z
         .object({
             event: z.literal("recipient_provider_outcome"),
+            attemptNumber: z.number().int().positive().optional(),
+            retryDecision: z
+                .enum(["retry_wait", "permanent_failed", "unknown"])
+                .optional(),
+            retryDelayMs: durationSchema.optional(),
             outcome: z.enum([
                 "permanent_rejected",
                 "retryable_rejected",

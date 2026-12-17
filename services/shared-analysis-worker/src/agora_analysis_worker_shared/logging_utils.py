@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-import logging
 import re
 from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
+from agora_analysis_worker_shared.diagnostics import configure_logging, error_summary, error_type
+
 if TYPE_CHECKING:
+    import logging
     from collections.abc import Mapping
 
     from agora_analysis_worker_shared.config import LogLevel
@@ -16,20 +18,10 @@ LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 
 
 def configure_worker_logging(*, log_level: LogLevel) -> None:
-    logging.basicConfig(
-        level=getattr(logging, log_level),
-        format=LOG_FORMAT,
-        force=True,
-    )
+    configure_logging(log_level)
 
 
-_SAFE_DATABASE_CODE = re.compile(r"[0-9A-Z_]{2,32}")
 _SAFE_DATABASE_IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]{0,62}")
-
-
-def _safe_database_code(error: object, name: str) -> str | None:
-    value = getattr(error, name, None)
-    return value if isinstance(value, str) and _SAFE_DATABASE_CODE.fullmatch(value) else None
 
 
 def _safe_database_identifier(*, diagnostic: object, name: str) -> str | None:
@@ -38,19 +30,13 @@ def _safe_database_identifier(*, diagnostic: object, name: str) -> str | None:
 
 
 def database_error_summary(error: BaseException) -> str:
-    parts = [f"type={type(error).__name__}"]
+    parts = [error_summary(error)]
 
     if isinstance(error, DBAPIError):
         original = error.orig
-        parts.append(f"dbapi_type={type(original).__name__}")
+        parts.append(f"dbapi_type={error_type(original)}")
         parts.append(f"connection_invalidated={str(error.connection_invalidated).lower()}")
 
-        sqlstate = _safe_database_code(original, "sqlstate") or _safe_database_code(
-            original,
-            "pgcode",
-        )
-        if sqlstate is not None:
-            parts.append(f"sqlstate={sqlstate}")
         diagnostic = getattr(original, "diag", None)
         if diagnostic is not None:
             for name in ("schema_name", "table_name", "column_name", "constraint_name"):
@@ -71,13 +57,50 @@ def database_error_summary(error: BaseException) -> str:
 def worker_error_summary(error: BaseException) -> str:
     if isinstance(error, SQLAlchemyError):
         return database_error_summary(error)
-    return f"type={type(error).__name__}; details omitted"
+    return error_summary(error)
 
 
 def _context_suffix(context: Mapping[str, object] | None) -> str:
     if not context:
         return ""
-    return f" ({' '.join(f'{key}={value}' for key, value in context.items())})"
+    fields = [
+        f"{key}={value}"
+        for key, value in context.items()
+        if key
+        in {
+            "conversation_id",
+            "claim_count",
+            "failed_cycles",
+            "retry_delay_seconds",
+            "retry_interval_seconds",
+            "analysis_snapshot_id",
+            "description_id",
+            "lineageId",
+            "descriptionId",
+            "attempt",
+            "batch_size",
+            "work_id",
+            "conversationId",
+            "snapshot_id",
+            "consecutive_failures",
+            "cycle_seconds",
+            "retry_seconds",
+        }
+        and type(value) in (int, float)
+    ]
+    phase = context.get("phase")
+    if isinstance(phase, str) and phase in {
+        "connecting-primary",
+        "connecting-read",
+        "recovering-primary",
+        "materializing-primary",
+        "scanning-primary",
+        "scanning-read",
+        "processing-descriptions",
+        "processing-translations",
+    }:
+        fields.append(f"phase={phase}")
+    return f" ({' '.join(fields)})" if fields else ""
 
 
 def log_database_error(
@@ -112,8 +135,4 @@ def log_worker_error(
     error: Exception,
     context: Mapping[str, object] | None = None,
 ) -> None:
-    # SQLAlchemy tracebacks include SQL even when hide_parameters is enabled.
-    if isinstance(error, SQLAlchemyError):
-        log_database_error(logger=logger, message=message, error=error, context=context)
-        return
-    logger.error("%s%s", message, _context_suffix(context), exc_info=error)
+    log_worker_error_summary(logger=logger, message=message, error=error, context=context)

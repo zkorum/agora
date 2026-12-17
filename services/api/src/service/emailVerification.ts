@@ -2,6 +2,7 @@ import type { AxiosInstance } from "axios";
 import { z } from "zod";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import type { OrganizationInvitationEmailCheck } from "@/shared/types/organization-roster.js";
 
 const zodReacherIsReachable = z.enum(["safe", "risky", "invalid", "unknown"]);
@@ -64,7 +65,11 @@ export async function checkEmailDeliverability({
                 event: "email_deliverability_check_failed",
                 provider: "reacher",
             },
-            error,
+            error: identifyFailure({
+                error,
+                dependency: "reacher",
+                operation: "CheckEmail",
+            }),
             level: "warn",
         });
         return {

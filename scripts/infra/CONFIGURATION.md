@@ -3,6 +3,8 @@
 The [Compose file](docker-compose-production.yml) shows how the services fit
 together. Its credentials, endpoint values, paths and image tags are examples.
 Maintain the live file separately on EC2 beside [update-agora.sh](update-agora.sh).
+See the [production logging runbook](OBSERVABILITY.md) for the Docker daemon's
+CloudWatch permissions, rollout checks, incident queries and recommended alarms.
 The `app` service is legacy Vue. SvelteKit publishes from `main` on Netlify.
 
 **First deployment from V0118.2:** use the [coordinated cutover](../../services/api/database/flyway/COORDINATED_UPGRADE.md#first-production-cutover).

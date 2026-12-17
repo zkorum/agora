@@ -1,3 +1,4 @@
+import "../shared-backend/processFailure.js";
 import "dotenv/config";
 import pino from "pino";
 import { createManagedPostgresDatabase } from "@/shared-backend/db.js";
@@ -7,17 +8,29 @@ import { createSimulatedProvider } from "../runtimeProviders.js";
 import { createBedrockProvider } from "./provider.js";
 import { createGatheringToPolisWorker } from "./worker.js";
 import { logMessageTemplates } from "../logging/messages.js";
+import { logApiError } from "../logging/privacy.js";
 
 const privacy = createLogPrivacy({
     sourceRoot: new URL("./", import.meta.url),
     messageTemplates: logMessageTemplates,
 });
-const log = pino(privacy.options);
+const log = pino({
+    ...privacy.options,
+    base: { service: "gathering-to-polis-worker" },
+});
 async function runWorker() {
     const config = gatheringToPolisWorkerConfig.parse(process.env);
     const provider =
         config.GATHERING_TO_POLIS_PROVIDER === "bedrock"
             ? createBedrockProvider({
+                  onFailure: (error) => {
+                      logApiError({
+                          logger: log,
+                          level: "warn",
+                          event: { event: "dependency_failed" },
+                          error,
+                      });
+                  },
                   regions: {
                       writer: config.AI_SUGGESTIONS_BEDROCK_REGION,
                       checker: config.GATHERING_TO_POLIS_CHECK_REGION,
@@ -64,7 +77,13 @@ async function runWorker() {
 }
 try {
     await runWorker();
-} catch {
-    log.error("Gathering-to-Polis worker stopped unexpectedly");
+    log.info({ event: "worker_stopped" }, "Worker stopped");
+} catch (error) {
+    logApiError({
+        logger: log,
+        level: "error",
+        event: { event: "worker_failed" },
+        error,
+    });
     process.exitCode = 1;
 }

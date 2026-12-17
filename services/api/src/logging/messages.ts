@@ -3,13 +3,61 @@ import type { LogMessageTemplate } from "../shared-backend/logPrivacy.js";
 // Only reviewed source-controlled text is emitted. Substitutions are omitted,
 // including arguments passed through Pino's printf-style overloads.
 export const logMessageTemplates: readonly LogMessageTemplate[] = [
+    { parts: ["Dependency call failed"] },
+    { parts: ["Worker stopped unexpectedly"] },
+    { parts: ["Worker stopped"] },
+    { parts: ["Invitation dispatch outcome"] },
+    { parts: ["Invitation feedback applied"] },
+    { parts: ["SNS subscription confirmed"] },
+    { parts: ["S3 bucket verified"] },
+    { parts: ["[QueueValkey] Connected successfully"] },
+    { parts: ["[QueueValkey] Not configured"] },
+    { parts: ["[QueueValkey] Failed to initialize"] },
+    { parts: ["[CacheValkey] Connected successfully"] },
+    { parts: ["[CacheValkey] Not configured"] },
+    { parts: ["[CacheValkey] Failed to initialize"] },
+    { parts: ["[Google Cloud Auth] Using AWS Secrets Manager"] },
+    { parts: ["[Google Cloud Auth] Using service account file"] },
+    { parts: ["[API] Google Cloud Translation initialized successfully"] },
+    {
+        parts: [
+            "[API] Google Cloud Translation not configured - translations disabled",
+        ],
+    },
+    {
+        parts: [
+            "[API] Failed to initialize Google Cloud Translation - translations will be disabled",
+        ],
+    },
+    { parts: ["[API] S3 configuration missing but export feature is enabled"] },
+    {
+        parts: [
+            "[API] Both project document S3 bucket and region must be configured",
+        ],
+    },
+    {
+        parts: [
+            "[API] Queue Valkey reconnected but replay token migration failed",
+        ],
+    },
+    { parts: ["Queue Valkey recovered and replay tokens synchronized"] },
+    { parts: ["API server stopping"] },
+    { parts: ["[API] Server closed"] },
+    { parts: ["[ImportWorkerEventBridge] Polling recovered"] },
+    { parts: ["[ImportWorkerEventBridge] Skipping invalid event"] },
+    { parts: ["[ImportWorkerEventBridge] Failed to process event"] },
+    { parts: ["[ContentLanguageMetadata] Failed to detect content language"] },
     { parts: ["Gathering-to-Polis worker started"] },
     { parts: ["Gathering-to-Polis worker stopped unexpectedly"] },
     { parts: ["Gathering-to-Polis generation"] },
     { parts: ["Organization invitation email worker started"] },
     { parts: ["Organization invitation email dispatch paused"] },
     { parts: ["Organization invitation email dispatch resumed"] },
-    { parts: ["Organization invitation credentials or SES unavailable; dispatch is temporarily paused"] },
+    {
+        parts: [
+            "Organization invitation credentials or SES unavailable; dispatch is temporarily paused",
+        ],
+    },
     { parts: ["incoming request"] },
     { parts: ["request completed"] },
     { parts: ["request errored"] },
@@ -35,7 +83,7 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["Logging-in known device with phone number"] },
     { parts: ["Logging-in known device with ZKP"] },
     { parts: ["Refused authentication request due to invalid phone number"] },
-    { parts: ["[Email] Email sent successfully"] },
+    { parts: ["SES accepted email"] },
     { parts: ["[Phone Turnstile] Siteverify failed"] },
     { parts: ["[Phone Turnstile] Siteverify returned an error"] },
     { parts: ["[ProjectDocument] Immediate storage cleanup failed"] },
@@ -138,6 +186,20 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
 ];
 
 export const errorMessageTemplates: readonly LogMessageTemplate[] = [
+    { parts: ["Invitation workload account mismatch"] },
+    { parts: ["Invitation workload credentials unavailable"] },
+    { parts: ["S3 object has no body"] },
+    { parts: ["Unexpected SNS topic ARN"] },
+    { parts: ["Invalid SNS signature"] },
+    { parts: ["Invalid SNS subscription confirmation URL"] },
+    { parts: ["Unable to fetch SNS certificate"] },
+    { parts: ["SNS certificate response is too large"] },
+    { parts: ["Invalid invitation SNS envelope"] },
+    { parts: ["Unverified invitation SNS notification"] },
+    { parts: ["Invalid invitation SNS confirmation URL"] },
+    { parts: ["Invalid invitation SNS message"] },
+    { parts: ["Invalid invitation SES event"] },
+    { parts: ["Unable to confirm SNS subscription"] },
     { parts: ["Cannot convert undefined or null to object"] },
     { parts: ["Maximum call stack size exceeded"] },
     { parts: ["Invalid time value"] },

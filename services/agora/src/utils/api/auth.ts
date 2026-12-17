@@ -252,7 +252,10 @@ export function useBackendAuthApi() {
         deferCacheOperations,
       });
     } catch (error) {
-      console.error("Failed to update authentication state", error);
+      console.error(
+        "Failed to update authentication state",
+        getErrorLogContext(error)
+      );
       throw error;
     }
   }

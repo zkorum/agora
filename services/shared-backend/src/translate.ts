@@ -12,10 +12,7 @@ type TranslationServiceClient = v3.TranslationServiceClient;
 export const SHORT_TEXT_NMT_THRESHOLD = 24;
 
 export type TranslationContentKind =
-    | "ai_label"
-    | "ai_summary"
-    | "survey_prompt"
-    | "survey_option";
+    "ai_label" | "ai_summary" | "survey_prompt" | "survey_option";
 
 export interface DetectedLanguageResult {
     languageCode: string;
@@ -97,7 +94,10 @@ function normalizeSourceLanguageCodeForGoogle({
         return "zh-TW";
     }
 
-    if (normalizedLanguageCode === "zh" || normalizedLanguageCode.startsWith("zh-")) {
+    if (
+        normalizedLanguageCode === "zh" ||
+        normalizedLanguageCode.startsWith("zh-")
+    ) {
         // A detector can supply an invalid locale. Only interpret recognized
         // script/region subtags, and keep an explicit script ahead of the region.
         const [, scriptOrRegion] = normalizedLanguageCode.split("-");
@@ -185,7 +185,9 @@ export function translationSourceMatchesCurrentSource({
     }
 
     return (
-        getLanguageComparisonKey({ languageCode: translationSourceLanguageCode }) ===
+        getLanguageComparisonKey({
+            languageCode: translationSourceLanguageCode,
+        }) ===
         getLanguageComparisonKey({ languageCode: currentSourceLanguageCode })
     );
 }
@@ -315,7 +317,7 @@ export async function translateText({
             const translatedText = response.translations?.[0]?.translatedText;
             if (translatedText == null) {
                 throw new Error(
-                    `Translation failed for zh-CN -> zh-TW conversion: "${text}"`,
+                    "Translation failed for zh-CN -> zh-TW conversion",
                 );
             }
 
@@ -336,9 +338,7 @@ export async function translateText({
         const simplifiedText =
             simplifiedResponse.translations?.[0]?.translatedText;
         if (simplifiedText == null) {
-            throw new Error(
-                `Translation failed at Simplified Chinese step for "${text}"`,
-            );
+            throw new Error("Translation failed at Simplified Chinese step");
         }
 
         const [traditionalResponse] = await client.translateText({
@@ -353,7 +353,7 @@ export async function translateText({
             traditionalResponse.translations?.[0]?.translatedText;
         if (traditionalText == null) {
             throw new Error(
-                `Translation failed at Traditional Chinese conversion step for "${simplifiedText}"`,
+                "Translation failed at Traditional Chinese conversion step",
             );
         }
 
@@ -373,9 +373,7 @@ export async function translateText({
 
     const translatedText = response.translations?.[0]?.translatedText;
     if (translatedText == null) {
-        throw new Error(
-            `Translation failed: no translated text returned for "${text}"`,
-        );
+        throw new Error("Translation failed: no translated text returned");
     }
 
     return translatedText;

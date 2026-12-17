@@ -783,7 +783,9 @@ function envToLogger(env: Environment) {
 const logPrivacy = createApiLogPrivacy(new URL("./", import.meta.url));
 
 export const server = Fastify({
+    requestIdHeader: false,
     logger: {
+        base: { service: "api", environment: config.NODE_ENV },
         ...envToLogger(config.NODE_ENV),
         ...logPrivacy.options,
     },

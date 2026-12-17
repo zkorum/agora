@@ -14,6 +14,7 @@ from valkey import Valkey
 
 from import_worker.config import Settings
 from import_worker.database import create_primary_engine, create_session_factory
+from import_worker.generated_diagnostics import FailureStreak, configure_logging, error_summary
 from import_worker.generated_import_contracts import FailureReason
 from import_worker.google_language_detection import initialize_google_language_detection_service
 from import_worker.importer import (
@@ -125,8 +126,8 @@ def _create_primary_engine_with_retry(*, connection_string: str) -> Engine | Non
             return create_primary_engine(connection_string)
         except Exception as error:
             LOGGER.warning(
-                "Import worker PostgreSQL unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "Import worker PostgreSQL unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 STARTUP_RETRY_INTERVAL_SECONDS,
             )
             _sleep_before_retry(STARTUP_RETRY_INTERVAL_SECONDS)
@@ -146,12 +147,12 @@ def _connect_to_valkey_with_retry(*, url: str) -> ConnectedImportQueue | None:
                     vk.close()
                 except Exception as close_error:
                     LOGGER.warning(
-                        "Failed to close unavailable import Valkey client errorType=%s",
-                        type(close_error).__name__,
+                        "Failed to close unavailable import Valkey client %s",
+                        error_summary(close_error),
                     )
             LOGGER.warning(
-                "Import worker Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "Import worker Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 STARTUP_RETRY_INTERVAL_SECONDS,
             )
             _sleep_before_retry(STARTUP_RETRY_INTERVAL_SECONDS)
@@ -226,7 +227,7 @@ def _process_request(
 ) -> ProcessedImport:
     with session_factory() as session:
         try:
-            LOGGER.info("Processing %s import %s", request.type, request.import_slug_id)
+            LOGGER.debug("Processing %s import", request.type)
             result = process_import_request(
                 session,
                 request=request,
@@ -234,12 +235,12 @@ def _process_request(
                 polis_fetch_timeout_seconds=polis_fetch_timeout_seconds,
             )
             if result is None:
-                LOGGER.info("Skipped inactive import %s", request.import_slug_id)
+                LOGGER.info("Skipped inactive import")
             else:
-                LOGGER.info("Published %s import %s", request.type, request.import_slug_id)
+                LOGGER.info("Published %s import", request.type)
             return result
-        except Exception:
-            LOGGER.exception("Import %s failed", request.import_slug_id)
+        except Exception as error:
+            LOGGER.error("Import failed %s", error_summary(error))
             session.rollback()
             failure_event = mark_import_failed(
                 session,
@@ -259,11 +260,7 @@ def _handle_invalid_item(
     if minimal is None:
         LOGGER.warning("Cannot extract importSlugId/userId from invalid item")
         return None
-    LOGGER.warning(
-        "Marking invalid import item %s failed: %s",
-        minimal.import_slug_id,
-        invalid_item.error_message,
-    )
+    LOGGER.warning("Marking malformed import item failed")
     with session_factory() as session:
         return mark_import_failed(
             session,
@@ -384,30 +381,46 @@ def _run_loop(
     cleanup_interval_seconds = (
         settings.stale_cleanup_every_n_flushes * settings.flush_interval_ms / 1000
     )
-    last_cleanup = time.monotonic() - cleanup_interval_seconds
+    started = time.monotonic()
+    last_cleanup = started - cleanup_interval_seconds
+    next_sample = started + 60
+    backlogged = False
+    polls = FailureStreak(LOGGER, "import_queue")
+    completions = FailureStreak(LOGGER, "import_completion")
 
     with ThreadPoolExecutor(max_workers=settings.max_concurrency) as executor:
         pending_futures: dict[Future[ProcessedImport], ImportRequest] = {}
         while _running:
             completed_futures = [future for future in pending_futures if future.done()]
             for future in completed_futures:
-                request = pending_futures.pop(future)
+                pending_futures.pop(future)
                 try:
                     _handle_processed_import(vk, processed=future.result())
-                except Exception:
-                    LOGGER.exception(
-                        "Failed to handle import result %s",
-                        request.import_slug_id,
-                    )
+                except Exception as error:
+                    LOGGER.error("Failed to handle import result %s", error_summary(error))
 
             # Lifecycle maintenance must run even when every ingestion slot is
             # occupied, polling fails, or the queue never becomes idle.
             try:
                 _push_ready_import_events(vk=vk, session_factory=session_factory)
-            except Exception:
-                LOGGER.exception("Ready import completion failed")
+                completions.succeeded()
+            except Exception as error:
+                completions.failed(error)
 
             now = time.monotonic()
+            if now >= next_sample:
+                next_sample = now + 60
+                try:
+                    depth = vk.llen(IMPORT_BUFFER_KEY)
+                    if depth or backlogged:
+                        LOGGER.info(
+                            "event=import_backlog queue_depth=%d active=%d",
+                            depth,
+                            len(pending_futures),
+                        )
+                    backlogged = depth > 0
+                except Exception as error:
+                    LOGGER.warning("Import backlog sample failed %s", error_summary(error))
             if now - last_cleanup >= cleanup_interval_seconds:
                 try:
                     _push_stale_cleanup_events(
@@ -421,8 +434,8 @@ def _run_loop(
                             for request in pending_futures.values()
                         ),
                     )
-                except Exception:
-                    LOGGER.exception("Stale import cleanup failed")
+                except Exception as error:
+                    LOGGER.error("Stale import cleanup failed %s", error_summary(error))
                 last_cleanup = now
 
             available_capacity = settings.max_concurrency - len(pending_futures)
@@ -435,8 +448,9 @@ def _run_loop(
                     vk,
                     count=min(settings.max_batch_size, available_capacity),
                 )
-            except Exception:
-                LOGGER.exception("Import queue poll failed")
+                polls.succeeded()
+            except Exception as error:
+                polls.failed(error)
                 time.sleep(settings.flush_interval_ms / 1000)
                 continue
 
@@ -448,8 +462,10 @@ def _run_loop(
                     )
                     if event is not None:
                         push_import_event(vk, event=event)
-                except Exception:
-                    LOGGER.exception("Failed to mark invalid import item failed")
+                except Exception as error:
+                    LOGGER.error(
+                        "Failed to mark invalid import item failed %s", error_summary(error)
+                    )
 
             if not batch.requests:
                 time.sleep(settings.flush_interval_ms / 1000)
@@ -469,17 +485,20 @@ def _run_loop(
 
 
 def main() -> None:
+    configure_logging()
     while _running:
         try:
             run_worker(Settings())
+            LOGGER.info("Import worker stopped")
             return
         except ValidationError:
             LOGGER.error("Import worker invalid configuration errorType=ValidationError")
             raise SystemExit(1) from None
-        except Exception:
-            LOGGER.exception(
-                "Import worker crashed; restarting in %.1fs",
+        except Exception as error:
+            LOGGER.error(
+                "Import worker crashed; restarting in %.1fs %s",
                 STARTUP_RETRY_INTERVAL_SECONDS,
+                error_summary(error),
             )
             _sleep_before_retry(STARTUP_RETRY_INTERVAL_SECONDS)
 

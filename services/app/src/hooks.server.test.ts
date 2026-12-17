@@ -98,7 +98,9 @@ describe("server error hook", () => {
         "VITE_SENTRY_ENABLED",
         environment === "opted-out production" ? "false" : "true",
       );
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const diagnostic = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
       await import("./instrumentation.server.js");
       const { handleError } = await import("./hooks.server.js");
 
@@ -109,6 +111,10 @@ describe("server error hook", () => {
       });
       expect(init).not.toHaveBeenCalled();
       expect(captureException).not.toHaveBeenCalled();
+      if (environment !== "development")
+        expect(diagnostic.mock.calls).toEqual([
+          ["[Server Error]", event.route.id],
+        ]);
     },
   );
 });

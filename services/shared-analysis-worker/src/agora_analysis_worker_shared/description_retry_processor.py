@@ -191,7 +191,7 @@ def process_ai_description_conversation_ids(
                 claim.conversation_slug_id,
                 claim.locale,
                 _claim_target_log(claim),
-                type(error).__name__,
+                "DescriptionInputError",
             )
             return mark_non_retryable_ai_description_locale_work_item(
                 primary_engine,
@@ -210,7 +210,7 @@ def process_ai_description_conversation_ids(
                 claim.conversation_slug_id,
                 claim.locale,
                 _claim_target_log(claim),
-                error,
+                worker_error_summary(error),
             )
         else:
             log_worker_error_summary(
@@ -218,8 +218,8 @@ def process_ai_description_conversation_ids(
                 message=f"{log_prefix} Retryable AI description work failure",
                 error=error,
                 context={
-                    "conversationSlugId": claim.conversation_slug_id,
-                    "locale": claim.locale,
+                    "conversation_id": claim.conversation_id,
+                    "attempt": claim.attempt_count,
                     **_claim_target_metadata(claim),
                 },
             )
@@ -425,12 +425,7 @@ def process_ai_description_conversation_ids(
                             logger=log,
                             message=f"{log_prefix} Failed to finalize retry state",
                             error=error,
-                            context={
-                                "claims": ", ".join(
-                                    f"{claim.conversation_slug_id}:{claim.locale}:{claim.lineage_id}"
-                                    for claim in claims_for_candidate
-                                )
-                            },
+                            context={"claim_count": len(claims_for_candidate)},
                         )
 
         translation_claim_batches = description_translation_work_claim_batches(translation_claims)
@@ -468,12 +463,7 @@ def process_ai_description_conversation_ids(
                             logger=log,
                             message=f"{log_prefix} Translation retry finalization failed",
                             error=error,
-                            context={
-                                "claims": ", ".join(
-                                    f"{claim.conversation_slug_id}:{claim.locale}:{claim.description_id}"
-                                    for claim in claims_for_locale
-                                )
-                            },
+                            context={"claim_count": len(claims_for_locale)},
                         )
 
         log.info(

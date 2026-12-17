@@ -56,6 +56,8 @@ if [ -d "$SERVICES_DIR/conversation-email-update-worker" ]; then
         --include='/email/***' \
         --include='/logger.ts' \
         --include='/logPrivacy.ts' \
+        --include='/dependencyDiagnostics.ts' \
+        --include='/processFailure.ts' \
         --include='/schema.ts' \
         --include='/valkey.ts' \
         --exclude='*' \
@@ -86,6 +88,9 @@ rsync -a --delete --delete-excluded \
     --include='/deletionIdentity.ts' \
     --include='/deletionProvenance.ts' \
     --include='/deletionRestoreJournal.ts' \
+    --include='/dependencyDiagnostics.ts' \
+    --include='/logPrivacy.ts' \
+    --include='/processFailure.ts' \
     --include='/managedImageStorage.ts' \
     --include='/qvAccountLifecycle.ts' \
     --include='/qvStatsRefresh.ts' \

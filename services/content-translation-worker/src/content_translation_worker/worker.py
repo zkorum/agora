@@ -23,6 +23,11 @@ from content_translation_worker.db import (
     recover_expired_leases,
     retry_failed_eager_work,
 )
+from content_translation_worker.generated_diagnostics import (
+    FailureStreak,
+    error_summary,
+    worker_boundary,
+)
 from content_translation_worker.processing import process_claimed_work
 from content_translation_worker.translation import (
     ContentTranslationProviderError,
@@ -141,9 +146,9 @@ def _create_engine_with_retry(
             if engine is not None:
                 engine.dispose()
             log.warning(
-                "[Worker] PostgreSQL %s unavailable errorType=%s; retrying in %.1fs",
+                "[Worker] PostgreSQL %s unavailable %s; retrying in %.1fs",
                 role,
-                type(error).__name__,
+                error_summary(error),
                 retry_interval_seconds,
             )
             _sleep_before_retry(retry_interval_seconds)
@@ -167,8 +172,8 @@ def _connect_to_valkey_with_retry(settings: Settings) -> ContentTranslationValke
             return vk
         except Exception as error:
             log.warning(
-                "[Worker] Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "[Worker] Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 settings.valkey_retry_interval_seconds,
             )
             if _is_closable(vk):
@@ -196,6 +201,7 @@ def create_work_poller(
     worker_id: str,
 ) -> Callable[[], ClaimedContentTranslationWork | None]:
     next_reconcile = next_retry = time.monotonic()
+    wakeups = FailureStreak(log, "translation_wakeup")
     # Alternate wakeups with indexed FIFO scans. Give interactive work two turns
     # per round, but service both lower ranks even under continuous demand.
     ranks = cycle((0, None, EAGER_VISIBLE_PRIORITY_RANK, None, 0, None, 2, None))
@@ -228,8 +234,9 @@ def create_work_poller(
         if rank is None:
             try:
                 work_ids = [item.work_id for item in zpopmin_batch(vk, count=1)]
+                wakeups.succeeded()
             except ValkeyError as error:
-                log.warning("[Worker] Wakeup unavailable errorType=%s", type(error).__name__)
+                wakeups.failed(error)
         with Session(engine) as session, session.begin():
             claim = claim_content_translation_work(
                 session,
@@ -253,7 +260,7 @@ def create_work_poller(
             try:
                 clear_claimed_wakeups(vk, work_ids=claim.work_ids)
             except ValkeyError as error:
-                log.warning("[Worker] Wakeup cleanup failed errorType=%s", type(error).__name__)
+                log.warning("[Worker] Wakeup cleanup failed %s", error_summary(error))
         return claim
 
     return poll
@@ -278,7 +285,7 @@ def main() -> int:
     try:
         translation_service = build_content_translation_service(settings)
     except ContentTranslationProviderError as error:
-        log.error("[Worker] Translation provider initialization failed: %s", error)
+        log.error("[Worker] Translation provider initialization failed: %s", error_summary(error))
         return 1
 
     vk = _connect_to_valkey_with_retry(settings)
@@ -306,7 +313,7 @@ def main() -> int:
                     _sleep_before_retry(settings.poll_interval_seconds)
                     continue
 
-                log.info(
+                log.debug(
                     "[Worker] Processing translation work_id=%d source_kind=%s "
                     "target_language=%s conversationSlugId=%s",
                     claim.id,
@@ -330,8 +337,8 @@ def main() -> int:
                 )
             except SQLAlchemyError as error:
                 log.error(
-                    "[Worker] Database operation failed errorType=%s; retrying in %.1fs",
-                    type(error).__name__,
+                    "[Worker] Database operation failed %s; retrying in %.1fs",
+                    error_summary(error),
                     settings.db_retry_interval_seconds,
                 )
                 _sleep_before_retry(settings.db_retry_interval_seconds)
@@ -371,4 +378,5 @@ def _is_valkey_from_url(value: object) -> TypeGuard[ValkeyFromUrl]:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with worker_boundary():
+        sys.exit(main())

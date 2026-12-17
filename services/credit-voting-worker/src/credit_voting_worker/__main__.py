@@ -8,6 +8,7 @@ from threading import Event
 from time import monotonic
 from typing import TYPE_CHECKING
 
+from agora_analysis_worker_shared.diagnostics import worker_boundary
 from agora_analysis_worker_shared.logging_utils import (
     configure_worker_logging,
     log_worker_error_summary,
@@ -90,4 +91,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with worker_boundary():
+        main()

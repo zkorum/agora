@@ -1,3 +1,5 @@
+import { reportCleanupFailure } from "./cleanupLogger.js";
+import { dependencyCall } from "./shared-backend/dependencyDiagnostics.js";
 import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import {
   and,
@@ -121,6 +123,7 @@ async function sweep() {
     .orderBy(sql`${media.retiredAt} asc nulls first`, asc(media.id))
     .limit(100);
   let failures = 0;
+  let firstError: unknown;
   for (const { id } of candidates) {
     if (controller.signal.aborted) break;
     try {
@@ -152,36 +155,42 @@ async function sweep() {
       });
       if (!asset) continue;
       // Repeating a delete of this immutable key is safe after a lost reply.
-      await storage.send(
-        new DeleteObjectCommand({
-          Bucket: env.MANAGED_MEDIA_S3_BUCKET,
-          Key: managedImageObjectKey(asset.slugId),
-        }),
-        {
-          abortSignal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(30_000),
-          ]),
-        }
-      );
+      await dependencyCall({
+        dependency: "s3",
+        operation: "DeleteObject",
+        purpose: "managed_media",
+        region: env.MANAGED_MEDIA_S3_REGION,
+        run: () => storage.send(
+          new DeleteObjectCommand({
+            Bucket: env.MANAGED_MEDIA_S3_BUCKET,
+            Key: managedImageObjectKey(asset.slugId),
+          }),
+          {
+            abortSignal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(30_000),
+            ]),
+          }
+        ),
+      });
       await db
         .update(media)
         .set({ deletedAt: new Date() })
         .where(eq(media.id, id));
-    } catch {
-      if (!controller.signal.aborted) failures++;
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        failures++;
+        firstError ??= error;
+      }
     }
   }
+  if (failures) reportCleanupFailure({ job: "images", count: failures, error: firstError });
   return failures;
 }
 
 try {
   do {
     const failures = await sweep();
-    if (failures)
-      process.stderr.write(
-        `Managed image cleanup: ${failures} deletions need retry\n`
-      );
     if (mode === "once") {
       process.exitCode = failures ? 1 : 0;
       break;
@@ -191,9 +200,9 @@ try {
         signal: controller.signal,
       });
   } while (!controller.signal.aborted);
-} catch {
+} catch (error) {
   if (!controller.signal.aborted) {
-    process.stderr.write("Managed image cleanup did not complete\n");
+    reportCleanupFailure({ job: "images", error });
     process.exitCode = 1;
   }
 } finally {

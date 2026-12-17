@@ -42,6 +42,7 @@ from scoring_worker.db import (
     prepare_scoring_inputs,
     reconcile_unscored_conversations,
 )
+from scoring_worker.generated_diagnostics import configure_logging, error_summary
 from scoring_worker.observations import build_participant_counts
 from scoring_worker.postgres_engine import create_scoring_engine
 from scoring_worker.scoring import (
@@ -53,6 +54,7 @@ from scoring_worker.telemetry import emit_performance_event
 from scoring_worker.valkey_client import (
     DirtyConversation,
     mark_dirty,
+    queue_depth,
     zpopmin_batch,
 )
 
@@ -188,8 +190,8 @@ def _connect_to_valkey_with_retry(settings: Settings) -> valkey_lib.Valkey | Non
             return vk
         except Exception as error:
             log.warning(
-                "[Worker] Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "[Worker] Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 settings.valkey_retry_interval_seconds,
             )
             time.sleep(settings.valkey_retry_interval_seconds)
@@ -224,9 +226,9 @@ def _create_engine_with_retry(
             if engine is not None:
                 engine.dispose()
             log.warning(
-                "[Worker] PostgreSQL %s unavailable errorType=%s; retrying in %.1fs",
+                "[Worker] PostgreSQL %s unavailable %s; retrying in %.1fs",
                 role,
-                type(error).__name__,
+                error_summary(error),
                 retry_interval_seconds,
             )
             _sleep_before_retry(retry_interval_seconds)
@@ -235,11 +237,7 @@ def _create_engine_with_retry(
 
 def _run_worker_once() -> None:
     settings = Settings()
-    logging.basicConfig(
-        level=getattr(logging, settings.resolved_log_level),
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        force=True,
-    )
+    configure_logging(settings.resolved_log_level)
     emit_performance_event(
         enabled=True,
         action="logging_configured",
@@ -292,11 +290,22 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
     backoff_until: dict[int, float] = {}
 
     last_reconcile = time.monotonic() - settings.reconcile_interval_seconds
+    next_sample = 0.0
+    backlogged = False
     log.info("[Worker] Ready")
 
     while _running:
         # Periodic DB reconciliation
         now = time.monotonic()
+        if now >= next_sample:
+            next_sample = now + 60
+            try:
+                depth = queue_depth(vk)
+                if depth or backlogged:
+                    log.info("event=scoring_backlog queue_depth=%d", depth)
+                backlogged = depth > 0
+            except Exception as error:
+                log.warning("Scoring backlog sample failed %s", error_summary(error))
         if now - last_reconcile >= settings.reconcile_interval_seconds:
             try:
                 unscored = reconcile_unscored_conversations(primary_engine)
@@ -311,8 +320,8 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
                         "[Worker] Reconciliation: %d conversations",
                         len(unscored),
                     )
-            except Exception:
-                log.exception("[Worker] Reconciliation failed")
+            except Exception as error:
+                log.error("[Worker] Reconciliation failed %s", error_summary(error))
             last_reconcile = now
 
         # Clean up old backoff entries (> 60s)
@@ -496,10 +505,18 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
                                 conversation_id=item.conversation_id,
                                 revision=inputs[item.conversation_id].revision,
                             ):
+                                log.warning(
+                                    "[Worker] Live scoring failure recorded conversation_id=%d %s",
+                                    item.conversation_id,
+                                    error_summary(error),
+                                )
                                 continue
-                            log.exception(
-                                "[Worker] %s: Solidago failed",
-                                item.slug_id,
+                            log.error(
+                                "[Worker] Solidago failed conversation_id=%d "
+                                "backoff_seconds=%.1f %s",
+                                item.conversation_id,
+                                settings.backoff_seconds,
+                                error_summary(error),
                             )
                             failed_items.append(item)
 
@@ -575,7 +592,7 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
             # Entire batch failed (likely DB connection issue)
             # PostgreSQL exception details can contain private input rows even
             # when SQLAlchemy hides bind parameters. Keep the diagnostic content-free.
-            log.error("[Worker] Batch failed, re-adding all errorType=%s", type(error).__name__)
+            log.error("[Worker] Batch failed, re-adding all %s", error_summary(error))
             for item in to_process:
                 mark_dirty(vk, member=item.member, weight=item.weight)
             time.sleep(5)
@@ -584,6 +601,7 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
 
 
 def main() -> None:
+    configure_logging()
     while _running:
         try:
             _run_worker_once()
@@ -591,10 +609,11 @@ def main() -> None:
         except ValidationError:
             log.error("[Worker] Invalid configuration errorType=ValidationError")
             raise SystemExit(1) from None
-        except Exception:
-            log.exception(
-                "[Worker] Worker crashed; restarting in %.1fs",
+        except Exception as error:
+            log.error(
+                "[Worker] Worker crashed; restarting in %.1fs %s",
                 STARTUP_RETRY_INTERVAL_SECONDS,
+                error_summary(error),
             )
             _sleep_before_retry(STARTUP_RETRY_INTERVAL_SECONDS)
 

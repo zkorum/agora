@@ -72,9 +72,11 @@ export interface BedrockUsage {
 }
 export function createBedrockProvider({
     regions,
+    onFailure,
     onUsage,
 }: {
     regions: GenerationRegions;
+    onFailure?: (error: unknown) => void;
     onUsage?: (usage: BedrockUsage) => void;
 }) {
     // Retries reserve budget durably; don't hide extra attempts inside the SDK.
@@ -106,6 +108,8 @@ export function createBedrockProvider({
             const command = new ConverseCommand(input);
             const settle = await reserve(input);
             const output = await meteredConverse({
+                region,
+                purpose: "mapping_generation",
                 client: clients[role],
                 command,
                 settle,
@@ -161,6 +165,8 @@ export function createBedrockProvider({
         try {
             return await generate(turn);
         } catch (error) {
+            if (!(error instanceof GenerationError) && !turn.signal.aborted)
+                onFailure?.(error);
             if (
                 error instanceof BedrockRuntimeServiceException &&
                 [400, 403, 404].includes(error.$metadata.httpStatusCode ?? 0)

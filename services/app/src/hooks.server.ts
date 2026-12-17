@@ -75,8 +75,12 @@ export const handleError = (({
   if (kind !== "unknown") return;
 
   if (sentryEnabled && !building && !dev) {
-    captureException(error, { tags: { kitRoute: event.route.id } });
-  } else {
-    console.error("[Server Error]", error);
+    try {
+      captureException(error, { tags: { kitRoute: event.route.id } });
+      return;
+    } catch {
+      // Reporting must not throw from the error hook.
+    }
   }
+  console.error("[Server Error]", dev ? error : event.route.id);
 }) satisfies HandleServerError;

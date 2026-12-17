@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApiLogPrivacy, logApiError } from "./privacy.js";
+import { identifyFailure } from "../shared-backend/dependencyDiagnostics.js";
 import { logSeedSuggestionEvent } from "../service/seedSuggestion.js";
 import { enqueueConversationForMathWork } from "../shared-backend/analysisScheduler.js";
 import type { Valkey } from "../shared-backend/valkey.js";
@@ -16,6 +17,7 @@ function captureServer() {
     const server = Fastify({
         logger: {
             level: "info",
+            base: { service: "api", environment: "test" },
             ...privacy.options,
             stream: {
                 write(line) {
@@ -38,6 +40,61 @@ function captureServer() {
 }
 
 describe("API logging privacy", () => {
+    it("separates invitation credential resolution from an explicit STS denial", async () => {
+        const capture = captureServer();
+        const cause = Object.assign(
+            new Error(
+                "private-session is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789012:role/private-role",
+            ),
+            {
+                name: "AccessDenied",
+                $metadata: { httpStatusCode: 403, attempts: 1 },
+            },
+        );
+        const error = Object.assign(
+            new Error("Invitation workload credentials unavailable", { cause }),
+            { name: "CredentialsProviderError" },
+        );
+        try {
+            logApiError({
+                logger: capture.server.log.child({
+                    service: "organization-invitation-email-worker",
+                }),
+                level: "warn",
+                event: { event: "dependency_failed" },
+                error: identifyFailure({
+                    error,
+                    dependency: "ses",
+                    operation: "ResolveCredentials",
+                    purpose: "invitation",
+                    region: "eu-west-1",
+                }),
+            });
+            expect(capture.records()[0]).toMatchObject({
+                service: "organization-invitation-email-worker",
+                environment: "test",
+                event: "dependency_failed",
+                err: {
+                    operation: "ResolveCredentials",
+                    category: "authentication",
+                    purpose: "invitation",
+                    causes: [
+                        {
+                            awsCode: "AccessDenied",
+                            statusCode: 403,
+                            deniedAction: "sts:AssumeRole",
+                            deniedResource: "role",
+                        },
+                    ],
+                },
+            });
+            expect(capture.lines.join("")).not.toMatch(
+                /private-|arn:|123456789012|ses:Send/,
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
     it("emits generation totals without source text, model payloads or identifiers", async () => {
         const capture = captureServer();
         try {
@@ -414,7 +471,8 @@ describe("API logging privacy", () => {
                 err: {
                     type: "AccessDeniedException",
                     statusCode: 403,
-                    message: "Error details omitted",
+                    message: "AWS failure: AccessDeniedException",
+                    category: "authorization",
                 },
             });
             for (const secret of [

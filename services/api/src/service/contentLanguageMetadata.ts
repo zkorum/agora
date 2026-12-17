@@ -1,4 +1,6 @@
 import { config, log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import { simulatedGoogleDetector } from "../runtimeProviders.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import {
@@ -141,13 +143,30 @@ export async function resolveContentLanguageMetadata({
         const googleDetector =
             googleCloudCredentials === undefined || !useGoogleLanguageDetection
                 ? undefined
-                : async ({ text: textToDetect }: { text: string }) =>
-                      await detectLanguage({
-                          client: googleCloudCredentials.client,
-                          text: textToDetect,
-                          projectId: googleCloudCredentials.config.projectId,
-                          location: googleCloudCredentials.config.location,
-                      });
+                : async ({ text: textToDetect }: { text: string }) => {
+                      try {
+                          return await detectLanguage({
+                              client: googleCloudCredentials.client,
+                              text: textToDetect,
+                              projectId:
+                                  googleCloudCredentials.config.projectId,
+                              location: googleCloudCredentials.config.location,
+                          });
+                      } catch (error) {
+                          // The fallback treats a provider failure as an unavailable detection.
+                          logApiError({
+                              logger: log,
+                              level: "warn",
+                              event: { event: "dependency_failed" },
+                              error: identifyFailure({
+                                  error,
+                                  dependency: "google-cloud",
+                                  operation: "DetectLanguage",
+                              }),
+                          });
+                          throw error;
+                      }
+                  };
         const detectionResult = await detectLanguageWithFallback({
             text,
             googleText,

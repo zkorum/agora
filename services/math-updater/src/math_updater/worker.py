@@ -70,6 +70,7 @@ from agora_analysis_worker_shared.description_services import (
     build_description_translator,
 )
 from agora_analysis_worker_shared.description_translation import translation_failure_error
+from agora_analysis_worker_shared.diagnostics import error_summary, worker_boundary
 from agora_analysis_worker_shared.generated_models import (
     AnalysisResultOutcomeEnum,
 )
@@ -181,8 +182,8 @@ def _connect_to_valkey_with_retry(settings: Settings) -> valkey_lib.Valkey | Non
             return vk
         except Exception as error:
             log.warning(
-                "[MathUpdater] Valkey unavailable errorType=%s; retrying in %.1fs",
-                type(error).__name__,
+                "[MathUpdater] Valkey unavailable %s; retrying in %.1fs",
+                error_summary(error),
                 settings.valkey_retry_interval_seconds,
             )
             time.sleep(settings.valkey_retry_interval_seconds)
@@ -639,19 +640,20 @@ def _process_ai_description_conversation_ids(
         error: Exception,
     ) -> AiDescriptionWorkResult:
         if _is_non_retryable_ai_description_error(error):
-            log.exception(
-                "[MathUpdater] Non-retryable %s failure for conversationSlugId=%s locale=%s %s",
+            log.error(
+                "[MathUpdater] Non-retryable %s failure for conversationSlugId=%s locale=%s %s %s",
                 _ai_description_claim_kind(claim),
                 claim.conversation_slug_id,
                 claim.locale,
                 _ai_description_claim_target_log(claim),
+                error_summary(error),
             )
             return mark_non_retryable_ai_description_locale_work_item(
                 primary_engine,
                 claim=claim,
                 ai_description_epoch=ai_description_epoch,
                 error_code="ai_description_non_retryable",
-                error_message=str(error),
+                error_message=error_summary(error),
             )
 
         if _is_expected_simulated_retryable_error(error):
@@ -1637,11 +1639,7 @@ def _run_worker(resources: ExitStack) -> None:
             continue
 
         input_prep_started_at = time.perf_counter()
-        live_claims = [
-            claim
-            for claim in active_analysis_claims
-            if not claim.uses_closing_inputs
-        ]
+        live_claims = [claim for claim in active_analysis_claims if not claim.uses_closing_inputs]
         result_inputs_by_conversation_id: dict[int, AnalysisResultInput] = {}
         stored_snapshots: dict[int, StoredInputSnapshot] = {}
         try:
@@ -1870,20 +1868,22 @@ def _run_worker(resources: ExitStack) -> None:
                     claim = future_by_claim[future]
                     try:
                         bundles_by_conversation_id[claim.conversation_id] = future.result()
-                    except RedDwarfContractError:
-                        log.exception(
+                    except RedDwarfContractError as error:
+                        log.error(
                             "[MathUpdater] Red-dwarf contract failure for "
-                            "conversationSlugId=%s conversationId=%d",
+                            "conversationSlugId=%s conversationId=%d %s",
                             claim.conversation_slug_id,
                             claim.conversation_id,
+                            error_summary(error),
                         )
                         non_retryable_failed_claims.append(claim)
-                    except Exception:
-                        log.exception(
+                    except Exception as error:
+                        log.error(
                             "[MathUpdater] Compute failed for "
-                            "conversationSlugId=%s conversationId=%d",
+                            "conversationSlugId=%s conversationId=%d %s",
                             claim.conversation_slug_id,
                             claim.conversation_id,
+                            error_summary(error),
                         )
                         failed_claims.append(claim)
 
@@ -2221,4 +2221,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with worker_boundary():
+        main()

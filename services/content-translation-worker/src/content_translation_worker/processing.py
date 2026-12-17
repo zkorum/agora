@@ -16,6 +16,7 @@ from content_translation_worker.db import (
     prepare_claimed_work,
     publish_translation_bundle,
 )
+from content_translation_worker.generated_diagnostics import error_summary
 from content_translation_worker.generation import generate_translation_bundle
 from content_translation_worker.models import ProcessWorkResult
 from content_translation_worker.translation import NonRetryableTranslationError
@@ -60,9 +61,9 @@ def maintain_translation_lease(
                     )
             except Exception as error:
                 log.warning(
-                    "[Worker] Translation heartbeat stopped work_id=%d errorType=%s",
+                    "[Worker] Translation heartbeat stopped work_id=%d %s",
                     claim.id,
-                    type(error).__name__,
+                    error_summary(error),
                 )
                 lost.set()
                 return
@@ -107,15 +108,15 @@ def process_claimed_work(
         phase = "publish"
         with Session(engine) as session, session.begin():
             return publish_translation_bundle(session, claim=claim, bundle=bundle)
-    except LostContentTranslationWorkLeaseError as error:
-        log.warning("[Worker] %s", error)
+    except LostContentTranslationWorkLeaseError:
+        log.warning("[Worker] Translation lease lost work_id=%d", claim.id)
         return ProcessWorkResult(work_id=claim.id, status="lost_lease")
     except Exception as error:
         log.error(
-            "[Worker] Translation attempt failed work_id=%d phase=%s errorType=%s",
+            "[Worker] Translation attempt failed work_id=%d phase=%s %s",
             claim.id,
             phase,
-            type(error).__name__,
+            error_summary(error),
         )
         try:
             # The failed prepare/publication transaction has already rolled back.

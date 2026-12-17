@@ -1,3 +1,4 @@
+import { reportCleanupFailure } from "./cleanupLogger.js";
 import { isAbsolute } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -42,7 +43,10 @@ async function main() {
         journalId: config.ACCOUNT_DELETION_JOURNAL_ID,
         journalOnly,
       });
-      if (phase === "failed") process.exitCode = 1;
+      if (phase === "failed") {
+        if (process.exitCode !== 1) reportCleanupFailure({ job: "accounts" });
+        process.exitCode = 1;
+      }
       if (phase === "idle" && !expired) return;
     }
     process.exitCode ??= 4;
@@ -53,7 +57,7 @@ async function main() {
 
 try {
   await main();
-} catch {
-  // Driver errors and validation failures can contain personal data.
+} catch (error) {
+  reportCleanupFailure({ job: "accounts", error });
   process.exitCode = 1;
 }

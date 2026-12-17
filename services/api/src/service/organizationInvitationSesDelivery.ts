@@ -8,6 +8,7 @@ import {
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import {
     organizationInvitationEmailAttemptTable as attempt,
     organizationInvitationEmailFeedbackTable as feedback,
@@ -69,19 +70,27 @@ function requireInvitationAccount(accountId: string): RuntimeExtension {
                             : provider;
                     if (credentials?.accountId === accountId)
                         return credentials;
-                } catch {
-                    // Credential lookup failed before SES could accept a message.
+                } catch (cause) {
+                    throw new InvitationCredentialsError(
+                        "Invitation workload credentials unavailable",
+                        { cause },
+                    );
                 }
-                throw new Error("Invitation workload credentials unavailable", {
-                    cause: "invitation_credentials_unavailable",
-                });
+                throw new InvitationCredentialsError(
+                    "Invitation workload account mismatch",
+                );
             });
         },
     };
 }
 
+class InvitationCredentialsError extends Error {
+    override name = "CredentialsProviderError";
+}
+
 export function createOrganizationInvitationSesSender(
     settings: OrganizationInvitationSesSettings,
+    onFailure?: (error: unknown) => void,
 ) {
     const region = settings.ORGANIZATION_INVITATION_SES_REGION;
     const accountId = settings.ORGANIZATION_INVITATION_SES_ACCOUNT_ID;
@@ -117,10 +126,20 @@ export function createOrganizationInvitationSesSender(
             );
             return result.MessageId === undefined ? "unknown" : "accepted";
         } catch (error) {
-            if (
-                error instanceof Error &&
-                error.cause === "invitation_credentials_unavailable"
-            )
+            onFailure?.(
+                identifyFailure({
+                    error,
+                    dependency: "ses",
+                    region,
+                    purpose: "invitation",
+                    contentMode: "simple",
+                    operation:
+                        error instanceof InvitationCredentialsError
+                            ? "ResolveCredentials"
+                            : "SendEmail",
+                }),
+            );
+            if (error instanceof InvitationCredentialsError)
                 return "provider_blocked";
             switch (error instanceof Error ? error.name : undefined) {
                 case "TooManyRequestsException":
@@ -175,7 +194,7 @@ export async function dispatchOrganizationInvitation({
     settings: OrganizationInvitationSesSettings;
     isPaused: () => boolean;
     send: SendInvitation;
-}): Promise<SendOutcome | "idle" | "skipped" | "superseded"> {
+}): Promise<SendOutcome | "idle" | "skipped" | "superseded" | "exhausted"> {
     if (isPaused()) return "idle";
     const primary = getPrimaryDatabase(db);
     const claim = await claimOrganizationInvitationEmail({
@@ -289,5 +308,8 @@ export async function dispatchOrganizationInvitation({
                 outcome === "accepted" ? sql`clock_timestamp()` : undefined,
         })
         .where(ownsClaim);
-    return result.count ? outcome : "superseded";
+    if (!result.count) return "superseded";
+    return outcome === "retryable" && job.attempts + 1 >= maxAttempts
+        ? "exhausted"
+        : outcome;
 }

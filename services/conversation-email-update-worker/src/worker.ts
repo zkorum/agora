@@ -1,4 +1,5 @@
 import type { BaseLogger } from "pino";
+import { decideRetryState } from "./retry.js";
 import { resolveDeliveryLinks } from "./deliveryLinks.js";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { setTimeout } from "node:timers/promises";
@@ -159,7 +160,11 @@ function tickHadFailure(counts: TickCounts): boolean {
 }
 
 function providerError(result: ProviderFailure) {
-    return normalizeProviderError({ code: result.code, outcome: result.kind });
+    return normalizeProviderError({
+        code: result.code,
+        outcome: result.kind,
+        exception: result.exception,
+    });
 }
 
 async function sendOnce({
@@ -171,10 +176,11 @@ async function sendOnce({
 }): Promise<ProviderResult> {
     try {
         return await provider.send(message);
-    } catch {
+    } catch (error) {
         // An unexpected exception cannot prove that the provider did not send.
         return {
             kind: "unknown",
+            exception: normalizeError(error).diagnostics.error,
             code: "UnknownProviderError",
             details: "Provider did not return a send outcome",
         };
@@ -570,10 +576,18 @@ export function createConversationEmailUpdateWorker({
         if (result.kind === "provider_accepted") {
             onProviderAccepted();
         } else {
+            const retry = decideRetryState({
+                outcome: result.kind,
+                attemptNumber: authorized.attemptNumber,
+            });
             emit({
                 level: "warn",
                 event: {
                     event: "recipient_provider_outcome",
+                    attemptNumber: authorized.attemptNumber,
+                    retryDecision: retry.kind,
+                    retryDelayMs:
+                        retry.kind === "retry_wait" ? retry.delayMs : undefined,
                     outcome: result.kind,
                     attemptId: authorized.attemptPublicId,
                     recipientKind,
@@ -598,15 +612,19 @@ export function createConversationEmailUpdateWorker({
         });
     };
 
-    const processSns = async (
-        item: ClaimedSnsInboxItem,
-    ): Promise<{
+    const processSns = async ({
+        item,
+        onApplied,
+    }: {
+        item: ClaimedSnsInboxItem;
+        onApplied: Parameters<typeof applySnsInboxItem>[0]["onApplied"];
+    }): Promise<{
         outcome: SnsInboxItemOutcome;
         processingError: boolean;
     }> => {
         try {
             return {
-                outcome: await applySnsInboxItem({ db, item }),
+                outcome: await applySnsInboxItem({ db, item, onApplied }),
                 processingError: false,
             };
         } catch (error: unknown) {
@@ -759,11 +777,40 @@ export function createConversationEmailUpdateWorker({
             leaseSeconds: config.leaseSeconds,
         });
         counts.snsClaimed = snsItems.length;
+        const feedback = {
+            snsDelivered: 0,
+            snsBounced: 0,
+            snsComplaints: 0,
+            snsDelayed: 0,
+            snsRejected: 0,
+        };
         await runWithConcurrency({
             items: snsItems,
             concurrency: config.concurrency,
             process: async (item) => {
-                const result = await processSns(item);
+                const result = await processSns({
+                    item,
+                    onApplied(kind) {
+                        switch (kind) {
+                            case "Delivery":
+                                feedback.snsDelivered++;
+                                break;
+                            case "Bounce":
+                                feedback.snsBounced++;
+                                break;
+                            case "Complaint":
+                                feedback.snsComplaints++;
+                                break;
+                            case "DeliveryDelay":
+                                feedback.snsDelayed++;
+                                break;
+                            case "Reject":
+                            case "Rendering Failure":
+                                feedback.snsRejected++;
+                                break;
+                        }
+                    },
+                });
                 if (result.processingError) counts.snsProcessingErrors += 1;
                 switch (result.outcome) {
                     case "applied":
@@ -796,6 +843,11 @@ export function createConversationEmailUpdateWorker({
                     event: "sns_batch",
                     outcome,
                     counts: {
+                        ...Object.fromEntries(
+                            Object.entries(feedback).filter(
+                                ([, count]) => count > 0,
+                            ),
+                        ),
                         snsClaimed: counts.snsClaimed,
                         snsApplied: counts.snsApplied,
                         snsRetryWait: counts.snsRetryWait,

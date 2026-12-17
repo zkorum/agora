@@ -1,8 +1,9 @@
+import "../shared-backend/processFailure.js";
 import { statSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import {
     config,
-    log,
+    log as appLog,
     organizationInvitationSesSettings,
     server,
 } from "../app.js";
@@ -18,13 +19,25 @@ import {
     dispatchOrganizationInvitation,
 } from "../service/organizationInvitationSesDelivery.js";
 
+const log = appLog.child({ service: "organization-invitation-email-worker" });
+
 async function run(): Promise<void> {
     const settings = organizationInvitationSesSettings;
     if (!settings)
         throw new Error(
             "SES mode is required to run the organization invitation email worker",
         );
-    const provider = createOrganizationInvitationSesSender(settings);
+    const provider = createOrganizationInvitationSesSender(
+        settings,
+        (error) => {
+            logApiError({
+                logger: log,
+                level: "warn",
+                event: { event: "dependency_failed" },
+                error,
+            });
+        },
+    );
     const shutdown = new AbortController();
     const isStopping = () => shutdown.signal.aborted;
     const stop = () => {
@@ -75,12 +88,28 @@ async function run(): Promise<void> {
                         (await applyNextOrganizationInvitationFeedback(db))
                     )
                         feedbackApplied += 1;
+                    if (feedbackApplied > 0)
+                        log.info(
+                            {
+                                event: "feedback_applied",
+                                count: feedbackApplied,
+                            },
+                            "Invitation feedback applied",
+                        );
                     if (feedbackApplied === 50) continue;
 
                     const paused = isPaused();
                     if (paused !== wasPaused) {
                         if (paused)
                             log.info(
+                                {
+                                    pauseReason:
+                                        config.ORGANIZATION_INVITATION_EMAIL_KILL_SWITCH
+                                            ? "kill_switch"
+                                            : Date.now() < providerPausedUntil
+                                              ? "provider_backoff"
+                                              : "pause_file",
+                                },
                                 "Organization invitation email dispatch paused",
                             );
                         else
@@ -95,6 +124,20 @@ async function run(): Promise<void> {
                         isPaused,
                         send: provider.send,
                     });
+                    if (
+                        outcome !== "idle" &&
+                        outcome !== "skipped" &&
+                        outcome !== "superseded"
+                    ) {
+                        log[outcome === "accepted" ? "info" : "warn"](
+                            {
+                                event: "invitation_dispatch",
+                                deliveryOutcome: outcome,
+                                provider: "ses",
+                            },
+                            "Invitation dispatch outcome",
+                        );
+                    }
                     if (outcome === "provider_blocked") {
                         providerPausedUntil = Date.now() + 5 * 60_000;
                         log.warn(
@@ -131,11 +174,12 @@ async function run(): Promise<void> {
 
 try {
     await run();
+    log.info({ event: "worker_stopped" }, "Worker stopped");
 } catch (error) {
     logApiError({
         logger: log,
         level: "error",
-        event: { event: "application_error" },
+        event: { event: "worker_failed" },
         error,
     });
     process.exitCode = 1;

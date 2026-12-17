@@ -450,16 +450,16 @@ def failed(
     job: Job,
     retryable: bool,
     reason: ExportFailureReasonEnum = ExportFailureReasonEnum.processing_error,
-) -> None:
+) -> Literal["lease_lost", "exhausted", "terminal", "retry"]:
     with Session(engine) as session, session.begin():
         if (
             session.scalar(select(Generation.id).where(lease_matches(job)).with_for_update())
             is None
         ):
-            return
+            return "lease_lost"
         if not retryable or job.attempt >= MAX_ATTEMPTS:
             finish_failure(session, job=job, reason=reason)
-            return
+            return "exhausted" if retryable else "terminal"
         backoff = timedelta(seconds=5 * 2 ** (job.attempt - 1))
         session.execute(
             update(Generation)
@@ -472,6 +472,7 @@ def failed(
                 updated_at=func.now(),
             )
         )
+        return "retry"
 
 
 def publish(engine: Engine, *, job: Job, key: str, size: int, filename: str) -> None:

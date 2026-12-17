@@ -2,6 +2,7 @@ import { Script } from "@valkey/valkey-glide";
 import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { config, log, turnstileConfig } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
+import { identifyFailure } from "@/shared-backend/dependencyDiagnostics.js";
 import { createBudgetedSeedSource } from "@/service/seedSuggestionBudget.js";
 import { createSeedSuggestionService } from "@/service/seedSuggestionService.js";
 import { isCurrentOrganizationMember } from "@/service/authUtil.js";
@@ -71,7 +72,11 @@ export async function loadGoogleCredentials() {
             log.info("[API] Google Cloud Translation initialized successfully");
         } catch (error) {
             log.error(
-                error,
+                identifyFailure({
+                    error,
+                    dependency: "google-cloud",
+                    operation: "LoadCredentials",
+                }),
                 "[API] Failed to initialize Google Cloud Translation - translations will be disabled",
             );
             // Continue without translations - this is not a fatal error
@@ -105,7 +110,14 @@ export async function configureSeedSuggestions({
         try {
             await seedSuggestionClient.config.credentials();
         } catch (error) {
-            logProviderError(error);
+            logProviderError(
+                identifyFailure({
+                    error,
+                    dependency: "bedrock-runtime",
+                    operation: "ResolveCredentials",
+                    region: config.AI_SUGGESTIONS_BEDROCK_REGION,
+                }),
+            );
             seedSuggestionClient.destroy();
             throw new Error(
                 "Enabled AI suggestions require resolvable AWS credentials",

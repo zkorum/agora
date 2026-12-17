@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { dependencyCall } from "@/shared-backend/dependencyDiagnostics.js";
 import {
     asc,
     and,
@@ -93,13 +94,24 @@ export function createOrganizationInvitationFeedbackIngress({
             const envelope = parsed.data;
             if (
                 envelope.TopicArn !==
-                    settings.ORGANIZATION_INVITATION_SNS_TOPIC_ARN ||
-                !(await verifySignature({ envelope }))
+                settings.ORGANIZATION_INVITATION_SNS_TOPIC_ARN
             ) {
                 throw httpErrors.forbidden(
                     "Unverified invitation SNS notification",
                 );
             }
+            await dependencyCall({
+                dependency: "sns",
+                operation: "VerifySignature",
+                purpose: "invitation",
+                run: async () => {
+                    if (!(await verifySignature({ envelope }))) {
+                        throw httpErrors.forbidden(
+                            "Unverified invitation SNS notification",
+                        );
+                    }
+                },
+            });
             if (envelope.Type === "SubscriptionConfirmation") {
                 const url = parseValidSnsSubscriptionUrl({
                     value: envelope.SubscribeURL,

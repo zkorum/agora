@@ -219,6 +219,5 @@ def html_to_counted_text(value: str) -> str:
         log.warning(
             "HTML-to-text conversion failed; using best-effort text (HTML length: %d)",
             len(value),
-            exc_info=True,
         )
         return convert_html_to_counted_text_fallback(value)

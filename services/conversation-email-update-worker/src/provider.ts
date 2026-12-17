@@ -4,19 +4,25 @@ import {
     type SendEmailCommandOutput,
 } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
+import { identifyFailure } from "./shared-backend/dependencyDiagnostics.js";
+import {
+    createLogErrorProjector,
+    type LogError,
+} from "./shared-backend/logPrivacy.js";
 import { removeNonDisplayControlCharacters } from "@/shared/shared.js";
 
-const providerErrorSchema = z
-    .object({
-        name: z.string(),
-        message: z.string().optional(),
-        $metadata: z
-            .object({
-                httpStatusCode: z.number().int().optional(),
-            })
-            .optional(),
-    })
-    .loose();
+const projectError = createLogErrorProjector({
+    sourceRoot: new URL("./", import.meta.url),
+});
+// Keep the original rejection shape check: a malformed response must not
+// become eligible for an automatic resend just because its name matches.
+const providerErrorSchema = z.object({
+    name: z.string(),
+    message: z.string().optional(),
+    $metadata: z
+        .object({ httpStatusCode: z.number().int().optional() })
+        .optional(),
+});
 
 const explicitRetryableErrors = new Set([
     "ThrottlingException",
@@ -32,22 +38,12 @@ const explicitPermanentErrors = new Set([
     "SendingPausedException",
 ]);
 
-export type ProviderFailure =
-    | {
-          kind: "retryable_rejected";
-          code: string;
-          details: string;
-      }
-    | {
-          kind: "permanent_rejected";
-          code: string;
-          details: string;
-      }
-    | {
-          kind: "unknown";
-          code: string;
-          details: string;
-      };
+export interface ProviderFailure {
+    kind: "retryable_rejected" | "permanent_rejected" | "unknown";
+    code: string;
+    details: string;
+    exception?: LogError;
+}
 
 export type ProviderResult =
     { kind: "provider_accepted"; messageId: string } | ProviderFailure;
@@ -128,32 +124,23 @@ function isSafeProviderSubject(subject: string): boolean {
     );
 }
 
-function toErrorDetails(error: unknown): { code: string; details: string } {
-    const parsed = providerErrorSchema.safeParse(error);
-    if (!parsed.success) {
-        return { code: "UnknownProviderError", details: "Unknown SES outcome" };
-    }
-    return {
-        code: parsed.data.name,
-        details: parsed.data.message ?? parsed.data.name,
-    };
-}
-
 export function classifyProviderError(error: unknown): ProviderFailure {
     const parsed = providerErrorSchema.safeParse(error);
-    const { code, details } = toErrorDetails(error);
-    if (!parsed.success) return { kind: "unknown", code, details };
-
-    if (explicitRetryableErrors.has(parsed.data.name)) {
-        return { kind: "retryable_rejected", code, details };
-    }
-    if (explicitPermanentErrors.has(parsed.data.name)) {
-        return { kind: "permanent_rejected", code, details };
-    }
+    const exception = projectError(error);
+    // These fields also become durable retry details. Never persist the SES
+    // message, which can include the recipient or a workload ARN.
+    const code =
+        exception.awsCode ??
+        (exception.type === "Error" ? "UnknownProviderError" : exception.type);
+    const failure = { exception, code, details: code };
+    if (parsed.success && explicitRetryableErrors.has(parsed.data.name))
+        return { kind: "retryable_rejected", ...failure };
+    if (parsed.success && explicitPermanentErrors.has(parsed.data.name))
+        return { kind: "permanent_rejected", ...failure };
 
     // A timeout, transport failure, or SES 5xx can occur after SES accepted the
     // request. Retrying those outcomes would knowingly risk duplicate mail.
-    return { kind: "unknown", code, details };
+    return { kind: "unknown", ...failure };
 }
 
 export function createConversationEmailProvider({
@@ -247,7 +234,16 @@ export function createConversationEmailProvider({
                     messageId: response.MessageId,
                 };
             } catch (error: unknown) {
-                return classifyProviderError(error);
+                return classifyProviderError(
+                    identifyFailure({
+                        error,
+                        dependency: "ses",
+                        operation: "SendEmail",
+                        region,
+                        purpose: "conversation_update",
+                        contentMode: "simple",
+                    }),
+                );
             }
         },
     };
