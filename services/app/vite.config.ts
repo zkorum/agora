@@ -29,7 +29,13 @@ export default defineConfig({
   },
   resolve: {
     // Netlify installs this app's dependencies, not the sibling shared package.
-    dedupe: ["html-to-text", "libphonenumber-js", "sanitize-html", "zod"],
+    dedupe: [
+      "html-to-text",
+      "libphonenumber-js",
+      "sanitize-html",
+      "uint8arrays",
+      "zod",
+    ],
   },
   plugins: [
     {
