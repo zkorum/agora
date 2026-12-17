@@ -2,6 +2,7 @@
   import { createQuery } from "@tanstack/svelte-query";
 
   import { mappingReportOptions } from "#lib/api/mapping-report.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -103,16 +104,16 @@
   }
 </script>
 
-{#if failed || access.isError}
+{#if failed || showReadRetry(access)}
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p role="alert">{m.participant_conversation_load_error()}</p>
     <Button
       variant="neutral"
       size="control"
-      disabled={access.isFetching}
-      onclick={() => {
+      loading={access.isFetching}
+      onclick={async () => {
+        await access.refetch();
         failed = false;
-        void access.refetch();
       }}>{m.auth_retry()}</Button
     >
   </div>

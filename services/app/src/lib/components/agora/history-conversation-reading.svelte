@@ -2,6 +2,7 @@
   import { createQuery } from "@tanstack/svelte-query";
 
   import { conversationPageQueryOptions } from "#lib/api/conversation-page-query.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
@@ -67,11 +68,11 @@
   {refresh}
   {renderText}
 />
-{#if query.isError}
+{#if showReadRetry(query)}
   <Button
     class="relative z-1"
     variant="quiet"
-    aria-busy={query.isFetching}
+    loading={query.isFetching}
     onclick={refresh}>{m.auth_retry()}</Button
   >
 {/if}

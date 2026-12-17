@@ -21,6 +21,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { ballotTiming, confirmWrite } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -31,6 +32,7 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import type { QvItemReading } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
@@ -222,6 +224,8 @@
       session.client
     ),
   }));
+  const retryBallot = $derived(showReadRetry(query));
+  const retryWithdrawal = $derived(locked && showReadRetry(withdrawal));
   const epoch = $derived(
     closed && withdrawal.data?.available && !withdrawal.isError
       ? withdrawal.data.closeEpoch
@@ -505,15 +509,14 @@
       ? undefined
       : { kind: "qv", open: !locked, participantCount }}
   />
-  {#if query.isError || (locked && withdrawal.isError) || unavailable}
+  {#if retryBallot || retryWithdrawal || unavailable}
     <p role="status"
       >{unavailable
         ? m.participant_qv_unavailable()
         : m.project_create_workspace_error()}
       <Button
         variant="neutral"
-        loading={query.isFetching ||
-          (withdrawal.isError && withdrawal.isFetching)}
+        loading={query.isFetching || (retryWithdrawal && withdrawal.isFetching)}
         onclick={() => {
           void query.refetch();
           if (withdrawal.isError) void withdrawal.refetch();
@@ -568,10 +571,7 @@
           role="status"
           class="inline-flex items-center gap-2 text-sm text-ink-light"
         >
-          <span
-            class="icon-[lucide--loader-circle] animate-spin"
-            aria-hidden="true"
-          ></span>
+          <Spinner />
           <span class={{ "sr-only": !slow && !checking }}
             >{checking
               ? m.participant_qv_checking()
@@ -670,7 +670,7 @@
     {/key}
   {:else if session.identityStatus === "unavailable"}
     <p role="status">{m.auth_session_error()}</p>
-  {:else if !query.isError}
+  {:else if !retryBallot}
     <ActivitySkeleton view="ballot" />
   {/if}
 </div>

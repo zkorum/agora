@@ -17,7 +17,10 @@
     publicGatheringResponsesKey,
   } from "#lib/api/gathering-participant-read.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { page } from "$app/state";
@@ -30,7 +33,7 @@
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
-  import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import ActivitySurveyReport from "./activity-survey-report.svelte";
@@ -163,6 +166,7 @@
       ? own.data
       : undefined,
   );
+  const retryPersonal = $derived(!!viewerId && showReadRetry(own));
   async function refresh(withdrawn = false) {
     const slug = conversationSlugId;
     const userId = viewerId;
@@ -220,21 +224,20 @@
     [&_:is(input,textarea,button)]:scroll-mt-[calc(var(--analysis-sticky-top)+0.5rem)]
   "
 >
-  {#if query.isError}
-    <p role="status">{m.participant_conversation_load_error()}</p>
-    <Button
-      variant="neutral"
+  {#if showReadRetry(query)}
+    <ReadRetry
+      message={m.participant_conversation_load_error()}
       loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.auth_retry()}</Button
-    >
+      retry={() => void query.refetch()}
+    />
   {/if}
   {#if report}
-    {#if own.isError && (!activeSection || activeSection === "own")}
-      <Button
-        variant="neutral"
+    {#if retryPersonal && (!activeSection || activeSection === "own")}
+      <ReadRetry
+        message={m.participant_conversation_load_error()}
         loading={own.isFetching}
-        onclick={() => void own.refetch()}>{m.auth_retry()}</Button
-      >
+        retry={() => void own.refetch()}
+      />
     {/if}
     <div hidden={!!activeSection}>
       {#key conversationSlugId}
@@ -245,6 +248,7 @@
           {locale}
           {approvalRequired}
           {personal}
+          {retryPersonal}
           closed={closed || report.isClosed}
           format={fields}
           allowNewResponses={report.allowNewResponses}
@@ -286,7 +290,10 @@
               <p role="status">{m.auth_session_error()}</p>
             {:else if personal !== undefined || (!viewerId && session.identityStatus === "ready")}
               <p>{m.participant_gather_no_response()}</p>
-            {:else if !own.isError}
+            {:else if !retryPersonal}
+              <span role="status" class="sr-only"
+                >{m.participant_conversation_loading()}</span
+              >
               <Skeleton class="h-24 w-full rounded-xl" />
             {/if}
           </AnalysisReportSection>
@@ -320,7 +327,7 @@
         {/if}
       </AnalysisReportLayout>
     {/if}
-  {:else if !query.isError}
+  {:else if !showReadRetry(query)}
     <ActivitySkeleton view={activeSection ? "analysis" : "form"} />
   {/if}
 </div>

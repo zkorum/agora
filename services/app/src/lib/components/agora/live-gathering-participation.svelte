@@ -26,6 +26,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import {
     boundedBallotRequest,
@@ -56,6 +57,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import Popover from "$ui/shared/popover.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
@@ -78,6 +80,7 @@
     approvalRequired,
     format,
     personal,
+    retryPersonal,
     allowNewResponses,
     isAmendment,
     browseHref,
@@ -91,6 +94,7 @@
     approvalRequired: boolean;
     format: GatheringResponseFormat;
     personal: State | undefined;
+    retryPersonal: boolean;
     allowNewResponses: boolean;
     isAmendment: boolean;
     browseHref: string;
@@ -110,7 +114,7 @@
     return {
       queryKey: ["gathering-review", viewerId, slug],
       // The review can finish while the form is still waiting for the
-      // personal response and has only observed reviews.isError.
+      // personal response and has only observed the review's status.
       notifyOnChangeProps: "all",
       queryFn:
         client && viewerId
@@ -681,16 +685,17 @@
   </Popover>
 {/snippet}
 
-{#if viewerId && reviews.isError}
-  <p role="status">{m.participant_conversation_load_error()}</p>
-  <Button
-    variant="neutral"
+{#if viewerId && showReadRetry(reviews)}
+  <ReadRetry
+    message={m.participant_conversation_load_error()}
     loading={reviews.isFetching}
-    onclick={() => void reviews.refetch()}>{m.auth_retry()}</Button
-  >
+    retry={() => void reviews.refetch()}
+  />
 {/if}
 {#if session.identityStatus === "checking" || (viewerId && (!personal || !reviews.data))}
-  {#if !reviews.isError}<ActivitySkeleton view="form" />{/if}
+  {#if !retryPersonal && !showReadRetry(reviews)}<ActivitySkeleton
+      view="form"
+    />{/if}
 {:else if session.identityStatus === "unavailable" && !form.uncertain}
   <!-- A first guest save can still need its signed outcome check. -->
   <p role="status">{m.auth_session_error()}</p>

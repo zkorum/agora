@@ -3,7 +3,7 @@
   import { onDestroy } from "svelte";
 
   import { refreshReaderLanguages } from "#lib/api/activity-report-cache.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import {
@@ -13,6 +13,7 @@
   import { displayLanguageCode } from "$logic/shared/display-language.js";
   import Button from "$ui/shared/button.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
 
   import type { SupportedSpokenLanguageCodes } from "../../../../../shared/src/languages.js";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
@@ -50,6 +51,7 @@
   });
   let edits = $state<SupportedSpokenLanguageCodes[]>();
   const selection = $derived(edits ?? [...(current.data ?? [])]);
+  const showRetry = $derived(showReadRetry(current));
   const changed = $derived(
     edits !== undefined &&
       (edits.length !== current.data?.length ||
@@ -116,7 +118,8 @@
       <Button
         variant="solid"
         size="control"
-        disabled={saving || !selection.length}
+        disabled={!selection.length}
+        loading={saving}
         onclick={save}>{m.conversation_settings_save()}</Button
       >
     </div>
@@ -131,13 +134,15 @@
     </p>
   {/if}
 {/if}
-{#if current.isError || status === "failed"}
+{#if showRetry || status === "failed"}
   <p role="alert">{m.auth_request_error()}</p>
-  {#if current.isError}<Button
+  {#if showRetry}<Button
       variant="neutral"
       size="control"
+      loading={current.isFetching}
+      disabled={saving}
       onclick={() => void current.refetch()}>{m.auth_retry()}</Button
     >{/if}
 {:else if current.isPending}
-  <p role="status">{m.selector_loading()}</p>
+  <LoadingStatus label={m.selector_loading()} />
 {/if}

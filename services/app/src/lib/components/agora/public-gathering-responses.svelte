@@ -7,12 +7,15 @@
     publicGatheringRefreshInterval,
     publicGatheringResponsesOptions,
   } from "#lib/api/gathering-participant-read.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
-  import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import GatheringAnalysisView from "./gathering-analysis-view.svelte";
   import { provideReportTranslations } from "./report-translations.svelte.js";
@@ -44,6 +47,7 @@
     predicate: (cached) => cached.isStaleByTime(publicGatheringRefreshInterval),
   });
   const query = createInfiniteQuery(() => options);
+  const showRetry = $derived(showReadRetry(query));
   async function request(count: number) {
     requiredCount = count;
     if (query.data?.hasMore && count > query.data.responses.length) {
@@ -53,12 +57,12 @@
   }
 </script>
 
-{#if query.isError}
-  <Button
-    variant="neutral"
-    disabled={query.isFetching}
-    onclick={() => void query.refetch()}>{m.auth_retry()}</Button
-  >
+{#if showRetry}
+  <ReadRetry
+    message={m.participant_conversation_load_error()}
+    loading={query.isFetching}
+    retry={() => void query.refetch()}
+  />
 {/if}
 {#if query.data && (!query.isError || isTransientReadFailure(query.error))}
   <GatheringAnalysisView
@@ -75,7 +79,7 @@
     {headingId}
     emptyDescription={m.gathering_moderation_no_participant_responses()}
   />
-{:else if !query.isError}
+{:else if !showRetry}
   <AnalysisReportSection {headingId} title={m.gathering_analysis_all()}>
     <ActivitySkeleton view="analysis" />
   </AnalysisReportSection>

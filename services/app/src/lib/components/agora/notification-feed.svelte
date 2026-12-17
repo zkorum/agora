@@ -9,7 +9,6 @@
   import NotificationItem from "$ui/agora/notification-item.svelte";
   import Button from "$ui/shared/button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
   import { showStatusToast } from "$ui/shared/toast.js";
 
   import NotificationExportDialog from "./notification-export-dialog.svelte";
@@ -234,7 +233,7 @@
         <Button
           size="control"
           variant="neutral"
-          aria-disabled={inbox.loadingMore}
+          loading={inbox.loadingMore}
           aria-live="polite"
           aria-describedby={inbox.loadMoreError
             ? `${instance}-older`
@@ -242,7 +241,7 @@
           onclick={loadManually}
         >
           {#if inbox.loadingMore}
-            <Spinner />{m.notification_loading()}
+            {m.notification_loading()}
           {:else if inbox.loadMoreError}
             {m.auth_retry()}
           {:else}

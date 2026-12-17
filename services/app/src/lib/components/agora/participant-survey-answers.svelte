@@ -9,7 +9,10 @@
     postApiV1ConversationParticipantSurveyWithdrawStatus,
   } from "#lib/api/generated/sdk.gen.js";
   import { participationSurveyOptions } from "#lib/api/participation-onboarding.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import {
     boundedBallotRequest,
     confirmWrite,
@@ -297,10 +300,10 @@
   {/if}
 {/snippet}
 
-{#if (query.isError && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
+{#if (showReadRetry(query) && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
   <Button
     variant="neutral"
-    disabled={query.isFetching}
+    loading={query.isFetching}
     onclick={() => void query.refetch()}>{m.auth_retry()}</Button
   >
 {/if}
