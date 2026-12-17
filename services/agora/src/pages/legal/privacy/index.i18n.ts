@@ -41,13 +41,12 @@ export interface PrivacyPolicyContent {
     title: string;
     statement: string;
     viewEnglish: string;
-    returnToTranslation: string;
+    viewTranslation: string;
   };
   nodes: readonly PrivacyPolicyNode[];
 }
 
 export const privacyPolicyContent = {
-  // Multilingual review draft: legal-basis and operational checks remain publication gates.
   en: {
     title: "Privacy Policy",
     automatedTranslationNotice: {
@@ -55,7 +54,7 @@ export const privacyPolicyContent = {
       statement:
         "This privacy policy has been translated automatically. The English version is the only authoritative version and exclusively prevails in the event of any discrepancy.",
       viewEnglish: "View authoritative English version",
-      returnToTranslation: "Return to translated version",
+      viewTranslation: "View translation",
     },
     nodes: [
       {
@@ -1439,7 +1438,7 @@ export const privacyPolicyContent = {
       statement:
         "Diese Datenschutzerklärung wurde automatisch übersetzt. Die englische Version ist die einzige maßgebliche Version und hat im Falle von Unstimmigkeiten Vorrang.",
       viewEnglish: "Verbindliche englische Fassung ansehen",
-      returnToTranslation: "Zur Übersetzung zurückkehren",
+      viewTranslation: "Übersetzung anzeigen",
     },
     nodes: [
       {
@@ -2865,7 +2864,7 @@ export const privacyPolicyContent = {
       statement:
         "इस गोपनीयता नीति का स्वचालित रूप से अनुवाद किया गया है। अंग्रेजी संस्करण ही एकमात्र आधिकारिक संस्करण है और किसी भी विसंगति की स्थिति में मान्य होगा।",
       viewEnglish: "प्रामाणिक अंग्रेज़ी संस्करण देखें",
-      returnToTranslation: "अनुवाद पर वापस जाएँ",
+      viewTranslation: "अनुवाद देखें",
     },
     nodes: [
       {
@@ -4253,7 +4252,7 @@ export const privacyPolicyContent = {
       statement:
         "تُرجمت سياسة الخصوصية هذه آليًا. النسخة الإنجليزية هي النسخة المعتمدة الوحيدة، ولها وحدها الأولوية في حال وجود أي اختلاف.",
       viewEnglish: "عرض النسخة الإنجليزية المعتمدة",
-      returnToTranslation: "العودة إلى النسخة المترجمة",
+      viewTranslation: "عرض الترجمة",
     },
     nodes: [
       {
@@ -5627,7 +5626,7 @@ export const privacyPolicyContent = {
       statement:
         "Esta política de privacidad se ha traducido automáticamente. La versión en inglés es la única versión autorizada y prevalece exclusivamente en caso de discrepancia.",
       viewEnglish: "Ver la versión autorizada en inglés",
-      returnToTranslation: "Volver a la versión traducida",
+      viewTranslation: "Ver traducción",
     },
     nodes: [
       {
@@ -7056,7 +7055,7 @@ export const privacyPolicyContent = {
       statement:
         "این سیاست حریم خصوصی به‌صورت خودکار ترجمه شده است. نسخهٔ انگلیسی تنها نسخهٔ معتبر است و در صورت هرگونه مغایرت، منحصراً همان نسخه ملاک خواهد بود.",
       viewEnglish: "مشاهدهٔ نسخهٔ انگلیسی معتبر",
-      returnToTranslation: "بازگشت به نسخهٔ ترجمه‌شده",
+      viewTranslation: "مشاهدهٔ ترجمه",
     },
     nodes: [
       {
@@ -8441,7 +8440,7 @@ export const privacyPolicyContent = {
       statement:
         "La présente politique de confidentialité a été traduite automatiquement. Seule la version anglaise fait foi et elle prévaut exclusivement en cas de divergence.",
       viewEnglish: "Consulter la version anglaise faisant foi",
-      returnToTranslation: "Revenir à la version traduite",
+      viewTranslation: "Voir la traduction",
     },
     nodes: [
       {
@@ -9882,7 +9881,7 @@ export const privacyPolicyContent = {
       statement:
         "מדיניות פרטיות זו תורגמה באופן אוטומטי. הנוסח באנגלית הוא הנוסח המחייב היחיד, והוא בלבד גובר במקרה של אי־התאמה כלשהי.",
       viewEnglish: "הצגת הנוסח המחייב באנגלית",
-      returnToTranslation: "חזרה לנוסח המתורגם",
+      viewTranslation: "הצגת התרגום",
     },
     nodes: [
       {
@@ -11257,7 +11256,7 @@ export const privacyPolicyContent = {
       statement:
         "本プライバシーポリシーは自動翻訳されたものです。英語版のみが正文であり、相違がある場合には英語版のみが優先して適用されます。",
       viewEnglish: "正文である英語版を表示",
-      returnToTranslation: "翻訳版に戻る",
+      viewTranslation: "翻訳を表示",
     },
     nodes: [
       {
@@ -12642,7 +12641,7 @@ export const privacyPolicyContent = {
       statement:
         "Бул купуялык саясаты автоматтык түрдө которулган. Англис тилиндеги нуска гана расмий күчкө ээ жана кандайдыр бир айырмачылык болсо, ошол нуска гана артыкчылыкка ээ болот.",
       viewEnglish: "Расмий англис тилиндеги нусканы көрүү",
-      returnToTranslation: "Которулган нускага кайтуу",
+      viewTranslation: "Котормону көрүү",
     },
     nodes: [
       {
@@ -14050,7 +14049,7 @@ export const privacyPolicyContent = {
       statement:
         "Настоящая политика конфиденциальности переведена автоматически. Единственной юридически определяющей версией является английская версия; в случае любых расхождений преимущественную силу имеет исключительно она.",
       viewEnglish: "Открыть юридически определяющую английскую версию",
-      returnToTranslation: "Вернуться к переведённой версии",
+      viewTranslation: "Показать перевод",
     },
     nodes: [
       {
@@ -15456,7 +15455,7 @@ export const privacyPolicyContent = {
       statement:
         "本隐私政策由自动翻译生成。英文版本是唯一具有权威效力的版本；如有任何差异，仅以英文版本为准。",
       viewEnglish: "查看具有权威效力的英文版本",
-      returnToTranslation: "返回译文版本",
+      viewTranslation: "查看译文",
     },
     nodes: [
       {
@@ -16803,7 +16802,7 @@ export const privacyPolicyContent = {
       statement:
         "本隱私權政策係以自動翻譯產生。英文版本為唯一具有權威效力的版本；如有任何差異，一律以英文版本為準。",
       viewEnglish: "查看具權威效力的英文版本",
-      returnToTranslation: "返回翻譯版本",
+      viewTranslation: "查看譯文",
     },
     nodes: [
       {

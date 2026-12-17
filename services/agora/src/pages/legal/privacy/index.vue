@@ -4,31 +4,35 @@
       <StandardMenuBar :title="renderedContent.title" :center-content="true" />
     </Teleport>
 
-    <aside
+    <div
       v-if="hasAutomatedTranslation"
-      class="translation-notice"
+      class="translation-options"
+      :class="{ 'translation-notice': !isViewingAuthoritativeEnglish }"
       :lang="selectedDisplayLanguage"
-      aria-labelledby="privacy-translation-notice-title"
     >
-      <h2
-        id="privacy-translation-notice-title"
-        class="translation-notice__title"
+      <aside
+        v-if="!isViewingAuthoritativeEnglish"
+        aria-labelledby="privacy-translation-notice-title"
       >
-        {{ selectedContent.automatedTranslationNotice.title }}
-      </h2>
-      <p class="translation-notice__statement">
-        {{ selectedContent.automatedTranslationNotice.statement }}
-      </p>
+        <h2
+          id="privacy-translation-notice-title"
+          class="translation-notice__title"
+        >
+          {{ selectedContent.automatedTranslationNotice.title }}
+        </h2>
+        <p class="translation-notice__statement">
+          {{ selectedContent.automatedTranslationNotice.statement }}
+        </p>
+      </aside>
       <button
         type="button"
         class="translation-notice__button"
-        :aria-pressed="isViewingAuthoritativeEnglish"
         aria-controls="privacy-policy-content"
         @click="toggleAuthoritativeEnglish"
       >
         {{ translationToggleLabel }}
       </button>
-    </aside>
+    </div>
 
     <article
       id="privacy-policy-content"
@@ -52,7 +56,7 @@ import { privacyPolicyContent, type PrivacyPolicyNode } from "./index.i18n";
 
 const { isActive } = usePageLayout({ reducedWidth: true });
 const { locale } = useI18n();
-const isViewingAuthoritativeEnglish = ref(false);
+const isViewingAuthoritativeEnglish = ref(true);
 
 const selectedDisplayLanguage = computed(() =>
   parseSupportedDisplayLanguageOrUndefined(locale.value)
@@ -77,12 +81,12 @@ const renderedContentLanguage = computed(() =>
 );
 const translationToggleLabel = computed(() =>
   isViewingAuthoritativeEnglish.value
-    ? selectedContent.value.automatedTranslationNotice.returnToTranslation
+    ? selectedContent.value.automatedTranslationNotice.viewTranslation
     : selectedContent.value.automatedTranslationNotice.viewEnglish
 );
 
-watch(locale, () => {
-  isViewingAuthoritativeEnglish.value = false;
+watch([locale, isActive], () => {
+  isViewingAuthoritativeEnglish.value = true;
 });
 
 function toggleAuthoritativeEnglish(): void {
@@ -118,10 +122,13 @@ const PolicyContent = ({
 </script>
 
 <style scoped lang="scss">
-.translation-notice {
+.translation-options {
   max-width: 800px;
   margin-block: 0 1.5rem;
   margin-inline: auto;
+}
+
+.translation-notice {
   padding-block: 1rem;
   padding-inline: 1.25rem;
   border: 2px solid $warning;
@@ -145,17 +152,17 @@ const PolicyContent = ({
   min-height: 2.75rem;
   padding-block: 0.625rem;
   padding-inline: 1rem;
-  border: 1px solid rgba(0, 0, 0, 0.35);
+  border: 1px solid currentColor;
   border-radius: 0.375rem;
-  background-color: $warning;
-  color: #1d1d1d;
+  background-color: transparent;
+  color: inherit;
   font: inherit;
   font-weight: 700;
   line-height: 1.25;
   cursor: pointer;
 
   &:hover {
-    filter: brightness(0.96);
+    background-color: rgba($primary, 0.1);
   }
 
   &:active {

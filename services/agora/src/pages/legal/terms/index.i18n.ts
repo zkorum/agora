@@ -30,7 +30,7 @@ export interface TermsOfServiceContent {
   automatedTranslationNoticeTitle: string;
   automatedTranslationNotice: string;
   viewAuthoritativeEnglishVersion: string;
-  returnToTranslatedVersion: string;
+  viewTranslation: string;
   lastUpdatedLabel: string;
   lastUpdatedDate: string;
   introduction: readonly TermsText[];
@@ -41,14 +41,13 @@ export const termsOfServiceContent: Record<
   SupportedDisplayLanguageCodes,
   TermsOfServiceContent
 > = {
-  // Multilingual review draft: legal-basis and operational checks remain publication gates.
   en: {
     termsOfService: "Terms of Service",
     automatedTranslationNoticeTitle: "Automated translation notice",
     automatedTranslationNotice:
       "This translation was generated automatically. If there is any discrepancy, inconsistency, or conflict, the English version exclusively prevails and is the authoritative version.",
     viewAuthoritativeEnglishVersion: "View authoritative English version",
-    returnToTranslatedVersion: "Return to translated version",
+    viewTranslation: "View translation",
     lastUpdatedLabel: "Last updated on",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -841,7 +840,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "Diese Übersetzung wurde automatisch generiert. Sollte es zu Abweichungen, Inkonsistenzen oder Widersprüchen kommen, hat die englische Version Vorrang und ist die maßgebliche Version.",
     viewAuthoritativeEnglishVersion: "Verbindliche englische Fassung ansehen",
-    returnToTranslatedVersion: "Zur Übersetzung zurückkehren",
+    viewTranslation: "Übersetzung anzeigen",
     lastUpdatedLabel: "Zuletzt aktualisiert am",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -1648,7 +1647,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "यह अनुवाद स्वचालित रूप से किया गया है। यदि कोई विसंगति, असंगति या टकराव है, तो अंग्रेजी संस्करण ही मान्य और आधिकारिक संस्करण होगा।",
     viewAuthoritativeEnglishVersion: "प्रामाणिक अंग्रेज़ी संस्करण देखें",
-    returnToTranslatedVersion: "अनुवाद पर वापस जाएँ",
+    viewTranslation: "अनुवाद देखें",
     lastUpdatedLabel: "अंतिम बार अपडेट किया गया:",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -2449,7 +2448,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "أُنشئت هذه الترجمة آليًا. وفي حال وجود أي اختلاف أو عدم اتساق أو تعارض، تكون للنسخة الإنجليزية وحدها الأولوية، وهي النسخة المعتمدة.",
     viewAuthoritativeEnglishVersion: "عرض النسخة الإنجليزية المعتمدة",
-    returnToTranslatedVersion: "العودة إلى النسخة المترجمة",
+    viewTranslation: "عرض الترجمة",
     lastUpdatedLabel: "تاريخ آخر تحديث",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -3336,7 +3335,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "Esta traducción se ha generado automáticamente. En caso de discrepancia, incoherencia o conflicto, prevalece exclusivamente la versión en inglés, que es la versión autorizada.",
     viewAuthoritativeEnglishVersion: "Ver la versión autorizada en inglés",
-    returnToTranslatedVersion: "Volver a la versión traducida",
+    viewTranslation: "Ver traducción",
     lastUpdatedLabel: "Última actualización",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -4223,7 +4222,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "این ترجمه به‌صورت خودکار تولید شده است. در صورت هرگونه مغایرت، ناسازگاری یا تعارض، منحصراً نسخهٔ انگلیسی ملاک و نسخهٔ معتبر است.",
     viewAuthoritativeEnglishVersion: "مشاهدهٔ نسخهٔ انگلیسی معتبر",
-    returnToTranslatedVersion: "بازگشت به نسخهٔ ترجمه‌شده",
+    viewTranslation: "مشاهدهٔ ترجمه",
     lastUpdatedLabel: "آخرین به‌روزرسانی",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -5111,7 +5110,7 @@ export const termsOfServiceContent: Record<
       "Cette traduction a été générée automatiquement. En cas de divergence, d’incohérence ou de conflit, la version anglaise prévaut exclusivement et fait foi.",
     viewAuthoritativeEnglishVersion:
       "Consulter la version anglaise faisant foi",
-    returnToTranslatedVersion: "Revenir à la version traduite",
+    viewTranslation: "Voir la traduction",
     lastUpdatedLabel: "Dernière mise à jour le",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -5998,7 +5997,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "תרגום זה נוצר באופן אוטומטי. במקרה של אי־התאמה, חוסר עקביות או סתירה כלשהם, הנוסח באנגלית הוא הנוסח המחייב והוא בלבד גובר.",
     viewAuthoritativeEnglishVersion: "הצגת הנוסח המחייב באנגלית",
-    returnToTranslatedVersion: "חזרה לנוסח המתורגם",
+    viewTranslation: "הצגת התרגום",
     lastUpdatedLabel: "עודכן לאחרונה בתאריך",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -6885,7 +6884,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "この翻訳は自動的に生成されたものです。相違、不一致または抵触がある場合には、英語版のみが優先して適用され、正文となります。",
     viewAuthoritativeEnglishVersion: "正文である英語版を表示",
-    returnToTranslatedVersion: "翻訳版に戻る",
+    viewTranslation: "翻訳を表示",
     lastUpdatedLabel: "最終更新日",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -7773,7 +7772,7 @@ export const termsOfServiceContent: Record<
       "Бул котормо автоматтык түрдө түзүлгөн. Кандайдыр бир айырмачылык, дал келбөө же карама-каршылык болсо, англис тилиндеги нуска гана артыкчылыкка ээ болуп, расмий күчкө ээ нуска болуп саналат.",
     viewAuthoritativeEnglishVersion:
       "Расмий күчкө ээ англис тилиндеги нусканы көрүү",
-    returnToTranslatedVersion: "Которулган нускага кайтуу",
+    viewTranslation: "Котормону көрүү",
     lastUpdatedLabel: "Акыркы жаңыртылган күнү",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -8661,7 +8660,7 @@ export const termsOfServiceContent: Record<
       "Этот перевод создан автоматически. При любых расхождениях, несоответствиях или противоречиях преимущественную силу имеет исключительно английская версия, являющаяся юридически определяющей.",
     viewAuthoritativeEnglishVersion:
       "Открыть юридически определяющую английскую версию",
-    returnToTranslatedVersion: "Вернуться к переведённой версии",
+    viewTranslation: "Показать перевод",
     lastUpdatedLabel: "Дата последнего обновления",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -9548,7 +9547,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "本译文由自动翻译生成。如有任何差异、不一致或冲突，仅以英文版本为准，英文版本具有权威效力。",
     viewAuthoritativeEnglishVersion: "查看具有权威效力的英文版本",
-    returnToTranslatedVersion: "返回译文版本",
+    viewTranslation: "查看译文",
     lastUpdatedLabel: "最后更新日期",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
@@ -10435,7 +10434,7 @@ export const termsOfServiceContent: Record<
     automatedTranslationNotice:
       "本翻譯係自動產生。如有任何差異、不一致或衝突，一律以英文版本為準，且英文版本為具權威效力的版本。",
     viewAuthoritativeEnglishVersion: "查看具權威效力的英文版本",
-    returnToTranslatedVersion: "返回翻譯版本",
+    viewTranslation: "查看譯文",
     lastUpdatedLabel: "最後更新日期",
     lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [

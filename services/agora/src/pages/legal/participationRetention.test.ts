@@ -141,7 +141,7 @@ describe("concise multilingual privacy/retention documents", () => {
         content.automatedTranslationNoticeTitle,
         content.automatedTranslationNotice,
         content.viewAuthoritativeEnglishVersion,
-        content.returnToTranslatedVersion,
+        content.viewTranslation,
         content.lastUpdatedLabel,
       ]) {
         expect(label.trim()).not.toBe("");
