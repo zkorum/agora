@@ -82,9 +82,7 @@ for Compose inputs and image versions.
 
 | Topic | Guide |
 | --- | --- |
-| Sign-in and access | [Local OTPs and signed requests](AUTHENTICATION.md), [Turnstile](AUTHENTICATION.md#cloudflare-turnstile), [phone policy and SMS budgets](AUTHENTICATION.md#phone-country-policy), [organization deletion](AUTHENTICATION.md#svelte-organization-deletion) |
 | Email | [Invitation capture and delivery](ORGANIZATION_INVITATION_DELIVERY.md), [Conversation Email Updates](../conversation-email-update-worker/README.md) |
-| AI | [Seed suggestions and Gathering → Mapping](AI_GENERATION.md), [shared allowance](AI_GENERATION.md#shared-ai-allowance) |
 | Storage | [Exports, project documents and managed images](STORAGE.md) |
 | API behavior | [Realtime delivery, feature access, moderation, GitHub and translations](FEATURES.md) |
 | Diagnostics | [Logging and privacy](../shared-backend/LOGGING.md) |

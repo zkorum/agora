@@ -42,9 +42,8 @@ in `VITE_` variables. Device identities are origin-specific. Switching host
 or port gives the browser a different key store, even with the same API.
 
 For local phone verification use an allowed number from the API's
-`SPECIALLY_AUTHORIZED_PHONES` and the configured `TEST_CODE`. See the
-[phone policy](../api/AUTHENTICATION.md#phone-country-policy). `/dev/session` lets
-you inspect the device session separately.
+`SPECIALLY_AUTHORIZED_PHONES` and the configured `TEST_CODE`. Inspect the
+device session at `/dev/session`.
 
 ## Routes and rendering
 
@@ -266,7 +265,7 @@ pnpm preview
 
 [netlify.toml](netlify.toml) sets public production defaults.
 [production-config.ts](production-config.ts) validates the API origin, signing
-audience and [Turnstile site key](../api/AUTHENTICATION.md#cloudflare-turnstile).
+audience and Turnstile site key.
 Set `SENTRY_AUTH_TOKEN` in Netlify for source map uploads.
 
 The adapter writes server output to `.netlify/v1/` and prerendered pages and
