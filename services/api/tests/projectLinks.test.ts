@@ -75,6 +75,7 @@ describe("project and conversation links", () => {
     const unlistedSlug = `project-${randomUUID()}`;
     let unlistedLegacy: Awaited<ReturnType<typeof addProject>>;
     let internal: Awaited<ReturnType<typeof addProject>>;
+    let privateOnly: Awaited<ReturnType<typeof addProject>>;
     let orderBackfill: Awaited<ReturnType<typeof addProject>>;
 
     beforeAll(async () => {
@@ -94,6 +95,10 @@ describe("project and conversation links", () => {
             { id: userId, username: "facilitator" },
             { id: outsiderId, username: "outstanding-visitor" },
         ]);
+        await db.insert(schema.userDisplayLanguageTable).values({
+            userId,
+            languageCode: "fr",
+        });
         const [original] = await db
             .insert(schema.organizationTable)
             .values({
@@ -158,6 +163,38 @@ describe("project and conversation links", () => {
             slugId: "prior_01",
             isIndexed: false,
         });
+        await addConversation({
+            projectId: standalone.projectId,
+            slugId: "public01",
+            title: "Public activity",
+            isIndexed: true,
+        });
+        const [other] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: "other-personal",
+                autoProvisionedForUserId: outsiderId,
+                displayName: "Other",
+                defaultLanguageCode: "de",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+            })
+            .returning({ id: schema.organizationTable.id });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: outsiderId,
+            organizationId: other.id,
+            role: "admin",
+        });
+        privateOnly = await addProject({
+            slug: "other-standalone",
+            title: "Other",
+            autoProvisionedForOrganizationId: other.id,
+            ownerId: other.id,
+        });
+        await addConversation({
+            projectId: privateOnly.projectId,
+            slugId: "prior_02",
+        });
         orderBackfill = await addProject({
             slug: "order-before-migration",
             directoryVisibility: "listed",
@@ -204,6 +241,7 @@ describe("project and conversation links", () => {
             );
             await client.begin(async (tx) => await tx.unsafe(sql));
         }
+        await migrate("V0100.1__record_conversation_project_assignments");
         await migrate("V0126__allocate_organization_handles");
         await migrate("V0127__reconcile_project_addresses");
         await migrate("V0128__maintain_project_conversation_order");
@@ -1513,7 +1551,28 @@ describe("project and conversation links", () => {
         ]);
     });
 
-    it("shows the migrated project's contact but not private activity links", async () => {
+    it("reuses a private-only personal project without listing it or creating an empty sibling", async () => {
+        const { projects } = await listProjectManagement({
+            db,
+            userId: outsiderId,
+            displayLanguage: "en",
+            mediaOrigin: "https://api.example.test",
+            baseImageServiceUrl: "https://images.example.test",
+        });
+        expect(projects).toMatchObject([
+            {
+                projectSlugId: privateOnly.projectSlugId,
+                title: "Nicht gelistete Aktivitäten",
+                directoryVisibility: "unlisted",
+                conversationCount: 1,
+            },
+        ]);
+        await expect(
+            resolveProjectLink({ db, reference: "other-standalone" }),
+        ).resolves.toBeUndefined();
+    });
+
+    it("keeps private summaries off both listed pages and preserves the direct link and contact", async () => {
         const workspace = await vueStandaloneTarget(userId);
         const settings = await getProjectShareSettings({
             db,
@@ -1531,6 +1590,7 @@ describe("project and conversation links", () => {
         expect(response.statusCode).toBe(200);
         const page = Dto.fetchParticipantProjectResponse.parse(response.json());
         expect(page.project).toMatchObject({
+            title: "Activités référencées",
             attributions: [
                 {
                     role: "project_owner",
@@ -1541,9 +1601,8 @@ describe("project and conversation links", () => {
             contact: { firstName: "Reply contact", email: "reply@example.com" },
         });
         expect(page.conversations).toMatchObject([
-            { title: "Activity", isIndexed: false },
+            { title: "Public activity", conversationSlugId: "public01" },
         ]);
-        expect(page.conversations[0]).not.toHaveProperty("conversationSlugId");
         const vuePage = await fetchProjectPage({
             db,
             request: Dto.fetchProjectPageRequest.parse({
@@ -1558,19 +1617,53 @@ describe("project and conversation links", () => {
             firstName: "Reply contact",
             email: "reply@example.com",
         });
-        expect(vuePage.activities).toMatchObject([{ isIndexed: false }]);
-        expect(vuePage.activities[0]).not.toHaveProperty("slugId");
+        expect(vuePage.activities).toMatchObject([{ slugId: "public01" }]);
         const [activity] = await db
             .select({
+                id: schema.conversationTable.id,
                 projectId: schema.conversationTable.projectId,
                 isIndexed: schema.conversationTable.isIndexed,
             })
             .from(schema.conversationTable)
             .where(eq(schema.conversationTable.slugId, "prior_01"));
-        expect(activity).toEqual({
-            projectId: workspace.projectId,
-            isIndexed: false,
+        expect(activity.isIndexed).toBe(false);
+        expect(activity.projectId).not.toBe(workspace.projectId);
+        const assignment = schema.conversationProjectAssignmentTable;
+        const assignments = await db
+            .select({ projectId: assignment.projectId })
+            .from(assignment)
+            .where(eq(assignment.conversationId, activity.id));
+        expect(new Set(assignments.map((row) => row.projectId))).toEqual(
+            new Set([workspace.projectId, activity.projectId]),
+        );
+        const unlisted = await getProjectShareSettings({
+            db,
+            userId,
+            projectId: activity.projectId,
         });
+        if (!unlisted?.publicSlug) throw new Error("Missing reserved address");
+        expect(unlisted.directoryVisibility).toBe("unlisted");
+        await expect(
+            resolveProjectLink({ db, reference: unlisted.publicSlug }),
+        ).resolves.toBeUndefined();
+        const invited = await participantApi().inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/fetch",
+            payload: { projectAddress: `p_${unlisted.projectSlugId}` },
+        });
+        const privatePage = Dto.fetchParticipantProjectResponse.parse(
+            invited.json(),
+        );
+        expect(privatePage.project).toMatchObject({
+            title: "Activités non référencées",
+            contact: { firstName: "Reply contact", email: "reply@example.com" },
+        });
+        expect(privatePage.conversations).toMatchObject([
+            { title: "Activity", isIndexed: false },
+        ]);
+        expect(privatePage.conversations[0]).not.toHaveProperty(
+            "conversationSlugId",
+        );
         await expect(
             resolveConversationLink({ db, conversationSlugId: "prior_01" }),
         ).resolves.toMatchObject({ kind: "standalone" });

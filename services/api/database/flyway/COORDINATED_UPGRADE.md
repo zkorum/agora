@@ -26,7 +26,7 @@ rather than executing the unsplit Drizzle SQL.
 | V0125.2 | Build 18 indexes concurrently, including the deletion deadline and replacement shared-export index |
 | V0125.3–.5 | Swap the shared-export index, attach unique indexes, install CHECKs and FKs with the nullability changes, validate separately, then enforce required identifiers |
 | V0126 | Reserve organization handles |
-| V0127 | Open Vue standalone projects, reserve all active project addresses and release stale Vue shortcuts |
+| V0127 | Split personal Vue collections by discovery, reserve active project addresses and release stale Vue shortcuts |
 | V0128 | Initialize participant and management ordering and install maintenance triggers under one write fence |
 | V0129 | Import historical reports and open private site reviews |
 | V0130 | Enforce contribution decision notification integrity |
@@ -299,21 +299,40 @@ V0127 expects an empty address registry. It reserves every active project's
 address, including unlisted projects and chosen `project-<uuid>` slugs.
 Regular projects keep their visibility. Deleted projects are skipped.
 
-All active Vue “No project” collections become listed, including empty ones
-and those containing only private activities. Only the exact generated
+Run the [aggregate preview](../../scripts/preview-default-project-directory-visibility.sql)
+on V0118.2. For active users whose personal organization still owns its Vue
+“No project” collection, V0127 groups published activities by `is_indexed`:
+
+- Public only: list the original project (**Listed activities**).
+- Private only: unlist the original project (**Unlisted activities**).
+- Mixed: keep the original for listed activities and move private activities
+  to a new unlisted **Unlisted activities** project with the same active owners,
+  contact, credits, language settings, inherited defaults and sending blocks.
+  Only the original keeps the Vue shortcut. Project subscriptions and historical
+  deliveries stay with the original; activity-specific preferences follow the
+  activity. Drain imports and Email Update deliveries before the split.
+
+Empty and other Vue collections become listed as before. Only the exact generated
 `org-<original organization ID>-default` key is replaced with a new public
 address. A Vue administrator could rename a collection without clearing its
-shortcut; these chosen addresses are preserved. Activity IDs, assignments
-and indexing preferences stay intact. Private activity titles and descriptions
-can appear on the project page without links. The activities stay out of the feed.
+shortcut; these chosen addresses are preserved. Activity IDs, direct links,
+historical assignments and indexing preferences stay intact.
 
-V0127 also replaces untouched generated titles and organization display names.
+V0127 replaces only untouched generated titles and organization display names.
+An active manual translation or localized banner keeps the original project
+content current, even if the base title still matches the organization name.
+Both activity titles above and **Untitled project** for empty personal collections
+use the personal owner's saved `user_display_language` at cutover, falling back
+to the organization's default language, then English.
+The project content records that source language. Later language changes do
+not rename the project.
 Keep writers stopped through the full upgrade. Rehearse the project and content
 updates and deferred ownership checks on a restore to measure transaction time and WAL.
 
 Do not rerun this conversion once facilitators can change project visibility.
 Check generated names on the restore: `nicobao's organization`, handle
-`@nicobao` if available, and `Untitled project`. Review differing historical
+`@nicobao` if available, and the titles above (`Untitled project` for other
+generated titles). Review differing historical
 names privately: a username or organization rename can make an old generated
 name indistinguishable from a chosen one. V0127 preserves those differences.
 
@@ -327,6 +346,19 @@ SELECT id, slug, directory_visibility, auto_provisioned_for_organization_id,
            'org-' || auto_provisioned_for_organization_id || '-default' AS generated_key
 FROM project WHERE deleted_at IS NULL ORDER BY id;
 
+-- Save the active personal collection inventory for comparison by activity ID.
+SELECT p.id AS original_project_id, o.id AS organization_id, c.id AS conversation_id,
+       c.slug_id, c.is_indexed, coalesce(d.language_code, o.default_language_code) AS title_language
+FROM project p
+JOIN organization o ON o.id = p.auto_provisioned_for_organization_id
+JOIN "user" u ON u.id = o.auto_provisioned_for_user_id
+LEFT JOIN user_display_language d ON d.user_id = u.id
+JOIN project_organization_ownership po ON po.project_id = p.id AND po.organization_id = o.id
+JOIN conversation c ON c.project_id = p.id
+WHERE p.deleted_at IS NULL AND o.deleted_at IS NULL AND po.deleted_at IS NULL AND NOT u.is_deleted
+  AND c.current_content_id IS NOT NULL AND NOT c.is_importing
+ORDER BY p.id, c.id;
+
 -- Record these separately. An existing owner must be verified for each
 -- project; V0127 detaches the stale shortcut, never the actual ownership.
 SELECT p.id, p.auto_provisioned_for_organization_id FROM project p
@@ -339,9 +371,12 @@ AND NOT EXISTS (
 ```
 
 2. **After migration, before reopening writes**, compare by project ID with the
-   saved inventory. Only generated keys should change. Every former collection
-   must be listed, including those whose shortcut was released. Other visibility
-   must match. Rerun the stale shortcut query and require zero rows. The
+   saved inventory. Only generated keys should change. Compare each inventoried
+   activity's ID, slug and saved indexing choice. Verify `directory_visibility`
+   is `listed` exactly for indexed rows, with one new unlisted project per
+   mixed collection and no change of owners. Other Vue collections should be
+   listed and named projects retain their visibility. Rerun the stale shortcut
+   query and require zero rows. The
    check below must return zero rows. At this cutover every active project
    has a reserved address, including unlisted projects with a chosen Vue slug.
 
@@ -354,7 +389,6 @@ LEFT JOIN project_public_slug a ON a.project_id = p.id AND a.is_current
 LEFT JOIN project_public_slug r ON r.slug = p.slug
 WHERE p.deleted_at IS NULL AND (
        a.slug IS DISTINCT FROM p.slug
-    OR (p.auto_provisioned_for_organization_id IS NOT NULL AND p.directory_visibility <> 'listed')
     OR r.project_id <> p.id OR r.is_current = false
 )
 ORDER BY p.id;
