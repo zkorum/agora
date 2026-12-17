@@ -31,6 +31,7 @@ import {
     type AllProjectCapability,
     getConversationCreateEmailUpdateConfiguration,
 } from "@/service/projectAccessLogic.js";
+import { initialWorkspaceNames } from "./initialWorkspaceNames.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import { insertOwnedProject } from "./projectCreation.js";
 import { normalizeContactEmail } from "./projectEmailContact.js";
@@ -53,10 +54,6 @@ type ResolveConversationCreateTargetResult =
 
 function personalOrganizationSlug(userId: string): string {
     return `user-${userId.replaceAll("-", "")}`;
-}
-
-export function initialOrganizationName(username: string): string {
-    return `${username}'s organization`;
 }
 
 async function getOrCreateMembership({
@@ -170,7 +167,9 @@ export async function getOrCreatePersonalOrganization({
                 .where(eq(organizationTable.id, existing.organizationId));
         }
 
-        const displayName = initialOrganizationName(user.username);
+        const { organizationName } =
+            initialWorkspaceNames[autoProvisionedDefaultLanguage];
+        const displayName = organizationName(user.username);
         const insertedRows = await tx
             .insert(organizationTable)
             .values({
@@ -238,14 +237,18 @@ export async function getOrCreateDefaultProjectForOrganization({
     db,
     organizationId,
     initialVisibility = "listed",
+    initialLanguage,
 }: {
     db: PostgresDatabase;
     organizationId: number;
     initialVisibility?: "listed" | "unlisted";
+    initialLanguage?: SupportedDisplayLanguageCodes;
 }): Promise<{ projectId: number; projectSlug: string; projectTitle: string }> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const organizationRows = await tx
-            .select({ id: organizationTable.id })
+            .select({
+                defaultLanguageCode: organizationTable.defaultLanguageCode,
+            })
             .from(organizationTable)
             .where(
                 and(
@@ -289,7 +292,9 @@ export async function getOrCreateDefaultProjectForOrganization({
                 .set({ updatedAt: new Date() })
                 .where(eq(organizationTable.id, organizationId));
             const projectSlug = `project-${randomUUID()}`;
-            const projectTitle = "Untitled project";
+            const sourceLanguageCode =
+                initialLanguage ?? organization.defaultLanguageCode;
+            const { projectTitle } = initialWorkspaceNames[sourceLanguageCode];
             const { insertedProject } = await insertOwnedProject({
                 tx,
                 ownerOrganizationIds: [organizationId],
@@ -299,7 +304,7 @@ export async function getOrCreateDefaultProjectForOrganization({
                     directoryVisibility: initialVisibility,
                     autoProvisionedForOrganizationId: organizationId,
                 },
-                content: { bodyPlainText: "", sourceLanguageCode: "en" },
+                content: { bodyPlainText: "", sourceLanguageCode },
             });
             if (initialVisibility === "listed") {
                 await tx.insert(projectPublicSlugTable).values({
@@ -380,6 +385,7 @@ export async function getOrCreateInitialWorkspace({
         db: tx,
         organizationId,
         initialVisibility,
+        initialLanguage: displayLanguage,
     });
     return { organizationId, projectId };
 }

@@ -53,6 +53,7 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
         organizationSlugId: z.string(),
         organizationHandle: z.string(),
         displayName: z.string(),
+        defaultLanguageCode: z.string(),
       })
       .parse(route.request().postDataJSON());
     writes.push(body);
@@ -72,7 +73,7 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
     route.fulfill({
       json: {
         organizationHandle: "corner-2",
-        defaultLanguageCode: "en",
+        defaultLanguageCode: "fr",
         original: { displayName: "Corner Café", description: "" },
         localizations: [],
         revision: "initial",
@@ -80,12 +81,15 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
       },
     }),
   );
-  await page.goto("/organizations");
-  await page.getByRole("button", { name: messages.org_create }).click();
+  await page.goto("/fr/organizations");
+  await page.getByRole("button", { name: fr.org_create }).click();
   const dialog = page.getByRole("dialog");
-  const name = dialog.getByRole("textbox", { name: messages.org_name });
-  const handle = dialog.getByRole("textbox", { name: messages.org_handle });
-  const create = dialog.getByRole("button", { name: messages.org_create });
+  await expect(
+    dialog.getByRole("combobox", { name: fr.org_create_language }),
+  ).toHaveValue("Français");
+  const name = dialog.getByRole("textbox", { name: fr.org_name });
+  const handle = dialog.getByRole("textbox", { name: fr.org_handle });
+  const create = dialog.getByRole("button", { name: fr.org_create });
   await name.fill("Café Central");
   await expect(handle).toHaveValue("cafe-central-2");
   await expect(
@@ -95,7 +99,7 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
   await name.fill("Corner Café");
   await expect(handle).toHaveValue("corner");
   await create.click();
-  await expect(dialog.getByText(messages.org_handle_taken)).toBeVisible();
+  await expect(dialog.getByText(fr.org_handle_taken)).toBeVisible();
   await expect(create).toBeDisabled();
   await dialog.getByRole("button", { name: /@corner-2/ }).click();
   await create.click();
@@ -108,14 +112,15 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
     expect.objectContaining({
       displayName: "Corner Café",
       organizationHandle: "corner-2",
+      defaultLanguageCode: "fr",
     }),
   ]);
-  await expect(
-    page.getByRole("textbox", { name: messages.org_handle }),
-  ).toHaveValue("corner-2");
-  await expect(
-    page.getByRole("textbox", { name: messages.org_name }),
-  ).toHaveValue("Corner Café");
+  await expect(page.getByRole("textbox", { name: fr.org_handle })).toHaveValue(
+    "corner-2",
+  );
+  await expect(page.getByRole("textbox", { name: fr.org_name })).toHaveValue(
+    "Corner Café",
+  );
 });
 
 test("filtered memberships keep the saved default, batch, focus and scroll on Back", async ({

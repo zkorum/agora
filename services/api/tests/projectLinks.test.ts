@@ -1696,7 +1696,7 @@ describe("project and conversation links", () => {
             await provisionSignup({
                 tx,
                 ...account,
-                currentDisplayLanguage: "en",
+                currentDisplayLanguage: "fr",
             });
         });
         const outcome = await confirmSignupUsername({
@@ -1715,11 +1715,21 @@ describe("project and conversation links", () => {
         });
         expect(projects).toMatchObject([
             {
-                title: "Untitled project",
-                managingOrganizationNames: ["council's organization"],
+                title: "Projet sans titre",
+                managingOrganizationNames: ["Organisation de council"],
                 directoryVisibility: "unlisted",
             },
         ]);
+        const content = schema.projectContentTable;
+        expect(
+            await db
+                .select({
+                    title: content.title,
+                    language: content.sourceLanguageCode,
+                })
+                .from(content)
+                .where(eq(content.projectId, target.projectId)),
+        ).toEqual([{ title: "Projet sans titre", language: "fr" }]);
         expect(outcome).toMatchObject({
             projectSlugId: projects[0].projectSlugId,
         });

@@ -17,10 +17,8 @@ import {
     signupOutcomeTable as signup,
     userTable as user,
 } from "@/shared-backend/schema.js";
-import {
-    getOrCreateInitialWorkspace,
-    initialOrganizationName,
-} from "./projectAccess.js";
+import { initialWorkspaceNames } from "./initialWorkspaceNames.js";
+import { getOrCreateInitialWorkspace } from "./projectAccess.js";
 import { projectManagementMembership } from "./draftManagementAccess.js";
 import { submitUsernameChange } from "./account.js";
 import { tryMakeOrganizationHandleCurrent } from "./organizationHandles.js";
@@ -217,12 +215,17 @@ export async function confirmSignupUsername({
                     )
                     .for("share")
             ).at(0);
-            const initialName = initialOrganizationName(receipt.initialUsername);
-            if (
-                organization &&
-                admin &&
-                organization.displayName === initialName
-            ) {
+            if (organization && admin) {
+                const { organizationName } =
+                    initialWorkspaceNames[organization.defaultLanguageCode];
+                const initialName = organization.displayName;
+                // Signups started before localization used the English default.
+                const hasDefaultName =
+                    initialName === organizationName(receipt.initialUsername) ||
+                    initialName ===
+                        initialWorkspaceNames.en.organizationName(
+                            receipt.initialUsername,
+                        );
                 const current = (
                     await tx
                         .select({ handle: handles.handle })
@@ -234,13 +237,16 @@ export async function confirmSignupUsername({
                             ),
                         )
                 ).at(0);
-                if (current?.handle === receipt.initialHandle) {
+                if (
+                    hasDefaultName &&
+                    current?.handle === receipt.initialHandle
+                ) {
                     await renameInitialHandle({
                         tx,
                         organizationId: organization.id,
                         username,
                     });
-                    const displayName = initialOrganizationName(username);
+                    const displayName = organizationName(username);
                     await tx
                         .update(org)
                         .set({ displayName, updatedAt: new Date() })
