@@ -1,9 +1,9 @@
 # Credit voting worker
 
 Python owns the current QV **participant count**, independently of calculation
-state, and processes generation-scoped closed-result work. Follow the
-[production build and rollout instructions](../../scripts/infra/WORKERS.md#credit-voting)
-after the coordinated upgrade.
+state, and processes generation-scoped closed-result work. Build the
+[image](Dockerfile) from the repository root and set `CREDIT_VOTING_WORKER_IMAGE_TAG`
+in [Compose](../../scripts/infra/docker-compose-production.yml).
 
 ## Development
 

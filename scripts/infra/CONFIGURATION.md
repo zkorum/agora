@@ -7,8 +7,8 @@ See the [production logging runbook](OBSERVABILITY.md) for the Docker daemon's
 CloudWatch permissions, rollout checks, incident queries and recommended alarms.
 The `app` service is legacy Vue. SvelteKit publishes from `main` on Netlify.
 
-**First deployment from V0118.2:** use the [coordinated cutover](../../services/api/database/flyway/COORDINATED_UPGRADE.md#first-production-cutover).
-For subsequent compatible releases, see [manual releases](../../README.md#manual-releases).
+See [database migrations](../../services/api/database/flyway/README.md) and
+[manual releases](../../README.md#manual-releases).
 
 ## Validate the example
 
@@ -34,7 +34,7 @@ with the deployment's own protected settings.
 | `CONNECTION_STRING_READ` | Optional replica for eligible reads. Without it, reads use the primary. The example supplies the writer URL to prefixed worker settings that reject empty URLs. |
 | `QUEUE_VALKEY_URL` | Use the same queue instance for the API, queue consumers and the Email Updates worker. The latter uses recent visits when deciding which unlisted activity links a subscriber may see. |
 | Storage | Use separate private buckets for [exports](../../services/export-worker/README.md), [documents and managed images](../../services/api/README.md). Apply export expiry to both `exports/conversations/native/` and `exports/conversations/v2/`, including noncurrent versions. |
-| Web origins | Match both sites' API origin, signing audience, CORS and Turnstile settings. Check the invitation acceptance origin and the [email link and proxy requirements](../../services/api/database/flyway/COORDINATED_UPGRADE.md#coexistence-deployment). |
+| Web origins | Match both sites' API origin, signing audience, CORS and Turnstile settings. Check the invitation acceptance origin and forward [one-click unsubscribe POSTs](../../services/app/netlify.toml) without redirects. |
 | Delivery | Keep the API and Email Updates worker's enabled flag, kill switch, link origins and SES configuration set aligned. Verify the invitation sender's role, control directory, separate SES configuration set and SNS topic. |
 
 Supply real credentials, signing material, provider settings, logging destinations
@@ -45,7 +45,7 @@ fields that reference it. Preserve existing authentication peppers.
 Set `GATHERING_TO_POLIS_ENABLED=false` on `organization-invitation-email-worker`.
 It loads the API configuration, whose default enables generation and requires
 Turnstile in production. The sender does not handle generation requests.
-Configure the API's [generation switch](WORKERS.md#gathering--mapping) independently.
+Configure the API's [generation switch](../../services/api/README.md#gathering--mapping-seed-suggestions) independently.
 
 ## Worker capacity and maintenance
 
@@ -56,6 +56,5 @@ directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY`,
 against CPU, memory, queue delay and database load. Budget connections across
 all API and worker instances, including readers.
 
-Follow the [worker rollout guide](WORKERS.md) for image builds, feature
-switches and manual jobs. Deletion and managed-image cleanup use a separate
-Compose project. Updating the job image does not authorize running it.
+See [worker image builds](../../README.md#building-worker-images) and the
+[deletion worker](../../services/deletion-worker/README.md) for cleanup jobs.

@@ -49,7 +49,7 @@ Project survey work emits no realtime events on success or failure.
 This worker does not activate analysis snapshots. Analysis first-pass enrichment and snapshot
 activation continue to use the separate analysis-worker pipeline.
 
-Prioritizing translations require the [coordinated upgrade](../api/database/flyway/COORDINATED_UPGRADE.md) and the item-version document backfill.
+Prioritizing translations require the [item-version document backfill](../api/database/flyway/README.md).
 New work translates the full eligible document and stores sanitized HTML with derived plain text.
 Fresh legacy translations are reused. For HTML beyond the provider's single-input limit, the
 worker retains the markup locally, translates batches of text segments, and reassembles the

@@ -1,23 +1,18 @@
 # Deletion worker
 
-For production use the [manual job image and standalone Compose file](../../scripts/infra/WORKERS.md#manual-maintenance).
-Its entrypoint allows inspection and explicitly selected one-shot jobs only.
-The `pnpm` commands below describe the source CLI.
+See the [CLI commands](package.json), [container entrypoint](run-job.sh)
+and [Compose configuration](../../scripts/infra/docker-compose-deletion.yml).
 
 ## Account cleanup inspection
 
-Point `DELETION_WORKER_CONNECTION_STRING` at the primary and run
-`pnpm accounts:inspect`. The command only reads the oldest explicitly accepted
-account deletion, including any with a purge already started. It never claims
-or erases data. Guest merges and legacy rows without a recorded request are
-excluded. Exit status: 0 none, 1 error, 3 eligible now, 4 at least 24 hours,
+Point `DELETION_WORKER_CONNECTION_STRING` at the primary. `pnpm accounts:inspect`
+(`accounts` in Compose) reads the oldest accepted deletion, including work in
+progress. It excludes guest merges and legacy rows without a recorded request.
+Exit status: 0 none, 1 error, 3 eligible now, 4 at least 24 hours,
 5 at least seven days, 6 at or beyond the 15-day deadline.
 
 The clock starts at acceptance. The thresholds are escalation points, not
-waiting periods. This check is not an executor or proof of erasure. Keep
-permanent account purge disabled until durable progress, post-purge signed
-outcomes, retention dependencies and restore replay have been verified
-against the release deployment.
+waiting periods.
 
 ## Account journal and cleanup
 
@@ -27,11 +22,10 @@ outcome endpoint still requires a signature from the original device. Guest
 sign-in has its own outcome and can transfer the proving key. Never enqueue
 legacy tombstones or guest merges based on time or `is_deleted`.
 
-After shared-backend sync, run `pnpm accounts:typecheck` for the source CLI
-before enabling either command. It requires the primary
-`DELETION_WORKER_CONNECTION_STRING` and
-an absolute `ACCOUNT_DELETION_JOURNAL` on a dedicated, access-restricted,
-externally replicated POSIX volume outside the database restore domain.
+The [account worker](src/accountWorker.ts) requires the primary
+`DELETION_WORKER_CONNECTION_STRING` and an absolute `ACCOUNT_DELETION_JOURNAL`
+on a dedicated, access-restricted, externally replicated POSIX volume
+outside the database restore domain.
 Provision `.journal-id` with the deployment's random UUID and supply the
 same UUID independently in `ACCOUNT_DELETION_JOURNAL_ID`. Require durable
 file and directory fsync, atomic no-overwrite hard links, encryption and
@@ -44,15 +38,10 @@ restrict it as personal data. Never use a restore copy as the live journal.
   first acceptance. An existing event must match byte for byte. An interrupted
   append can leave a hidden temporary file; reconcile it against the primary
   and immutable copy before sealing the inventory.
-* `pnpm accounts:purge --apply` additionally requires `ACCOUNT_PURGE_ENABLED=true`.
-  This is a separate, disabled-by-default source command. The manual image's
-  `accounts` command remains inspection only. Before enabling permanent removal,
-  require the [coordinated upgrade gates](../api/database/flyway/COORDINATED_UPGRADE.md),
-  retained calculation/capture inventories, running email/import/export and
-  storage cleanup workers, verified object lifecycle (including versions and
-  late uploads), replica and replay protections, and a successful isolated
-  restore exercise. Monitor `accounts:inspect` independently even when jobs
-  are stopped.
+* `pnpm accounts:purge --apply` processes [eligible accounts](src/accountPurge.ts)
+  and expires receipts. It requires `ACCOUNT_PURGE_ENABLED=true`. Verify
+  retention dependencies, object lifecycles, replica consistency and
+  [restore replay](#isolated-restore-fence) before running it.
 * Each invocation attempts at most `ACCOUNT_PURGE_PAGE_BUDGET` pages (default
   100, maximum 1000). Exit 0 means no more due work was found; 4 means
   interrupted or budget exhausted; 1 means a failure. Repeat on a short cadence.
@@ -112,9 +101,8 @@ minimum from acceptance is insufficient if live removal or expiry runs late.
 ## Survey-choice cleanup
 
 The worker reclaims survey choices on the PostgreSQL writer. Set
-`DELETION_WORKER_CONNECTION_STRING` to the writer. Sweeps require the
-[coordinated upgrade](../api/database/flyway/COORDINATED_UPGRADE.md). Nothing starts
-automatically when migrations are applied.
+`DELETION_WORKER_CONNECTION_STRING` to the writer and apply the
+[migrations](../api/database/flyway/README.md) before running a sweep.
 
 | Command | Behavior |
 | --- | --- |
@@ -169,10 +157,9 @@ touch legacy images or survey-choice state.
 
 ### Private reporting evidence
 
-Private reporting requires V0130. Apply the [full coordinated upgrade](../api/database/flyway/COORDINATED_UPGRADE.md)
-before updating the API and this job. Each sweep first
-processes at most 100 closed abuse reports. A facilitator decision alone never
-starts retention. After both applicable reviews close, keep the explanation,
+Private reporting requires [migration V0130](../api/database/flyway/README.md).
+Each sweep first processes at most 100 closed abuse reports. A facilitator
+decision alone never starts retention. After both applicable reviews close, keep the explanation,
 snapshot and managed image reference for 180 days; then clear them. Keep the
 limited report, receipt references and decision audit until 12 calendar months
 after closure or the end of an active restriction, whichever is later. This

@@ -25,8 +25,8 @@ docker compose up -d
 ```
 
 When PostgreSQL is ready, apply the checked-in [Flyway migrations](database/flyway/README.md).
-For an existing database, follow the [coordinated upgrade guide](database/flyway/COORDINATED_UPGRADE.md)
-first. pgAdmin is available at `http://localhost:5050`.
+For an existing database, review the backfill requirements there first.
+pgAdmin is available at `http://localhost:5050`.
 
 The API and Conversation Email Updates worker set `TimeZone=UTC` on each
 PostgreSQL connection, including replicas. Remove conflicting `timezone`
@@ -119,7 +119,7 @@ a usable cursor, discard potentially stale reports and read current state.
 
 Surveys, opinion-group variants, dynamic translation and Conversation Email
 Updates use ordinary authorization and feature settings. Entitlement records
-are administrative history. Apply the [full coordinated upgrade](database/flyway/COORDINATED_UPGRADE.md)
+are administrative history. Apply the [migrations and backfills](database/flyway/README.md)
 and replace the email, analysis and content translation workers before
 enabling the new API. Old email workers cannot authorize new
 reviews with a null historical entitlement reference.
@@ -501,7 +501,7 @@ This is a separate workflow from the interactive `ai_seed_suggestions` action.
 Queue admission is limited to five new jobs per requester per minute,
 including retired jobs. No separate daily project or account count applies.
 
-Run `make dev-api` and `make dev-gathering-to-polis-worker` after the local database has completed the [coordinated upgrade](database/flyway/COORDINATED_UPGRADE.md). Both targets select the simulated provider; no AWS credentials or model calls are needed with the local PostgreSQL connection string. Select a worker scenario with `make dev-gathering-to-polis-worker SCENARIO=retry-then-success`. Available scenarios: `success`, `empty`, `slow`, `retry-then-success`, `always-retry`, `unknown-outcome` (loses a writer reply after extraction), `invalid-output`, `truncated` (forces a multi-response extraction to split), and `permanent-failure`. Simulated text exercises the workflow; it does not measure model quality.
+After [migrating the local database](database/flyway/README.md), run `make dev-api` and `make dev-gathering-to-polis-worker`. Both targets select the simulated provider; no AWS credentials or model calls are needed with the local PostgreSQL connection string. Select a worker scenario with `make dev-gathering-to-polis-worker SCENARIO=retry-then-success`. Available scenarios: `success`, `empty`, `slow`, `retry-then-success`, `always-retry`, `unknown-outcome` (loses a writer reply after extraction), `invalid-output`, `truncated` (forces a multi-response extraction to split), and `permanent-failure`. Simulated text exercises the workflow; it does not measure model quality.
 
 Production Compose starts the worker by default. It runs as its own process from the API package (`pnpm start:gathering-to-polis-worker` after building). It uses the shared database configuration and only claims jobs for its configured `GATHERING_TO_POLIS_PROVIDER`. For Bedrock, use `bedrock` on both processes. The API snapshots the model IDs when queuing a job; the worker selects the regions at dispatch.
 

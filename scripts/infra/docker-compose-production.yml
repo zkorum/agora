@@ -1,5 +1,5 @@
 # Configuration example only. Values and credentials are placeholders.
-# See CONFIGURATION.md for host settings and WORKERS.md for manual jobs.
+# See CONFIGURATION.md for host settings and docker-compose-deletion.yml for cleanup jobs.
 x-logging-options: &aws-logging-options
   awslogs-region: eu-west-1
   awslogs-group: agora-prod-docker

@@ -4,8 +4,9 @@
 versioned migrations in numeric order, including the fractional `V0120` and `V0125` phases.
 Keep required `.sql.conf` sidecars beside their scripts.
 
-See [the coordinated upgrade runbook](COORDINATED_UPGRADE.md) for the backfill sequence,
-session-lock requirement, and rollout gates. Deferred SQL belongs in
+Use PostgreSQL session locks (`FLYWAY_POSTGRESQL_TRANSACTIONAL_LOCK=false`,
+set by [`pnpm db:migrate`](../../package.json)) for concurrent index builds.
+Deferred SQL belongs in
 [`../post_migration/`](../post_migration/), outside Flyway's recursive scan.
 
 A database on released `V0118.2` upgrades in normal order. Sites still on
@@ -13,6 +14,14 @@ A database on released `V0118.2` upgrades in normal order. Sites still on
 database that already applied branch-only drafts has a different Flyway history:
 use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
+
+For upgrades from V0118.2, drain exports and stop writers before migrating.
+[V0127](V0127__reconcile_project_addresses.sql) expects `project_public_slug`
+to be empty. If it contains reservations, reconcile them against the original
+project addresses before retrying. After Flyway, run
+[`pnpm backfill:prioritization-item-content --apply`](../../src/cli/backfillPrioritizationItemContent.ts)
+against the same primary. Verify `ranking_item_content.content` has no nulls
+before starting the updated workers and API.
 
 ## Topics and survey free-text retirement
 

@@ -33,7 +33,7 @@ and service-specific rollout requirements before deploying.
 | [scoring-worker](scoring-worker/README.md) | Rank best-worst and pairwise comparisons with Solidago | `make dev-scoring-worker` |
 | [credit-voting-worker](credit-voting-worker/README.md) | Maintain participation counts and compute closed quadratic voting results | `make dev-credit-voting-worker` |
 | [conversation-email-update-worker](conversation-email-update-worker/README.md) | Deliver email updates and process SES feedback | `make dev-conversation-email-update-worker` |
-| [deletion-worker](deletion-worker/README.md) | Reclaim eligible survey choices and managed images in separate jobs | See [eligibility and commands](deletion-worker/README.md) |
+| [deletion-worker](deletion-worker/README.md) | Journal and purge accepted account deletions, reclaim survey choices and managed images, and apply report retention | See [eligibility and commands](deletion-worker/README.md) |
 
 Two additional processes live in [api](api/package.json):
 
@@ -63,7 +63,7 @@ pass `FRONTEND=vue` to each relevant root `make` command to use Vue.
 
 Kitty starts import, scoring and credit voting with their normal development
 targets, even with `--simulate-workers all=…`. Start PostgreSQL and Valkey
-first. After the [coordinated upgrade](api/database/flyway/COORDINATED_UPGRADE.md),
+first. After applying the [migrations](api/database/flyway/README.md),
 set `CREDIT_VOTING_WORKER_CONNECTION_STRING` in
 `services/credit-voting-worker/.env` to the API's local **writer** database.
 The [credit voting worker](credit-voting-worker/README.md#development) polls

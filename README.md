@@ -88,10 +88,8 @@ runs legacy Vue. The [Compose example](scripts/infra/docker-compose-production.y
 uses placeholder values; maintain the [host configuration](scripts/infra/CONFIGURATION.md)
 separately.
 
-**First upgrade from V0118.2:** follow the [cutover sequence](services/api/database/flyway/COORDINATED_UPGRADE.md#first-production-cutover)
-before using the routine release commands below. The helper starts the full
-stack, including Vue, without running migrations, converting existing items
-or waiting for workers to be ready.
+Apply [database migrations and backfills](services/api/database/flyway/README.md)
+before using the release helper. It starts the full EC2 stack, including Vue.
 
 ### Manual releases
 

@@ -4,8 +4,8 @@ Use the CloudWatch Logs Insights **Logs** query language in `eu-west-1`, group
 `agora-prod-docker` in the example. Start with a narrow UTC window around the
 incident. Check `@logStream` first: API, invitation sender and Gathering → Mapping
 share an image but have different runtime settings and permissions. The live EC2
-Compose file is maintained separately. [Configuration](CONFIGURATION.md) and
-[worker rollout](WORKERS.md) describe the release process.
+Compose file is maintained separately. See [configuration](CONFIGURATION.md)
+and [manual releases](../../README.md#manual-releases).
 
 ## What changed and why
 

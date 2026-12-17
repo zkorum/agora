@@ -136,7 +136,7 @@ Older checkpoints and lifecycle snapshots without raw-score provenance retain
 their ranks and counts but show no fixed-scale score. Their original spread
 cannot be recovered from the old min–max values alone.
 
-For deployment, follow the [coordinated upgrade](../api/database/flyway/COORDINATED_UPGRADE.md).
+Apply the [migrations and backfills](../api/database/flyway/README.md) before starting the worker.
 
 ## Modules
 
