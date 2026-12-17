@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type {
+  PostApiV1AbuseReportMineResponse,
   PostApiV1AuthSessionResponse,
   PostApiV1ProjectManagementListResponse,
   PostApiV1ProjectManagementOverviewResponse,
@@ -412,6 +413,85 @@ test("invitation sign-in keeps contact details private until requested", async (
   await expect(
     page.getByRole("region", { name: messages.auth_login_required }),
   ).toBeVisible();
+});
+
+test("My reports shares the Settings dialog and restores the account link on Back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await provisionSignedInDevice(page);
+  await mockEmptyProjectList(page);
+  await page.route("**/api/v1/abuse-report/mine", (route) =>
+    route.fulfill({ json: { reports: [] } }),
+  );
+  await page.goto("/manage?settings=account");
+  const dialog = page.getByRole("dialog");
+  const reports = dialog.getByRole("link", { name: messages.abuse_history });
+  await reports.press("Enter");
+  await expect(dialog).toHaveAccessibleName(messages.abuse_history);
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    1,
+  );
+  await expect(dialog.getByText(messages.abuse_no_reports)).toBeVisible();
+  await page.goBack();
+  await expect(reports).toBeFocused();
+  await page.goForward();
+  await expect(dialog.getByText(messages.abuse_no_reports)).toBeVisible();
+  await dialog.getByTitle(messages.settings_account_details).click();
+  await expect(reports).toBeFocused();
+});
+
+test("desktop Settings keeps keyboard focus through a report retry and browser Back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1150, height: 450 });
+  await provisionSignedInDevice(page);
+  await mockEmptyProjectList(page);
+  const first = {
+    reportSlugId: crypto.randomUUID(),
+    kind: "organization",
+    reason: "spam",
+    createdAt: "2026-10-01T00:00:00Z",
+    siteStatus: "received",
+  } satisfies PostApiV1AbuseReportMineResponse["reports"][number];
+  const second = { ...first, reportSlugId: crypto.randomUUID() };
+  let unavailable = true;
+  await page.route("**/api/v1/abuse-report/mine", (route) => {
+    if (!route.request().postData()?.includes(first.reportSlugId)) {
+      return route.fulfill({
+        json: { reports: [first], next: first.reportSlugId },
+      });
+    }
+    return route.fulfill(
+      unavailable ? { status: 503 } : { json: { reports: [second] } },
+    );
+  });
+  await page.goto("/manage");
+  await expect(
+    page.getByRole("button", {
+      name: app_account_menu_for({ name: "town_reader" }),
+    }),
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: messages.app_account_settings, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const reports = dialog.getByRole("link", { name: messages.abuse_history });
+  await reports.press("Enter");
+  await dialog
+    .getByRole("button", { name: messages.abuse_more })
+    .press("Enter");
+  const retry = dialog.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeFocused();
+  await expect(dialog.getByText(first.reportSlugId)).toBeVisible();
+  unavailable = false;
+  await retry.press("Enter");
+  await expect(
+    dialog.getByRole("article").filter({ hasText: second.reportSlugId }),
+  ).toBeFocused();
+  await expect(dialog.getByText(first.reportSlugId)).toBeVisible();
+  await page.goBack();
+  await expect(reports).toBeFocused();
 });
 
 test("a known guest cannot access private account details or spoken languages", async ({

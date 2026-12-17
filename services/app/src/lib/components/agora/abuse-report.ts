@@ -1,4 +1,5 @@
 import type {
+  PostApiV1AbuseReportMineResponse,
   PostApiV1AbuseReportSubmitData,
   PostApiV1AbuseReportSubmitResponse,
 } from "#lib/api/generated/types.gen.js";
@@ -18,6 +19,18 @@ export const reportLabels = {
   project: m.abuse_project,
   organization: m.abuse_organization,
 };
+export const reportSubjects = {
+  opinion: m.authoring_statement,
+  prioritizationItem: m.authoring_statement,
+  gatheringResponse: m.abuse_history_response,
+  conversation: m.collection_activity,
+  user: m.abuse_history_account,
+  project: m.collection_project,
+  organization: m.abuse_history_organization,
+} satisfies Record<
+  PostApiV1AbuseReportMineResponse["reports"][number]["kind"],
+  () => string
+>;
 export const reasons = {
   inappropriate: m.abuse_inappropriate,
   spam: m.abuse_spam,

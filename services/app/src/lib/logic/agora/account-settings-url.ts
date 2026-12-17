@@ -3,11 +3,16 @@ export type AccountAction =
   | "add-email"
   | "add-phone"
   | "sessions"
+  | "reports"
   | "ai-usage"
   | "email-updates";
 
 interface SettingsLocation {
   searchParams: Pick<URLSearchParams, "get">;
+}
+
+export function isAccountListAction(action: string | null | undefined) {
+  return action === "sessions" || action === "reports";
 }
 
 export function getAccountAction(url: SettingsLocation) {
@@ -18,7 +23,7 @@ export function getAccountAction(url: SettingsLocation) {
       action === "add-phone" ||
       action === "email-updates" ||
       action === "ai-usage" ||
-      action === "sessions")
+      isAccountListAction(action))
     ? action
     : undefined;
 }

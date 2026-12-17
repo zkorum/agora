@@ -10,7 +10,7 @@
   } from "#lib/api/device-sessions.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { postApiV1AuthSessionsRevoke } from "#lib/api/generated/sdk.gen.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import { confirmWrite } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -76,16 +76,30 @@
   );
   let confirmation = $state.raw<DeviceSession | "all">();
   let pending = $state.raw<DeviceSession>();
-  let busy = $state(false);
+  let operation = $state<"revoke" | "check">();
+  const busy = $derived(!!operation);
+  const showRetry = $derived(
+    showReadRetry(sessions) || sessions.data === "denied",
+  );
+  let refreshing = $state(false);
+  async function refresh() {
+    if (sessions.isFetching || busy) return;
+    refreshing = true;
+    try {
+      await sessions.refetch();
+    } finally {
+      refreshing = false;
+    }
+  }
   let message = $state("");
   const headingId = $props.id();
   const locked = $derived(busy || !!pending);
 
   async function revoke(target: DeviceSession) {
     if (busy) return;
-    busy = true;
     message = "";
     const checkOnly = !!pending;
+    operation = checkOnly ? "check" : "revoke";
     pending = target;
     const matches = (item: DeviceSession) =>
       item.didWrite === target.didWrite && item.startedAt === target.startedAt;
@@ -142,9 +156,9 @@
       message = m.auth_request_error();
       if (denied(error)) void sessions.refetch();
     } finally {
-      busy = false;
+      operation = undefined;
       await tick();
-      if (!signal.aborted)
+      if (!signal.aborted && !(checkOnly && pending))
         document.getElementById(headingId)?.focus({ preventScroll: true });
     }
   }
@@ -180,14 +194,14 @@
     size="icon"
     aria-label={m.sessions_refresh()}
     title={m.sessions_refresh()}
-    loading={sessions.isFetching}
-    disabled={busy}
-    onclick={() => void sessions.refetch()}
+    loading={refreshing}
+    disabled={busy || (!refreshing && sessions.isFetching)}
+    onclick={refresh}
   >
     <span class="icon-[lucide--refresh-cw] size-5" aria-hidden="true"></span>
   </Button>
 </div>
-{#if sessions.isError || sessions.data === "denied"}
+{#if showRetry}
   <div
     role="alert"
     class="grid justify-items-start gap-2 text-sm text-ink-light"
@@ -196,7 +210,8 @@
     <Button
       variant="neutral"
       size="control"
-      disabled={sessions.isFetching}
+      disabled={busy || refreshing}
+      loading={sessions.isFetching && !busy && !refreshing}
       onclick={() => void sessions.refetch()}>{m.auth_retry()}</Button
     >
   </div>
@@ -225,18 +240,20 @@
       >{m.sessions_others()} ({list.others.length})</h4
     >
     <p role="status" class="text-sm text-ink-light">{message}</p>
-    {#if pending && !busy}
+    {#if pending && operation !== "revoke"}
       <div role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {m.settings_change_unconfirmed()}
         <Button
           variant="neutral"
           size="control"
+          loading={operation === "check"}
           onclick={() => pending && void revoke(pending)}
           >{m.sessions_check()}</Button
         >
         <Button
           variant="quiet"
           size="control"
+          disabled={busy}
           onclick={() => {
             pending = undefined;
             void sessions.refetch();
@@ -257,8 +274,10 @@
             variant="quiet"
             size="control"
             class="ms-auto text-red-darkest"
-            disabled={locked}
-            loading={busy && pending?.didWrite === item.didWrite}
+            disabled={locked &&
+              !(operation === "revoke" && pending?.didWrite === item.didWrite)}
+            loading={operation === "revoke" &&
+              pending?.didWrite === item.didWrite}
             aria-label={`${m.sessions_revoke()} · ${item.reference}`}
             onclick={() => (confirmation = item)}>{m.sessions_revoke()}</Button
           >
@@ -310,7 +329,7 @@
       >
     {/snippet}
   </Dialog>
-{:else if sessions.isPending}
+{:else if sessions.isPending && !showRetry}
   <div role="status" class="grid gap-3">
     <span class="sr-only">{m.selector_loading()}</span>
     <Skeleton class="h-36 w-full" />

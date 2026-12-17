@@ -9,6 +9,7 @@
   import {
     type AccountAction,
     getAccountAction,
+    isAccountListAction,
     isAccountSettingsUrl,
   } from "$logic/agora/account-settings-url.js";
   import { getDisplayLanguageItems } from "$logic/shared/display-language.js";
@@ -135,21 +136,18 @@
       ? accountAction
       : undefined,
   );
-  const sessionsPage = $derived(activeAction === "sessions");
+  const accountListPage = $derived(isAccountListAction(activeAction));
   let detailsPanel = $state<{ enteringCode(): boolean }>();
   const enteringCode = $derived(detailsPanel?.enteringCode());
   const hasBack = $derived(!!activeAction || (!desktop.current && detail));
-  const actionTitle = $derived(
-    enteringCode
-      ? m.auth_code_title()
-      : sessionsPage
-        ? m.sessions_title()
-        : activeAction === "username"
-          ? m.settings_change_username()
-          : activeAction === "add-email"
-            ? m.notification_add_email()
-            : m.settings_add_phone(),
-  );
+  const actionTitle = $derived.by(() => {
+    if (enteringCode) return m.auth_code_title();
+    if (activeAction === "sessions") return m.sessions_title();
+    if (activeAction === "reports") return m.abuse_history();
+    if (activeAction === "username") return m.settings_change_username();
+    if (activeAction === "add-email") return m.notification_add_email();
+    return m.settings_add_phone();
+  });
   const panelClass =
     "flex min-h-0 min-w-0 flex-col gap-4 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:border-sky-lighter md:bg-sky-white md:p-6";
   let returnAction: AccountAction | undefined;
@@ -169,12 +167,13 @@
   function scrollBody(panel: HTMLElement) {
     return panel.closest<HTMLElement>("[data-dialog-scroll-body]");
   }
-  beforeNavigate(({ from, to }) => {
+  beforeNavigate(({ to }) => {
+    // Desktop Settings can show Account details without a settings URL.
     if (
-      !from ||
       !to ||
-      !isAccountSettingsUrl(from.url) ||
-      getAccountAction(to.url) !== "sessions"
+      section !== "account" ||
+      activeAction ||
+      !isAccountListAction(getAccountAction(to.url))
     )
       return;
     const panel = document.getElementById(formId);
@@ -217,11 +216,13 @@
       from.url.pathname === to.url.pathname
     ) {
       if (openedFor === ownerToken) {
+        const previousAction = getAccountAction(from.url);
         section =
-          getAccountAction(from.url) === "email-updates"
-            ? "email-updates"
-            : "account";
-        void backToIndex();
+          previousAction === "email-updates" ? "email-updates" : "account";
+        if (desktop.current && isAccountListAction(previousAction)) {
+          returnAction = previousAction;
+          void focusAfterNavigation();
+        } else void backToIndex();
         return;
       }
       if (opener?.isConnected) void restoreWorkspaceFocus(opener);
@@ -251,7 +252,7 @@
       panel.focus({ preventScroll: true });
       return true;
     }
-    if (panel && (sessionsPage || section === "email-updates")) {
+    if (panel && (accountListPage || section === "email-updates")) {
       scrollBody(panel)?.scrollTo({ top: 0 });
       const verify =
         section === "email-updates" && returnAction === "add-email"
@@ -261,7 +262,7 @@
       button?.focus({ preventScroll: true });
       return !!button;
     }
-    if (panel && returnAction === "sessions") {
+    if (panel && isAccountListAction(returnAction)) {
       const body = desktop.current ? panel : scrollBody(panel);
       if (body) body.scrollTop = accountScroll;
     }
@@ -375,7 +376,7 @@
     dirty={false}
     dismissPolicy="close"
     {dir}
-    variant={desktop.current && !sessionsPage ? "settings" : "auth"}
+    variant={desktop.current && !accountListPage ? "settings" : "auth"}
     title={activeAction
       ? actionTitle
       : desktop.current || mobileIndex
@@ -418,15 +419,22 @@
       },
     }}
   >
-    {#if sessionsPage && account}
+    {#if accountListPage && account}
       <section id={formId} class="grid min-w-0 gap-5">
         {#key account.userId}
-          <AccountSessions
-            userId={account.userId}
-            client={account.settingsClient}
-            actions={account.sessionActions}
-            {dir}
-          />
+          {#if activeAction === "reports"}
+            <MyAbuseReports
+              userId={account.userId}
+              client={account.settingsClient}
+            />
+          {:else}
+            <AccountSessions
+              userId={account.userId}
+              client={account.settingsClient}
+              actions={account.sessionActions}
+              {dir}
+            />
+          {/if}
         {/key}
       </section>
     {:else}
@@ -514,18 +522,28 @@
                 onback={onbackToAccount}
               />{/key}
             {#if !activeAction}
-              <Button
-                variant="neutral"
-                class="min-h-11 self-start"
-                onclick={() => {
-                  account.sessionActions.logout("current");
-                }}>{m.app_account_logout()}</Button
-              >
-              {#key account.userId}<MyAbuseReports
-                  userId={account.userId}
-                  client={account.settingsClient}
-                />{/key}
-              {@render dangerZone()}
+              <div class="grid gap-1">
+                <Button
+                  variant="neutral"
+                  size="control"
+                  class="
+                    min-h-11 w-full font-medium wrap-anywhere whitespace-normal
+                  "
+                  onclick={() => {
+                    account.sessionActions.logout("current");
+                  }}
+                >
+                  <span
+                    class="
+                      icon-[lucide--log-out] size-4 shrink-0
+                      rtl:-scale-x-100
+                    "
+                    aria-hidden="true"
+                  ></span>
+                  {m.app_account_logout()}
+                </Button>
+                {@render dangerZone()}
+              </div>
             {/if}
           </section>
         {:else if !mobileIndex && section === "ai-usage" && account}

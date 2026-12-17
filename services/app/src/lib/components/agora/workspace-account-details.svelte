@@ -4,10 +4,11 @@
   import type { AccountCredential } from "#lib/api/account-credential.js";
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { phonePolicyOptions } from "#lib/api/phone-sign-in.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { AccountAction } from "$logic/agora/account-settings-url.js";
   import Button from "$ui/shared/button.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
 
   import AccountCredentialForm from "./account-credential-form.svelte";
   import AccountUsernameForm from "./account-username-form.svelte";
@@ -81,7 +82,7 @@
 )}
   <div
     class="
-      grid gap-1 py-4
+      grid gap-1 py-3
       first:pt-0
       last:pb-0
     "
@@ -108,6 +109,30 @@
         >{/if}
     </dd>
   </div>
+{/snippet}
+
+{#snippet listLink(target: "sessions" | "reports", label: string)}
+  <Button
+    href={href(target)}
+    data-account-action={target}
+    variant="unstyled"
+    class="
+      flex min-h-12 w-full items-center justify-between gap-3 py-3 text-start
+      text-base font-semibold wrap-anywhere text-ink-dark
+      hover:bg-sky-lightest
+      focus-visible:outline-2 focus-visible:-outline-offset-2
+      focus-visible:outline-primary-base
+    "
+  >
+    {label}
+    <span
+      class="
+        icon-[lucide--chevron-right] size-5 shrink-0 text-ink-light
+        rtl:rotate-180
+      "
+      aria-hidden="true"
+    ></span>
+  </Button>
 {/snippet}
 
 {#if action === "username" && account.username}
@@ -146,43 +171,27 @@
         m.settings_add_phone(),
       )}{/if}
   </dl>
-  <Button
-    href={href("sessions")}
-    data-account-action="sessions"
-    variant="unstyled"
-    class="
-      flex min-h-12 w-full items-center justify-between gap-3 border-t
-      border-sky-lighter py-4 text-start text-base font-semibold text-ink-dark
-      hover:text-primary-base
-    "
-  >
-    {m.sessions_title()}
-    <span
-      class="
-        icon-[lucide--chevron-right] size-5
-        rtl:rotate-180
-      "
-      aria-hidden="true"
-    ></span>
-  </Button>
-  {#if contacts.isLoading || (!contactDetails?.maskedPhone && policy.isLoading)}
-    <p role="status">{m.selector_loading()}</p>
+  {@const retryContacts = showReadRetry(contacts)}
+  {@const retryPolicy = showReadRetry(policy)}
+  {#if (contacts.isLoading && !retryContacts) || (!contactDetails?.maskedPhone && policy.isLoading && !retryPolicy)}
+    <LoadingStatus label={m.selector_loading()} />
   {/if}
-  {#if !contactDetails?.maskedPhone && policy.isError}
+  {#if !contactDetails?.maskedPhone && retryPolicy}
     <p role="status">{m.auth_request_error()}</p>
     <Button
       variant="neutral"
       size="control"
+      loading={policy.isFetching}
       onclick={() => void policy.refetch()}>{m.auth_retry()}</Button
     >
   {/if}
-  {#if contacts.isError}
+  {#if retryContacts}
     <p role="status">{m.auth_request_error()}</p>
     <Button
       variant="neutral"
       size="control"
       class="self-start"
-      disabled={contacts.isFetching}
+      loading={contacts.isFetching}
       onclick={() => void contacts.refetch()}>{m.auth_retry()}</Button
     >
   {/if}
@@ -196,7 +205,11 @@
         onclick={account.retryUsername}>{m.auth_retry()}</Button
       >
     {:else}
-      <p role="status">{m.auth_username_loading()}</p>
+      <LoadingStatus label={m.auth_username_loading()} />
     {/if}
   {/if}
+  <div class="divide-y divide-sky-lighter border-y border-sky-lighter">
+    {@render listLink("sessions", m.sessions_title())}
+    {@render listLink("reports", m.abuse_history())}
+  </div>
 {/if}

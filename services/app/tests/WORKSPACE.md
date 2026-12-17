@@ -70,6 +70,11 @@ network boundary when testing failures.
   cannot be replaced.
   Settings never signs in, registers or recovers an account through verification.
   Uncertain submissions are checked by signed read.
+- **Active sessions** and **My reports** open separate views in the same
+  Settings dialog. Back returns focus to the link in Account details. Loading
+  more reports keeps earlier results visible, including when a page needs a
+  retry. **Log out** ends the current session; **Delete account** opens the
+  deletion review.
 - Language settings separate the display language used by the interface
   from the languages the account understands. Only registered users can edit
   spoken languages. Anonymous visitors and known guests can use the display

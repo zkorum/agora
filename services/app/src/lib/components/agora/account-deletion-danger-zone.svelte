@@ -95,15 +95,36 @@
   }
 </script>
 
-<SettingsDangerZone>
+{#if deletion.kind === "guest"}
+  <SettingsDangerZone>
+    <Button
+      type="button"
+      id={triggerId}
+      variant="danger"
+      size="control"
+      onclick={openDeletion}>{m.settings_delete_account()}</Button
+    >
+  </SettingsDangerZone>
+{:else}
   <Button
     type="button"
     id={triggerId}
-    variant="danger"
-    size="control"
-    onclick={openDeletion}>{m.settings_delete_account()}</Button
+    variant="unstyled"
+    class="
+      flex min-h-11 w-full cursor-pointer items-center justify-center gap-2
+      rounded-lg px-4 py-2 text-center text-sm font-medium wrap-anywhere
+      text-red-darkest
+      hover:bg-red-lightest
+      focus-visible:outline-2 focus-visible:outline-offset-2
+      focus-visible:outline-primary-base
+    "
+    onclick={openDeletion}
   >
-</SettingsDangerZone>
+    <span class="icon-[lucide--trash-2] size-4 shrink-0" aria-hidden="true"
+    ></span>
+    {m.settings_delete_account()}
+  </Button>
+{/if}
 
 <Dialog
   internal
