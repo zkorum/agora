@@ -96,6 +96,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
           : {
               kind: "report",
               isClosed: false,
+              hasSurvey: false,
               checkpoints: [],
               analysisView: {
                 requestedView: "facilitator_preference",

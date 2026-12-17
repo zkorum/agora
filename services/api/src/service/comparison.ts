@@ -91,6 +91,7 @@ import {
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 import { selectedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
+import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 
 // --- Types ---
@@ -1434,6 +1435,11 @@ export async function readComparisonReport({
             ).at(0);
             if (!conversation)
                 throw httpErrors.notFound("Comparison conversation not found");
+            const hasSurvey =
+                (await hasConfiguredSurvey({
+                    db: tx,
+                    conversationId: conversation.id,
+                })) || undefined;
             if (audience.kind === "management") {
                 await requireConversationCapabilityBySlug({
                     db: tx,
@@ -1443,7 +1449,8 @@ export async function readComparisonReport({
                 });
             } else {
                 const reason = getCommunityResultsRestriction(conversation);
-                if (reason !== undefined) return { kind: "restricted", reason };
+                if (reason !== undefined)
+                    return { kind: "restricted", reason, hasSurvey };
             }
             const checkpoints = await readComparisonCheckpoints({
                 db: tx,
@@ -1462,6 +1469,7 @@ export async function readComparisonReport({
                 kind: "report" as const,
                 method: conversation.method,
                 isClosed: conversation.isClosed,
+                hasSurvey,
                 checkpoints: timeline,
             };
             if (checkpointSlugId !== undefined) {

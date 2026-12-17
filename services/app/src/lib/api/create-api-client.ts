@@ -14,6 +14,15 @@ export function apiLanguageHeaders(locale: Locale) {
   return { [acceptLanguage]: displayLanguageCode(locale) };
 }
 
+// Mapping ballot and linked-statement endpoints also serve account-localized
+// clients. Match the localized Analysis URL even for signed reads.
+export function opinionLanguageHeaders(locale: Locale) {
+  return {
+    ...apiLanguageHeaders(locale),
+    "x-agora-display-language-source": "request",
+  };
+}
+
 export function createApiClient({
   apiOrigin,
   fetch,

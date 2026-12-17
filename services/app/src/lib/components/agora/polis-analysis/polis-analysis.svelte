@@ -6,7 +6,7 @@
     PolisAnalysis,
     PolisAnalysisCheckpoint,
     PolisGroupCountView,
-    PolisOutcome,
+    PolisOpinion,
   } from "$logic/agora/polis-analysis.js";
   import { participantSurveyVisibility } from "$logic/agora/polis-survey-visibility.js";
   import { surveyObservations } from "$logic/agora/survey-observations.js";
@@ -17,13 +17,21 @@
   import SurveyQuestionResults from "$ui/agora/survey-question-results.svelte";
 
   import type { ProjectSurveyQuestion } from "../../../../../../shared/src/projectSurvey.js";
+  import { mappingOpinionList } from "../analysis-list.js";
   import { focusAnalysisSection } from "../focus-analysis-section.js";
+  import MappingOpinionList from "../mapping-opinion-list.svelte";
+  import {
+    type MappingReportSection as Section,
+    mappingReportSections,
+  } from "../mapping-report-presentation.js";
   import type { ObserveReportFrame } from "../view-types.js";
   import OpinionGroups from "./opinion-groups.svelte";
+  import OpinionResult from "./opinion-result.svelte";
   import OutcomeResults from "./outcome-results.svelte";
   import AnalysisControls from "./polis-analysis-controls.svelte";
   import SectionHelp from "./section-help.svelte";
   import SurveyResults from "./survey-results.svelte";
+  import VoteLegend from "./vote-legend.svelte";
 
   let {
     data,
@@ -46,7 +54,6 @@
     closed?: boolean;
     preferredOpinionGroupCount: number | undefined;
   } = $props();
-  type Section = "summary" | "me" | "groups" | PolisOutcome | "survey";
   const emphasisClasses: Partial<Record<Section, string>> = {
     approved: "text-primary-base",
     rejected: "text-sentiment-negative-text",
@@ -54,15 +61,6 @@
       "bg-linear-to-r from-primary-base to-sentiment-negative-text bg-clip-text text-transparent",
   };
   const uid = $props.id();
-  const allSections = $derived([
-    { value: "summary", label: m.polis_analysis_summary() },
-    { value: "me", label: m.polis_analysis_me() },
-    { value: "groups", label: m.polis_analysis_groups() },
-    { value: "approved", label: m.polis_analysis_approved() },
-    { value: "rejected", label: m.polis_analysis_rejected() },
-    { value: "divisive", label: m.polis_analysis_divisive() },
-    { value: "survey", label: m.polis_analysis_survey() },
-  ] as const);
   let requestedSection = $state<Section>("summary");
   let checkpointId = $state<string>();
   let groupCountView = $state<PolisGroupCountView>("facilitator_preference");
@@ -90,12 +88,6 @@
   );
   const showSurvey = $derived(
     configuredSurveyQuestions.length > 0 || hasSurveyDetails,
-  );
-  const sections = $derived(
-    allSections.filter(({ value }) => value !== "survey" || showSurvey),
-  );
-  const active = $derived(
-    requestedSection === "survey" && !showSurvey ? "summary" : requestedSection,
   );
   function observeSelection() {
     if (!data || access.audience !== "participant") return;
@@ -128,6 +120,19 @@
   const myGroup = $derived(
     candidate?.groups.find((g) => g.id === candidate.myGroupId),
   );
+  const hasGroups = $derived(Boolean(candidate?.groups.length));
+  const sections = $derived(
+    mappingReportSections({
+      participant: access.audience === "participant",
+      hasGroups,
+      hasSurvey: showSurvey,
+      showResults: snapshot !== undefined,
+    }),
+  );
+  const active = $derived(
+    sections.find(({ value }) => value === requestedSection)?.value ??
+      "summary",
+  );
   // IDs belong to one candidate, even if a different solution has the same count.
   let choices: {
     groupId: string | undefined;
@@ -144,7 +149,7 @@
       .filter((s) => s.value !== "summary")
       .filter((s) =>
         summary
-          ? s.value !== "me"
+          ? s.value !== "me" && (s.value !== "statements" || !hasGroups)
           : active === s.value ||
             (active === "me" && myGroup !== undefined && s.value === "groups"),
       ),
@@ -174,7 +179,7 @@
     if (section === "me" && myGroup) selectGroup(myGroup.id);
     requestedSection = section;
     await focusAnalysisSection({
-      headingId: `${uid}-${section === "summary" ? "groups" : section === "survey" && focusPersonal && surveyActions ? "my-answers" : section}`,
+      headingId: `${uid}-${section === "summary" ? (visible[0]?.value ?? "summary") : section === "survey" && focusPersonal && surveyActions ? "my-answers" : section}`,
       navigationId: `${uid}-nav`,
     });
   }
@@ -230,11 +235,15 @@
       {@render surveyActions?.(`${uid}-my-answers`)}
     {/if}
     {#snippet sectionHelp()}
-      <SectionHelp section={section.value} />
+      {#if section.value !== "statements"}
+        <SectionHelp section={section.value} />
+      {/if}
     {/snippet}
     <AnalysisReportSection
       headingId={`${uid}-${section.value}`}
-      action={summary && (section.value !== "survey" || hasSurveyDetails)
+      action={summary &&
+      (section.value !== "survey" || hasSurveyDetails) &&
+      (section.value !== "statements" || snapshot?.opinions.length)
         ? {
             kind: "view-more",
             sectionLabel: section.label,
@@ -246,7 +255,7 @@
               });
             },
           }
-        : active === section.value
+        : active === section.value && section.value !== "statements"
           ? { kind: "detail", controls: sectionHelp }
           : undefined}
     >
@@ -271,6 +280,42 @@
         <p class="text-sm text-ink-light"
           >{m.polis_analysis_no_observations()}</p
         >
+      {:else if section.value === "statements"}
+        {#snippet results(opinions: readonly PolisOpinion[])}
+          <div class="grid min-w-0 gap-2">
+            <VoteLegend />
+            {#each opinions as opinion (opinion.id)}
+              <OpinionResult
+                participant={access.audience === "participant"}
+                {opinion}
+                groups={candidate?.groups ?? []}
+                total={snapshot.participantCount}
+                showCounts={!hasGroups}
+              />
+            {/each}
+          </div>
+        {/snippet}
+        {#if !snapshot.opinions.length}
+          <p class="text-sm text-ink-base">{m.mapping_report_no_statements()}</p
+          >
+        {:else if summary}
+          {@render results(
+            mappingOpinionList({
+              opinions: snapshot.opinions,
+              sort: "most",
+              votes: "all",
+              origin: "all",
+            }).slice(0, 5),
+          )}
+        {:else}
+          {#key selectedCheckpoint?.id}
+            <MappingOpinionList
+              opinions={snapshot.opinions}
+              hasSnapshot
+              children={results}
+            />
+          {/key}
+        {/if}
       {:else if section.value === "groups"}
         {#key candidate}
           <OpinionGroups
@@ -321,6 +366,13 @@
           />
         {/key}
       {/if}
+    </AnalysisReportSection>
+  {:else}
+    <AnalysisReportSection
+      headingId={`${uid}-summary`}
+      title={m.polis_analysis_summary()}
+    >
+      <p class="text-sm text-ink-light">{m.authoring_no_results()}</p>
     </AnalysisReportSection>
   {/each}
 </AnalysisReportLayout>

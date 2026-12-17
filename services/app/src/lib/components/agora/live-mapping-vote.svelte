@@ -4,7 +4,14 @@
     createQuery,
     useQueryClient,
   } from "@tanstack/svelte-query";
-  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
+  import {
+    getAbortSignal,
+    onDestroy,
+    onMount,
+    type Snippet,
+    tick,
+    untrack,
+  } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { refreshActiveSession } from "#lib/api/active-session.js";
@@ -70,6 +77,7 @@
   import ParticipantStatementLayout from "./participant-statement-layout.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import StatementRemovalButton from "./statement-removal-button.svelte";
+  import { getTranslationRequests } from "./translation-requests.svelte.js";
   import type {
     ParticipantStatementControls,
     ParticipantStatementFilter,
@@ -115,6 +123,7 @@
   } = $props();
 
   const session = getProjectManagementSession();
+  const translations = getTranslationRequests();
   const liveRefresh = getLiveRefresh();
   const cache = useQueryClient();
   const headingId = $props.id();
@@ -268,6 +277,14 @@
   interface Card {
     id: string;
     slot: OpinionSlot;
+    spokenLanguageRevision: number;
+  }
+  function createCard(slot: MappingOpinion): Card {
+    return {
+      id: slot.opinionSlugId,
+      slot,
+      spokenLanguageRevision: translations.spokenLanguageRevision,
+    };
   }
   function emptyHistory() {
     return { position: 0, cards: new Array<Card>() };
@@ -376,18 +393,65 @@
       const id = opinion.opinionSlugId;
       const index = history.cards.findIndex((card) => card.id === id);
       if (index >= 0) history.position = index;
-      history.cards.splice(history.position, index >= 0 ? 1 : 0, {
-        slot: opinion,
-        id,
-      });
+      history.cards.splice(
+        history.position,
+        index >= 0 ? 1 : 0,
+        createCard(opinion),
+      );
       return;
     }
     if (current || next.isError || next.data?.status !== "ready") return;
     const item = next.data.opinion;
     if (history.cards.some((card) => card.id === item.opinionSlugId)) return;
-    history.cards.push({ slot: item, id: item.opinionSlugId });
+    history.cards.push(createCard(item));
   }
   $effect(presentNext);
+
+  // History outlives the next-opinion query. Refresh only the visible turn,
+  // without replacing its attribution, counts or in-progress vote.
+  function observeCardLanguage() {
+    if (!enabled || !oneAtATime || !client || !viewerId || !current) return;
+    const card = current;
+    const { spokenLanguageRevision } = translations;
+    if (card.spokenLanguageRevision === spokenLanguageRevision) return;
+    const { slot } = card;
+    if ("notice" in slot || slot.moderation.status !== "unmoderated") return;
+    const sourceVersion = slot.displayContent.sourceVersion;
+    const lifetime = getAbortSignal();
+    const reader = viewerId;
+    const language = locale;
+    const options = linkedOpinionOptions({
+      client,
+      userId: reader,
+      locale: language,
+      conversationSlugId,
+      opinionSlugId: card.id,
+    });
+    async function refreshText() {
+      let item: MappingOpinion | null;
+      try {
+        item = await cache.query({ ...options, staleTime: 0 });
+      } catch {
+        // Leave the last reading intact and try again on the next visit.
+        return;
+      }
+      if (
+        lifetime.aborted ||
+        reader !== viewerId ||
+        language !== locale ||
+        spokenLanguageRevision !== translations.spokenLanguageRevision ||
+        current !== card ||
+        card.slot !== slot ||
+        item?.moderation.status !== "unmoderated" ||
+        item.displayContent.sourceVersion !== sourceVersion
+      )
+        return;
+      card.slot = { ...slot, displayContent: item.displayContent };
+      card.spokenLanguageRevision = spokenLanguageRevision;
+    }
+    void refreshText();
+  }
+  $effect(observeCardLanguage);
 
   let ballot: ReturnType<typeof createMappingBallot> | undefined;
   let revision = 0;

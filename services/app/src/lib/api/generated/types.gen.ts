@@ -7309,9 +7309,12 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
     200: {
         kind: 'restricted';
         reason: 'while_closed' | 'facilitators_only';
+        hasSurvey?: true;
     } | {
         kind: 'report';
         isClosed: boolean;
+        hasSurvey: boolean;
+        hasUnansweredOpinions?: boolean;
         checkpoints: Array<{
             createdAt: string;
             activatedAt: string;
@@ -7364,93 +7367,7 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
                     numUsers: number;
                     isUserInCluster: boolean;
-                    representative: Array<{
-                        opinionSlugId: string;
-                        createdAt?: string;
-                        updatedAt?: string;
-                        numParticipants: number;
-                        numAgrees: number;
-                        numDisagrees: number;
-                        numPasses: number;
-                        username?: string;
-                        isSeed: boolean;
-                        isEdited?: boolean;
-                        management?: {
-                            editing: {
-                                allowed: true;
-                            } | {
-                                allowed: false;
-                                reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                            };
-                            canDelete: boolean;
-                            canModerate: boolean;
-                        };
-                        content: {
-                            status: 'visible';
-                            html: string;
-                            sourceLanguageCode: string | null;
-                            displayContent: {
-                                sourceVersion: string;
-                                status: 'available';
-                                mode: 'original';
-                                content: {
-                                    content: string;
-                                };
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            } | {
-                                sourceVersion: string;
-                                status: 'available';
-                                mode: 'translated';
-                                content: {
-                                    content: string;
-                                };
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            } | {
-                                sourceVersion: string;
-                                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            };
-                            moderation: {
-                                status: 'moderated';
-                                action: 'move' | 'hide';
-                                reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                                explanation: string;
-                                createdAt: string;
-                                updatedAt: string;
-                            } | {
-                                status: 'unmoderated';
-                            };
-                        } | {
-                            status: 'redacted';
-                            reason: 'statement_deleted' | 'hidden_by_moderation';
-                        };
-                        clustersStats: Array<{
-                            key: '0' | '1' | '2' | '3' | '4' | '5';
-                            isAuthorInCluster?: boolean;
-                            numUsers: number;
-                            numAgrees: number;
-                            numDisagrees: number;
-                            numPasses: number;
-                        }>;
-                        groupAwareConsensusAgree: number;
-                        groupAwareConsensusDisagree: number;
-                        divisiveScore: number;
-                    }>;
+                    representativeOpinionIds: Array<string>;
                 };
             };
             labels: {
@@ -7460,268 +7377,94 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
                     aiSummary: string;
                 };
             };
-            agreements: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
+            outcomes: {
+                approved: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
+                rejected: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
-            disagreements: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
+                divisive: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
-                };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
-            divisive: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
-                };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
-                };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
+            };
         };
+        opinions?: Array<{
+            opinionSlugId: string;
+            createdAt?: string;
+            updatedAt?: string;
+            username?: string;
+            isSeed: boolean;
+            isEdited?: boolean;
+            content: {
+                status: 'visible';
+                html: string;
+                sourceLanguageCode: string | null;
+                displayContent: {
+                    sourceVersion: string;
+                    status: 'available';
+                    mode: 'original';
+                    content: {
+                        content: string;
+                    };
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                } | {
+                    sourceVersion: string;
+                    status: 'available';
+                    mode: 'translated';
+                    content: {
+                        content: string;
+                    };
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                } | {
+                    sourceVersion: string;
+                    status: 'not_requested' | 'pending' | 'running' | 'failed';
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                };
+                moderation: {
+                    status: 'moderated';
+                    action: 'move' | 'hide';
+                    reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+                    explanation: string;
+                    createdAt: string;
+                    updatedAt: string;
+                } | {
+                    status: 'unmoderated';
+                };
+            } | {
+                status: 'redacted';
+                reason: 'statement_deleted' | 'hidden_by_moderation';
+            };
+            groupVotes?: Array<{
+                key: '0' | '1' | '2' | '3' | '4' | '5';
+                numAgrees: number;
+                numDisagrees: number;
+                numPasses: number;
+            }>;
+            votes?: {
+                numAgrees: number;
+                numDisagrees: number;
+                numPasses: number;
+            };
+        }>;
     };
 };
 
@@ -7775,9 +7518,12 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
     200: {
         kind: 'restricted';
         reason: 'while_closed' | 'facilitators_only';
+        hasSurvey?: true;
     } | {
         kind: 'report';
         isClosed: boolean;
+        hasSurvey: boolean;
+        hasUnansweredOpinions?: boolean;
         checkpoints: Array<{
             createdAt: string;
             activatedAt: string;
@@ -7830,93 +7576,7 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
                     numUsers: number;
                     isUserInCluster: boolean;
-                    representative: Array<{
-                        opinionSlugId: string;
-                        createdAt?: string;
-                        updatedAt?: string;
-                        numParticipants: number;
-                        numAgrees: number;
-                        numDisagrees: number;
-                        numPasses: number;
-                        username?: string;
-                        isSeed: boolean;
-                        isEdited?: boolean;
-                        management?: {
-                            editing: {
-                                allowed: true;
-                            } | {
-                                allowed: false;
-                                reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                            };
-                            canDelete: boolean;
-                            canModerate: boolean;
-                        };
-                        content: {
-                            status: 'visible';
-                            html: string;
-                            sourceLanguageCode: string | null;
-                            displayContent: {
-                                sourceVersion: string;
-                                status: 'available';
-                                mode: 'original';
-                                content: {
-                                    content: string;
-                                };
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            } | {
-                                sourceVersion: string;
-                                status: 'available';
-                                mode: 'translated';
-                                content: {
-                                    content: string;
-                                };
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            } | {
-                                sourceVersion: string;
-                                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                                translationControl: {
-                                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                                    sourceLanguageLabel?: string;
-                                    alternateMode: 'original' | 'translated';
-                                    canRequestAlternate: boolean;
-                                } | null;
-                            };
-                            moderation: {
-                                status: 'moderated';
-                                action: 'move' | 'hide';
-                                reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                                explanation: string;
-                                createdAt: string;
-                                updatedAt: string;
-                            } | {
-                                status: 'unmoderated';
-                            };
-                        } | {
-                            status: 'redacted';
-                            reason: 'statement_deleted' | 'hidden_by_moderation';
-                        };
-                        clustersStats: Array<{
-                            key: '0' | '1' | '2' | '3' | '4' | '5';
-                            isAuthorInCluster?: boolean;
-                            numUsers: number;
-                            numAgrees: number;
-                            numDisagrees: number;
-                            numPasses: number;
-                        }>;
-                        groupAwareConsensusAgree: number;
-                        groupAwareConsensusDisagree: number;
-                        divisiveScore: number;
-                    }>;
+                    representativeOpinionIds: Array<string>;
                 };
             };
             labels: {
@@ -7926,268 +7586,94 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
                     aiSummary: string;
                 };
             };
-            agreements: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
+            outcomes: {
+                approved: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
+                rejected: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
-            disagreements: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
+                divisive: {
+                    qualifiedOpinionIds: Array<string>;
+                    lowerRankedOpinionIds: Array<string>;
                 };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
-                };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
-            divisive: Array<{
-                opinionSlugId: string;
-                createdAt?: string;
-                updatedAt?: string;
-                numParticipants: number;
-                numAgrees: number;
-                numDisagrees: number;
-                numPasses: number;
-                username?: string;
-                isSeed: boolean;
-                isEdited?: boolean;
-                management?: {
-                    editing: {
-                        allowed: true;
-                    } | {
-                        allowed: false;
-                        reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
-                    };
-                    canDelete: boolean;
-                    canModerate: boolean;
-                };
-                content: {
-                    status: 'visible';
-                    html: string;
-                    sourceLanguageCode: string | null;
-                    displayContent: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            content: string;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                    moderation: {
-                        status: 'moderated';
-                        action: 'move' | 'hide';
-                        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
-                        explanation: string;
-                        createdAt: string;
-                        updatedAt: string;
-                    } | {
-                        status: 'unmoderated';
-                    };
-                } | {
-                    status: 'redacted';
-                    reason: 'statement_deleted' | 'hidden_by_moderation';
-                };
-                clustersStats: Array<{
-                    key: '0' | '1' | '2' | '3' | '4' | '5';
-                    isAuthorInCluster?: boolean;
-                    numUsers: number;
-                    numAgrees: number;
-                    numDisagrees: number;
-                    numPasses: number;
-                }>;
-                groupAwareConsensusAgree: number;
-                groupAwareConsensusDisagree: number;
-                divisiveScore: number;
-            }>;
+            };
         };
+        opinions?: Array<{
+            opinionSlugId: string;
+            createdAt?: string;
+            updatedAt?: string;
+            username?: string;
+            isSeed: boolean;
+            isEdited?: boolean;
+            content: {
+                status: 'visible';
+                html: string;
+                sourceLanguageCode: string | null;
+                displayContent: {
+                    sourceVersion: string;
+                    status: 'available';
+                    mode: 'original';
+                    content: {
+                        content: string;
+                    };
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                } | {
+                    sourceVersion: string;
+                    status: 'available';
+                    mode: 'translated';
+                    content: {
+                        content: string;
+                    };
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                } | {
+                    sourceVersion: string;
+                    status: 'not_requested' | 'pending' | 'running' | 'failed';
+                    translationControl: {
+                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                        sourceLanguageLabel?: string;
+                        alternateMode: 'original' | 'translated';
+                        canRequestAlternate: boolean;
+                    } | null;
+                };
+                moderation: {
+                    status: 'moderated';
+                    action: 'move' | 'hide';
+                    reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+                    explanation: string;
+                    createdAt: string;
+                    updatedAt: string;
+                } | {
+                    status: 'unmoderated';
+                };
+            } | {
+                status: 'redacted';
+                reason: 'statement_deleted' | 'hidden_by_moderation';
+            };
+            groupVotes?: Array<{
+                key: '0' | '1' | '2' | '3' | '4' | '5';
+                numAgrees: number;
+                numDisagrees: number;
+                numPasses: number;
+            }>;
+            votes?: {
+                numAgrees: number;
+                numDisagrees: number;
+                numPasses: number;
+            };
+        }>;
     };
 };
 
@@ -10649,10 +10135,12 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
      */
     200: {
         kind: 'restricted';
+        hasSurvey?: boolean;
         reason: 'while_closed' | 'facilitators_only';
     } | {
         kind: 'report';
         method: 'pairwise' | 'bws';
+        hasSurvey?: boolean;
         isClosed: boolean;
         checkpoints: Array<{
             checkpointSlugId: string;
@@ -10756,10 +10244,12 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
      */
     200: {
         kind: 'restricted';
+        hasSurvey?: boolean;
         reason: 'while_closed' | 'facilitators_only';
     } | {
         kind: 'report';
         method: 'pairwise' | 'bws';
+        hasSurvey?: boolean;
         isClosed: boolean;
         checkpoints: Array<{
             checkpointSlugId: string;
@@ -11575,12 +11065,15 @@ export type PostApiV1ConversationParticipantQvResultsResponses = {
     200: {
         status: 'open';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'calculating';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'failed';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'ready';
         generation: number;
@@ -11648,6 +11141,7 @@ export type PostApiV1ConversationParticipantQvResultsResponses = {
             opposingParticipantCount: number;
             rank: number;
         }>;
+        hasSurvey?: boolean;
         defaultPluralOptionId?: string;
         pluralRankings?: Array<{
             optionId: string;
@@ -11685,6 +11179,7 @@ export type PostApiV1ConversationParticipantQvResultsResponses = {
         }>;
     } | {
         status: 'restricted';
+        hasSurvey?: boolean;
         reason: 'while_closed' | 'facilitators_only';
     };
 };
@@ -11707,12 +11202,15 @@ export type PostApiV1ConversationManagementQvResultsResponses = {
     200: {
         status: 'open';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'calculating';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'failed';
         generation: number;
+        hasSurvey?: boolean;
     } | {
         status: 'ready';
         generation: number;
@@ -11780,6 +11278,7 @@ export type PostApiV1ConversationManagementQvResultsResponses = {
             opposingParticipantCount: number;
             rank: number;
         }>;
+        hasSurvey?: boolean;
         defaultPluralOptionId?: string;
         pluralRankings?: Array<{
             optionId: string;
@@ -11817,6 +11316,7 @@ export type PostApiV1ConversationManagementQvResultsResponses = {
         }>;
     } | {
         status: 'restricted';
+        hasSurvey?: boolean;
         reason: 'while_closed' | 'facilitators_only';
     };
 };

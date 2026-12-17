@@ -33,14 +33,15 @@
   let {
     scope,
     headingId,
+    configured = false,
     restriction,
     checkpointFallback,
     mappingFrame,
     summary,
-    hideRestricted = false,
   }: {
     scope: ActivitySurveyReportScope;
     headingId: string;
+    configured?: boolean;
     restriction?: "while_closed" | "facilitators_only" | "unavailable";
     checkpointFallback?: Snippet;
     mappingFrame?: {
@@ -50,7 +51,6 @@
       paused: boolean;
     };
     summary?: () => void;
-    hideRestricted?: boolean;
   } = $props();
 
   // Only historical reads require an admitted Mapping checkpoint. A cached
@@ -102,6 +102,12 @@
       : undefined;
   });
   const report = $derived(result?.kind === "report" ? result : undefined);
+  const showSection = $derived(
+    !summary ||
+      (!checkpointFallback &&
+        restriction !== "unavailable" &&
+        (configured || report?.hasSurvey === true)),
+  );
   const rows = $derived(report?.rows ?? []);
   const sameFrame = $derived(
     !!report?.surveyFrame && report.surveyFrame === mappingFrame?.surveyFrame,
@@ -184,7 +190,7 @@
     />
   {/key}
 {/if}
-{#if (!summary || report?.hasSurvey) && !(hideRestricted && (restriction === "facilitators_only" || (result?.kind === "restricted" && result.reason === "facilitators_only")))}
+{#if showSection}
   <AnalysisReportSection
     {headingId}
     title={m.polis_analysis_survey_results()}
@@ -222,7 +228,7 @@
           : m.participant_conversation_not_found()}
       </p>
     {:else if report}
-      {#if mappingFrame?.paused && !sameFrame}
+      {#if (mappingFrame?.paused === true && !sameFrame) || (configured && !report.hasSurvey)}
         <p role="status">{m.polis_analysis_no_observations()}</p>
       {:else if report.hasSurvey}
         {#if report.basis === "captured"}

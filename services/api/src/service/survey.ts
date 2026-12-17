@@ -2209,6 +2209,37 @@ async function getPolisSurveyAggregateSnapshot({
     };
 }
 
+// A checkpoint can outlive the survey configuration. Check for a retained
+// choice result without loading, localizing or disclosing any answer counts.
+export async function hasRetainedMappingSurvey({
+    db,
+    viewSnapshotId,
+    surveySource,
+}: {
+    db: PostgresJsDatabase;
+    viewSnapshotId: number;
+    surveySource: NonNullable<OpinionGroupAnalysisSelection["surveySource"]>;
+}) {
+    const snapshot = await getPolisSurveyAggregateSnapshot({
+        db,
+        viewSnapshotId,
+        surveySource,
+        candidate: undefined,
+    });
+    if (!snapshot) return false;
+    const rows = await db
+        .select({ id: surveyAggregateResultTable.surveyAggregateSnapshotId })
+        .from(surveyAggregateResultTable)
+        .where(
+            eq(
+                surveyAggregateResultTable.surveyAggregateSnapshotId,
+                snapshot.overallId,
+            ),
+        )
+        .limit(1);
+    return rows.length > 0;
+}
+
 export async function fetchSurveyAggregatedResults({
     db: database,
     conversationSlugId,

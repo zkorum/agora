@@ -19010,11 +19010,14 @@ export const zPostApiV1ConversationParticipantMappingReportLabelsResponse = z.ob
 export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
     z.object({
         kind: z.enum(['restricted']),
-        reason: z.enum(['while_closed', 'facilitators_only'])
+        reason: z.enum(['while_closed', 'facilitators_only']),
+        hasSurvey: z.literal(true).optional()
     }),
     z.object({
         kind: z.enum(['report']),
         isClosed: z.boolean(),
+        hasSurvey: z.boolean(),
+        hasUnansweredOpinions: z.boolean().optional(),
         checkpoints: z.array(z.object({
             createdAt: z.iso.datetime({ offset: true }),
             activatedAt: z.iso.datetime({ offset: true }),
@@ -19109,150 +19112,7 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 ]),
                 numUsers: z.int().gte(0).lte(9007199254740991),
                 isUserInCluster: z.boolean(),
-                representative: z.array(z.object({
-                    opinionSlugId: z.string().max(10),
-                    createdAt: z.iso.datetime({ offset: true }).optional(),
-                    updatedAt: z.iso.datetime({ offset: true }).optional(),
-                    numParticipants: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991),
-                    username: z.string().optional(),
-                    isSeed: z.boolean(),
-                    isEdited: z.boolean().optional(),
-                    management: z.object({
-                        editing: z.union([
-                            z.object({
-                                allowed: z.literal(true)
-                            }),
-                            z.object({
-                                allowed: z.literal(false),
-                                reason: z.enum([
-                                    'has_votes',
-                                    'not_allowed',
-                                    'conversation_locked',
-                                    'import_in_progress'
-                                ])
-                            })
-                        ]),
-                        canDelete: z.boolean(),
-                        canModerate: z.boolean()
-                    }).optional(),
-                    content: z.union([
-                        z.object({
-                            status: z.enum(['visible']),
-                            html: z.string().min(1),
-                            sourceLanguageCode: z.string().nullable(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        content: z.string().min(1)
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        content: z.string()
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed'
-                                    ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]),
-                            moderation: z.union([
-                                z.object({
-                                    status: z.enum(['moderated']),
-                                    action: z.enum(['move', 'hide']),
-                                    reason: z.enum([
-                                        'misleading',
-                                        'antisocial',
-                                        'illegal',
-                                        'doxing',
-                                        'sexual',
-                                        'spam',
-                                        'off_topic',
-                                        'other'
-                                    ]),
-                                    explanation: z.string().max(1000),
-                                    createdAt: z.iso.datetime({ offset: true }),
-                                    updatedAt: z.iso.datetime({ offset: true })
-                                }),
-                                z.object({
-                                    status: z.enum(['unmoderated'])
-                                })
-                            ])
-                        }),
-                        z.object({
-                            status: z.enum(['redacted']),
-                            reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                        })
-                    ]),
-                    clustersStats: z.array(z.object({
-                        key: z.enum([
-                            '0',
-                            '1',
-                            '2',
-                            '3',
-                            '4',
-                            '5'
-                        ]),
-                        isAuthorInCluster: z.boolean().optional(),
-                        numUsers: z.int().gte(0).lte(9007199254740991),
-                        numAgrees: z.int().gte(0).lte(9007199254740991),
-                        numDisagrees: z.int().gte(0).lte(9007199254740991),
-                        numPasses: z.int().gte(0).lte(9007199254740991)
-                    })),
-                    groupAwareConsensusAgree: z.number().gte(0),
-                    groupAwareConsensusDisagree: z.number().gte(0),
-                    divisiveScore: z.number().gte(0)
-                }))
+                representativeOpinionIds: z.array(z.string().max(10))
             })),
             labels: z.record(z.string(), z.object({
                 key: z.enum([
@@ -19266,439 +19126,143 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 aiLabel: z.string(),
                 aiSummary: z.string()
             })),
-            agreements: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
+            outcomes: z.object({
+                approved: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                }),
+                rejected: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                }),
+                divisive: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                })
+            })
+        }).optional(),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).optional(),
+            updatedAt: z.iso.datetime({ offset: true }).optional(),
+            username: z.string().optional(),
+            isSeed: z.boolean(),
+            isEdited: z.boolean().optional(),
+            content: z.union([
+                z.object({
+                    status: z.enum(['visible']),
+                    html: z.string().min(1),
+                    sourceLanguageCode: z.string().nullable(),
+                    displayContent: z.union([
                         z.object({
-                            allowed: z.literal(true)
-                        }),
-                        z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum(['available']),
+                            mode: z.enum(['original']),
+                            content: z.object({
+                                content: z.string().min(1)
                             }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
-                    ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            })),
-            disagreements: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
-                        z.object({
-                            allowed: z.literal(true)
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
                         }),
                         z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum(['available']),
+                            mode: z.enum(['translated']),
+                            content: z.object({
+                                content: z.string()
                             }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
-                    ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            })),
-            divisive: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
-                        z.object({
-                            allowed: z.literal(true)
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
                         }),
                         z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum([
+                                'not_requested',
+                                'pending',
+                                'running',
+                                'failed'
+                            ]),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
+                        })
                     ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            }))
-        }).optional()
+                    moderation: z.union([
+                        z.object({
+                            status: z.enum(['moderated']),
+                            action: z.enum(['move', 'hide']),
+                            reason: z.enum([
+                                'misleading',
+                                'antisocial',
+                                'illegal',
+                                'doxing',
+                                'sexual',
+                                'spam',
+                                'off_topic',
+                                'other'
+                            ]),
+                            explanation: z.string().max(1000),
+                            createdAt: z.iso.datetime({ offset: true }),
+                            updatedAt: z.iso.datetime({ offset: true })
+                        }),
+                        z.object({
+                            status: z.enum(['unmoderated'])
+                        })
+                    ])
+                }),
+                z.object({
+                    status: z.enum(['redacted']),
+                    reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
+                })
+            ]),
+            groupVotes: z.array(z.object({
+                key: z.enum([
+                    '0',
+                    '1',
+                    '2',
+                    '3',
+                    '4',
+                    '5'
+                ]),
+                numAgrees: z.int().gte(0).lte(9007199254740991),
+                numDisagrees: z.int().gte(0).lte(9007199254740991),
+                numPasses: z.int().gte(0).lte(9007199254740991)
+            })).optional(),
+            votes: z.object({
+                numAgrees: z.int().gte(0).lte(9007199254740991),
+                numDisagrees: z.int().gte(0).lte(9007199254740991),
+                numPasses: z.int().gte(0).lte(9007199254740991)
+            }).optional()
+        })).optional()
     })
 ]);
 
@@ -19743,11 +19307,14 @@ export const zPostApiV1ConversationManagementMappingReportLabelsResponse = z.obj
 export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
     z.object({
         kind: z.enum(['restricted']),
-        reason: z.enum(['while_closed', 'facilitators_only'])
+        reason: z.enum(['while_closed', 'facilitators_only']),
+        hasSurvey: z.literal(true).optional()
     }),
     z.object({
         kind: z.enum(['report']),
         isClosed: z.boolean(),
+        hasSurvey: z.boolean(),
+        hasUnansweredOpinions: z.boolean().optional(),
         checkpoints: z.array(z.object({
             createdAt: z.iso.datetime({ offset: true }),
             activatedAt: z.iso.datetime({ offset: true }),
@@ -19842,150 +19409,7 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 ]),
                 numUsers: z.int().gte(0).lte(9007199254740991),
                 isUserInCluster: z.boolean(),
-                representative: z.array(z.object({
-                    opinionSlugId: z.string().max(10),
-                    createdAt: z.iso.datetime({ offset: true }).optional(),
-                    updatedAt: z.iso.datetime({ offset: true }).optional(),
-                    numParticipants: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991),
-                    username: z.string().optional(),
-                    isSeed: z.boolean(),
-                    isEdited: z.boolean().optional(),
-                    management: z.object({
-                        editing: z.union([
-                            z.object({
-                                allowed: z.literal(true)
-                            }),
-                            z.object({
-                                allowed: z.literal(false),
-                                reason: z.enum([
-                                    'has_votes',
-                                    'not_allowed',
-                                    'conversation_locked',
-                                    'import_in_progress'
-                                ])
-                            })
-                        ]),
-                        canDelete: z.boolean(),
-                        canModerate: z.boolean()
-                    }).optional(),
-                    content: z.union([
-                        z.object({
-                            status: z.enum(['visible']),
-                            html: z.string().min(1),
-                            sourceLanguageCode: z.string().nullable(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        content: z.string().min(1)
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        content: z.string()
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed'
-                                    ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]),
-                            moderation: z.union([
-                                z.object({
-                                    status: z.enum(['moderated']),
-                                    action: z.enum(['move', 'hide']),
-                                    reason: z.enum([
-                                        'misleading',
-                                        'antisocial',
-                                        'illegal',
-                                        'doxing',
-                                        'sexual',
-                                        'spam',
-                                        'off_topic',
-                                        'other'
-                                    ]),
-                                    explanation: z.string().max(1000),
-                                    createdAt: z.iso.datetime({ offset: true }),
-                                    updatedAt: z.iso.datetime({ offset: true })
-                                }),
-                                z.object({
-                                    status: z.enum(['unmoderated'])
-                                })
-                            ])
-                        }),
-                        z.object({
-                            status: z.enum(['redacted']),
-                            reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                        })
-                    ]),
-                    clustersStats: z.array(z.object({
-                        key: z.enum([
-                            '0',
-                            '1',
-                            '2',
-                            '3',
-                            '4',
-                            '5'
-                        ]),
-                        isAuthorInCluster: z.boolean().optional(),
-                        numUsers: z.int().gte(0).lte(9007199254740991),
-                        numAgrees: z.int().gte(0).lte(9007199254740991),
-                        numDisagrees: z.int().gte(0).lte(9007199254740991),
-                        numPasses: z.int().gte(0).lte(9007199254740991)
-                    })),
-                    groupAwareConsensusAgree: z.number().gte(0),
-                    groupAwareConsensusDisagree: z.number().gte(0),
-                    divisiveScore: z.number().gte(0)
-                }))
+                representativeOpinionIds: z.array(z.string().max(10))
             })),
             labels: z.record(z.string(), z.object({
                 key: z.enum([
@@ -19999,439 +19423,143 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 aiLabel: z.string(),
                 aiSummary: z.string()
             })),
-            agreements: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
+            outcomes: z.object({
+                approved: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                }),
+                rejected: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                }),
+                divisive: z.object({
+                    qualifiedOpinionIds: z.array(z.string().max(10)),
+                    lowerRankedOpinionIds: z.array(z.string().max(10))
+                })
+            })
+        }).optional(),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).optional(),
+            updatedAt: z.iso.datetime({ offset: true }).optional(),
+            username: z.string().optional(),
+            isSeed: z.boolean(),
+            isEdited: z.boolean().optional(),
+            content: z.union([
+                z.object({
+                    status: z.enum(['visible']),
+                    html: z.string().min(1),
+                    sourceLanguageCode: z.string().nullable(),
+                    displayContent: z.union([
                         z.object({
-                            allowed: z.literal(true)
-                        }),
-                        z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum(['available']),
+                            mode: z.enum(['original']),
+                            content: z.object({
+                                content: z.string().min(1)
                             }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
-                    ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            })),
-            disagreements: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
-                        z.object({
-                            allowed: z.literal(true)
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
                         }),
                         z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum(['available']),
+                            mode: z.enum(['translated']),
+                            content: z.object({
+                                content: z.string()
                             }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
-                    ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            })),
-            divisive: z.array(z.object({
-                opinionSlugId: z.string().max(10),
-                createdAt: z.iso.datetime({ offset: true }).optional(),
-                updatedAt: z.iso.datetime({ offset: true }).optional(),
-                numParticipants: z.int().gte(0).lte(9007199254740991),
-                numAgrees: z.int().gte(0).lte(9007199254740991),
-                numDisagrees: z.int().gte(0).lte(9007199254740991),
-                numPasses: z.int().gte(0).lte(9007199254740991),
-                username: z.string().optional(),
-                isSeed: z.boolean(),
-                isEdited: z.boolean().optional(),
-                management: z.object({
-                    editing: z.union([
-                        z.object({
-                            allowed: z.literal(true)
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
                         }),
                         z.object({
-                            allowed: z.literal(false),
-                            reason: z.enum([
-                                'has_votes',
-                                'not_allowed',
-                                'conversation_locked',
-                                'import_in_progress'
-                            ])
-                        })
-                    ]),
-                    canDelete: z.boolean(),
-                    canModerate: z.boolean()
-                }).optional(),
-                content: z.union([
-                    z.object({
-                        status: z.enum(['visible']),
-                        html: z.string().min(1),
-                        sourceLanguageCode: z.string().nullable(),
-                        displayContent: z.union([
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['original']),
-                                content: z.object({
-                                    content: z.string().min(1)
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                status: z.enum(['available']),
-                                mode: z.enum(['translated']),
-                                content: z.object({
-                                    content: z.string()
-                                }),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            }),
-                            z.object({
-                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            status: z.enum([
+                                'not_requested',
+                                'pending',
+                                'running',
+                                'failed'
+                            ]),
+                            translationControl: z.object({
                                 status: z.enum([
                                     'not_requested',
                                     'pending',
                                     'running',
-                                    'failed'
+                                    'failed',
+                                    'completed'
                                 ]),
-                                translationControl: z.object({
-                                    status: z.enum([
-                                        'not_requested',
-                                        'pending',
-                                        'running',
-                                        'failed',
-                                        'completed'
-                                    ]),
-                                    sourceLanguageLabel: z.string().min(1).optional(),
-                                    alternateMode: z.enum(['original', 'translated']),
-                                    canRequestAlternate: z.boolean()
-                                }).nullable()
-                            })
-                        ]),
-                        moderation: z.union([
-                            z.object({
-                                status: z.enum(['moderated']),
-                                action: z.enum(['move', 'hide']),
-                                reason: z.enum([
-                                    'misleading',
-                                    'antisocial',
-                                    'illegal',
-                                    'doxing',
-                                    'sexual',
-                                    'spam',
-                                    'off_topic',
-                                    'other'
-                                ]),
-                                explanation: z.string().max(1000),
-                                createdAt: z.iso.datetime({ offset: true }),
-                                updatedAt: z.iso.datetime({ offset: true })
-                            }),
-                            z.object({
-                                status: z.enum(['unmoderated'])
-                            })
-                        ])
-                    }),
-                    z.object({
-                        status: z.enum(['redacted']),
-                        reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
-                    })
-                ]),
-                clustersStats: z.array(z.object({
-                    key: z.enum([
-                        '0',
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5'
+                                sourceLanguageLabel: z.string().min(1).optional(),
+                                alternateMode: z.enum(['original', 'translated']),
+                                canRequestAlternate: z.boolean()
+                            }).nullable()
+                        })
                     ]),
-                    isAuthorInCluster: z.boolean().optional(),
-                    numUsers: z.int().gte(0).lte(9007199254740991),
-                    numAgrees: z.int().gte(0).lte(9007199254740991),
-                    numDisagrees: z.int().gte(0).lte(9007199254740991),
-                    numPasses: z.int().gte(0).lte(9007199254740991)
-                })),
-                groupAwareConsensusAgree: z.number().gte(0),
-                groupAwareConsensusDisagree: z.number().gte(0),
-                divisiveScore: z.number().gte(0)
-            }))
-        }).optional()
+                    moderation: z.union([
+                        z.object({
+                            status: z.enum(['moderated']),
+                            action: z.enum(['move', 'hide']),
+                            reason: z.enum([
+                                'misleading',
+                                'antisocial',
+                                'illegal',
+                                'doxing',
+                                'sexual',
+                                'spam',
+                                'off_topic',
+                                'other'
+                            ]),
+                            explanation: z.string().max(1000),
+                            createdAt: z.iso.datetime({ offset: true }),
+                            updatedAt: z.iso.datetime({ offset: true })
+                        }),
+                        z.object({
+                            status: z.enum(['unmoderated'])
+                        })
+                    ])
+                }),
+                z.object({
+                    status: z.enum(['redacted']),
+                    reason: z.enum(['statement_deleted', 'hidden_by_moderation'])
+                })
+            ]),
+            groupVotes: z.array(z.object({
+                key: z.enum([
+                    '0',
+                    '1',
+                    '2',
+                    '3',
+                    '4',
+                    '5'
+                ]),
+                numAgrees: z.int().gte(0).lte(9007199254740991),
+                numDisagrees: z.int().gte(0).lte(9007199254740991),
+                numPasses: z.int().gte(0).lte(9007199254740991)
+            })).optional(),
+            votes: z.object({
+                numAgrees: z.int().gte(0).lte(9007199254740991),
+                numDisagrees: z.int().gte(0).lte(9007199254740991),
+                numPasses: z.int().gte(0).lte(9007199254740991)
+            }).optional()
+        })).optional()
     })
 ]);
 
@@ -23376,11 +22504,13 @@ export const zPostApiV1PrioritizationComparisonsStatsCheckpointsResponse = z.arr
 export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.union([
     z.object({
         kind: z.enum(['restricted']),
+        hasSurvey: z.boolean().optional(),
         reason: z.enum(['while_closed', 'facilitators_only'])
     }),
     z.object({
         kind: z.enum(['report']),
         method: z.enum(['pairwise', 'bws']),
+        hasSurvey: z.boolean().optional(),
         isClosed: z.boolean(),
         checkpoints: z.array(z.object({
             checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
@@ -23513,11 +22643,13 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
 export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union([
     z.object({
         kind: z.enum(['restricted']),
+        hasSurvey: z.boolean().optional(),
         reason: z.enum(['while_closed', 'facilitators_only'])
     }),
     z.object({
         kind: z.enum(['report']),
         method: z.enum(['pairwise', 'bws']),
+        hasSurvey: z.boolean().optional(),
         isClosed: z.boolean(),
         checkpoints: z.array(z.object({
             checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
@@ -24404,15 +23536,18 @@ export const zPostApiV1PrioritizationQvResultsResponse = z.union([
 export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
     z.object({
         status: z.enum(['open']),
-        generation: z.int().gte(0).lte(9007199254740991)
+        generation: z.int().gte(0).lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['calculating']),
-        generation: z.int().lte(9007199254740991)
+        generation: z.int().lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['failed']),
-        generation: z.int().lte(9007199254740991)
+        generation: z.int().lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['ready']),
@@ -24511,6 +23646,7 @@ export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
             opposingParticipantCount: z.int().gte(0).lte(9007199254740991),
             rank: z.int().lte(9007199254740991)
         })),
+        hasSurvey: z.boolean().optional(),
         defaultPluralOptionId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional(),
         pluralRankings: z.array(z.object({
             optionId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -24564,6 +23700,7 @@ export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
     }),
     z.object({
         status: z.enum(['restricted']),
+        hasSurvey: z.boolean().optional(),
         reason: z.enum(['while_closed', 'facilitators_only'])
     })
 ]);
@@ -24574,15 +23711,18 @@ export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
 export const zPostApiV1ConversationManagementQvResultsResponse = z.union([
     z.object({
         status: z.enum(['open']),
-        generation: z.int().gte(0).lte(9007199254740991)
+        generation: z.int().gte(0).lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['calculating']),
-        generation: z.int().lte(9007199254740991)
+        generation: z.int().lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['failed']),
-        generation: z.int().lte(9007199254740991)
+        generation: z.int().lte(9007199254740991),
+        hasSurvey: z.boolean().optional()
     }),
     z.object({
         status: z.enum(['ready']),
@@ -24681,6 +23821,7 @@ export const zPostApiV1ConversationManagementQvResultsResponse = z.union([
             opposingParticipantCount: z.int().gte(0).lte(9007199254740991),
             rank: z.int().lte(9007199254740991)
         })),
+        hasSurvey: z.boolean().optional(),
         defaultPluralOptionId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional(),
         pluralRankings: z.array(z.object({
             optionId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -24734,6 +23875,7 @@ export const zPostApiV1ConversationManagementQvResultsResponse = z.union([
     }),
     z.object({
         status: z.enum(['restricted']),
+        hasSurvey: z.boolean().optional(),
         reason: z.enum(['while_closed', 'facilitators_only'])
     })
 ]);

@@ -1,12 +1,10 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
-import type { Locale } from "#lib/paraglide/runtime.js";
-
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import type { ActivityReportScope } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
-import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementComparisonsReport,
   postApiV1ConversationParticipantComparisonsReport,
@@ -20,19 +18,6 @@ export type ComparisonReport = Extract<
   { kind: "report" }
 >;
 
-export type ComparisonReportScope = {
-  client: Client | undefined;
-  conversationSlugId: string;
-  locale: Locale;
-} & (
-  | { audience: "participant" }
-  | {
-      audience: "management";
-      getUserId: () => string | undefined;
-      onSessionError: (error: unknown) => void;
-    }
-);
-
 export const comparisonReportKey = "comparison-report";
 
 export function comparisonReportOptions({
@@ -40,13 +25,12 @@ export function comparisonReportOptions({
   checkpointSlugId,
   enabled = true,
 }: {
-  scope: ComparisonReportScope;
+  scope: ActivityReportScope;
   checkpointSlugId?: string;
   enabled?: boolean;
 }) {
   const { client, conversationSlugId, audience, locale } = scope;
-  const userId =
-    scope.audience === "management" ? scope.getUserId() : undefined;
+  const userId = scope.getUserId?.();
   const resource = [comparisonReportKey, conversationSlugId, audience, userId];
   const headers = apiLanguageHeaders(locale);
   const read =
@@ -68,7 +52,7 @@ export function comparisonReportOptions({
       enabled,
     ],
     queryFn:
-      enabled && client && (audience === "participant" || userId)
+      enabled && client && (!scope.getUserId || userId)
         ? async ({ signal, client: cache, queryKey }) => {
             const otherReportReads = {
               queryKey: resource,
@@ -85,10 +69,7 @@ export function comparisonReportOptions({
                 throwOnError: true,
               });
               throwIfAborted(signal);
-              if (
-                scope.audience === "management" &&
-                userId !== scope.getUserId()
-              )
+              if (userId !== scope.getUserId?.())
                 throw new SessionChangedError();
               if (data.kind === "restricted") {
                 if (audience === "participant")
@@ -99,11 +80,8 @@ export function comparisonReportOptions({
               }
               return data;
             } catch (error) {
-              if (signal.aborted) throw error;
-              if (scope.audience === "management") {
-                if (userId !== scope.getUserId()) throw error;
-                scope.onSessionError(error);
-              }
+              if (signal.aborted || userId !== scope.getUserId?.()) throw error;
+              scope.onSessionError?.(error);
               // A missing checkpoint does not revoke the current report.
               if (hasHttpStatus(error, 404) && checkpointSlugId)
                 return { kind: "missing-checkpoint" } as const;

@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
   import {
+    type AdjustedRankingItem,
     type ComparisonAnalysis,
     type ComparisonRankingItem,
     personalQvRanking,
+    type QvAnalysisItem,
   } from "$logic/agora/prioritization-analysis.js";
+  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
   import {
     formatExactAmount,
@@ -22,10 +25,10 @@
   import PrioritizationRankingRow from "$ui/agora/prioritization-ranking-row.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
   import SurveyQuestionResults from "$ui/agora/survey-question-results.svelte";
-  import Button from "$ui/shared/button.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
   import Select from "$ui/shared/select.svelte";
 
+  import AnalysisList from "./analysis-list.svelte";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
   import { focusAnalysisSection } from "./focus-analysis-section.js";
   import PluralRankingSourceDetails from "./plural-ranking-source-details.svelte";
@@ -141,6 +144,10 @@
     return formatted.replace(/\p{Cf}/gu, "").length;
   }
   type RankingScope = "community" | "personal";
+  type RankingItem =
+    | (ComparisonRankingItem & { readonly rank: number })
+    | QvAnalysisItem
+    | AdjustedRankingItem;
   function getRanking(scope: RankingScope) {
     const { method } = result;
     if (method !== "qv") {
@@ -150,7 +157,8 @@
           : participant?.personalRanking) ?? [];
       return {
         method,
-        rows,
+        // Comparisons supply only the order. Assign ranks before filtering.
+        rows: rows.map((item, index) => ({ ...item, rank: index + 1 })),
         hasScores: rows.some((item) => item.score !== undefined),
       };
     }
@@ -239,9 +247,6 @@
   onMount(() => {
     if (openPersonalRanking) void selectTab({ next: "personal" });
   });
-  const summaryLimit = 3;
-  const pageSize = 20;
-  let visibleCount = $state(pageSize);
   snapshot({
     id: "qv-report-view",
     capture: () =>
@@ -265,7 +270,6 @@
     focusPersonal?: boolean;
   }) {
     if (next !== requestedTab) {
-      visibleCount = pageSize;
       // Personal rankings exist only in the current frame. The public
       // ranking and survey can be explored at the same historical checkpoint.
       if (participant && next === "personal") {
@@ -287,17 +291,9 @@
     });
   }
 
-  async function showNextPage(scope: RankingScope) {
-    const firstNewRow = visibleCount;
-    visibleCount += pageSize;
-    await tick();
-    document.getElementById(`${uid}-${scope}-${firstNewRow}`)?.focus();
-  }
-
   function selectCheckpoint(
     checkpoint: ComparisonAnalysis["checkpoints"][number] | undefined,
   ) {
-    if (checkpoint?.id !== selectedId) visibleCount = pageSize;
     selectedId = checkpoint?.id;
     if (checkpoint && participant && tab === "personal")
       requestedTab = "community";
@@ -308,7 +304,7 @@
   {@const community = scope === "community"}
   {@const list = community ? communityRanking : personalRanking}
   {@const plural = community ? adjusted : undefined}
-  {@const rowCount = plural?.rows.length ?? list.rows.length}
+  {@const rows: readonly RankingItem[] = plural?.rows ?? list.rows}
   {@const unavailable = community && list.method === "qv" && !tally && !plural}
   {@const label = community
     ? m.comparison_analysis_community()
@@ -372,10 +368,7 @@
             }}
             placeholder={m.plural_raw()}
             onValueChange={(id: string | undefined) => {
-              if (id) {
-                selectedOption = id;
-                visibleCount = pageSize;
-              }
+              if (id) selectedOption = id;
             }}
           />
           {#if adjusted}
@@ -414,77 +407,55 @@
               : m.comparison_analysis_pairwise_description()}
         </p>
       {/if}
-      {#if rowCount > 0}
-        {@const limit = compact ? summaryLimit : visibleCount}
-        <ol
-          class={["divide-y divide-sky-lighter", !plural && "mt-4"]}
-          style:--rank-width={`${numberColumns(formatExactAmount(rowCount))}ch`}
-          style:--total-width={plural
-            ? `${plural.rows.reduce((width, row) => Math.max(width, numberColumns(formatSignedScore(row.adjustedScore))), 1) + 1}ch`
-            : community && list.method === "qv" && list.allowOpposition
-              ? `${numberColumns(formatSignedAmount(list.voteScale)) + 1}ch`
-              : undefined}
+      {#key scope}
+        <AnalysisList
+          {rows}
+          text={(item: RankingItem) => prioritizationItemText(item.content)}
+          {compact}
+          resetKey={plural?.id ?? selectedCheckpoint?.id.toString()}
         >
-          {#if plural && list.method === "qv"}
-            {#each plural.rows.slice(0, limit) as item, index (item.id)}
-              <PrioritizationRankingRow
-                id={`${uid}-${scope}-${index}`}
-                rank={item.rank}
-                content={item.content}
-                {compact}
-              >
-                <QvRankingTally
-                  {item}
-                  allowOpposition={list.allowOpposition}
-                  voteScale={list.voteScale}
-                  score={formatSignedScore(item.adjustedScore)}
-                />
-              </PrioritizationRankingRow>
-            {/each}
-          {:else if list.method === "qv"}
-            {#each list.rows.slice(0, limit) as item, index (item.id)}
-              <PrioritizationRankingRow
-                id={`${uid}-${scope}-${index}`}
-                rank={item.rank}
-                content={item.content}
-                {compact}
-              >
-                <QvRankingTally
-                  {item}
-                  allowOpposition={list.allowOpposition}
-                  voteScale={list.voteScale}
-                />
-              </PrioritizationRankingRow>
-            {/each}
-          {:else}
-            {#each list.rows.slice(0, limit) as item, index (item.id)}
-              <PrioritizationRankingRow
-                id={`${uid}-${scope}-${index}`}
-                rank={index + 1}
-                content={item.content}
-                {compact}
-              >
-                <ComparisonRankingScore score={item.score} {community} />
-              </PrioritizationRankingRow>
-            {/each}
-          {/if}
-        </ol>
-        {#if !compact && rowCount > visibleCount}
-          <Button
-            variant="quiet"
-            size="control"
-            onclick={() => showNextPage(scope)}
-          >
-            {m.common_see_more()}
-          </Button>
-        {/if}
-      {:else}
-        <p class="mt-4 text-sm text-ink-light"
-          >{!community && list.method === "qv"
-            ? m.qv_analysis_no_ballot()
-            : m.polis_analysis_no_observations()}</p
-        >
-      {/if}
+          {#snippet empty()}
+            <p class="text-sm text-ink-light"
+              >{!community && list.method === "qv"
+                ? m.qv_analysis_no_ballot()
+                : m.polis_analysis_no_observations()}</p
+            >
+          {/snippet}
+          {#snippet children(visible: readonly RankingItem[])}
+            <ol
+              class="@container/ranking divide-y divide-sky-lighter"
+              style:--rank-width={`${numberColumns(formatExactAmount(rows.length))}ch`}
+              style:--total-width={plural
+                ? `${plural.rows.reduce((width, row) => Math.max(width, numberColumns(formatSignedScore(row.adjustedScore))), 1) + 1}ch`
+                : community && list.method === "qv" && list.allowOpposition
+                  ? `${numberColumns(formatSignedAmount(list.voteScale)) + 1}ch`
+                  : undefined}
+            >
+              {#each visible as item (item.id)}
+                <PrioritizationRankingRow
+                  id={`${uid}-${scope}-${item.id}`}
+                  rank={item.rank}
+                  content={item.content}
+                  {compact}
+                >
+                  {#if !("netUnits" in item)}
+                    <ComparisonRankingScore score={item.score} {community} />
+                  {:else if list.method === "qv"}
+                    <QvRankingTally
+                      {item}
+                      allowOpposition={list.allowOpposition}
+                      voteScale={list.voteScale}
+                      score={"adjustedScore" in item
+                        ? formatSignedScore(item.adjustedScore)
+                        : undefined}
+                    />
+                  {/if}
+                </PrioritizationRankingRow>
+              {/each}
+            </ol>
+          {/snippet}
+        </AnalysisList>
+      {/key}
     {/if}
   </AnalysisReportSection>
 {/snippet}

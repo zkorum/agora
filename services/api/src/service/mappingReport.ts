@@ -10,7 +10,9 @@ import { conversationTable } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
 import type { ResolveOpinionDisplayContentPreferences } from "./comment.js";
 import {
+    hasUnansweredOpinions,
     readMappingFrame,
+    readUnrankedMappingOpinions,
     readAnalysisFrameManifest,
     readAnalysisFrameDescriptions,
 } from "./comment.js";
@@ -22,6 +24,8 @@ import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.j
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
+import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
+import { hasRetainedMappingSurvey } from "./survey.js";
 
 interface MappingReader {
     db: PostgresJsDatabase;
@@ -42,6 +46,7 @@ async function mappingAccess({
 }) {
     const rows = await tx
         .select({
+            id: conversationTable.id,
             visibility: conversationTable.communityResultsVisibility,
             isClosed: conversationTable.isClosed,
         })
@@ -64,6 +69,7 @@ async function mappingAccess({
         });
     }
     return {
+        conversationId: conversation.id,
         isClosed: conversation.isClosed,
         restriction:
             audience.kind === "participant"
@@ -117,12 +123,23 @@ export async function readMappingReport({
     }): Promise<z.infer<typeof Dto.mappingReportResponse>> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
-            const { isClosed, restriction } = await mappingAccess({
-                tx,
-                conversationSlugId,
-                audience,
+            const { conversationId, isClosed, restriction } =
+                await mappingAccess({
+                    tx,
+                    conversationSlugId,
+                    audience,
+                });
+            const configuredSurvey = await hasConfiguredSurvey({
+                db: tx,
+                conversationId,
             });
-            if (restriction) return { kind: "restricted", reason: restriction };
+            // Personal answers are still accessible when community results are hidden.
+            if (restriction)
+                return {
+                    kind: "restricted",
+                    reason: restriction,
+                    hasSurvey: configuredSurvey || undefined,
+                };
 
             const { checkpoints, checkpointViewSnapshotId } =
                 await readMappingTimeline({
@@ -137,22 +154,43 @@ export async function readMappingReport({
                 displayLanguage,
                 personalizationUserId: audience.userId,
             };
-            const manifest = await readAnalysisFrameManifest({
+            const { manifest, surveySource } = await readAnalysisFrameManifest({
                 ...scope,
                 analysisView,
                 checkpointViewSnapshotId,
             });
             const view = manifest.analysisViewResolution;
+            const snapshot = manifest.conversationViewSnapshot;
+            const live = !isClosed && checkpointViewSnapshotId === undefined;
+            const hasSurvey =
+                configuredSurvey ||
+                ((checkpointViewSnapshotId !== undefined ||
+                    manifest.closedAnalysisSelection?.servedInputMode ===
+                        "closing") &&
+                    snapshot !== undefined &&
+                    surveySource !== undefined &&
+                    (await hasRetainedMappingSurvey({
+                        db: tx,
+                        viewSnapshotId: snapshot.conversationViewSnapshotId,
+                        surveySource,
+                    })));
             const report = {
                 kind: "report",
                 isClosed,
+                hasSurvey,
+                hasUnansweredOpinions:
+                    live && audience.kind === "participant" && audience.userId
+                        ? await hasUnansweredOpinions({
+                              db: tx,
+                              conversationSlugId,
+                              personalizationUserId: audience.userId,
+                          })
+                        : undefined,
                 checkpoints,
-                surveyFrame: manifest.conversationViewSnapshot
+                surveyFrame: snapshot
                     ? surveyFrame({
                           conversationSlugId,
-                          viewSnapshotId:
-                              manifest.conversationViewSnapshot
-                                  .conversationViewSnapshotId,
+                          viewSnapshotId: snapshot.conversationViewSnapshotId,
                           candidateId: manifest.frameKey?.candidateId,
                       })
                     : undefined,
@@ -170,26 +208,46 @@ export async function readMappingReport({
                     manifest.closedAnalysisSelection?.servedInputMode,
             } satisfies z.infer<typeof Dto.mappingReportResponse>;
             const frameKey = manifest.frameKey;
-            if (frameKey === undefined) return report;
+            if (!frameKey || !snapshot) {
+                if (!snapshot && !live) return report;
+                return {
+                    ...report,
+                    opinions: await readUnrankedMappingOpinions({
+                        db: tx,
+                        viewerUserId: audience.userId,
+                        displayContentPreferences:
+                            await resolveDisplayContentPreferences({ db: tx }),
+                        source: snapshot
+                            ? {
+                                  snapshotId: snapshot.analysisSnapshotId,
+                                  frameMode:
+                                      checkpointViewSnapshotId === undefined
+                                          ? "live"
+                                          : "checkpoint",
+                              }
+                            : { conversationId },
+                    }),
+                };
+            }
 
-            const { content, descriptions } = await readMappingFrame({
-                ...scope,
-                frameKey,
-                resolveDisplayContentPreferences,
-            });
+            const { groups, outcomes, descriptions, opinions } =
+                await readMappingFrame({
+                    ...scope,
+                    frameKey,
+                    resolveDisplayContentPreferences,
+                });
             return {
                 ...report,
+                opinions,
                 frame: {
                     descriptionCursor: mappingDescriptionCursor({
                         conversationSlugId,
                         frameKey,
                         createdAt: descriptions.viewCreatedAt,
                     }),
-                    groups: content.groups.clusters,
+                    groups,
                     labels: descriptions.groupLabels.labels,
-                    agreements: content.agreements.items,
-                    disagreements: content.disagreements.items,
-                    divisive: content.divisive.items,
+                    outcomes,
                 },
             };
         },

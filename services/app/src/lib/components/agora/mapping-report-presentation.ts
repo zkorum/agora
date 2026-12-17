@@ -1,3 +1,4 @@
+import type { ContributionDisplay } from "#lib/api/contribution-translation.js";
 import type { MappingReport } from "#lib/api/mapping-report.js";
 import * as m from "#lib/paraglide/messages.js";
 import type {
@@ -9,8 +10,46 @@ import { getProjectBodyExcerpt } from "$logic/agora/project-rich-text.js";
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
 
-type Frame = NonNullable<MappingReport["frame"]>;
-type Statement = Frame["agreements"][number];
+type Statement = NonNullable<MappingReport["opinions"]>[number];
+
+export function mappingReportSections({
+  participant,
+  hasGroups,
+  hasSurvey,
+  showResults,
+}: {
+  participant: boolean;
+  hasGroups: boolean;
+  hasSurvey: boolean;
+  showResults: boolean;
+}) {
+  const sections = [
+    { value: "summary", label: m.polis_analysis_summary() },
+    { value: "me", label: m.polis_analysis_me() },
+    { value: "groups", label: m.polis_analysis_groups() },
+    { value: "approved", label: m.polis_analysis_approved() },
+    { value: "rejected", label: m.polis_analysis_rejected() },
+    { value: "divisive", label: m.polis_analysis_divisive() },
+    { value: "statements", label: m.prioritization_analysis_statements() },
+    { value: "survey", label: m.polis_analysis_survey() },
+  ] as const;
+  return sections.filter(({ value }) => {
+    if (value === "summary") return true;
+    if (value === "survey") return hasSurvey;
+    if (!showResults) return false;
+    if (value === "statements") return true;
+    return hasGroups && (value !== "me" || participant);
+  });
+}
+
+export type MappingReportSection = ReturnType<
+  typeof mappingReportSections
+>[number]["value"];
+
+const emptyOutcome = {
+  qualifiedOpinionIds: [],
+  lowerRankedOpinionIds: [],
+} as const;
 
 function visibleStatementIdentity({
   row,
@@ -40,10 +79,14 @@ function visibleStatementIdentity({
 
 export function mappingFramePresentation({
   frame,
+  opinions,
+  liveOpinions,
   checkpoint,
-}: {
-  frame: Frame;
+  selectedText,
+}: Pick<MappingReport, "frame" | "opinions"> & {
+  liveOpinions?: MappingReport["opinions"];
   checkpoint: boolean;
+  selectedText?: (display: ContributionDisplay) => string | undefined;
 }) {
   const statements = new Map<string, PolisOpinion>();
   // Keep the authorized variants separate from the presentation rows that
@@ -53,12 +96,28 @@ export function mappingFramePresentation({
     Extract<Statement["content"], { status: "visible" }>["displayContent"]
   >();
   const groupVotes = new Map<string, Record<string, PolisVotes>>();
-  function add(row: Statement) {
-    if (statements.has(row.opinionSlugId)) return;
+  // Pause holds the vote snapshot, not the language preference or permission
+  // to translate the same revision.
+  const live =
+    liveOpinions &&
+    new Map(
+      liveOpinions.map(({ opinionSlugId, content }) => [
+        opinionSlugId,
+        content,
+      ]),
+    );
+  for (const row of opinions ?? []) {
     const content = row.content;
     let display: Pick<PolisOpinion, "text" | "identity" | "edited">;
     if (content.status === "visible") {
-      const { displayContent, html, moderation } = content;
+      const { html, moderation } = content;
+      const latest = live?.get(row.opinionSlugId);
+      if (latest?.status === "redacted") continue;
+      const displayContent =
+        latest?.displayContent.sourceVersion ===
+        content.displayContent.sourceVersion
+          ? latest.displayContent
+          : content.displayContent;
       if (
         displayContent.translationControl?.canRequestAlternate &&
         !(moderation.status === "moderated" && moderation.action === "hide")
@@ -78,18 +137,32 @@ export function mappingFramePresentation({
         text: m.statement_deleted(),
         identity: { kind: "redacted" },
       };
-    } else return;
+    } else continue;
 
+    const votes = row.votes;
     statements.set(row.opinionSlugId, {
       id: row.opinionSlugId,
-      ...display,
+      identity: display.identity,
+      edited: display.edited,
+      // Keep the card, accessible name and search index in sync with the
+      // dialog without rebuilding the whole frame on a language toggle.
+      get text() {
+        const reading = readings.get(row.opinionSlugId);
+        const alternate =
+          reading?.status === "available" && selectedText
+            ? selectedText(reading)
+            : undefined;
+        return alternate === undefined
+          ? display.text
+          : getProjectBodyExcerpt(alternate);
+      },
       votes: {
-        agree: row.numAgrees,
-        disagree: row.numDisagrees,
-        pass: row.numPasses,
+        agree: votes?.numAgrees ?? 0,
+        disagree: votes?.numDisagrees ?? 0,
+        pass: votes?.numPasses ?? 0,
       },
     });
-    for (const stats of row.clustersStats) {
+    for (const stats of row.groupVotes ?? []) {
       const votes = groupVotes.get(stats.key) ?? {};
       votes[row.opinionSlugId] = {
         agree: stats.numAgrees,
@@ -99,16 +172,10 @@ export function mappingFramePresentation({
       groupVotes.set(stats.key, votes);
     }
   }
-  for (const list of [frame.agreements, frame.disagreements, frame.divisive]) {
-    for (const row of list) add(row);
-  }
-  const clusters = Object.values(frame.groups).sort((a, b) =>
+  const clusters = Object.values(frame?.groups ?? {}).sort((a, b) =>
     a.key.localeCompare(b.key),
   );
-  for (const cluster of clusters) {
-    for (const row of cluster.representative) add(row);
-  }
-  const labels = new Map(Object.entries(frame.labels));
+  const labels = new Map(Object.entries(frame?.labels ?? {}));
   const groups = clusters.map((cluster, index): PolisOpinionGroup => {
     const label = labels.get(cluster.key);
     const name = label?.aiLabel.trim();
@@ -119,9 +186,7 @@ export function mappingFramePresentation({
         : m.mapping_report_group_name({ count: formatExactAmount(index + 1) }),
       description: label?.aiSummary ?? "",
       participantCount: cluster.numUsers,
-      representativeOpinionIds: cluster.representative.map(
-        (row) => row.opinionSlugId,
-      ),
+      representativeOpinionIds: cluster.representativeOpinionIds,
       votes: groupVotes.get(cluster.key) ?? {},
       surveyCounts: {},
     };
@@ -131,6 +196,11 @@ export function mappingFramePresentation({
     readings,
     candidate: {
       groups,
+      outcomes: frame?.outcomes ?? {
+        approved: emptyOutcome,
+        rejected: emptyOutcome,
+        divisive: emptyOutcome,
+      },
       myGroupId: clusters.find((cluster) => cluster.isUserInCluster)?.key,
     },
   };

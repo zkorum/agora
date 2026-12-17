@@ -103,6 +103,7 @@ export const opinionAnalysisRoutes: FastifyPluginCallbackZod<
                             conversationSlugId: request.body.conversationSlugId,
                             personalizationUserId: audience.userId,
                             headerDisplayLanguage: displayLanguage,
+                            displayLanguageSource: "request",
                         }),
                 });
             },

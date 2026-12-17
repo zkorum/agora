@@ -49,6 +49,7 @@ import {
     mappingDescriptionCursor,
     type parseMappingDescriptionCursor,
 } from "./mappingDescriptionCursor.js";
+import { mappingOutcomes } from "./mappingOutcomes.js";
 import type {
     AnalysisFrameGroupLabels,
     AnalysisFrameContent,
@@ -64,6 +65,7 @@ import type {
     OpinionListFilter,
 } from "@/shared/types/dto.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PgSelect } from "drizzle-orm/pg-core";
 import {
     desc,
     asc,
@@ -1535,7 +1537,7 @@ export async function fetchOpinionTargetsBySlugIdList({
     return targets;
 }
 
-const ANALYSIS_OPINION_LIMIT = 3000;
+const LEGACY_ANALYSIS_OPINION_LIMIT = 3000;
 const REPRESENTATIVE_OPINION_LIMIT = 50;
 const POLIS_KEY_SET: ReadonlySet<string> = new Set([
     "0",
@@ -1558,8 +1560,7 @@ interface SnapshotGroupMetadata {
     isUserInCluster: boolean;
 }
 
-interface SnapshotAnalysisOpinionRow {
-    analysisSnapshotOpinionId: number;
+interface AnalysisOpinionSource {
     opinionId: number;
     opinionContentId: number | null;
     contentPublicId: string | null;
@@ -1588,17 +1589,24 @@ interface SnapshotAnalysisOpinionRow {
     deletedAt: Date | null;
     accountHiddenAt: Date | null;
     accountHiddenContentRetained: boolean;
-    numAgrees: number;
-    numDisagrees: number;
-    numPasses: number;
-    groupAwareConsensusAgree: number | null;
-    groupAwareConsensusDisagree: number | null;
-    divisiveScore: number | null;
     moderationAction: OpinionModerationAction | null;
     moderationExplanation: string | null;
     moderationReason: ModerationReason | null;
     moderationCreatedAt: Date | null;
     moderationUpdatedAt: Date | null;
+}
+
+interface SnapshotOpinionSource extends AnalysisOpinionSource {
+    analysisSnapshotOpinionId: number;
+    numAgrees: number;
+    numDisagrees: number;
+    numPasses: number;
+}
+
+interface SnapshotAnalysisOpinionRow extends SnapshotOpinionSource {
+    groupAwareConsensusAgree: number | null;
+    groupAwareConsensusDisagree: number | null;
+    divisiveScore: number | null;
 }
 
 interface GroupOpinionStatsRow {
@@ -1695,10 +1703,9 @@ async function fetchSnapshotGroups({
     return groups;
 }
 
-function getSnapshotAnalysisOpinionSelectFields() {
+function analysisOpinionSourceFields() {
     return {
         opinionId: opinionTable.id,
-        analysisSnapshotOpinionId: analysisSnapshotOpinionTable.id,
         opinionContentId: opinionContentTable.id,
         contentPublicId: opinionContentTable.publicId,
         opinionSlugId: opinionTable.slugId,
@@ -1722,19 +1729,21 @@ function getSnapshotAnalysisOpinionSelectFields() {
         deletedAt: opinionTable.deletedAt,
         accountHiddenAt: opinionTable.accountHiddenAt,
         accountHiddenContentRetained: opinionTable.accountHiddenContentRetained,
-        numAgrees: analysisSnapshotOpinionTable.numAgrees,
-        numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
-        numPasses: analysisSnapshotOpinionTable.numPasses,
-        groupAwareConsensusAgree:
-            opinionGroupCandidateOpinionMetricsTable.groupAwareConsensusAgree,
-        groupAwareConsensusDisagree:
-            opinionGroupCandidateOpinionMetricsTable.groupAwareConsensusDisagree,
-        divisiveScore: opinionGroupCandidateOpinionMetricsTable.divisiveness,
         moderationAction: opinionModerationTable.moderationAction,
         moderationExplanation: opinionModerationTable.moderationExplanation,
         moderationReason: opinionModerationTable.moderationReason,
         moderationCreatedAt: opinionModerationTable.createdAt,
         moderationUpdatedAt: opinionModerationTable.updatedAt,
+    };
+}
+
+function getSnapshotAnalysisOpinionSelectFields() {
+    return {
+        ...analysisOpinionSourceFields(),
+        analysisSnapshotOpinionId: analysisSnapshotOpinionTable.id,
+        numAgrees: analysisSnapshotOpinionTable.numAgrees,
+        numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
+        numPasses: analysisSnapshotOpinionTable.numPasses,
     };
 }
 
@@ -1794,35 +1803,80 @@ interface AnalysisOpinionQueryOptions {
 function buildAnalysisOpinionQuery({
     db,
     candidateId,
-    snapshotId,
-    frameMode,
-    displayContentPreferences,
     analysisSnapshotOpinionIds,
+    ...scope
 }: AnalysisOpinionQueryOptions & {
     analysisSnapshotOpinionIds: number[] | undefined;
 }) {
-    return db
-        .select(getSnapshotAnalysisOpinionSelectFields())
-        .from(opinionGroupCandidateOpinionMetricsTable)
-        .innerJoin(
-            analysisSnapshotOpinionTable,
-            eq(
-                analysisSnapshotOpinionTable.id,
-                opinionGroupCandidateOpinionMetricsTable.analysisSnapshotOpinionId,
-            ),
-        )
-        .innerJoin(
+    const metrics = opinionGroupCandidateOpinionMetricsTable;
+    return withAnalysisOpinionSources({
+        ...scope,
+        query: db
+            .select({
+                ...getSnapshotAnalysisOpinionSelectFields(),
+                groupAwareConsensusAgree: metrics.groupAwareConsensusAgree,
+                groupAwareConsensusDisagree:
+                    metrics.groupAwareConsensusDisagree,
+                divisiveScore: metrics.divisiveness,
+            })
+            .from(analysisSnapshotOpinionTable)
+            .innerJoin(
+                metrics,
+                and(
+                    eq(
+                        metrics.analysisSnapshotOpinionId,
+                        analysisSnapshotOpinionTable.id,
+                    ),
+                    eq(metrics.candidateId, candidateId),
+                    analysisSnapshotOpinionIds === undefined
+                        ? undefined
+                        : inArray(
+                              metrics.analysisSnapshotOpinionId,
+                              analysisSnapshotOpinionIds,
+                          ),
+                ),
+            )
+            .$dynamic(),
+    });
+}
+
+function withAnalysisOpinionSources<T extends PgSelect>({
+    query,
+    snapshotId,
+    frameMode,
+    displayContentPreferences,
+}: Omit<AnalysisOpinionQueryOptions, "db" | "candidateId"> & {
+    query: T;
+}) {
+    return withOpinionContent({
+        query: query.innerJoin(
             opinionTable,
             eq(opinionTable.id, analysisSnapshotOpinionTable.opinionId),
-        )
+        ),
+        contentId: analysisSnapshotOpinionTable.opinionContentId,
+        displayContentPreferences,
+    }).where(
+        and(
+            eq(analysisSnapshotOpinionTable.analysisSnapshotId, snapshotId),
+            getAnalysisOpinionCurrentVisibilityFilter({ frameMode }),
+        ),
+    );
+}
+
+function withOpinionContent<T extends PgSelect>({
+    query,
+    contentId,
+    displayContentPreferences,
+}: {
+    query: T;
+    contentId:
+        | typeof analysisSnapshotOpinionTable.opinionContentId
+        | typeof opinionTable.currentContentId;
+    displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
+}) {
+    return query
         .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
-        .leftJoin(
-            opinionContentTable,
-            eq(
-                opinionContentTable.id,
-                analysisSnapshotOpinionTable.opinionContentId,
-            ),
-        )
+        .leftJoin(opinionContentTable, eq(opinionContentTable.id, contentId))
         .leftJoin(
             opinionContentTranslationTable,
             and(
@@ -1856,23 +1910,89 @@ function buildAnalysisOpinionQuery({
                 eq(opinionModerationTable.opinionId, opinionTable.id),
                 isNull(opinionModerationTable.deletedAt),
             ),
-        )
-        .where(
-            and(
-                eq(
-                    opinionGroupCandidateOpinionMetricsTable.candidateId,
-                    candidateId,
-                ),
-                eq(analysisSnapshotOpinionTable.analysisSnapshotId, snapshotId),
-                analysisSnapshotOpinionIds === undefined
-                    ? undefined
-                    : inArray(
-                          opinionGroupCandidateOpinionMetricsTable.analysisSnapshotOpinionId,
-                          analysisSnapshotOpinionIds,
-                      ),
-                getAnalysisOpinionCurrentVisibilityFilter({ frameMode }),
-            ),
         );
+}
+
+function mappingSnapshotOpinion({
+    row,
+    ...preferences
+}: {
+    row: SnapshotOpinionSource;
+    frameMode: AnalysisFrameKey["mode"];
+    viewerUserId: string | undefined;
+    displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
+}) {
+    return {
+        ...describeOpinionSource({ row, ...preferences }).opinion,
+        votes: {
+            numAgrees: row.numAgrees,
+            numDisagrees: row.numDisagrees,
+            numPasses: row.numPasses,
+        },
+    };
+}
+
+// Before the first analysis only current, visible text is available. Even an
+// insufficient-data snapshot, however, has a fixed set of statements and votes.
+export async function readUnrankedMappingOpinions({
+    db,
+    source,
+    viewerUserId,
+    displayContentPreferences,
+}: {
+    db: PostgresTransaction;
+    source:
+        | { conversationId: number }
+        | {
+              snapshotId: number;
+              frameMode: AnalysisFrameKey["mode"];
+          };
+    viewerUserId: string | undefined;
+    displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
+}) {
+    const preferences = { displayContentPreferences, viewerUserId };
+    if ("conversationId" in source) {
+        const rows = await withOpinionContent({
+            query: db
+                .select(analysisOpinionSourceFields())
+                .from(opinionTable)
+                .$dynamic(),
+            contentId: opinionTable.currentContentId,
+            displayContentPreferences,
+        })
+            .where(
+                and(
+                    eq(opinionTable.conversationId, source.conversationId),
+                    getAnalysisOpinionCurrentVisibilityFilter({
+                        frameMode: "live",
+                    }),
+                ),
+            )
+            .orderBy(desc(opinionTable.createdAt), desc(opinionTable.id));
+        return rows.map(
+            (row) =>
+                describeOpinionSource({
+                    ...preferences,
+                    row,
+                    frameMode: "live",
+                }).opinion,
+        );
+    }
+    const rows = await withAnalysisOpinionSources({
+        ...source,
+        query: db
+            .select(getSnapshotAnalysisOpinionSelectFields())
+            .from(analysisSnapshotOpinionTable)
+            .$dynamic(),
+        displayContentPreferences,
+    }).orderBy(desc(opinionTable.createdAt), desc(opinionTable.id));
+    return rows.map((row) =>
+        mappingSnapshotOpinion({
+            ...preferences,
+            row,
+            frameMode: source.frameMode,
+        }),
+    );
 }
 
 async function fetchAnalysisOpinionRowsByIds({
@@ -1913,7 +2033,7 @@ async function fetchAnalysisOpinionRowsForList({
             desc(opinionTable.createdAt),
             desc(opinionTable.id),
         )
-        .limit(ANALYSIS_OPINION_LIMIT);
+        .limit(LEGACY_ANALYSIS_OPINION_LIMIT);
 }
 
 async function fetchGroupOpinionStatsRows({
@@ -1923,12 +2043,9 @@ async function fetchGroupOpinionStatsRows({
 }: {
     db: PostgresJsDatabase;
     groups: SnapshotGroupMetadata[];
-    analysisSnapshotOpinionIds: number[];
+    analysisSnapshotOpinionIds?: number[];
 }): Promise<GroupOpinionStatsRow[]> {
-    const uniqueAnalysisSnapshotOpinionIds = Array.from(
-        new Set(analysisSnapshotOpinionIds),
-    );
-    if (groups.length === 0 || uniqueAnalysisSnapshotOpinionIds.length === 0) {
+    if (groups.length === 0 || analysisSnapshotOpinionIds?.length === 0) {
         return [];
     }
 
@@ -1952,10 +2069,11 @@ async function fetchGroupOpinionStatsRows({
                     opinionGroupOpinionStatsTable.groupId,
                     groups.map((group) => group.id),
                 ),
-                inArray(
-                    opinionGroupOpinionStatsTable.analysisSnapshotOpinionId,
-                    uniqueAnalysisSnapshotOpinionIds,
-                ),
+                analysisSnapshotOpinionIds &&
+                    inArray(
+                        opinionGroupOpinionStatsTable.analysisSnapshotOpinionId,
+                        [...new Set(analysisSnapshotOpinionIds)],
+                    ),
             ),
         )
         .orderBy(asc(opinionGroupTable.key));
@@ -2003,7 +2121,7 @@ export function buildAnalysisOpinionContent({
     viewerUserId,
     frameMode,
 }: {
-    row: SnapshotAnalysisOpinionRow;
+    row: AnalysisOpinionSource;
     displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
     viewerUserId: string | undefined;
     frameMode: AnalysisFrameKey["mode"];
@@ -2209,6 +2327,36 @@ export function buildAnalysisOpinionItem({
     viewerUserId: string | undefined;
     frameMode: AnalysisFrameKey["mode"];
 }): AnalysisOpinionItem {
+    const { opinion, attributionVisible } = describeOpinionSource({
+        row,
+        displayContentPreferences,
+        viewerUserId,
+        frameMode,
+    });
+    return {
+        ...opinion,
+        numParticipants: conversationParticipantCount,
+        numDisagrees: row.numDisagrees,
+        numAgrees: row.numAgrees,
+        numPasses: row.numPasses,
+        clustersStats: clustersStats.map(({ isAuthorInCluster, ...stats }) => ({
+            ...stats,
+            isAuthorInCluster: attributionVisible
+                ? isAuthorInCluster
+                : undefined,
+        })),
+        groupAwareConsensusAgree: row.groupAwareConsensusAgree ?? 0,
+        groupAwareConsensusDisagree: row.groupAwareConsensusDisagree ?? 0,
+        divisiveScore: row.divisiveScore ?? 0,
+    };
+}
+
+function describeOpinionSource({
+    row,
+    displayContentPreferences,
+    viewerUserId,
+    frameMode,
+}: Parameters<typeof buildAnalysisOpinionContent>[0]) {
     const content = buildAnalysisOpinionContent({
         row,
         displayContentPreferences,
@@ -2219,13 +2367,9 @@ export function buildAnalysisOpinionItem({
         content.status === "visible" &&
         row.authorIsDeleted === false &&
         row.accountHiddenAt === null;
-    return {
+    const opinion = {
         opinionSlugId: row.opinionSlugId,
         createdAt: attributionVisible ? row.createdAt : undefined,
-        numParticipants: conversationParticipantCount,
-        numDisagrees: row.numDisagrees,
-        numAgrees: row.numAgrees,
-        numPasses: row.numPasses,
         updatedAt: attributionVisible
             ? (row.updatedAt ?? undefined)
             : undefined,
@@ -2235,17 +2379,9 @@ export function buildAnalysisOpinionItem({
             content.status === "visible"
                 ? (row.isEdited ?? undefined)
                 : undefined,
-        clustersStats: clustersStats.map(({ isAuthorInCluster, ...stats }) => ({
-            ...stats,
-            isAuthorInCluster: attributionVisible
-                ? isAuthorInCluster
-                : undefined,
-        })),
-        groupAwareConsensusAgree: row.groupAwareConsensusAgree ?? 0,
-        groupAwareConsensusDisagree: row.groupAwareConsensusDisagree ?? 0,
-        divisiveScore: row.divisiveScore ?? 0,
         content,
     };
+    return { opinion, attributionVisible };
 }
 
 async function fetchRepresentativeOpinionRows({
@@ -2325,7 +2461,7 @@ function buildRepresentativeOpinionIdsByGroupKey({
 }: {
     groups: SnapshotGroupMetadata[];
     representativeRows: RepresentativeOpinionRow[];
-    opinionsById: Map<number, AnalysisOpinionItem>;
+    opinionsById: ReadonlyMap<number, unknown>;
 }): Map<PolisKey, number[]> {
     const groupsById = new Map<number, SnapshotGroupMetadata>();
     for (const group of groups) {
@@ -2648,30 +2784,34 @@ export async function readAnalysisFrameManifest({
         analysisView,
         checkpointViewSnapshotId,
     });
-    return createAnalysisFrameManifest({
-        selection,
-        frameMode:
-            checkpointViewSnapshotId === undefined ? "live" : "checkpoint",
-    });
+    return {
+        manifest: createAnalysisFrameManifest({
+            selection,
+            frameMode:
+                checkpointViewSnapshotId === undefined ? "live" : "checkpoint",
+        }),
+        surveySource: selection.surveySource,
+    };
 }
 
-// Only Vue uses the legacy access flag and completion hint.
+// Only Vue uses the legacy access flag.
 export async function fetchAnalysisFrameManifestByConversationSlugId(
     request: Parameters<typeof readAnalysisFrameManifest>[0] & {
         personalizationUserId?: string;
     },
 ): Promise<AnalysisFrameManifest> {
-    const manifest = await readAnalysisFrameManifest(request);
+    const { manifest } = await readAnalysisFrameManifest(request);
     return {
         ...manifest,
         hasVotedOnAllAvailableOpinions:
             request.checkpointViewSnapshotId === undefined &&
+            request.personalizationUserId !== undefined &&
             manifest.conversationViewSnapshot?.isClosed !== true
-                ? await getHasVotedOnAllAvailableOpinions({
+                ? !(await hasUnansweredOpinions({
                       db: getPrimaryDatabase(request.db),
                       conversationSlugId: request.conversationSlugId,
                       personalizationUserId: request.personalizationUserId,
-                  })
+                  }))
                 : undefined,
         analysisViewResolution: {
             ...manifest.analysisViewResolution,
@@ -3199,31 +3339,124 @@ export async function fetchAnalysisFrameContentByFrameKey(
     request: FrameContentRequest,
 ): Promise<AnalysisFrameContent> {
     return await getPrimaryDatabase(request.db).transaction(
-        async (tx) => (await readFrameContent({ ...request, db: tx })).content,
+        async (tx) => await readFrameContent({ ...request, db: tx }),
         { isolationLevel: "repeatable read" },
     );
 }
 
-// The report already holds a repeatable-read transaction. Reuse its exact
-// published candidate and group metadata for both opinions and labels.
+// The grouped report reads the snapshot once, including statements that never
+// entered the vote matrix. All rankings and representatives refer to this same
+// catalogue by slug. Only the legacy frame endpoint needs three bounded lists.
 export async function readMappingFrame(
     request: FrameContentRequest & {
         db: PostgresTransaction;
         displayLanguage: string;
     },
 ) {
-    const { candidate, groups, content } = await readFrameContent(request);
+    const { candidate, groups, displayContentPreferences } =
+        await resolveFrameContent(request);
+    const { db, frameKey } = request;
     const descriptions = await describeFrame({
-        db: request.db,
+        db,
         candidate,
         groups,
-        reference: request.frameKey,
+        reference: frameKey,
         displayLanguage: request.displayLanguage,
     });
-    return { content, descriptions };
+    const metrics = opinionGroupCandidateOpinionMetricsTable;
+    const score = (kind: AnalysisFrameOpinionListKind) =>
+        getAnalysisFrameOpinionListScoreSql({
+            kind,
+            conversationParticipantCount: candidate.participantCount,
+        }).mapWith(Number);
+    const rows = await withAnalysisOpinionSources({
+        snapshotId: candidate.snapshotId,
+        frameMode: frameKey.mode,
+        displayContentPreferences,
+        query: db
+            .select({
+                ...getSnapshotAnalysisOpinionSelectFields(),
+                metricId: metrics.analysisSnapshotOpinionId,
+                agree: metrics.groupAwareConsensusAgree,
+                disagree: metrics.groupAwareConsensusDisagree,
+                divisiveness: metrics.divisiveness,
+                approved: score("agreements"),
+                rejected: score("disagreements"),
+                divisive: score("divisive"),
+            })
+            .from(analysisSnapshotOpinionTable)
+            .leftJoin(
+                metrics,
+                and(
+                    eq(
+                        metrics.analysisSnapshotOpinionId,
+                        analysisSnapshotOpinionTable.id,
+                    ),
+                    eq(metrics.candidateId, candidate.candidateId),
+                ),
+            )
+            .$dynamic(),
+    }).orderBy(desc(opinionTable.createdAt), desc(opinionTable.id));
+
+    // Query by the small set of group IDs, never a parameter per statement.
+    const groupKeys = new Map(groups.map((group) => [group.id, group.key]));
+    const votesById = new Map<
+        number,
+        Pick<ClusterStats, "key" | "numAgrees" | "numDisagrees" | "numPasses">[]
+    >();
+    for (const {
+        groupId,
+        analysisSnapshotOpinionId,
+        ...votes
+    } of await fetchGroupOpinionStatsRows({ db, groups })) {
+        const key = groupKeys.get(groupId);
+        if (key === undefined) continue;
+        const groupVotes = votesById.get(analysisSnapshotOpinionId) ?? [];
+        groupVotes.push({ key, ...votes });
+        votesById.set(analysisSnapshotOpinionId, groupVotes);
+    }
+    const opinions = rows.map((row) => ({
+        ...mappingSnapshotOpinion({
+            row,
+            viewerUserId: request.personalizationUserId,
+            displayContentPreferences,
+            frameMode: frameKey.mode,
+        }),
+        groupVotes: votesById.get(row.analysisSnapshotOpinionId),
+    }));
+    const opinionsById = new Map(
+        rows.map((row) => [row.opinionId, row.opinionSlugId]),
+    );
+    const representatives = buildRepresentativeOpinionIdsByGroupKey({
+        groups,
+        opinionsById,
+        representativeRows: await fetchRepresentativeOpinionRows({
+            db,
+            groups,
+        }),
+    });
+    const clusters = Object.fromEntries(
+        groups.map(({ key, numUsers, isUserInCluster }) => [
+            key,
+            {
+                key,
+                numUsers,
+                isUserInCluster,
+                representativeOpinionIds: (
+                    representatives.get(key) ?? []
+                ).flatMap((id) => opinionsById.get(id) ?? []),
+            },
+        ]),
+    );
+    return {
+        descriptions,
+        opinions,
+        groups: clusters,
+        outcomes: mappingOutcomes(rows),
+    };
 }
 
-async function readFrameContent({
+async function resolveFrameContent({
     db: tx,
     conversationSlugId,
     frameKey,
@@ -3245,6 +3478,15 @@ async function readFrameContent({
         candidateId: candidate.candidateId,
         personalizationUserId,
     });
+    return { candidate, groups, displayContentPreferences };
+}
+
+async function readFrameContent(
+    request: FrameContentRequest & { db: PostgresTransaction },
+) {
+    const { db: tx, frameKey, personalizationUserId } = request;
+    const { candidate, groups, displayContentPreferences } =
+        await resolveFrameContent(request);
     const common = {
         db: tx,
         candidateId: candidate.candidateId,
@@ -3315,22 +3557,18 @@ async function readFrameContent({
             items: items(divisive),
         },
     };
-    return { candidate, groups, content };
+    return content;
 }
 
-async function getHasVotedOnAllAvailableOpinions({
+export async function hasUnansweredOpinions({
     db,
     conversationSlugId,
     personalizationUserId,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
-    personalizationUserId?: string;
-}): Promise<boolean | undefined> {
-    if (personalizationUserId === undefined) {
-        return undefined;
-    }
-
+    personalizationUserId: string;
+}): Promise<boolean> {
     const unvotedOpinions = await db
         .select({ opinionId: opinionTable.id })
         .from(opinionTable)
@@ -3368,7 +3606,7 @@ async function getHasVotedOnAllAvailableOpinions({
         )
         .limit(1);
 
-    return unvotedOpinions.length === 0;
+    return unvotedOpinions.length > 0;
 }
 
 async function getPostIdFromPostSlugId(

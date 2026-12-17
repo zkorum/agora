@@ -11,7 +11,7 @@ import {
 } from "@/shared-backend/schema.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { ConversationMultilingualSetting } from "@/shared/types/zod.js";
-import { getLanguagePreferences } from "./language.js";
+import { getLanguagePreferences, readSpokenLanguages } from "./language.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import {
@@ -256,38 +256,45 @@ export function createContentTranslationAvailabilityService(
         database = db,
         personalizationUserId,
         headerDisplayLanguage,
+        displayLanguageSource = "account",
     }: {
         database?: PostgresJsDatabase;
         personalizationUserId: string | undefined;
         headerDisplayLanguage: SupportedDisplayLanguageCodes;
+        displayLanguageSource?: "request" | "account";
     }) {
-        return personalizationUserId === undefined
-            ? {
-                  displayLanguage: headerDisplayLanguage,
-                  spokenLanguages: [headerDisplayLanguage],
-              }
-            : await getLanguagePreferences({
-                  db: database,
-                  userId: personalizationUserId,
-                  request: { currentDisplayLanguage: headerDisplayLanguage },
-              });
+        if (personalizationUserId === undefined)
+            return {
+                displayLanguage: headerDisplayLanguage,
+                spokenLanguages: [headerDisplayLanguage],
+            };
+        // Localized Svelte URLs choose the display language independently of
+        // the saved Vue preference. Reading a report must not change either.
+        if (displayLanguageSource === "request")
+            return {
+                displayLanguage: headerDisplayLanguage,
+                spokenLanguages: await readSpokenLanguages({
+                    db: database,
+                    userId: personalizationUserId,
+                }),
+            };
+        return await getLanguagePreferences({
+            db: database,
+            userId: personalizationUserId,
+            request: { currentDisplayLanguage: headerDisplayLanguage },
+        });
     }
 
     async function getDisplayContentPreferencesForConversation({
         database = db,
         conversationSlugId,
-        personalizationUserId,
-        headerDisplayLanguage,
-    }: {
-        database?: PostgresJsDatabase;
+        ...reader
+    }: Parameters<typeof getContentDisplayLanguagePreferences>[0] & {
         conversationSlugId: string;
-        personalizationUserId: string | undefined;
-        headerDisplayLanguage: SupportedDisplayLanguageCodes;
     }) {
         const languagePreferences = await getContentDisplayLanguagePreferences({
             database,
-            personalizationUserId,
-            headerDisplayLanguage,
+            ...reader,
         });
         const availability =
             await getPreferredContentTranslationAvailabilityForConversation({

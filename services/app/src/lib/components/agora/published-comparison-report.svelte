@@ -2,16 +2,17 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
+  import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
   import type { ComparisonBallot } from "#lib/api/comparison-ballot.js";
   import {
     type ComparisonReport,
     comparisonReportOptions,
-    type ComparisonReportScope,
   } from "#lib/api/comparison-report.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
@@ -21,6 +22,8 @@
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import ActivitySurveyReport from "./activity-survey-report.svelte";
+  import AnalysisList from "./analysis-list.svelte";
+  import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
   import { comparisonCheckpointLabel } from "./comparison-report-presentation.js";
   import LiveRankingRow from "./live-ranking-row.svelte";
@@ -32,25 +35,26 @@
   } from "./participant-activity-report.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
   import PrioritizationHelp from "./prioritization-help.svelte";
+  import { rankingContent } from "./ranking-content.js";
+  import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
 
   let {
     scope,
     personalBallot,
-  }: { scope: ComparisonReportScope; personalBallot?: ComparisonBallot } =
+  }: { scope: ActivityReportScope; personalBallot?: ComparisonBallot } =
     $props();
   const uid = $props.id();
+  const selectedText = provideReportTranslations(() => scope.locale);
   const navId = `${uid}-navigation`;
   const rankingId = `${uid}-ranking`;
-  const reader = $derived(
-    scope.audience === "management" ? scope.getUserId() : undefined,
-  );
+  const reader = $derived(scope.getUserId?.());
   const liveOptions = $derived(comparisonReportOptions({ scope }));
   const liveQuery = createQuery(() => liveOptions);
   const liveRefresh = getLiveRefresh();
   const cache = useQueryClient();
   function observeReport() {
-    if (!scope.client || (scope.audience === "management" && !reader)) return;
+    if (!scope.client || (scope.getUserId && !reader)) return;
     const options = liveOptions;
     const { conversationSlugId, audience } = scope;
     return subscribeToReport({
@@ -121,9 +125,29 @@
         ? checkpointQuery.data
         : undefined,
   );
-  const frame = $derived(
-    current && selected?.kind === "report" ? selected.frame : undefined,
-  );
+  const frame = $derived.by(() => {
+    if (!current || selected?.kind !== "report") return;
+    const frozen = selected.frame;
+    if (!paused || !frozen || live?.kind !== "report" || !live.frame)
+      return frozen;
+
+    // Freeze ranks and counts, not reading preferences or erasures.
+    const readings = new Map(
+      live.frame.ranking.map((row) => [row.itemSlugId, row.displayContent]),
+    );
+    return {
+      ...frozen,
+      ranking: frozen.ranking.map((row): typeof row => {
+        const displayContent = readings.get(row.itemSlugId);
+        if (row.isDeleted || displayContent === undefined) return row;
+        if (displayContent === null)
+          return { ...row, isDeleted: true, externalUrl: null, displayContent };
+        return displayContent.sourceVersion === row.displayContent.sourceVersion
+          ? { ...row, displayContent }
+          : row;
+      }),
+    };
+  });
   const problem = $derived(reportReadRetry([liveQuery, checkpointQuery]));
   const unavailable = $derived(
     live?.kind === "unavailable" || selected?.kind === "unavailable",
@@ -176,6 +200,22 @@
       1,
     ),
   );
+  function rankingText(row: {
+    displayContent: Parameters<typeof rankingContent>[0];
+  }) {
+    const display = row.displayContent;
+    const content =
+      (display?.status === "available" ? selectedText(display) : undefined) ??
+      rankingContent(display);
+    return content && prioritizationItemText(content);
+  }
+
+  // Comparison surveys describe the current activity, not a ranking checkpoint.
+  const hasSurvey = $derived(
+    !unavailable && (live?.kind === "report" || live?.kind === "restricted")
+      ? live.hasSurvey
+      : undefined,
+  );
   type Section = "summary" | "ranking" | "survey" | "personal";
   const sections = $derived([
     { value: "summary", label: m.comparison_analysis_summary() },
@@ -188,18 +228,21 @@
         ]
       : []),
     { value: "ranking", label: m.comparison_analysis_community() },
-    { value: "survey", label: m.polis_analysis_survey() },
+    ...(hasSurvey
+      ? [{ value: "survey" as const, label: m.polis_analysis_survey() }]
+      : []),
   ] as const);
   const tab = $derived.by(() => {
     const view = page.url.searchParams.get("view");
     if (view === "personal" && personal) return view;
-    if (view === "survey") return view;
+    if (view === "survey" && (hasSurvey || (!live && !unavailable)))
+      return view;
     return view === "ranking" || (view === null && checkpointSlugId)
       ? "ranking"
       : "summary";
   });
+  provideRoutedAnalysisSection(() => tab);
   const compact = $derived(tab === "summary");
-  const summaryLimit = 3;
   export function displayedCounts(): ParticipantCounts | undefined {
     if (restriction || unavailable || live?.kind !== "report") return undefined;
     const displayedFrame = tab === "survey" ? live.frame : frame;
@@ -240,11 +283,10 @@
       (tab === "personal" || (compact && checkpointSlugId === undefined)),
   );
   let reportTabs = $state.raw<{ reveal(next: Section): Promise<void> }>();
-  // Only wait on the first live read. Survey and an existing personal
-  // ranking can be used without it, and mounted tabs keep focus on refresh.
+  // Personal rankings can render independently of the first live read.
+  // Keep mounted tabs in place on refresh so they retain focus.
   const initialLoading = $derived(
     scope.audience === "participant" &&
-      tab !== "survey" &&
       !showPersonal &&
       !reportTabs &&
       isInitialReportRead(liveQuery) &&
@@ -263,6 +305,10 @@
     value={tab}
     defaultView="summary"
   />
+{/snippet}
+
+{#snippet empty()}
+  <p class="text-sm text-ink-light">{m.polis_analysis_no_observations()}</p>
 {/snippet}
 
 <AnalysisReportLayout>
@@ -310,33 +356,46 @@
       <p class="mt-1 text-sm text-ink-light">
         {m.comparison_analysis_personal_description()}
       </p>
-      {#if personal.rows.length}
-        <ol
-          class="@container/ranking mt-4 divide-y divide-sky-lighter"
-          style:--rank-width={`${personal.rankWidth}ch`}
-        >
-          {#each compact ? personal.rows.slice(0, summaryLimit) : personal.rows as row (row.id)}
-            <LiveRankingRow
-              {scope}
-              itemSlugId={row.id}
-              id={`${uid}-personal-${row.id}`}
-              rank={row.rank}
-              displayContent={row.displayContent}
-              {compact}
-            />
-          {/each}
-        </ol>
-      {:else}
-        <p class="text-sm text-ink-light">
-          {m.polis_analysis_no_observations()}
-        </p>
-      {/if}
+      <AnalysisList rows={personal.rows} text={rankingText} {compact} {empty}>
+        {#snippet children(rows)}
+          <ol
+            class="@container/ranking divide-y divide-sky-lighter"
+            style:--rank-width={`${personal.rankWidth}ch`}
+          >
+            {#each rows as row (row.id)}
+              <LiveRankingRow
+                {scope}
+                itemSlugId={row.id}
+                id={`${uid}-personal-${row.id}`}
+                rank={row.rank}
+                displayContent={row.displayContent}
+                {compact}
+              />
+            {/each}
+          </ol>
+        {/snippet}
+      </AnalysisList>
     </AnalysisReportSection>
   {/if}
   {#if initialLoading}
     <ActivitySkeleton view="analysis" />
   {:else if tab === "survey"}
-    <ActivitySurveyReport {scope} {restriction} headingId={rankingId} />
+    {#if problem}
+      <ReadRetry
+        message={m.participant_conversation_load_error()}
+        {...problem}
+      />
+    {/if}
+    {#if hasSurvey}
+      <ActivitySurveyReport
+        {scope}
+        {restriction}
+        configured={hasSurvey}
+        headingId={rankingId}
+      />
+    {:else if !problem}
+      <ActivitySkeleton view="analysis" />
+    {/if}
   {:else if tab !== "personal"}
     {#snippet communityHelp()}
       {#if current && frame}
@@ -397,32 +456,36 @@
                 : m.result_inputs_live()}
             </p>
           {/if}
-          {#if frame.ranking.length}
-            <ol
-              class="@container/ranking mt-4 divide-y divide-sky-lighter"
-              style:--rank-width={`${rankWidth}ch`}
-            >
-              {#each compact ? frame.ranking.slice(0, summaryLimit) : frame.ranking as row (row.itemSlugId)}
-                <LiveRankingRow
-                  {scope}
-                  itemSlugId={row.itemSlugId}
-                  id={`${uid}-ranking-${row.itemSlugId}`}
-                  rank={row.avgRank ?? undefined}
-                  displayContent={row.displayContent}
-                  {compact}
-                >
-                  <ComparisonRankingScore
-                    score={row.score ?? undefined}
-                    community
-                  />
-                </LiveRankingRow>
-              {/each}
-            </ol>
-          {:else}
-            <p class="text-sm text-ink-light">
-              {m.polis_analysis_no_observations()}
-            </p>
-          {/if}
+          <AnalysisList
+            rows={frame.ranking}
+            text={rankingText}
+            {compact}
+            resetKey={checkpointSlugId}
+            {empty}
+          >
+            {#snippet children(rows)}
+              <ol
+                class="@container/ranking divide-y divide-sky-lighter"
+                style:--rank-width={`${rankWidth}ch`}
+              >
+                {#each rows as row (row.itemSlugId)}
+                  <LiveRankingRow
+                    {scope}
+                    itemSlugId={row.itemSlugId}
+                    id={`${uid}-ranking-${row.itemSlugId}`}
+                    rank={row.avgRank ?? undefined}
+                    displayContent={row.displayContent}
+                    {compact}
+                  >
+                    <ComparisonRankingScore
+                      score={row.score ?? undefined}
+                      community
+                    />
+                  </LiveRankingRow>
+                {/each}
+              </ol>
+            {/snippet}
+          </AnalysisList>
         {:else if current && selected?.kind === "report"}
           <p>{m.polis_analysis_no_observations()}</p>
         {:else if !problem}
@@ -430,5 +493,14 @@
         {/if}
       {/if}
     </AnalysisReportSection>
+    {#if compact && hasSurvey && checkpointSlugId === undefined && !paused}
+      <ActivitySurveyReport
+        {scope}
+        {restriction}
+        configured={hasSurvey}
+        headingId={`${uid}-survey`}
+        summary={() => void reportTabs?.reveal("survey")}
+      />
+    {/if}
   {/if}
 </AnalysisReportLayout>

@@ -2,12 +2,12 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import type { Snippet } from "svelte";
 
+  import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
   import {
     type MappingAnalysisView,
     mappingLabelsOptions,
     type MappingReport,
     mappingReportOptions,
-    type MappingReportScope,
     readMappingAnalysisView,
   } from "#lib/api/mapping-report.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
@@ -16,6 +16,7 @@
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
   import { getProjectBodyExcerpt } from "$logic/agora/project-rich-text.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
@@ -29,40 +30,36 @@
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import ActivitySurveyReport from "./activity-survey-report.svelte";
+  import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
+  import { focusAnalysisSection } from "./focus-analysis-section.js";
   import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
   import {
     mappingCheckpointLabel,
     mappingFramePresentation,
+    type MappingReportSection,
+    mappingReportSections,
   } from "./mapping-report-presentation.js";
+  import MappingReportResults from "./mapping-report-results.svelte";
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import {
     isInitialReportRead,
     reportReadRetry,
   } from "./participant-activity-report.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
-  import OpinionGroups from "./polis-analysis/opinion-groups.svelte";
-  import OpinionResult from "./polis-analysis/opinion-result.svelte";
-  import VoteLegend from "./polis-analysis/vote-legend.svelte";
+  import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
 
   let {
     scope,
     exportAction,
-  }: { scope: MappingReportScope; exportAction?: Snippet } = $props();
+  }: { scope: ActivityReportScope; exportAction?: Snippet } = $props();
   const uid = $props.id();
+  const selectedText = provideReportTranslations(() => scope.locale);
   const navigationId = `${uid}-navigation`;
   const headingId = `${uid}-report`;
-  const section = $derived.by(() => {
-    const view = page.url.searchParams.get("view");
-    return view === "statements" || view === "survey" ? view : "groups";
-  });
-  const sections = $derived([
-    { value: "groups", label: m.polis_analysis_groups() },
-    { value: "statements", label: m.prioritization_analysis_statements() },
-    { value: "survey", label: m.polis_analysis_survey() },
-  ] as const);
+  const participant = $derived(scope.audience === "participant");
   const checkpointSlugId = $derived(
     page.url.searchParams.get("checkpoint") ?? undefined,
   );
@@ -118,13 +115,14 @@
         ? selectedQuery.data
         : undefined,
   );
-  const restriction = $derived(
+  const restricted = $derived(
     live?.kind === "restricted"
-      ? live.reason
+      ? live
       : selected?.kind === "restricted"
-        ? selected.reason
+        ? selected
         : undefined,
   );
+  const restriction = $derived(restricted?.reason);
   const unavailable = $derived(
     live?.kind === "unavailable" ||
       selected?.kind === "unavailable" ||
@@ -281,7 +279,11 @@
       },
       onSourceInvalidation: discardPause,
       onSettings: revalidate,
-      onReport(kind) {
+      onNewOpinion() {
+        if (current?.counters === undefined) reports.wake();
+      },
+      onReport(kind, configChanged) {
+        if (kind === "survey" && configChanged) revalidate();
         if (kind === "visibility" && audience === "participant") discardPause();
       },
     });
@@ -296,16 +298,54 @@
   $effect(observeAnalysis);
 
   const presentation = $derived(
-    report?.frame
+    report
       ? mappingFramePresentation({
-          frame: {
-            ...report.frame,
-            labels: labelsQuery.data?.labels ?? report.frame.labels,
-          },
+          frame: report.frame
+            ? {
+                ...report.frame,
+                labels: labelsQuery.data?.labels ?? report.frame.labels,
+              }
+            : undefined,
+          opinions: report.opinions,
+          liveOpinions: paused ? allowedReport?.opinions : undefined,
+          selectedText,
           checkpoint: checkpointSlugId !== undefined,
         })
       : undefined,
   );
+  const statements = $derived([...(presentation?.statements.values() ?? [])]);
+  const hasGroups = $derived(!!presentation?.candidate.groups.length);
+  const hasSurvey = $derived(
+    !unavailable && (allowedReport ?? restricted)?.hasSurvey === true,
+  );
+  const sections = $derived(
+    mappingReportSections({
+      participant,
+      hasGroups,
+      hasSurvey,
+      showResults: !restriction && !unavailable,
+    }),
+  );
+  const voteHref = $derived(
+    participant &&
+      canPause &&
+      !paused &&
+      (report?.hasUnansweredOpinions ?? statements.length > 0)
+      ? participantConversationHref({
+          conversationSlugId: scope.conversationSlugId,
+          publicSlug: page.params.projectAddress,
+          locale: scope.locale,
+        })
+      : undefined,
+  );
+  const section = $derived.by(() => {
+    const view = page.url.searchParams.get("view");
+    // Keep a direct Survey visit mounted through retries and visibility resets.
+    if (view === "survey" && !report && !restriction && !unavailable)
+      return "survey";
+    return sections.find(({ value }) => value === view)?.value ?? "summary";
+  });
+  provideRoutedAnalysisSection(() => section);
   export function displayedCounts(): ParticipantCounts | undefined {
     if (!report?.counters) return undefined;
     return {
@@ -360,7 +400,13 @@
       selected?.kind !== "missing-checkpoint",
   );
   const showGroupPicker = $derived(
-    showTimeline && viewItems.some(({ disabled }) => !disabled),
+    showTimeline &&
+      viewItems.some(
+        ({ value, disabled }) =>
+          !disabled &&
+          (hasGroups ||
+            (value !== "auto" && value !== "facilitator_preference")),
+      ),
   );
   const selectedView = $derived(
     report?.analysisView.canonicalView ?? analysisView,
@@ -379,13 +425,11 @@
   const problem = $derived(
     reportReadRetry([liveQuery, selectedQuery, labelsQuery]),
   );
-  // Keep the tabs mounted through retries and visibility resets, and let a
-  // direct Survey visit load independently of the Mapping report.
   let mountedTabs = $state.raw<{
-    reveal(next: typeof section): Promise<void>;
+    reveal(next: MappingReportSection): Promise<void>;
   }>();
   const initialLoading = $derived(
-    scope.audience === "participant" &&
+    participant &&
       section !== "survey" &&
       !mountedTabs &&
       isInitialReportRead(liveQuery) &&
@@ -396,30 +440,31 @@
     return initialLoading && !separateFrame;
   }
   const frameSelection = $derived(`${checkpointSlugId ?? ""}:${analysisView}`);
-  let groupChoice = $state<{ frame: string; id: string }>();
-  const groupId = $derived(
-    groupChoice?.frame === frameSelection &&
-      presentation?.candidate.groups.some(({ id }) => id === groupChoice?.id)
-      ? groupChoice.id
-      : (presentation?.candidate.myGroupId ??
-          presentation?.candidate.groups[0]?.id),
-  );
-  const statements = $derived([...(presentation?.statements.values() ?? [])]);
-  let expandedFrame = $state<string>();
-  const expanded = $derived(expandedFrame === frameSelection);
 
   function navigate(url: URL) {
     return goto(url, { state: page.state, reset: false, replace: true });
   }
 
-  function selectCheckpoint(checkpoint: { id: string } | undefined) {
+  async function viewMore(next: MappingReportSection) {
+    const tabs = mountedTabs;
+    if (!tabs) return;
+    await tabs.reveal(next);
+    if (mountedTabs === tabs && section === next)
+      await focusAnalysisSection({ headingId, navigationId });
+  }
+
+  async function selectCheckpoint(checkpoint: { id: string } | undefined) {
+    const missing = selected?.kind === "missing-checkpoint";
     discardPause();
     const url = new URL(page.url.href);
     if (checkpoint) url.searchParams.set("checkpoint", checkpoint.id);
     else url.searchParams.delete("checkpoint");
     // Fixed counts are scoped to a checkpoint's supported solutions.
     if (analysisView !== "auto") url.searchParams.delete("groupCount");
-    void navigate(url);
+    await navigate(url);
+    // Only the missing-checkpoint action disappears. Keep timeline focus otherwise.
+    if (missing && page.url.href === url.href)
+      await focusAnalysisSection({ headingId, navigationId });
   }
 
   function selectView(next: MappingAnalysisView | undefined) {
@@ -434,7 +479,7 @@
 
   function togglePlayback() {
     if (checkpointSlugId !== undefined) {
-      selectCheckpoint(undefined);
+      void selectCheckpoint(undefined);
     } else if (paused) {
       discardPause();
       if (separateFrame) void selectedQuery.refetch({ cancelRefetch: false });
@@ -450,7 +495,7 @@
 
 {#snippet readOpinion(opinion: PolisOpinion, body: Snippet<[string]>)}
   {@const displayContent = presentation?.readings.get(opinion.id)}
-  {#if scope.audience === "participant" && displayContent?.status === "available"}
+  {#if displayContent?.status === "available"}
     <ContributionTranslation
       locale={scope.locale}
       {displayContent}
@@ -477,7 +522,7 @@
     id={navigationId}
     {sections}
     value={section}
-    defaultView="groups"
+    defaultView="summary"
   />
 {/snippet}
 
@@ -489,13 +534,7 @@
 
 {#snippet missingCheckpoint()}
   <p role="status">{m.polis_analysis_no_observations()}</p>
-  <Button
-    variant="neutral"
-    onclick={() => {
-      document.getElementById(headingId)?.focus();
-      selectCheckpoint(undefined);
-    }}
-  >
+  <Button variant="neutral" onclick={() => void selectCheckpoint(undefined)}>
     {m.polis_controls_live()}
   </Button>
 {/snippet}
@@ -594,33 +633,30 @@
 
   {#if initialLoading}
     <ActivitySkeleton view="analysis" />
-  {:else if section === "survey"}
-    {@const awaitingCheckpoint =
-      checkpointSlugId !== undefined && !report && !restriction && !unavailable}
-    {#if problem && !restriction && !unavailable && !awaitingCheckpoint}
-      <div class="space-y-3">{@render reportError()}</div>
+  {:else if report && presentation && section !== "survey"}
+    {@render reportError()}
+    {#if report.servedInputMode}
+      <p class="text-sm text-ink-base">
+        {report.servedInputMode === "closing"
+          ? m.result_inputs_closing()
+          : m.result_inputs_live()}
+      </p>
     {/if}
-    <ActivitySurveyReport
-      {headingId}
-      scope={{ ...scope, mapping: { checkpointSlugId, analysisView } }}
-      restriction={unavailable ? "unavailable" : restriction}
-      checkpointFallback={awaitingCheckpoint ? checkpointFallback : undefined}
-      mappingFrame={report
-        ? {
-            surveyFrame: report.surveyFrame,
-            candidate: presentation?.candidate,
-            participantCount: report.counters?.participantCount,
-            paused: !!paused,
-          }
-        : undefined}
-    />
-  {:else}
-    <AnalysisReportSection
-      title={section === "groups"
-        ? m.polis_analysis_opinion_groups()
-        : m.prioritization_analysis_statements()}
-      {headingId}
-    >
+    {#key frameSelection}
+      <MappingReportResults
+        {headingId}
+        {section}
+        {participant}
+        {voteHref}
+        counters={report.counters}
+        {presentation}
+        opinions={statements}
+        {readOpinion}
+        onview={viewMore}
+      />
+    {/key}
+  {:else if section !== "survey"}
+    <AnalysisReportSection title={m.polis_analysis_summary()} {headingId}>
       {#if restriction}
         <p role="status">
           {restriction === "while_closed"
@@ -629,71 +665,36 @@
         </p>
       {:else if unavailable}
         <p role="status">{m.participant_conversation_not_found()}</p>
-      {:else if selected?.kind === "missing-checkpoint"}
-        {@render missingCheckpoint()}
       {:else}
-        {@render reportError()}
-        {#if report}
-          {#if report.servedInputMode}
-            <p>
-              {report.servedInputMode === "closing"
-                ? m.result_inputs_closing()
-                : m.result_inputs_live()}
-            </p>
-          {/if}
-          {#if report.analysisView.resolvedGroupCount !== null}
-            <p class="text-sm text-ink-base">
-              {m.polis_controls_groups({
-                count: formatExactAmount(
-                  report.analysisView.resolvedGroupCount,
-                ),
-              })}
-            </p>
-          {/if}
-          {#if presentation && report.counters}
-            {#if section === "groups"}
-              <OpinionGroups
-                participant={scope.audience === "participant"}
-                {readOpinion}
-                snapshot={report.counters}
-                opinionsById={presentation.statements}
-                candidate={presentation.candidate}
-                mode="groups"
-                selected={groupId}
-                onselect={(id: string) => {
-                  groupChoice = { frame: frameSelection, id };
-                }}
-                onviewsurvey={undefined}
-              />
-            {:else}
-              {#if statements.length}<VoteLegend />{/if}
-              {#each expanded ? statements : statements.slice(0, 15) as opinion (opinion.id)}
-                <OpinionResult
-                  participant={scope.audience === "participant"}
-                  {readOpinion}
-                  {opinion}
-                  groups={presentation.candidate.groups}
-                  total={report.counters.participantCount}
-                />
-              {:else}
-                <p>{m.polis_analysis_no_observations()}</p>
-              {/each}
-              {#if !expanded && statements.length > 15}
-                <Button
-                  variant="neutral"
-                  onclick={() => (expandedFrame = frameSelection)}
-                >
-                  {m.polis_analysis_load_more()}
-                </Button>
-              {/if}
-            {/if}
-          {:else}
-            <p>{m.polis_analysis_no_observations()}</p>
-          {/if}
-        {:else if !problem}
-          <ActivitySkeleton view="analysis" />
-        {/if}
+        {@render checkpointFallback()}
       {/if}
     </AnalysisReportSection>
+  {/if}
+  {#if section === "survey" || (section === "summary" && hasSurvey)}
+    {@const awaitingCheckpoint =
+      checkpointSlugId !== undefined && !report && !restriction && !unavailable}
+    {#if section === "survey" && problem && !restriction && !unavailable && !awaitingCheckpoint}
+      <div class="space-y-3">{@render reportError()}</div>
+    {/if}
+    {#key section}
+      <ActivitySurveyReport
+        headingId={section === "survey" ? headingId : `${uid}-survey`}
+        configured={hasSurvey}
+        scope={{ ...scope, mapping: { checkpointSlugId, analysisView } }}
+        restriction={unavailable ? "unavailable" : restriction}
+        checkpointFallback={awaitingCheckpoint ? checkpointFallback : undefined}
+        summary={section === "summary"
+          ? () => void viewMore("survey")
+          : undefined}
+        mappingFrame={report
+          ? {
+              surveyFrame: report.surveyFrame,
+              candidate: presentation?.candidate,
+              participantCount: report.counters?.participantCount,
+              paused: !!paused,
+            }
+          : undefined}
+      />
+    {/key}
   {/if}
 </AnalysisReportLayout>

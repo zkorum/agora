@@ -108,6 +108,18 @@ export async function loadSurveyDefinitions({
     return definitions;
 }
 
+// Survey navigation depends on configuration, not response counts or completion.
+export async function hasConfiguredSurvey(scope: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+}) {
+    const { activity, project } = await loadSurveyDefinitions(scope);
+    return (
+        activity?.deletedAt === null ||
+        (project?.definition?.questions.length ?? 0) > 0
+    );
+}
+
 export async function loadParticipantProjectSurvey({
     db,
     latest,

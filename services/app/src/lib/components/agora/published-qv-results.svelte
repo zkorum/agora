@@ -2,10 +2,8 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
-  import {
-    activitySurveyReportKey,
-    type ActivitySurveyReportScope,
-  } from "#lib/api/activity-survey-report.js";
+  import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
+  import { activitySurveyReportKey } from "#lib/api/activity-survey-report.js";
   import { qvResultsKey, qvResultsOptions } from "#lib/api/published-qv.js";
   import type { QvSession } from "#lib/api/qv-ballot.js";
   import {
@@ -15,7 +13,11 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import { page } from "$app/state";
-  import { personalQvRanking } from "$logic/agora/prioritization-analysis.js";
+  import {
+    personalQvRanking,
+    type QvAnalysisItem,
+  } from "$logic/agora/prioritization-analysis.js";
+  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
   import {
     formatExactAmount,
@@ -26,13 +28,14 @@
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
-  import Button from "$ui/shared/button.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import ActivitySurveyReport from "./activity-survey-report.svelte";
+  import AnalysisList from "./analysis-list.svelte";
+  import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import LiveRankingRow from "./live-ranking-row.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import ParticipantActionBar from "./participant-action-bar.svelte";
@@ -40,7 +43,8 @@
   import PrioritizationHelp from "./prioritization-help.svelte";
   import QvAnalysisInputSelection from "./qv-analysis-input-selection.svelte";
   import QvPluralResultSources from "./qv-plural-result-sources.svelte";
-  import { qvResultDisplay } from "./ranking-content.js";
+  import { qvResultDisplay, rankingContent } from "./ranking-content.js";
+  import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
 
   let {
@@ -48,7 +52,7 @@
     isClosed,
     personal,
   }: {
-    scope: ActivitySurveyReportScope;
+    scope: ActivityReportScope;
     isClosed: boolean;
     personal?: {
       rows: readonly QvAllocationRow[];
@@ -60,6 +64,7 @@
     };
   } = $props();
   const uid = $props.id();
+  const selectedText = provideReportTranslations(() => scope.locale);
   const navigationId = `${uid}-navigation`;
   const headingId = `${uid}-report`;
   const participant = $derived(scope.audience === "participant");
@@ -71,20 +76,9 @@
       1,
     ),
   );
-  let visible = $state(20);
   let tabs = $state.raw<{ reveal: (section: string) => Promise<void> }>();
   const cache = useQueryClient();
-  const options = $derived(
-    qvResultsOptions(
-      scope.audience === "management"
-        ? scope
-        : {
-            ...scope,
-            getUserId: () => undefined,
-            onSessionError: () => undefined,
-          },
-    ),
-  );
+  const options = $derived(qvResultsOptions(scope));
   const managedConversationSlugId = $derived(
     scope.audience === "management" ? scope.conversationSlugId : undefined,
   );
@@ -131,6 +125,12 @@
           results.reason === "facilitators_only"
         )),
   );
+  const hasSurvey = $derived(
+    results?.status !== "unavailable" ? results?.hasSurvey : undefined,
+  );
+  const restriction = $derived(
+    results?.status === "restricted" ? results.reason : undefined,
+  );
   const sections = $derived([
     ...(participant
       ? [
@@ -141,12 +141,18 @@
     ...(showCommunity
       ? [{ value: "ranking", label: m.comparison_analysis_community() }]
       : []),
-    { value: "survey", label: m.polis_analysis_survey() },
+    ...(hasSurvey
+      ? [{ value: "survey", label: m.polis_analysis_survey() }]
+      : []),
   ]);
   const requestedView = $derived(page.url.searchParams.get("view"));
   const section = $derived(
-    sections.find((item) => item.value === requestedView)?.value ?? defaultView,
+    requestedView === "survey" && !results
+      ? "survey"
+      : (sections.find((item) => item.value === requestedView)?.value ??
+          defaultView),
   );
+  provideRoutedAnalysisSection(() => section);
   const compact = $derived(section === "summary");
   // Ranking falls back to Summary until its visibility is known. Don't show
   // provisional tabs, but keep confirmed personal votes independently usable.
@@ -204,9 +210,18 @@
   const rawItems = $derived(
     new Map(readyResults?.items.map((item) => [item.itemSlugId, item])),
   );
-  const communityItems = $derived(
+  type CommunityItem =
+    | NonNullable<typeof readyResults>["items"][number]
+    | (typeof pluralRankings)[number]["items"][number];
+  const communityItems = $derived<readonly CommunityItem[]>(
     displayedRanking?.items ?? readyResults?.items ?? [],
   );
+  function rankingText(display: Parameters<typeof rankingContent>[0]) {
+    const content =
+      (display?.status === "available" ? selectedText(display) : undefined) ??
+      rankingContent(display);
+    return content && prioritizationItemText(content);
+  }
   // Keep the scale and localized columns stable between Summary and the full list.
   const communityScale = $derived(
     readyResults?.items.reduce(
@@ -327,39 +342,40 @@
     >
       {#if !personal}
         <Skeleton class="h-24 w-full rounded-xl" />
-      {:else if personalItems.length}
-        <ol
-          class="@container/ranking mt-4 divide-y divide-sky-lighter"
-          style:--rank-width={`${numberColumns(formatExactAmount(personalItems.length))}ch`}
-        >
-          {#each personalItems.slice(0, compact ? 3 : visible) as item (item.id)}
-            <LiveRankingRow
-              {scope}
-              itemSlugId={item.id}
-              id={`${uid}-personal-${item.id}`}
-              rank={item.rank}
-              displayContent={personal.readings.get(item.id)}
-              {compact}
-            >
-              <QvRankingTally
-                {item}
-                allowOpposition={personal.allowOpposition}
-                voteScale={scale}
-              />
-            </LiveRankingRow>
-          {/each}
-        </ol>
-        {#if !compact && personalItems.length > visible}
-          <Button variant="quiet" size="control" onclick={() => (visible += 20)}
-            >{m.common_see_more()}</Button
-          >
-        {/if}
       {:else}
-        <p class="mt-4 text-sm text-ink-light">{m.qv_analysis_no_ballot()}</p>
+        {@const { readings, allowOpposition } = personal}
+        <AnalysisList
+          rows={personalItems}
+          text={(item: QvAnalysisItem) => rankingText(readings.get(item.id))}
+          {compact}
+        >
+          {#snippet empty()}
+            <p class="text-sm text-ink-light">{m.qv_analysis_no_ballot()}</p>
+          {/snippet}
+          {#snippet children(rows: readonly QvAnalysisItem[])}
+            <ol
+              class="@container/ranking divide-y divide-sky-lighter"
+              style:--rank-width={`${numberColumns(formatExactAmount(personalItems.length))}ch`}
+            >
+              {#each rows as item (item.id)}
+                <LiveRankingRow
+                  {scope}
+                  itemSlugId={item.id}
+                  id={`${uid}-personal-${item.id}`}
+                  rank={item.rank}
+                  displayContent={readings.get(item.id)}
+                  {compact}
+                >
+                  <QvRankingTally {item} {allowOpposition} voteScale={scale} />
+                </LiveRankingRow>
+              {/each}
+            </ol>
+          {/snippet}
+        </AnalysisList>
       {/if}
     </AnalysisReportSection>
   {/if}
-  {#if participant && !results && showRetry}
+  {#if (section === "survey" || (participant && !results)) && showRetry}
     <ReadRetry
       message={m.participant_conversation_load_error()}
       loading={query.isFetching}
@@ -384,17 +400,21 @@
     </AnalysisReportSection>
   {/if}
   {#if section === "survey"}
+    {#if hasSurvey}
+      <ActivitySurveyReport
+        {scope}
+        {headingId}
+        {restriction}
+        configured={hasSurvey}
+      />
+    {:else if !showRetry}
+      <ActivitySkeleton view="analysis" />
+    {/if}
+  {:else if compact && hasSurvey}
     <ActivitySurveyReport
       {scope}
-      {headingId}
-      hideRestricted={participant}
-      restriction={results?.status === "restricted"
-        ? results.reason
-        : undefined}
-    />
-  {:else if compact && showCommunity && results?.status === "ready"}
-    <ActivitySurveyReport
-      {scope}
+      {restriction}
+      configured={hasSurvey}
       headingId={`${uid}-survey`}
       summary={() => void tabs?.reveal("survey")}
     />
@@ -491,60 +511,80 @@
           {/snippet}
         </ParticipantActionBar>
       {/if}
-      <ol
-        class={[
-          "@container/ranking divide-y divide-sky-lighter",
-          !displayedRanking && "mt-4",
-        ]}
-        style:--rank-width={`${numberColumns(formatExactAmount(communityItems.length))}ch`}
-        style:--total-width={`${totalColumns + 1}ch`}
+      <AnalysisList
+        rows={communityItems}
+        text={(item: CommunityItem) =>
+          rankingText(
+            qvResultDisplay(rawItems.get(item.itemSlugId)?.displayContent),
+          )}
+        {compact}
+        resetKey={displayedRanking?.optionId ?? rawOption}
       >
-        {#each communityItems.slice(0, compact ? 3 : undefined) as item (item.itemSlugId)}
-          {@const raw = rawItems.get(item.itemSlugId)}
-          {@const score =
-            "netHundredths" in item
-              ? formatSignedScore(item.netHundredths / 100)
-              : undefined}
-          <LiveRankingRow
-            {scope}
-            itemSlugId={item.itemSlugId}
-            id={`${uid}-community-${item.itemSlugId}`}
-            rank={item.rank}
-            displayContent={qvResultDisplay(raw?.displayContent)}
-            sourceVersion={raw?.sourceVersion}
-            {compact}
+        {#snippet empty()}
+          <p class="text-sm text-ink-light"
+            >{m.polis_analysis_no_observations()}</p
           >
-            {#if raw}
-              <QvRankingTally item={raw} voteScale={communityScale} {score} />
-            {:else if score}
-              <p class="text-end text-lg/tight font-semibold tabular-nums"
-                >{m.plural_score({ score })}</p
+        {/snippet}
+        {#snippet children(rows: readonly CommunityItem[])}
+          <ol
+            class="@container/ranking divide-y divide-sky-lighter"
+            style:--rank-width={`${numberColumns(formatExactAmount(communityItems.length))}ch`}
+            style:--total-width={`${totalColumns + 1}ch`}
+          >
+            {#each rows as item (item.itemSlugId)}
+              {@const raw = rawItems.get(item.itemSlugId)}
+              {@const score =
+                "netHundredths" in item
+                  ? formatSignedScore(item.netHundredths / 100)
+                  : undefined}
+              <LiveRankingRow
+                {scope}
+                itemSlugId={item.itemSlugId}
+                id={`${uid}-community-${item.itemSlugId}`}
+                rank={item.rank}
+                displayContent={qvResultDisplay(raw?.displayContent)}
+                sourceVersion={raw?.sourceVersion}
+                {compact}
               >
-            {/if}
-            {#if "netHundredths" in item}
-              <p
-                class="
-                  mt-1 flex flex-wrap gap-x-3 text-xs wrap-anywhere
-                  text-ink-light tabular-nums
-                "
-              >
-                <span
-                  >{m.plural_adjusted_support({
-                    score: adjustedAmount.format(item.supportHundredths / 100),
-                  })}</span
-                >
-                <span
-                  >{m.plural_adjusted_opposition({
-                    score: adjustedAmount.format(
-                      item.oppositionHundredths / 100,
-                    ),
-                  })}</span
-                >
-              </p>
-            {/if}
-          </LiveRankingRow>
-        {/each}
-      </ol>
+                {#if raw}
+                  <QvRankingTally
+                    item={raw}
+                    voteScale={communityScale}
+                    {score}
+                  />
+                {:else if score}
+                  <p class="text-end text-lg/tight font-semibold tabular-nums"
+                    >{m.plural_score({ score })}</p
+                  >
+                {/if}
+                {#if "netHundredths" in item}
+                  <p
+                    class="
+                      mt-1 flex flex-wrap gap-x-3 text-xs wrap-anywhere
+                      text-ink-light tabular-nums
+                    "
+                  >
+                    <span
+                      >{m.plural_adjusted_support({
+                        score: adjustedAmount.format(
+                          item.supportHundredths / 100,
+                        ),
+                      })}</span
+                    >
+                    <span
+                      >{m.plural_adjusted_opposition({
+                        score: adjustedAmount.format(
+                          item.oppositionHundredths / 100,
+                        ),
+                      })}</span
+                    >
+                  </p>
+                {/if}
+              </LiveRankingRow>
+            {/each}
+          </ol>
+        {/snippet}
+      </AnalysisList>
     {:else if !results && !showRetry}
       <ActivitySkeleton view="analysis" />
     {/if}

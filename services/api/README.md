@@ -389,6 +389,12 @@ appears only when Cloudflare requires interaction.
 
 ### Reader-requested translations
 
+Svelte Analysis uses the route's `Accept-Language` and the signed reader's
+spoken languages. For the shared Mapping reads (`fetch-page`, `next-unanswered`
+and `fetch-by-slug-id-list`), `X-Agora-Display-Language-Source: request`
+selects this same behavior. Without it, signed reads use the saved display
+language as before.
+
 The first signed request has no token. Only HTTP 428 means the reader needs
 a fresh `content_translation` token. Render the Managed widget and sign
 a new request with `x-turnstile-token`. After

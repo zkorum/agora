@@ -3,6 +3,7 @@
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
 
   import { refreshActiveSession } from "#lib/api/active-session.js";
+  import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
     type BallotChange,
     type ComparisonBallot,
@@ -141,11 +142,17 @@
         : fresh;
     },
   }));
-  const report = createQuery(() =>
-    comparisonReportOptions({
-      scope: { client, conversationSlugId, locale, audience: "participant" },
-      enabled: active,
+  const reportScope = $derived(
+    participantReportScope({
+      client,
+      conversationSlugId,
+      getUserId: () => viewerId,
+      locale,
+      session,
     }),
+  );
+  const report = createQuery(() =>
+    comparisonReportOptions({ scope: reportScope, enabled: active }),
   );
   let comparisonReport = $state.raw<ParticipantReportHandle>();
   const counts = $derived.by((): ParticipantCounts | undefined => {
@@ -1169,7 +1176,7 @@
     {#key viewerId}
       <PublishedComparisonReport
         bind:this={comparisonReport}
-        scope={{ client, conversationSlugId, locale, audience: "participant" }}
+        scope={reportScope}
         personalBallot={viewerId ? ballot : undefined}
       />
     {/key}

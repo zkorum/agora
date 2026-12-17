@@ -24,6 +24,7 @@ import { createTestPostgres } from "./testPostgres.js";
 import {
     englishPreferences,
     seedAnalysisFrame,
+    seedOpinion,
 } from "./fixtures/analysisSnapshot.js";
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
@@ -163,7 +164,7 @@ describe("published analysis frame reads", () => {
         expect(statements).toEqual([]);
     });
 
-    async function publishedFrame() {
+    async function publishedFrame(opinionCount = 0) {
         const slug = randomUUID().slice(0, 8);
         const { config, candidate, input, view, viewValues, snapshot } =
             await seedAnalysisFrame({
@@ -171,7 +172,7 @@ describe("published analysis frame reads", () => {
                 slug,
                 matrix: {
                     inputHash: slug,
-                    opinionCount: 0,
+                    opinionCount,
                     voteCount: 0,
                     payload: "",
                 },
@@ -251,9 +252,218 @@ describe("published analysis frame reads", () => {
         });
     });
 
+    it("shows overall votes without a grouping and removes deleted live statements", async () => {
+        const slug = randomUUID().slice(0, 7);
+        const { conversation, content, snapshot, result, view } =
+            await seedAnalysisFrame({
+                db,
+                slug,
+                matrix: {
+                    inputHash: slug,
+                    opinionCount: 2,
+                    voteCount: 2,
+                    payload: "",
+                },
+            });
+        await db
+            .update(schema.analysisSnapshotResultTable)
+            .set({
+                outcome: "insufficient_data",
+                outcomeReason: "not_enough_clusterable_participants",
+            })
+            .where(eq(schema.analysisSnapshotResultTable.id, result.id));
+        const authorId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: authorId, username: `author_${slug}` });
+        for (const localOpinionIndex of [0, 1]) {
+            const opinion = await seedOpinion({
+                db,
+                conversationId: conversation.id,
+                conversationContentId: content.id,
+                authorId,
+                slugId: `${slug}${String(localOpinionIndex)}`,
+                content: localOpinionIndex ? "Unvoted" : "Trail",
+            });
+            await db.insert(schema.analysisSnapshotOpinionTable).values({
+                analysisSnapshotId: snapshot.id,
+                opinionId: opinion.opinionId,
+                opinionContentId: opinion.opinionContentId,
+                localOpinionIndex,
+                numAgrees: localOpinionIndex ? 0 : 1,
+                numPasses: localOpinionIndex ? 0 : 1,
+            });
+        }
+        const read = async () =>
+            Dto.mappingReportResponse.parse(
+                await readMappingReport({
+                    db,
+                    conversationSlugId: slug,
+                    displayLanguage: "en",
+                    resolveDisplayContentPreferences: englishPreferences,
+                    audience: { kind: "participant", userId: authorId },
+                }),
+            );
+        const report = await read();
+        expect(report).not.toHaveProperty("frame");
+        expect(report).toMatchObject({
+            kind: "report",
+            hasSurvey: false,
+            hasUnansweredOpinions: true,
+            opinions: [
+                {
+                    content: { html: "Unvoted" },
+                    votes: { numAgrees: 0, numPasses: 0 },
+                },
+                {
+                    content: { html: "Trail" },
+                    votes: { numAgrees: 1, numPasses: 1 },
+                },
+            ],
+        });
+        await db
+            .update(schema.opinionTable)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(schema.opinionTable.slugId, `${slug}0`));
+        expect(await read()).toMatchObject({
+            opinions: [{ content: { html: "Unvoted" } }],
+        });
+        // Without an activated analysis, only the current visible text is safe.
+        await db
+            .update(schema.conversationViewSnapshotTable)
+            .set({ activatedAt: null })
+            .where(eq(schema.conversationViewSnapshotTable.id, view.id));
+        const initial = await read();
+        expect(initial).toMatchObject({
+            opinions: [{ content: { html: "Unvoted" } }],
+        });
+        if (initial.kind !== "report")
+            throw new Error("Missing initial report");
+        expect(initial.opinions?.at(0)).not.toHaveProperty("votes");
+        await db
+            .update(schema.conversationTable)
+            .set({ communityResultsVisibility: "while_closed" })
+            .where(eq(schema.conversationTable.id, conversation.id));
+        expect(await read()).toEqual({
+            kind: "restricted",
+            reason: "while_closed",
+        });
+    });
+
+    it("keeps the complete Mapping catalogue and weighted rankings beyond 3,000 statements", async () => {
+        const size = 3002;
+        const { conversationSlugId, frameKey, viewValues } =
+            await publishedFrame(size);
+        const { conversationId, conversationContentId } = viewValues;
+        const opinions = await db
+            .insert(schema.opinionTable)
+            .values(
+                Array.from({ length: size }, (_, index) => ({
+                    conversationId,
+                    isSeed: true,
+                    slugId: `seed${String(index).padStart(4, "0")}`,
+                })),
+            )
+            .returning({
+                id: schema.opinionTable.id,
+                slug: schema.opinionTable.slugId,
+            });
+        const versions = await db
+            .insert(schema.opinionContentTable)
+            .values(
+                opinions.map(({ id, slug }) => ({
+                    opinionId: id,
+                    conversationContentId,
+                    content: slug,
+                })),
+            )
+            .returning({
+                id: schema.opinionContentTable.id,
+                opinionId: schema.opinionContentTable.opinionId,
+            });
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: schema.opinionContentTable.id })
+            .from(schema.opinionContentTable)
+            .where(
+                and(
+                    eq(
+                        schema.opinionTable.id,
+                        schema.opinionContentTable.opinionId,
+                    ),
+                    eq(schema.opinionTable.conversationId, conversationId),
+                ),
+            );
+        const snapshot = await db
+            .insert(schema.analysisSnapshotOpinionTable)
+            .values(
+                versions.map(({ id, opinionId }, index) => ({
+                    analysisSnapshotId: frameKey.analysisSnapshotId,
+                    opinionId,
+                    opinionContentId: id,
+                    localOpinionIndex: index,
+                    numAgrees: index === 0 ? 0 : index === 1 ? 1 : 2,
+                })),
+            )
+            .returning({
+                id: schema.analysisSnapshotOpinionTable.id,
+                index: schema.analysisSnapshotOpinionTable.localOpinionIndex,
+            });
+        // The unvoted statement isn't in the matrix. A stronger raw consensus
+        // with just one vote ranks below a slightly weaker one with two votes.
+        await db.insert(schema.opinionGroupCandidateOpinionMetricsTable).values(
+            snapshot
+                .filter((row) => row.index > 0)
+                .map(({ id, index }) => ({
+                    candidateId: frameKey.candidateId,
+                    analysisSnapshotOpinionId: id,
+                    groupAwareConsensusAgree: index === 1 ? 0.9 : 0.85,
+                    divisiveness: index === 1 ? 0.1 : index === 2 ? 0.3 : 0,
+                })),
+        );
+        const report = Dto.mappingReportResponse.parse(
+            await readMappingReport({
+                db,
+                conversationSlugId,
+                displayLanguage: "en",
+                resolveDisplayContentPreferences: englishPreferences,
+                audience: { kind: "participant" },
+            }),
+        );
+        if (report.kind !== "report" || !report.frame)
+            throw new Error("Missing Mapping frame");
+        expect(report.opinions).toHaveLength(size);
+        const { approved, rejected, divisive } = report.frame.outcomes;
+        expect(approved.qualifiedOpinionIds).toHaveLength(3001);
+        expect(approved.qualifiedOpinionIds.at(-1)).toBe("seed0001");
+        expect(rejected.lowerRankedOpinionIds).toHaveLength(3001);
+        expect(divisive).toEqual({
+            qualifiedOpinionIds: ["seed0002"],
+            lowerRankedOpinionIds: ["seed0001"],
+        });
+    });
+
     it("serves the retained Mapping frame only to the allowed audience", async () => {
         const { conversationSlugId, frameKey, viewValues } =
-            await publishedFrame();
+            await publishedFrame(1);
+        const authorId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: authorId, username: "hiker" });
+        const opinion = await seedOpinion({
+            db,
+            conversationId: viewValues.conversationId,
+            conversationContentId: viewValues.conversationContentId,
+            authorId,
+            slugId: "unranked",
+            content: "New trail",
+        });
+        await db.insert(schema.analysisSnapshotOpinionTable).values({
+            analysisSnapshotId: frameKey.analysisSnapshotId,
+            opinionId: opinion.opinionId,
+            opinionContentId: opinion.opinionContentId,
+            localOpinionIndex: 0,
+        });
         await db
             .insert(schema.conversationViewSnapshotCheckpointReasonTable)
             .values({
@@ -273,6 +483,9 @@ describe("published analysis frame reads", () => {
         expect(Dto.mappingReportResponse.parse(report)).toMatchObject({
             kind: "report",
             counters: { participantCount: 2 },
+            opinions: [
+                { content: { html: "New trail" }, votes: { numAgrees: 0 } },
+            ],
             frame: { groups: { "0": { numUsers: 1 }, "1": { numUsers: 1 } } },
         });
         if (report.kind !== "report" || !report.frame)
@@ -285,6 +498,10 @@ describe("published analysis frame reads", () => {
             descriptionCursor: report.frame.descriptionCursor,
         };
         const { checkpointSlugId } = first(report.checkpoints);
+        await db
+            .update(schema.opinionTable)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(schema.opinionTable.id, opinion.opinionId));
         await db.insert(schema.conversationViewSnapshotTable).values({
             ...viewValues,
             participantCount: 3,
@@ -302,7 +519,17 @@ describe("published analysis frame reads", () => {
             audience,
             checkpointSlugId,
         });
-        expect(checkpoint).toMatchObject({ counters: { participantCount: 2 } });
+        expect(checkpoint).toMatchObject({
+            counters: { participantCount: 2 },
+            opinions: [
+                {
+                    content: {
+                        status: "redacted",
+                        reason: "statement_deleted",
+                    },
+                },
+            ],
+        });
         if (checkpoint.kind !== "report" || !checkpoint.frame)
             throw new Error("Missing Mapping checkpoint");
         expect(checkpoint.frame.descriptionCursor).not.toBe(

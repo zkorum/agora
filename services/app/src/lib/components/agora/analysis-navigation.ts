@@ -1,7 +1,20 @@
 import { createContext } from "svelte";
 import { prefersReducedMotion } from "svelte/motion";
 
+import { page } from "$app/state";
+
+import { createAnalysisListReading } from "./analysis-list-reading.svelte.js";
 import { portTop, scrollPort } from "./polis-analysis/scroll-port.js";
+
+interface SectionReading {
+  top?: number;
+  list?: ReturnType<typeof createAnalysisListReading>;
+}
+
+interface AnalysisLocation {
+  pathname: string;
+  searchParams: Pick<URLSearchParams, "get">;
+}
 
 export function conversationTabsTop(pane: HTMLElement) {
   const start = pane.querySelector("[data-conversation-tabs-start]");
@@ -19,7 +32,7 @@ export function revealParticipantAnalysis(pane: HTMLElement) {
 }
 
 export function createAnalysisNavigation(getReader: () => string | undefined) {
-  const positions = new Map<string, number>();
+  const sections = new Map<string, SectionReading>();
   const visits = new Map<string, { selection: URLSearchParams; top: number }>();
   let reader: string | undefined;
 
@@ -27,14 +40,25 @@ export function createAnalysisNavigation(getReader: () => string | undefined) {
     const next = getReader();
     if (reader === next) return;
     reader = next;
-    positions.clear();
+    sections.clear();
     visits.clear();
   }
 
   return {
-    get positions() {
+    section({ url, view }: { url: AnalysisLocation; view: string }) {
       checkReader();
-      return positions;
+      const key = JSON.stringify([
+        url.pathname,
+        view,
+        url.searchParams.get("checkpoint"),
+        url.searchParams.get("groupCount"),
+      ]);
+      let reading = sections.get(key);
+      if (!reading) {
+        reading = {};
+        sections.set(key, reading);
+      }
+      return reading;
     },
     rememberVisit({ url, top }: { url: URL; top: number }) {
       checkReader();
@@ -60,7 +84,7 @@ export function createAnalysisNavigation(getReader: () => string | undefined) {
       alignAnalysis,
     }: {
       pane: HTMLElement;
-      url: { pathname: string; searchParams: Pick<URLSearchParams, "get"> };
+      url: AnalysisLocation;
       alignAnalysis: boolean;
     }) {
       checkReader();
@@ -87,6 +111,27 @@ export const [
   provideAnalysisNavigation,
   hasAnalysisNavigation,
 ] = createContext<ReturnType<typeof createAnalysisNavigation>>();
+
+export const [
+  getRoutedAnalysisSection,
+  provideRoutedAnalysisSection,
+  hasRoutedAnalysisSection,
+] = createContext<() => string>();
+
+// Previews may inherit workspace navigation, but only published reports
+// provide a routed section. Summary cards stay independent of detail lists.
+export function analysisListReading() {
+  const local = createAnalysisListReading();
+  if (!hasRoutedAnalysisSection() || !hasAnalysisNavigation())
+    return () => local;
+  const navigation = getAnalysisNavigation();
+  const getView = getRoutedAnalysisSection();
+  return (compact: boolean) => {
+    if (compact) return local;
+    const section = navigation.section({ url: page.url, view: getView() });
+    return (section.list ??= createAnalysisListReading());
+  };
+}
 
 export function revealAnalysisTabs(nav: HTMLElement) {
   const port = scrollPort(nav);

@@ -25,8 +25,6 @@ it("retires the cached tally in other languages when a participant observes a re
     }),
     conversationSlugId: "tally001",
     audience: "participant" as const,
-    getUserId: () => undefined,
-    onSessionError: vi.fn(),
   };
   const french = qvResultsOptions({ ...scope, locale: "fr" });
   try {

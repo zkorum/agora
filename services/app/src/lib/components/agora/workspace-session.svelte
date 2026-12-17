@@ -391,8 +391,10 @@
       });
       queryClient.removeQueries({ queryKey: ["gathering-review", viewer] });
       queryClient.removeQueries({
-        predicate: ({ queryKey }) =>
-          queryKey[0] === "participation-survey" && queryKey[2] === viewer,
+        predicate: ({ meta, queryKey }) =>
+          (queryKey[0] === "participation-survey" && queryKey[2] === viewer) ||
+          (meta?.privateResultsUserId === viewer &&
+            meta.participantMethodReportSlugId !== undefined),
       });
       queryClient.removeQueries({
         queryKey: [ownGatheringResponseKey, viewer],

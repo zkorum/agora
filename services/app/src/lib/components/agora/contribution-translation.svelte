@@ -18,6 +18,10 @@
   import { getLiveRefresh } from "./live-refresh.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import {
+    getReportChoices,
+    type TranslationChoice,
+  } from "./report-translations.svelte.js";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
 
   type Answers = Extract<
@@ -57,6 +61,7 @@
 
   const session = getProjectManagementSession();
   const requests = getTranslationRequests();
+  const reportChoices = getReportChoices();
   const liveRefresh = getLiveRefresh();
   const id = $props.id();
   const admission = $derived(
@@ -74,28 +79,34 @@
   );
   function createReading(scope: string | undefined) {
     const owner = requests.owner;
+    const display = scope && reportChoices ? displayContent : undefined;
     const reading = $state<{
-      alternate?: ContributionDisplay["content"];
-      showAlternate: boolean;
+      choice?: TranslationChoice;
       request?: AbortController;
       challenge?: (token: string) => void;
       status: "idle" | "pending" | "check" | "failed";
-    }>({ showAlternate: false, status: "idle" });
-    return { scope, owner, reading };
+    }>({ status: "idle" });
+    return { scope, owner, reading, display };
   }
   const reader = $derived(createReading(scope));
   const reading = $derived(reader.reading);
+  const choice = $derived(
+    reader.display ? reportChoices?.get(reader.display) : reading.choice,
+  );
+  function select(choice: TranslationChoice) {
+    if (reader.display && reportChoices)
+      reportChoices.set({ display: reader.display, choice });
+    else reading.choice = choice;
+  }
   const displayed = $derived(
-    reading.showAlternate && reading.alternate
-      ? reading.alternate
-      : displayContent.content,
+    choice?.showAlternate ? choice.alternate : displayContent.content,
   );
   const translated = $derived(
-    reading.showAlternate
+    choice?.showAlternate
       ? admission?.alternateMode === "translated"
       : displayContent.mode === "translated",
   );
-  const retryAt = $derived(!reading.alternate ? requests.retryAt : undefined);
+  const retryAt = $derived(!choice ? requests.retryAt : undefined);
   const checking = $derived(
     reading.status === "pending" || reading.status === "check",
   );
@@ -146,8 +157,7 @@
       if (!result && target.status === "pending") target.status = "check";
       if (!current() || !result) return;
       if (typeof result === "object" && result.kind === "available") {
-        target.alternate = result.content;
-        target.showAlternate = true;
+        select({ alternate: result.content, showAlternate: true });
         target.status = "idle";
       } else if (result === "pending" || (generate && result === "uncertain")) {
         // Even a lost acknowledgment may have queued work. Only a signed
@@ -166,8 +176,8 @@
       reading.request?.abort();
       return;
     }
-    if (reading.alternate) {
-      reading.showAlternate = !reading.showAlternate;
+    if (choice) {
+      select({ ...choice, showAlternate: !choice.showAlternate });
       return;
     }
     // This click is the only path to new work. Originals and completed or
@@ -249,7 +259,7 @@
           hover:underline
           focus-visible:outline-2 focus-visible:outline-primary-base
         "
-        disabled={(!session.client || !reader.owner) && !reading.alternate}
+        disabled={(!session.client || !reader.owner) && !choice}
         aria-disabled={!!retryAt || (!!reading.request && !reading.challenge)}
         onclick={toggle}
       >

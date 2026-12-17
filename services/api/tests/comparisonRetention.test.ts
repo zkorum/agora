@@ -369,6 +369,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             };
             const firstReport = await readComparisonReport(scope);
             if (firstReport.kind !== "report") throw new Error("Missing report");
+            expect(firstReport.hasSurvey).toBeFalsy();
+            await db.insert(schema.surveyConfigTable).values({ conversationId: conversation.id });
             const { checkpointSlugId } = first(firstReport.checkpoints);
             await db.insert(schema.rankingConversationStatsSnapshotTable).values({
                 conversationId: conversation.id,
@@ -383,6 +385,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             });
             expect(await readComparisonReport(scope)).toMatchObject({
                 kind: "report",
+                hasSurvey: true,
                 method,
                 frame: { counts: { comparisonCount: 3, participantCount: 2 } },
             });
@@ -395,6 +398,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .where(eq(schema.conversationTable.id, conversation.id));
             expect(await readComparisonReport({ ...scope, checkpointSlugId })).toEqual({
                 kind: "restricted",
+                hasSurvey: true,
                 reason: "while_closed",
             });
         },

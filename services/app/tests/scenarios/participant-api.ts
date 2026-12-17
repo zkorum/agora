@@ -33,9 +33,7 @@ export async function withParticipantApi({
     res.setHeader("Access-Control-Allow-Origin", app.origin);
     res.setHeader(
       "Access-Control-Allow-Headers",
-      allowAuthorization
-        ? "Content-Type, Accept-Language, Authorization"
-        : "Content-Type, Accept-Language",
+      `Content-Type, Accept-Language, X-Agora-Display-Language-Source${allowAuthorization ? ", Authorization" : ""}`,
     );
     res.setHeader("Access-Control-Allow-Methods", "POST");
     if (req.method === "OPTIONS") {

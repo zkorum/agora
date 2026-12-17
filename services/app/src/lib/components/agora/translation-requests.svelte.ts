@@ -30,6 +30,7 @@ function createRequests(getOwner: () => ParticipantOwner | undefined) {
   let active = 0;
   let verifying = false;
   let disposed = false;
+  let spokenLanguageRevision = $state(0);
   let limit = $state.raw<{ owner: ParticipantOwner; until: number }>();
   let timer: number | undefined;
 
@@ -175,6 +176,14 @@ function createRequests(getOwner: () => ParticipantOwner | undefined) {
 
   return {
     request,
+    get spokenLanguageRevision() {
+      return spokenLanguageRevision;
+    },
+    notifySpokenLanguagesChanged(userId: string) {
+      const owner = getOwner();
+      if (owner?.accountStatus === "signed-in" && owner.userId === userId)
+        spokenLanguageRevision++;
+    },
     get owner() {
       return getOwner();
     },

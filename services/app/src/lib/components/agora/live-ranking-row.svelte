@@ -19,7 +19,6 @@
     children,
   }: {
     scope: {
-      audience: "participant" | "management";
       conversationSlugId: string;
       locale: Locale;
     };
@@ -35,7 +34,7 @@
   const content = $derived(rankingContent(displayContent));
 </script>
 
-{#if scope.audience === "participant" && content && displayContent?.status === "available" && (sourceVersion === undefined || sourceVersion === displayContent.sourceVersion)}
+{#if content && displayContent?.status === "available" && (sourceVersion === undefined || sourceVersion === displayContent.sourceVersion)}
   <ContributionTranslation
     locale={scope.locale}
     subject={{

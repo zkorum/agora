@@ -4,6 +4,7 @@
 
   import { refreshActiveSession } from "#lib/api/active-session.js";
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
+  import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { withdrawalStatusOptions } from "#lib/api/closed-vote-withdrawal.js";
   import type { Client } from "#lib/api/generated/client/index.js";
@@ -174,16 +175,16 @@
             ),
         )),
   );
-  const reportOptions = $derived(
-    qvResultsOptions({
+  const reportScope = $derived(
+    participantReportScope({
       client,
       conversationSlugId,
+      getUserId: () => viewerId,
       locale,
-      audience: "participant",
-      getUserId: () => undefined,
-      onSessionError: () => undefined,
+      session,
     }),
   );
+  const reportOptions = $derived(qvResultsOptions(reportScope));
   const report = createQuery(() => reportOptions);
   const result = $derived(
     !report.isError || isTransientReadFailure(report.error)
@@ -522,7 +523,7 @@
   {/if}
   {#if analysis}
     <PublishedQvResults
-      scope={{ audience: "participant", client, conversationSlugId, locale }}
+      scope={reportScope}
       isClosed={closed}
       personal={ballot
         ? { rows: confirmed, allowOpposition: ballot.allowOpposition, readings }

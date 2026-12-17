@@ -61,13 +61,20 @@ export type PreviewSurveyInput = ReturnType<typeof previewSurveyInput>;
 
 function mappingFrame({
   frame,
+  opinions,
   counters,
   checkpoint,
-}: Pick<MappingReport, "frame" | "counters"> & { checkpoint: boolean }) {
-  const presentation = frame && mappingFramePresentation({ frame, checkpoint });
+}: Pick<MappingReport, "frame" | "opinions" | "counters"> & {
+  checkpoint: boolean;
+}) {
+  const presentation = mappingFramePresentation({
+    frame,
+    opinions,
+    checkpoint,
+  });
   return {
     counters,
-    presentation: presentation && {
+    presentation: {
       opinions: [...presentation.statements.values()],
       candidate: presentation.candidate,
     },
@@ -118,6 +125,10 @@ export function previewVotingReportInput(
   if (analysis.kind === "unavailable" || analysis.kind === "restricted")
     return analysis;
   const survey = previewSurveyInput(analysis.survey);
+  const hasSurvey =
+    (survey.kind === "report" && survey.hasSurvey) ||
+    (analysis.kind === "qv" ? analysis.results : analysis.current).hasSurvey ===
+      true;
   if (analysis.kind === "mapping") {
     const history = new Map(
       analysis.history.map(({ checkpointSlugId, report }) => [
@@ -127,6 +138,7 @@ export function previewVotingReportInput(
     );
     return {
       kind: analysis.kind,
+      hasSurvey,
       survey,
       stagedInputMode: analysis.stagedInputMode,
       servedInputMode: analysis.current.servedInputMode,
@@ -150,6 +162,7 @@ export function previewVotingReportInput(
     );
     return {
       kind: analysis.kind,
+      hasSurvey,
       survey,
       current: comparisonFrame(analysis.current),
       checkpoints: timeline({
@@ -164,7 +177,12 @@ export function previewVotingReportInput(
   }
   const { results } = analysis;
   if (results.status !== "ready")
-    return { kind: analysis.kind, survey, results: { status: results.status } };
+    return {
+      kind: analysis.kind,
+      hasSurvey,
+      survey,
+      results: { status: results.status },
+    };
   const items = results.items.map(
     (
       { rank, netUnits, supportUnits, oppositionUnits, displayContent },
@@ -187,6 +205,7 @@ export function previewVotingReportInput(
   );
   return {
     kind: analysis.kind,
+    hasSurvey,
     survey,
     results: {
       status: results.status,
@@ -260,7 +279,7 @@ export function previewReportFrame({
         kind: "mapping",
         displayed: {
           ...mapping.counters,
-          opinions: mapping.presentation?.opinions,
+          opinions: mapping.presentation.opinions,
         },
         latest: analysis.current.counters,
       },

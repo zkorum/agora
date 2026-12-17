@@ -2,6 +2,7 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
+  import { refreshReaderLanguages } from "#lib/api/activity-report-cache.js";
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
@@ -14,6 +15,7 @@
   import Combobox from "$ui/shared/combobox.svelte";
 
   import type { SupportedSpokenLanguageCodes } from "../../../../../shared/src/languages.js";
+  import { getTranslationRequests } from "./translation-requests.svelte.js";
 
   let {
     preferences,
@@ -25,6 +27,7 @@
     dir: "ltr" | "rtl";
   } = $props();
   const queryClient = useQueryClient();
+  const translations = getTranslationRequests();
   const key = $derived([
     "account-spoken-languages",
     preferences.userId,
@@ -71,6 +74,11 @@
       await queryClient.cancelQueries({ queryKey: key, exact: true });
       if (!active()) return;
       queryClient.setQueryData(key, languages);
+      void refreshReaderLanguages({
+        cache: queryClient,
+        userId: preferences.userId,
+      });
+      translations.notifySpokenLanguagesChanged(preferences.userId);
       edits = undefined;
       status = "saved";
     } catch {

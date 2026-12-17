@@ -589,7 +589,7 @@ export function subscribeToReport({
       } else if (
         kind === method ||
         method === "survey" ||
-        (method === "gathering" && kind === "survey" && configChanged)
+        (kind === "survey" && configChanged)
       )
         wakeup();
     },

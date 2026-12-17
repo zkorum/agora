@@ -1,12 +1,10 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
-import type { Locale } from "#lib/paraglide/runtime.js";
-
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import type { ActivityReportScope } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
-import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementMappingReport,
   postApiV1ConversationManagementMappingReportLabels,
@@ -19,23 +17,6 @@ import type {
 } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
-
-export type MappingReportScope = {
-  client: Client | undefined;
-  conversationSlugId: string;
-  locale: Locale;
-} & (
-  | {
-      audience: "participant";
-      getUserId?: undefined;
-      onSessionError?: undefined;
-    }
-  | {
-      audience: "management" | "participant";
-      getUserId: () => string | undefined;
-      onSessionError: (error: unknown) => void;
-    }
-);
 
 export const mappingReportKey = "mapping-report";
 export const mappingLabelsKey = "mapping-labels";
@@ -55,7 +36,7 @@ export function mappingLabelsOptions({
   reportUpdatedAt,
   paused,
 }: {
-  scope: MappingReportScope;
+  scope: ActivityReportScope;
   descriptionCursor: string | undefined;
   reportUpdatedAt: number;
   paused: boolean;
@@ -149,7 +130,7 @@ export function mappingReportOptions({
   checkpointSlugId,
   enabled = true,
 }: {
-  scope: MappingReportScope;
+  scope: ActivityReportScope;
   enabled?: boolean;
 } & Pick<
   PostApiV1ConversationParticipantMappingReportData["body"],

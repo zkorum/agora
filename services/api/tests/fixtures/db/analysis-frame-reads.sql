@@ -594,6 +594,16 @@ CREATE TABLE "polis_conversation_config" (
 	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
 );
 
+CREATE TABLE "project_survey_revision" (
+	"project_id" integer,
+	"revision" integer,
+	"definition" jsonb,
+	"source_version" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"created_at" timestamp(3) DEFAULT now() NOT NULL,
+	CONSTRAINT "project_survey_revision_pkey" PRIMARY KEY("project_id","revision"),
+	CONSTRAINT "project_survey_revision_positive" CHECK ("revision" > 0)
+);
+
 CREATE TABLE "project" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
@@ -628,6 +638,17 @@ CREATE TABLE "credit_voting_config" (
 	CONSTRAINT "credit_voting_item_count_check" CHECK ("item_count" >= 0)
 );
 
+CREATE TABLE "survey_config" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_config_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"conversation_id" integer NOT NULL,
+	"current_revision" integer DEFAULT 1 NOT NULL,
+	"is_optional" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	"deleted_at" timestamp(0),
+	CONSTRAINT "survey_config_id_conversation_unique" UNIQUE("id","conversation_id")
+);
+
 CREATE TABLE "user" (
 	"id" uuid PRIMARY KEY,
 	"polis_participant_id" serial,
@@ -652,6 +673,24 @@ CREATE TABLE "user" (
 	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
 	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
+);
+
+CREATE TABLE "vote" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "vote_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"author_id" uuid NOT NULL,
+	"participant_id" uuid,
+	"opinion_id" integer NOT NULL,
+	"polis_vote_id" integer,
+	"buffer_epoch" uuid,
+	"buffer_sequence" bigint DEFAULT 0 NOT NULL,
+	"current_content_id" integer,
+	"withdrawn_at" timestamp(3),
+	"retired_at" timestamp(3),
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "vote_author_id_opinion_id_unique" UNIQUE("author_id","opinion_id"),
+	CONSTRAINT "vote_participant_opinion_unique" UNIQUE("participant_id","opinion_id"),
+	CONSTRAINT "vote_inactive_intent_check" CHECK (((((("withdrawn_at" is null)) and (("retired_at" is null)))) or (("current_content_id" is null))))
 );
 
 CREATE INDEX "analysis_input_baseline_source_idx" ON "analysis_input_baseline" ("baseline_input_snapshot_id");
@@ -752,4 +791,14 @@ CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("d
 
 CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("auto_provisioned_for_organization_id") WHERE ("deleted_at" is null);
 
+CREATE INDEX "survey_config_conversation_history_idx" ON "survey_config" ("conversation_id","id");
+
+CREATE UNIQUE INDEX "survey_config_active_conversation_uidx" ON "survey_config" ("conversation_id") WHERE "deleted_at" IS NULL;
+
 CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested_at","id") WHERE ("deletion_requested_at" is not null);
+
+CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
+
+CREATE INDEX "vote_author_active_updated_id_idx" ON "vote" ("author_id","updated_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);
+
+CREATE INDEX "vote_opinion_active_idx" ON "vote" ("opinion_id","current_content_id");

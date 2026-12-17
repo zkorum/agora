@@ -25,22 +25,24 @@
     participant,
     readOpinion,
     opinion,
-    triggerId,
+    rank,
     groups,
     total,
     scope,
     comparison = "thisGroup",
     compact = false,
+    showCounts = false,
   }: {
     participant: boolean;
     readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
     opinion: PolisOpinion;
-    triggerId?: string;
+    rank?: number;
     groups: readonly PolisOpinionGroup[];
     total: number;
     scope?: string;
     comparison?: Comparison;
     compact?: boolean;
+    showCounts?: boolean;
   } = $props();
   const uid = $props.id();
   let open = $state(false);
@@ -95,7 +97,6 @@
   ]}
 >
   <Button
-    id={triggerId}
     variant="unstyled"
     class="
       group grid w-full min-w-0 cursor-pointer
@@ -109,7 +110,7 @@
     "
     aria-haspopup="dialog"
     aria-label={m.polis_analysis_opinion_open({ opinion: opinion.text })}
-    aria-describedby={uid}
+    aria-describedby={rank === undefined ? uid : `${uid}-rank ${uid}`}
     title={m.polis_analysis_view_opinion()}
     bind:ref={opener}
     onclick={() => (open = true)}
@@ -122,8 +123,20 @@
           @min-[30rem]/result:line-clamp-none
         `,
         redacted ? "text-ink-light italic" : "text-ink-base",
-      ]}>{opinion.text}</span
+      ]}
     >
+      {#if rank !== undefined}
+        <bdi
+          id={`${uid}-rank`}
+          dir="ltr"
+          class="
+            me-1.5 inline-block rounded-md bg-sky-lightest px-1.5 text-sm
+            font-semibold text-ink-dark not-italic tabular-nums
+          ">#{fmt(rank)}</bdi
+        >
+      {/if}
+      <span>{opinion.text}</span>
+    </span>
     <span
       class="
         col-start-2 row-start-1 w-full max-w-32 justify-self-end
@@ -162,17 +175,26 @@
     {#if !compact}
       <span
         aria-hidden="true"
-        class="
-          col-span-2 hidden flex-wrap gap-x-3 gap-y-1 text-xs text-ink-base
-          tabular-nums
-          @min-[30rem]/result:flex
-        "
+        class={[
+          "flex-wrap gap-x-3 gap-y-1 text-xs text-ink-base tabular-nums",
+          showCounts
+            ? "col-span-full flex"
+            : `
+              col-span-2 hidden
+              @min-[30rem]/result:flex
+            `,
+        ]}
       >
         {#each shown.cells ?? [] as cell (cell.value)}
           <span class="inline-flex items-center gap-1 whitespace-nowrap"
-            ><span class={["size-2 rounded-full", cell.color]}></span>{fmt(
-              cell.percent,
-            )}% {cell.label}</span
+            ><span class={["size-2 rounded-full", cell.color]}
+            ></span>{#if showCounts}
+              {m.polis_analysis_cell_description({
+                label: cell.label,
+                count: fmt(cell.count),
+                percent: fmt(cell.percent),
+              })}
+            {:else}{fmt(cell.percent)}% {cell.label}{/if}</span
           >
         {/each}
       </span>

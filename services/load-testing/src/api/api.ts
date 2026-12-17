@@ -10498,7 +10498,7 @@ export type ApiV1ConversationManagementQvPluralGetPost200ResponseBatchStatusEnum
 export interface ApiV1ConversationManagementQvPluralGetPost200ResponseAvailableSourcesInner {
     'source': ApiV1ConversationManagementQvPluralGetPost200ResponseChoicesInnerSourcesInnerAnyOf;
     'label': string;
-    'question'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfQuestion;
+    'question'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfQuestion;
     'mapping'?: ApiV1ConversationManagementQvPluralGetPost200ResponseAvailableSourcesInnerMapping;
 }
 export interface ApiV1ConversationManagementQvPluralGetPost200ResponseAvailableSourcesInnerMapping {
@@ -11263,48 +11263,67 @@ export interface ApiV1ConversationParticipantComparisonsReadPostRequest {
 /**
  * @type ApiV1ConversationParticipantComparisonsReportPost200Response
  */
-export type ApiV1ConversationParticipantComparisonsReportPost200Response = ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf | ApiV1ConversationParticipantMappingReportPost200ResponseOneOf;
+export type ApiV1ConversationParticipantComparisonsReportPost200Response = ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf | ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1;
 
 export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf {
     'kind': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfKindEnum;
-    'method': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfMethodEnum;
-    'isClosed': boolean;
-    'checkpoints': Array<ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfCheckpointsInner>;
-    'frame'?: ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrame;
+    'hasSurvey'?: boolean;
+    'reason': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfReasonEnum;
 }
 
 export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfKindEnum = {
-    Report: 'report',
+    Restricted: 'restricted',
 } as const;
 
 export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfKindEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfKindEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfKindEnum];
-export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfMethodEnum = {
+export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfReasonEnum = {
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfReasonEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfReasonEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfReasonEnum];
+
+export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1 {
+    'kind': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1KindEnum;
+    'method': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1MethodEnum;
+    'hasSurvey'?: boolean;
+    'isClosed': boolean;
+    'checkpoints': Array<ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1CheckpointsInner>;
+    'frame'?: ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1Frame;
+}
+
+export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1KindEnum = {
+    Report: 'report',
+} as const;
+
+export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1KindEnum];
+export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1MethodEnum = {
     Pairwise: 'pairwise',
     Bws: 'bws',
 } as const;
 
-export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfMethodEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfMethodEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfMethodEnum];
+export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1MethodEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1MethodEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1MethodEnum];
 
-export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfCheckpointsInner {
+export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1CheckpointsInner {
     'checkpointSlugId': string;
     'createdAt': string;
     'reasons': Array<ApiV1RankingBwsStatsCheckpointsPost200ResponseInnerReasonsInner>;
 }
-export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrame {
+export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1Frame {
     'checkpointSlugId'?: string;
     'ranking': Array<ApiV1RankingBwsResultsPost200ResponseRankingsInner>;
-    'counts': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameCounts;
-    'servedInputMode'?: ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameServedInputModeEnum;
+    'counts': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameCounts;
+    'servedInputMode'?: ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum;
 }
 
-export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameServedInputModeEnum = {
+export const ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum = {
     Closing: 'closing',
     Live: 'live',
 } as const;
 
-export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameServedInputModeEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameServedInputModeEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameServedInputModeEnum];
+export type ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum = typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum[keyof typeof ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum];
 
-export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOfFrameCounts {
+export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameCounts {
     'itemCount': number;
     'comparisonCount': number;
     'participantCount': number;
@@ -11753,6 +11772,7 @@ export type ApiV1ConversationParticipantMappingReportPost200Response = ApiV1Conv
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf {
     'kind': ApiV1ConversationParticipantMappingReportPost200ResponseOneOfKindEnum;
     'reason': ApiV1ConversationParticipantMappingReportPost200ResponseOneOfReasonEnum;
+    'hasSurvey'?: boolean;
 }
 
 export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOfKindEnum = {
@@ -11770,12 +11790,15 @@ export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOfReasonE
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1 {
     'kind': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1KindEnum;
     'isClosed': boolean;
+    'hasSurvey': boolean;
+    'hasUnansweredOpinions'?: boolean;
     'checkpoints': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1CheckpointsInner>;
     'counters'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Counters;
     'analysisView': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisView;
     'servedInputMode'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1ServedInputModeEnum;
     'surveyFrame'?: string;
     'frame'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Frame;
+    'opinions'?: Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInner>;
 }
 
 export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1KindEnum = {
@@ -11896,15 +11919,13 @@ export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1F
     'descriptionCursor': string;
     'groups': { [key: string]: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValue; };
     'labels': { [key: string]: ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValue; };
-    'agreements': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
-    'disagreements': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
-    'divisive': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'outcomes': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomes;
 }
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValue {
     'key': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum;
     'numUsers': number;
     'isUserInCluster': boolean;
-    'representative': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'representativeOpinionIds': Array<string>;
 }
 
 export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum = {
@@ -11918,34 +11939,70 @@ export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Frame
 
 export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum];
 
-export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner {
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomes {
+    'approved': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomesApproved;
+    'rejected': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomesApproved;
+    'divisive': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomesApproved;
+}
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomesApproved {
+    'qualifiedOpinionIds': Array<string>;
+    'lowerRankedOpinionIds': Array<string>;
+}
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInner {
     'opinionSlugId': string;
     'createdAt'?: string;
     'updatedAt'?: string;
-    'numParticipants': number;
-    'numAgrees': number;
-    'numDisagrees': number;
-    'numPasses': number;
     'username'?: string;
     'isSeed': boolean;
     'isEdited'?: boolean;
-    'management'?: ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagement;
-    'content': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContent;
-    'clustersStats': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInner>;
-    'groupAwareConsensusAgree': number;
-    'groupAwareConsensusDisagree': number;
-    'divisiveScore': number;
+    'content': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContent;
+    'groupVotes'?: Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInner>;
+    'votes'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerVotes;
 }
-export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInner {
-    'key': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInnerKeyEnum;
-    'isAuthorInCluster'?: boolean;
-    'numUsers': number;
+/**
+ * @type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContent
+ */
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContent = ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf | ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1;
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf {
+    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOfStatusEnum;
+    'html': string;
+    'sourceLanguageCode': string | null;
+    'displayContent': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent;
+    'moderation': ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemModeration;
+}
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOfStatusEnum = {
+    Visible: 'visible',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOfStatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOfStatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOfStatusEnum];
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1 {
+    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1StatusEnum;
+    'reason': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1ReasonEnum;
+}
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1StatusEnum = {
+    Redacted: 'redacted',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1StatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1StatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1StatusEnum];
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1ReasonEnum = {
+    StatementDeleted: 'statement_deleted',
+    HiddenByModeration: 'hidden_by_moderation',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1ReasonEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1ReasonEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContentOneOf1ReasonEnum];
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInner {
+    'key': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInnerKeyEnum;
     'numAgrees': number;
     'numDisagrees': number;
     'numPasses': number;
 }
 
-export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInnerKeyEnum = {
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInnerKeyEnum = {
     _0: '0',
     _1: '1',
     _2: '2',
@@ -11954,44 +12011,13 @@ export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Frame
     _5: '5',
 } as const;
 
-export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInnerKeyEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInnerKeyEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerClustersStatsInnerKeyEnum];
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInnerKeyEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInnerKeyEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerGroupVotesInnerKeyEnum];
 
-/**
- * @type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContent
- */
-export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContent = ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf | ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1;
-
-export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf {
-    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOfStatusEnum;
-    'html': string;
-    'sourceLanguageCode': string | null;
-    'displayContent': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent;
-    'moderation': ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemModeration;
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerVotes {
+    'numAgrees': number;
+    'numDisagrees': number;
+    'numPasses': number;
 }
-
-export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOfStatusEnum = {
-    Visible: 'visible',
-} as const;
-
-export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOfStatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOfStatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOfStatusEnum];
-
-export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1 {
-    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1StatusEnum;
-    'reason': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1ReasonEnum;
-}
-
-export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1StatusEnum = {
-    Redacted: 'redacted',
-} as const;
-
-export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1StatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1StatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1StatusEnum];
-export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1ReasonEnum = {
-    StatementDeleted: 'statement_deleted',
-    HiddenByModeration: 'hidden_by_moderation',
-} as const;
-
-export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1ReasonEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1ReasonEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInnerContentOneOf1ReasonEnum];
-
 export interface ApiV1ConversationParticipantMappingReportPostRequest {
     'conversationSlugId': string;
     'analysisView'?: ApiV1ConversationParticipantMappingReportPostRequestAnalysisViewEnum;
@@ -12243,57 +12269,77 @@ export interface ApiV1ConversationParticipantQvReadPostRequest {
 /**
  * @type ApiV1ConversationParticipantQvResultsPost200Response
  */
-export type ApiV1ConversationParticipantQvResultsPost200Response = ApiV1ConversationParticipantQvResultsPost200ResponseOneOf | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1 | ApiV1PrioritizationQvResultsPost200ResponseOneOf | ApiV1PrioritizationQvResultsPost200ResponseOneOf1 | ApiV1PrioritizationQvResultsPost200ResponseOneOf2;
+export type ApiV1ConversationParticipantQvResultsPost200Response = ApiV1ConversationParticipantQvResultsPost200ResponseOneOf | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1 | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2 | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3 | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4;
 
 export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf {
     'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum;
     'generation': number;
+    'hasSurvey'?: boolean;
+}
+
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum = {
+    Open: 'open',
+} as const;
+
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum];
+
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1 {
+    'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum;
+    'generation': number;
+    'hasSurvey'?: boolean;
+}
+
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum = {
+    Calculating: 'calculating',
+} as const;
+
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum];
+
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2 {
+    'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2StatusEnum;
+    'generation': number;
+    'hasSurvey'?: boolean;
+}
+
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2StatusEnum = {
+    Failed: 'failed',
+} as const;
+
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2StatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2StatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf2StatusEnum];
+
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3 {
+    'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3StatusEnum;
+    'generation': number;
     'calculationId': string;
-    'refreshStatus'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOfRefreshStatusEnum;
+    'refreshStatus'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3RefreshStatusEnum;
     'closedAnalysisSelection'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseClosedAnalysisSelection;
     'capturedAt': string;
     'participantCount': number;
     'items': Array<ApiV1PrioritizationQvResultsPost200ResponseOneOf3ItemsInner>;
+    'hasSurvey'?: boolean;
     'defaultPluralOptionId'?: string;
-    'pluralRankings'?: Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInner>;
+    'pluralRankings'?: Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInner>;
 }
 
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum = {
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3StatusEnum = {
     Ready: 'ready',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfStatusEnum];
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfRefreshStatusEnum = {
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3StatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3StatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3StatusEnum];
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3RefreshStatusEnum = {
     Calculating: 'calculating',
     Failed: 'failed',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfRefreshStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfRefreshStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfRefreshStatusEnum];
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3RefreshStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3RefreshStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3RefreshStatusEnum];
 
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1 {
-    'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum;
-    'reason': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1ReasonEnum;
-}
-
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum = {
-    Restricted: 'restricted',
-} as const;
-
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1StatusEnum];
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1ReasonEnum = {
-    WhileClosed: 'while_closed',
-    FacilitatorsOnly: 'facilitators_only',
-} as const;
-
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1ReasonEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1ReasonEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf1ReasonEnum];
-
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInner {
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInner {
     'optionId': string;
     'label': string;
-    'sources': Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInner>;
-    'items': Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerItemsInner>;
+    'sources': Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInner>;
+    'items': Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerItemsInner>;
 }
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerItemsInner {
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerItemsInner {
     'itemSlugId': string;
     'rank': number;
     'supportHundredths': number;
@@ -12301,35 +12347,35 @@ export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPlural
     'netHundredths': number;
 }
 /**
- * @type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInner
+ * @type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInner
  */
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInner = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOf;
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInner = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOf;
 
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOf {
-    'kind': ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfKindEnum;
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOf {
+    'kind': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfKindEnum;
     'label': string;
-    'resultStatus': ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfResultStatusEnum;
-    'question'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfQuestion;
-    'mapping'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMapping;
-    'coverage'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfCoverageEnum;
+    'resultStatus': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfResultStatusEnum;
+    'question'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfQuestion;
+    'mapping'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMapping;
+    'coverage'?: ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfCoverageEnum;
 }
 
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfKindEnum = {
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfKindEnum = {
     Mapping: 'mapping',
     ProjectQuestion: 'project_question',
     ActivityQuestion: 'activity_question',
     LinkedMappingQuestion: 'linked_mapping_question',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfKindEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfKindEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfKindEnum];
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfResultStatusEnum = {
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfKindEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfKindEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfKindEnum];
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfResultStatusEnum = {
     Available: 'available',
     Hidden: 'hidden',
     Unavailable: 'unavailable',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfResultStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfResultStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfResultStatusEnum];
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfCoverageEnum = {
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfResultStatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfResultStatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfResultStatusEnum];
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfCoverageEnum = {
     NoBallots: 'no_ballots',
     NoMatches: 'no_matches',
     Incomplete: 'incomplete',
@@ -12337,32 +12383,50 @@ export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRank
     Undisclosed: 'undisclosed',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfCoverageEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfCoverageEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfCoverageEnum];
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfCoverageEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfCoverageEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfCoverageEnum];
 
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMapping {
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMapping {
     'checkpointAt': string;
-    'inputMode': ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum;
+    'inputMode': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum;
     'groupCount': number;
     'participantCount'?: number;
-    'groups'?: Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingGroupsInner>;
+    'groups'?: Array<ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingGroupsInner>;
 }
 
-export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum = {
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum = {
     Live: 'live',
     Closing: 'closing',
 } as const;
 
-export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum];
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingInputModeEnum];
 
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfMappingGroupsInner {
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfMappingGroupsInner {
     'key': string;
     'participantCount': number;
 }
-export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOfPluralRankingsInnerSourcesInnerOneOfQuestion {
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf3PluralRankingsInnerSourcesInnerOneOfQuestion {
     'semanticVersion': number;
     'revision': number;
     'options'?: Array<string>;
 }
+export interface ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4 {
+    'status': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4StatusEnum;
+    'hasSurvey'?: boolean;
+    'reason': ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4ReasonEnum;
+}
+
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4StatusEnum = {
+    Restricted: 'restricted',
+} as const;
+
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4StatusEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4StatusEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4StatusEnum];
+export const ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4ReasonEnum = {
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4ReasonEnum = typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4ReasonEnum[keyof typeof ApiV1ConversationParticipantQvResultsPost200ResponseOneOf4ReasonEnum];
+
 export interface ApiV1ConversationParticipantStatementRemovePost200Response {
     'deleted': boolean;
 }
@@ -12402,7 +12466,7 @@ export type ApiV1ConversationParticipantStatementRemovePostRequestTargetOneOf1Ki
 /**
  * @type ApiV1ConversationParticipantSurveyReportPost200Response
  */
-export type ApiV1ConversationParticipantSurveyReportPost200Response = ApiV1ConversationParticipantMappingReportPost200ResponseOneOf | ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf | ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1;
+export type ApiV1ConversationParticipantSurveyReportPost200Response = ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf | ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1 | ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2;
 
 export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf {
     'kind': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOfKindEnum;
@@ -12423,32 +12487,49 @@ export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOfReasonEn
 
 export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1 {
     'kind': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1KindEnum;
-    'hasSurvey': boolean;
-    'basis': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1BasisEnum;
-    'surveyFrame'?: string;
-    'rows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInner>;
-    'suppressionThreshold': number;
+    'reason': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1ReasonEnum;
 }
 
 export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1KindEnum = {
-    Report: 'report',
+    Restricted: 'restricted',
 } as const;
 
 export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1KindEnum];
-export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1BasisEnum = {
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1ReasonEnum = {
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1ReasonEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1ReasonEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1ReasonEnum];
+
+export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2 {
+    'kind': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2KindEnum;
+    'hasSurvey': boolean;
+    'basis': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum;
+    'surveyFrame'?: string;
+    'rows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
+    'suppressionThreshold': number;
+}
+
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2KindEnum = {
+    Report: 'report',
+} as const;
+
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2KindEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2KindEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2KindEnum];
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum = {
     Current: 'current',
     Captured: 'captured',
 } as const;
 
-export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1BasisEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1BasisEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1BasisEnum];
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum];
 
-export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInner {
-    'scope': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerScopeEnum;
-    'surveyScope'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSurveyScopeEnum;
+export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner {
+    'scope': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum;
+    'surveyScope'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum;
     'clusterId': string;
     'clusterLabel': string;
     'questionId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
-    'questionType': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerQuestionTypeEnum;
+    'questionType': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum;
     'question': string;
     'optionId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
     'option': string;
@@ -12457,32 +12538,32 @@ export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1Ro
     'percentage'?: number;
     'isSuppressed': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'suppressionReason'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSuppressionReasonEnum;
+    'suppressionReason'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum;
 }
 
-export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerScopeEnum = {
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum = {
     Overall: 'overall',
     Cluster: 'cluster',
 } as const;
 
-export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerScopeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerScopeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerScopeEnum];
-export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSurveyScopeEnum = {
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum];
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum = {
     Project: 'project',
     Activity: 'activity',
 } as const;
 
-export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSurveyScopeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSurveyScopeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSurveyScopeEnum];
-export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerQuestionTypeEnum = {
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum];
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum = {
     Choice: 'choice',
 } as const;
 
-export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerQuestionTypeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerQuestionTypeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerQuestionTypeEnum];
-export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSuppressionReasonEnum = {
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum];
+export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum = {
     CountBelowThreshold: 'count_below_threshold',
     ClusterDeductiveDisclosure: 'cluster_deductive_disclosure',
 } as const;
 
-export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSuppressionReasonEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSuppressionReasonEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInnerSuppressionReasonEnum];
+export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum];
 
 export interface ApiV1ConversationParticipantSurveyReportPostRequest {
     'conversationSlugId': string;
@@ -14249,7 +14330,7 @@ export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200Response {
 export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseAgreements {
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'kind': ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseAgreementsKindEnum;
-    'items': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'items': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner>;
 }
 
 export const ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseAgreementsKindEnum = {
@@ -14261,7 +14342,7 @@ export type ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseAgreement
 export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDisagreements {
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'kind': ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDisagreementsKindEnum;
-    'items': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'items': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner>;
 }
 
 export const ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDisagreementsKindEnum = {
@@ -14273,7 +14354,7 @@ export type ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDisagreem
 export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDivisive {
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'kind': ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDivisiveKindEnum;
-    'items': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'items': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner>;
 }
 
 export const ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDivisiveKindEnum = {
@@ -14284,8 +14365,64 @@ export type ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseDivisiveK
 
 export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroups {
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
-    'clusters': { [key: string]: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValue; };
+    'clusters': { [key: string]: ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValue; };
 }
+export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValue {
+    'key': ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueKeyEnum;
+    'numUsers': number;
+    'isUserInCluster': boolean;
+    'representative': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner>;
+}
+
+export const ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueKeyEnum = {
+    _0: '0',
+    _1: '1',
+    _2: '2',
+    _3: '3',
+    _4: '4',
+    _5: '5',
+} as const;
+
+export type ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueKeyEnum = typeof ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueKeyEnum[keyof typeof ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueKeyEnum];
+
+export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner {
+    'opinionSlugId': string;
+    'createdAt'?: string;
+    'updatedAt'?: string;
+    'numParticipants': number;
+    'numAgrees': number;
+    'numDisagrees': number;
+    'numPasses': number;
+    'username'?: string;
+    'isSeed': boolean;
+    'isEdited'?: boolean;
+    'management'?: ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagement;
+    'content': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1OpinionsInnerContent;
+    'clustersStats': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInner>;
+    'groupAwareConsensusAgree': number;
+    'groupAwareConsensusDisagree': number;
+    'divisiveScore': number;
+}
+export interface ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInner {
+    'key': ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInnerKeyEnum;
+    'isAuthorInCluster'?: boolean;
+    'numUsers': number;
+    'numAgrees': number;
+    'numDisagrees': number;
+    'numPasses': number;
+}
+
+export const ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInnerKeyEnum = {
+    _0: '0',
+    _1: '1',
+    _2: '2',
+    _3: '3',
+    _4: '4',
+    _5: '5',
+} as const;
+
+export type ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInnerKeyEnum = typeof ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInnerKeyEnum[keyof typeof ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInnerClustersStatsInnerKeyEnum];
+
 export interface ApiV1OpinionFetchAnalysisFrameContentByFramePostRequest {
     'conversationSlugId': string;
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
@@ -14758,7 +14895,7 @@ export type ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequestFresh
 export interface ApiV1OpinionFetchAnalysisFrameOpinionListByFramePost200Response {
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'kind': ApiV1OpinionFetchAnalysisFrameOpinionListByFramePost200ResponseKindEnum;
-    'items': Array<ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueRepresentativeInner>;
+    'items': Array<ApiV1OpinionFetchAnalysisFrameContentByFramePost200ResponseGroupsClustersValueRepresentativeInner>;
 }
 
 export const ApiV1OpinionFetchAnalysisFrameOpinionListByFramePost200ResponseKindEnum = {
@@ -18736,8 +18873,8 @@ export interface ApiV1SurveyResultsAggregatedPost200Response {
     'hasSurvey': boolean;
     'accessLevel': ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum;
     'suppressionThreshold': number;
-    'suppressedRows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInner>;
-    'fullRows'?: Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf1RowsInner>;
+    'suppressedRows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
+    'fullRows'?: Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
     'source'?: ApiV1SurveyResultsAggregatedPost200ResponseSource;
     'questionDisplayContents': Array<ApiV1SurveyResultsAggregatedPost200ResponseQuestionDisplayContentsInner>;
 }

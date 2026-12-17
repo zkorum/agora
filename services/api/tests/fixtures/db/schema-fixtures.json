@@ -113,6 +113,9 @@
         "ranking_item_content"
     ],
     "analysis-frame-reads": [
+        "vote",
+        "project_survey_revision",
+        "survey_config",
         "opinion_content_translation",
         "content_translation_work",
         "opinion_group_opinion_stats",

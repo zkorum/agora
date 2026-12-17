@@ -6,7 +6,7 @@ import {
 } from "./comment.js";
 
 type SnapshotOpinionRow = Parameters<
-    typeof buildAnalysisOpinionContent
+    typeof buildAnalysisOpinionItem
 >[0]["row"];
 
 const displayContentPreferences: Parameters<

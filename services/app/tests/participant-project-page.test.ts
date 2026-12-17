@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type {
   PostApiV1AuthSessionResponse,
+  PostApiV1ContentTranslationRequestResponse,
   PostApiV1ConversationPageBrandedResponse,
   PostApiV1ConversationPageFetchResponse,
   PostApiV1ConversationParticipantComparisonsReadResponse,
@@ -44,6 +45,7 @@ import {
   mockReturningLogin,
   mockSession,
   provisionSignedInDevice,
+  signedInSession,
 } from "./scenarios/workspace-session.js";
 
 const listedAddress = "neighbourhood";
@@ -84,6 +86,7 @@ interface ProjectApi {
   mappingReportParticipants?: number;
   mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
   mappingStatement?: string;
+  mappingTranslationEnabled?: boolean;
   missedMappingRedaction?: true;
   holdStreamReady?: boolean;
   conversationTranslation?: PostApiV1ConversationPageFetchResponse["translation"];
@@ -181,6 +184,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         const report = {
           kind: "report",
           isClosed: false,
+          hasSurvey: true,
           counters,
           checkpoints: [
             {
@@ -216,48 +220,55 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                 key: "0",
                 numUsers: 1,
                 isUserInCluster: false,
-                representative: [],
+                representativeOpinionIds: [],
               },
               "1": {
                 key: "1",
                 numUsers: count - 1,
                 isUserInCluster: false,
-                representative: [],
+                representativeOpinionIds: [],
               },
             },
             labels: api.mappingLabels ?? {},
-            agreements: api.mappingStatement
-              ? [
-                  {
-                    opinionSlugId: "statement",
-                    numParticipants: count,
-                    numAgrees: count,
-                    numDisagrees: 0,
-                    numPasses: 0,
-                    isSeed: true,
-                    content: {
-                      status: "visible",
-                      html: api.mappingStatement,
-                      sourceLanguageCode: "en",
-                      moderation: { status: "unmoderated" },
-                      displayContent: {
-                        status: "available",
-                        sourceVersion: firstVersion,
-                        mode: "original",
-                        content: { content: api.mappingStatement },
-                        translationControl: null,
-                      },
-                    },
-                    clustersStats: [],
-                    groupAwareConsensusAgree: 1,
-                    groupAwareConsensusDisagree: 0,
-                    divisiveScore: 0,
-                  },
-                ]
-              : [],
-            disagreements: [],
-            divisive: [],
+            outcomes: {
+              approved: {
+                qualifiedOpinionIds: api.mappingStatement ? ["statement"] : [],
+                lowerRankedOpinionIds: [],
+              },
+              rejected: { qualifiedOpinionIds: [], lowerRankedOpinionIds: [] },
+              divisive: { qualifiedOpinionIds: [], lowerRankedOpinionIds: [] },
+            },
           },
+          opinions: api.mappingStatement
+            ? [
+                {
+                  opinionSlugId: "statement",
+                  votes: { numAgrees: count, numDisagrees: 0, numPasses: 0 },
+                  isSeed: true,
+                  content: {
+                    status: "visible",
+                    html: api.mappingStatement,
+                    sourceLanguageCode: "en",
+                    moderation: { status: "unmoderated" },
+                    displayContent: {
+                      status: "available",
+                      sourceVersion: firstVersion,
+                      mode: "original",
+                      content: { content: api.mappingStatement },
+                      translationControl:
+                        api.mappingTranslationEnabled &&
+                        req.headers.authorization
+                          ? {
+                              status: "not_requested",
+                              alternateMode: "translated",
+                              canRequestAlternate: true,
+                            }
+                          : null,
+                    },
+                  },
+                },
+              ]
+            : [],
         } satisfies PostApiV1ConversationParticipantMappingReportResponse;
         res.end(JSON.stringify(report));
         return;
@@ -666,6 +677,117 @@ test("pending activity and project translations recover without a local write", 
   expect(writes).toBe(0);
 });
 
+test("Mapping Analysis shares a requested translation with the guest's cards and search until revoked", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingTranslationEnabled = true;
+  projectApi.mappingStatement = "More parks";
+  await provisionExistingDevice(page);
+  await mockSession({
+    page,
+    session: { kind: "guest", userId: signedInSession.userId },
+  });
+  const subject = {
+    kind: "opinion",
+    conversationSlugId: "activity",
+    opinionSlugId: "statement",
+    sourceVersion: firstVersion,
+  } as const;
+  const translated = "Plus de parcs";
+  let writes = 0;
+  let complete = false;
+  await page.route("**/content-translation/request", (route) => {
+    const { requestMode } = z
+      .object({
+        requestMode: z.enum(["queue_if_missing", "read_existing"]),
+        targetLanguageCode: z.literal("fr"),
+      })
+      .parse(route.request().postDataJSON());
+    if (requestMode === "queue_if_missing") writes++;
+    return route.fulfill({
+      json: {
+        success: true,
+        subject,
+        content: {
+          kind: "translatable",
+          sourceVersion: firstVersion,
+          initialMode: "original",
+          translation: {
+            status: complete ? "completed" : "pending",
+            targetLanguageCode: "fr",
+            sourceLanguage: {
+              kind: "recognized",
+              languageCode: "en",
+              label: "Anglais",
+            },
+          },
+          variants: {
+            original: { content: "More parks" },
+            translated: complete ? { content: translated } : undefined,
+          },
+        },
+      } satisfies PostApiV1ContentTranslationRequestResponse,
+    });
+  });
+  await page.goto("/fr/conversation/activity?tab=analysis&view=approved");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /More parks/ }).click();
+  const dialog = page.getByRole("dialog", {
+    name: fr.polis_analysis_opinion_title,
+  });
+  await dialog
+    .getByRole("button", { name: fr.participant_translation_show_translation })
+    .click();
+  const topic = "translation:conversation:activity:target:fr";
+  await expect
+    .poll(() => [...projectApi.streams.values()].flat())
+    .toContain(topic);
+  complete = true;
+  for (const [stream, topics] of projectApi.streams)
+    if (topics.includes(topic))
+      stream.write(
+        `event: content_translation_updated\ndata: ${JSON.stringify({
+          subject,
+          status: "completed",
+          targetLanguageCode: "fr",
+          timestamp: Date.now(),
+        })}\n\n`,
+      );
+  await expect(dialog.getByText(translated)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    main.getByRole("button", { name: /Plus de parcs/ }),
+  ).toBeFocused();
+  await main
+    .getByRole("button", {
+      name: fr.prioritization_analysis_statements,
+      exact: true,
+    })
+    .click();
+  const search = main.getByRole("searchbox");
+  await search.fill("parcs");
+  await expect(main.getByText(translated)).toBeVisible();
+  await main
+    .getByRole("button", { name: fr.polis_controls_pause, exact: true })
+    .click();
+  projectApi.mappingTranslationEnabled = false;
+  await main.getByRole("button", { name: fr.refresh, exact: true }).click();
+  await expect(main.getByText(translated)).toHaveCount(0);
+  await search.clear();
+  await expect(main.getByText("More parks")).toBeVisible();
+  await expect(
+    main.getByRole("button", {
+      name: fr.polis_controls_live_label,
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(writes).toBe(1);
+});
+
 test("redaction retires inactive Mapping Analysis even if the next report read fails", async ({
   page,
   projectApi,
@@ -1037,6 +1159,79 @@ async function prepareMappingCards({
     route.fulfill({ json: { status: "ready" } }),
   );
 }
+
+test("saving spoken languages updates the current and previous Mapping turns in place", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await provisionSignedInDevice(page);
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/user/language-preferences/get", (route) =>
+    route.fulfill({ json: { displayLanguage: "en", spokenLanguages: ["en"] } }),
+  );
+  await page.route("**/user/language-preferences/update", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      spokenLanguages: ["en", "fr"],
+    });
+    return route.fulfill({ json: { success: true } });
+  });
+  const trees = "Planter plus d’arbres";
+  const buses = "Plus de bus";
+  await page.route("**/opinion/fetch-by-slug-id-list", (route) => {
+    const request = route.request();
+    expect(request.headers()["x-agora-display-language-source"]).toBe(
+      "request",
+    );
+    const {
+      opinionSlugIdList: [opinionSlugId],
+    } = z
+      .object({
+        opinionSlugIdList: z.tuple([z.enum(["trees", "buses"])]),
+      })
+      .parse(request.postDataJSON());
+    const opinion = mappingStatement({
+      opinionSlugId,
+      text: opinionSlugId === "trees" ? trees : buses,
+    });
+    return route.fulfill({
+      json: [{ opinion, conversationSlugId: "activity", isOwn: false }],
+    });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await page
+    .getByRole("button", { name: en.authoring_next, exact: true })
+    .click();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+  await page.getByRole("button", { name: en.app_account_menu }).click();
+  await page
+    .getByRole("menuitem", { name: en.settings_account_details })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: en.language_label, exact: true })
+    .click();
+  await dialog
+    .getByRole("combobox", { name: en.settings_spoken_languages })
+    .click();
+  await page.getByRole("option", { name: "French", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await dialog
+    .getByRole("button", { name: en.conversation_settings_save })
+    .click();
+  await expect(
+    dialog.getByText(en.settings_spoken_languages_saved),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(buses)).toBeVisible();
+  await page
+    .getByRole("button", { name: en.authoring_previous, exact: true })
+    .click();
+  await expect(page.getByText(trees)).toBeVisible();
+});
 
 test("live edits and deletion keep the same Mapping turn until Next", async ({
   page,
@@ -2240,7 +2435,10 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
   projectApi,
 }) => {
   projectApi.conversationType = "qv";
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
   const ballot: PostApiV1ConversationParticipantQvReadResponse = {
+    viewerId: signedInSession.userId,
     linkedGathering: false,
     isClosed: false,
     statementSetRevision: 0,
@@ -2318,10 +2516,17 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
   await page.getByRole("button", { name: en.participant_qv_review }).click();
   await expect(submit).toBeEnabled();
   projectApi.conversationClosed = ballot.isClosed = true;
-  await page.goto("/conversation/activity?tab=analysis&view=ranking");
+  const localizedResults = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/participant/qv/results") &&
+      request.headers()["accept-language"] === "fr" &&
+      !!request.headers().authorization,
+  );
+  await page.goto("/fr/conversation/activity?tab=analysis&view=ranking");
+  await localizedResults;
   const deleted = page
     .getByRole("listitem")
-    .filter({ hasText: en.statement_deleted });
+    .filter({ hasText: fr.statement_deleted });
   await expect(deleted).toContainText("+4");
   await expect(deleted.locator("time, img, button")).toHaveCount(0);
 });
@@ -2882,6 +3087,216 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
   });
 }
 
+test("comparison search preserves ranks and deep reading positions across Analysis navigation", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "prioritizing";
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let hasSurvey = true;
+  const subject = {
+    kind: "ranking_item",
+    conversationSlugId: "activity",
+    itemSlugId: "item40",
+    sourceVersion: firstVersion,
+  } as const;
+  const original = "Café au bord de la rivière";
+  const translated = "Café by the river";
+  let originalOnly = false;
+  await page.route("**/content-translation/request", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      subject,
+      targetLanguageCode: "en",
+      requestMode: "read_existing",
+    });
+    return route.fulfill({
+      json: {
+        success: true,
+        subject,
+        content: {
+          kind: "translatable",
+          sourceVersion: firstVersion,
+          initialMode: "original",
+          translation: {
+            status: "completed",
+            sourceLanguage: {
+              kind: "recognized",
+              languageCode: "fr",
+              label: "French",
+            },
+            targetLanguageCode: "en",
+          },
+          variants: {
+            original: { content: original },
+            translated: { content: translated },
+          },
+        },
+      } satisfies PostApiV1ContentTranslationRequestResponse,
+    });
+  });
+  await page.route("**/participant/comparisons/report", (route) =>
+    route.fulfill({
+      json: {
+        kind: "report",
+        method: "pairwise",
+        hasSurvey,
+        isClosed: false,
+        checkpoints: [],
+        frame: {
+          counts: {
+            participantCount: 5,
+            totalParticipantCount: 5,
+            itemCount: 41,
+            comparisonCount: 50,
+            totalComparisonCount: 50,
+          },
+          ranking: Array.from({ length: 41 }, (_, index) => ({
+            itemSlugId: `item${String(index)}`,
+            avgRank: originalOnly ? 41 - index : index + 1,
+            score: (60 - index) / 100,
+            participantCount: 5,
+            lifecycleStatus: "active" as const,
+            isDeleted: false as const,
+            displayContent: {
+              status: "available" as const,
+              sourceVersion: firstVersion,
+              mode: originalOnly
+                ? ("original" as const)
+                : ("translated" as const),
+              content: {
+                content:
+                  index === 40
+                    ? `<p>${originalOnly ? original : translated}</p>`
+                    : `Route ${String(index)}`,
+              },
+              translationControl:
+                index === 40 &&
+                !originalOnly &&
+                route.request().headers().authorization
+                  ? {
+                      status: "completed" as const,
+                      alternateMode: "original" as const,
+                      canRequestAlternate: true,
+                    }
+                  : null,
+            },
+            externalUrl: null,
+          })),
+        },
+      } satisfies PostApiV1ConversationParticipantComparisonsReportResponse,
+    }),
+  );
+  await page.route("**/participant/survey/report", (route) =>
+    route.fulfill({
+      json: {
+        kind: "report",
+        basis: "current",
+        hasSurvey: true,
+        suppressionThreshold: 5,
+        rows: [],
+      } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+    }),
+  );
+  await page.goto("/conversation/activity");
+  const main = page.getByRole("main");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await main.getByRole("link", { name: en.draft_preview_analysis }).click();
+  const ranking = page.getByRole("region", {
+    name: en.comparison_analysis_community,
+    exact: true,
+  });
+  const rows = ranking.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(
+    page.getByRole("region", { name: en.polis_analysis_survey_results }),
+  ).toContainText(en.polis_analysis_no_observations);
+  await page
+    .getByRole("button", {
+      name: en.comparison_analysis_community,
+      exact: true,
+    })
+    .click();
+  await expect(rows).toHaveCount(20);
+  const search = ranking.getByRole("searchbox");
+  await search.fill("river cafe");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute("value", "41");
+  await expect(rows).toContainText(translated);
+  await search.fill("café");
+  await rows
+    .getByRole("button", { name: en.participant_translation_show_original })
+    .click();
+  await expect(rows).toContainText(original);
+  await search.fill("riviere");
+  await expect(rows).toHaveAttribute("value", "41");
+  await search.fill("Route");
+  await search.fill("riviere");
+  await expect(rows).toContainText(original);
+  await search.fill("café");
+  await rows
+    .getByRole("button", { name: en.participant_translation_show_translation })
+    .click();
+  await expect(rows).toContainText(translated);
+  await ranking
+    .getByRole("button", { name: en.org_public_clear_search })
+    .click();
+  await expect(search).toBeFocused();
+  await expect(rows).toHaveCount(20);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(40);
+  await rows.nth(35).scrollIntoViewIfNeeded();
+  const top = await main.evaluate((pane) => pane.scrollTop);
+  const survey = main.getByRole("button", {
+    name: en.polis_analysis_survey,
+    exact: true,
+  });
+  const community = main.getByRole("button", {
+    name: en.comparison_analysis_community,
+    exact: true,
+  });
+  await survey.evaluate((button) => {
+    button.focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Enter");
+  await expect(survey).toHaveAttribute("aria-current", "page");
+  await community.click();
+  await expect(rows.nth(35)).toBeInViewport();
+  await expect(main).toHaveJSProperty("scrollTop", top);
+  await page.goBack();
+  await expect(page).toHaveURL("/conversation/activity");
+  await expect(community).toHaveCount(0);
+  await page.goForward();
+  await expect(rows.nth(35)).toBeInViewport();
+  await expect(main).toHaveJSProperty("scrollTop", top);
+
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  hasSurvey = false;
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_survey_updated\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        configChanged: true,
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(survey).toHaveCount(0);
+  await expect(main).toHaveJSProperty("scrollTop", top);
+  await search.fill("cafe");
+  await main
+    .getByRole("button", { name: en.polis_controls_pause, exact: true })
+    .click();
+  originalOnly = true;
+  await main.getByRole("button", { name: en.refresh, exact: true }).click();
+  await expect(rows).toContainText(original);
+  await expect(rows).toHaveAttribute("value", "41");
+  await main
+    .getByRole("button", { name: en.polis_controls_live_label, exact: true })
+    .click();
+  await expect(rows).toHaveAttribute("value", "1");
+});
+
 test("a comparison checkpoint recovers with Retry and stays selected through a failed refresh and reconnect", async ({
   page,
   projectApi,
@@ -2975,6 +3390,132 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await expect(retry).toHaveCount(0);
   await expect(count).toBeVisible();
   await expect(page).toHaveURL(path);
+});
+
+test("Mapping shows overall votes and unvoted statements before groups form", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.holdStreamReady = true;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`**${mappingReportPath}`, (route) =>
+    route.fulfill({
+      json: {
+        kind: "report",
+        isClosed: false,
+        hasSurvey: false,
+        checkpoints: [],
+        analysisView: {
+          requestedView: "facilitator_preference",
+          canonicalView: "facilitator_preference",
+          resolvedGroupCount: null,
+          options: [],
+        },
+        counters: {
+          opinionCount: 6,
+          totalOpinionCount: 6,
+          voteCount: 15,
+          totalVoteCount: 15,
+          participantCount: 5,
+          totalParticipantCount: 5,
+          moderatedOpinionCount: 0,
+          hiddenOpinionCount: 0,
+          isClosed: false,
+        },
+        opinions: Array.from({ length: 6 }, (_, index) => {
+          const text = `Trail option ${String(index)}`;
+          return {
+            opinionSlugId: `option${String(index)}`,
+            isSeed: true,
+            votes: { numAgrees: index, numDisagrees: 0, numPasses: 0 },
+            content: {
+              status: "visible" as const,
+              html: text,
+              sourceLanguageCode: "en",
+              moderation: { status: "unmoderated" as const },
+              displayContent: {
+                status: "available" as const,
+                sourceVersion: firstVersion,
+                mode: "original" as const,
+                content: { content: text },
+                translationControl: null,
+              },
+            },
+          };
+        }),
+      } satisfies PostApiV1ConversationParticipantMappingReportResponse,
+    }),
+  );
+  await page.goto("/conversation/activity?tab=analysis");
+  await expect(page.getByText(en.mapping_report_groups_pending)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: en.mapping_report_vote_more }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`${en.authoring_agree}: 5 (100%)`, { exact: true }),
+  ).toBeVisible();
+  for (const name of [
+    en.polis_analysis_groups,
+    en.polis_analysis_survey,
+    en.polis_analysis_approved,
+  ]) {
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+      0,
+    );
+  }
+  await expect(page.getByText(/^Trail option \d$/)).toHaveText([
+    "Trail option 5",
+    "Trail option 4",
+    "Trail option 3",
+    "Trail option 2",
+    "Trail option 1",
+  ]);
+  await page
+    .getByRole("button", {
+      name: en.prioritization_analysis_statements,
+      exact: true,
+    })
+    .click();
+  await expect(page.getByText("Trail option 0", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/view=statements/);
+  await page.getByRole("button", { name: en.mapping_list_filters }).click();
+  await page.getByRole("radio", { name: en.mapping_list_unvoted }).click();
+  await expect(page.getByText(/^Trail option \d$/)).toHaveText([
+    "Trail option 0",
+  ]);
+  await page
+    .getByRole("button", { name: en.selector_clear, exact: true })
+    .click();
+  await expect(page.getByText(/^Trail option \d$/)).toHaveCount(6);
+
+  // A full analysis can arrive while someone is browsing the statements.
+  projectApi.mappingReportParticipants = 5;
+  projectApi.mappingStatement = "Trail option 5";
+  await page.unroute(`**${mappingReportPath}`);
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_analysis_updated\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        conversationViewSnapshotId: 2,
+        analysisSnapshotId: 2,
+        displayableGroupCounts: [2],
+        timestamp: Date.now(),
+        changeKind: "snapshot",
+        checkpointChanged: true,
+      })}\n\n`,
+    );
+  const approved = page.getByRole("button", {
+    name: en.polis_analysis_approved,
+    exact: true,
+  });
+  await expect(approved).toBeVisible();
+  await expect(page).toHaveURL(/view=statements/);
+  await approved.click();
+  await expect(page.getByText("Trail option 5", { exact: true })).toBeVisible();
+  await expect(page.getByText("#1", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/view=approved/);
 });
 
 test("Mapping Survey follows the selected checkpoint and returns to current answers", async ({
@@ -3091,6 +3632,7 @@ for (const signal of ["visibility change", "reconnect"] as const) {
         json: {
           kind: "restricted",
           reason: "facilitators_only",
+          hasSurvey: true,
         } satisfies PostApiV1ConversationParticipantMappingReportResponse,
       }),
     );

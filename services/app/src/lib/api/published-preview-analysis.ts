@@ -174,13 +174,7 @@ export function publishedPreviewAnalysisOptions({
               : { kind: "gathering", responses, survey };
           }
           if (method === "qv") {
-            const results = await cache.query(
-              qvResultsOptions({
-                ...scope,
-                getUserId: () => undefined,
-                onSessionError: () => undefined,
-              }),
-            );
+            const results = await cache.query(qvResultsOptions(scope));
             if (results.status === "restricted")
               return { kind: "restricted", reason: results.reason };
             if (

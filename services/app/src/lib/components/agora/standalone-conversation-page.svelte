@@ -3,6 +3,7 @@
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
+  import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
     conversationPageQueryOptions,
     type ConversationPageRead,
@@ -519,21 +520,13 @@
           {#key JSON.stringify([conversationSlugId, userId, session.userId])}
             <PublishedMappingReport
               bind:this={mappingReport}
-              scope={session.userId && session.client
-                ? {
-                    client: session.client,
-                    conversationSlugId,
-                    locale,
-                    audience: "participant",
-                    getUserId: () => session.userId,
-                    onSessionError: session.reportSessionError,
-                  }
-                : {
-                    client,
-                    conversationSlugId,
-                    locale,
-                    audience: "participant",
-                  }}
+              scope={participantReportScope({
+                client,
+                conversationSlugId,
+                getUserId: () => userId,
+                locale,
+                session,
+              })}
             >
               {#snippet exportAction()}
                 <LiveConversationExport

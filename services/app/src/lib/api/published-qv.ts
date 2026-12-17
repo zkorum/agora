@@ -1,6 +1,7 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import type { ActivityReportScope } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -64,8 +65,8 @@ export function qvResultsOptions({
   conversationSlugId,
   locale,
   onSessionError,
-}: PublishedActivityRead & { audience: "participant" | "management" }) {
-  const userId = getUserId();
+}: ActivityReportScope) {
+  const userId = getUserId?.();
   const headers = apiLanguageHeaders(locale);
   const fetchResults =
     audience === "management"
@@ -87,10 +88,10 @@ export function qvResultsOptions({
       audience,
     ],
     queryFn:
-      client && (audience === "participant" || userId)
+      client && (!getUserId || userId)
         ? async ({ signal, client: cache, queryKey }) => {
             throwIfAborted(signal);
-            if (userId !== getUserId()) throw new SessionChangedError();
+            if (userId !== getUserId?.()) throw new SessionChangedError();
             let result;
             try {
               const { data } = await fetchResults({
@@ -102,13 +103,13 @@ export function qvResultsOptions({
               });
               result = data;
             } catch (error) {
-              if (signal.aborted || userId !== getUserId()) throw error;
-              onSessionError(error);
+              if (signal.aborted || userId !== getUserId?.()) throw error;
+              onSessionError?.(error);
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               result = { status: "unavailable" } as const;
             }
             throwIfAborted(signal);
-            if (userId !== getUserId()) throw new SessionChangedError();
+            if (userId !== getUserId?.()) throw new SessionChangedError();
             if (result.status !== "ready") {
               if (
                 audience === "participant" &&
@@ -124,7 +125,7 @@ export function qvResultsOptions({
               };
               await cache.cancelQueries(otherLanguages);
               throwIfAborted(signal);
-              if (userId !== getUserId()) throw new SessionChangedError();
+              if (userId !== getUserId?.()) throw new SessionChangedError();
               cache.setQueriesData(otherLanguages, result);
             }
             return result;

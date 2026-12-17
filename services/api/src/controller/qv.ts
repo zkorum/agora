@@ -69,6 +69,7 @@ export const qvRoutes: FastifyPluginCallbackZod<QvOptions> = (
                 displayPreferences:
                     await getDisplayContentPreferencesForConversation({
                         conversationSlugId,
+                        displayLanguageSource: "request",
                         personalizationUserId:
                             getPersonalizationUserId(deviceStatus),
                         headerDisplayLanguage:
@@ -176,11 +177,20 @@ export const qvRoutes: FastifyPluginCallbackZod<QvOptions> = (
         },
         async (request, reply) => {
             reply.header("Cache-Control", "no-store");
+            const { deviceStatus } = await auth.optionalDevice(request);
             return await fetchParticipantQvResults({
                 db,
                 ...request.body,
-                displayPreferences: (await localizedReader(request))
-                    .displayPreferences,
+                displayPreferences: {
+                    kind: "localized",
+                    ...(await getContentDisplayLanguagePreferences({
+                        personalizationUserId:
+                            getPersonalizationUserId(deviceStatus),
+                        headerDisplayLanguage:
+                            getRequestDisplayLanguage(request),
+                        displayLanguageSource: "request",
+                    })),
+                },
             });
         },
     );
@@ -204,6 +214,7 @@ export const qvRoutes: FastifyPluginCallbackZod<QvOptions> = (
                     kind: "localized",
                     ...(await getContentDisplayLanguagePreferences({
                         personalizationUserId: userId,
+                        displayLanguageSource: "request",
                         headerDisplayLanguage:
                             getRequestDisplayLanguage(request),
                     })),

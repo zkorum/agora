@@ -17,6 +17,7 @@ import {
     fetchQvResults,
 } from "../src/service/qvResults.js";
 import { requestContentTranslation } from "../src/service/contentTranslation.js";
+import { createContentTranslationAvailabilityService } from "../src/service/contentTranslationAvailability.js";
 import { manageQvResultsVisibility } from "../src/service/communityResultsVisibility.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import { refreshClosedQvLiveInputs } from "../src/service/qvLifecycle.js";
@@ -367,6 +368,9 @@ describe("QV accepted-result fallback", () => {
                 ],
             },
         }).where(eq(schema.qvInputSnapshotTable.id, snapshot.id));
+        const scope = { db, conversationSlugId: conversation.slugId };
+        expect(await fetchParticipantQvResults(scope)).toMatchObject({ hasSurvey: true });
+        expect(await fetchQvResults(scope)).not.toHaveProperty("hasSurvey");
         expect(Dto.activitySurveyReportResponse.parse(await read())).toMatchObject({
             kind: "report",
             basis: "captured",
@@ -1129,6 +1133,38 @@ describe("QV accepted-result fallback", () => {
             ]),
         });
         expect(JSON.stringify(result)).not.toContain("Newer working edit");
+        // A localized report can have a different display language from the
+        // account. Only the spoken languages affect its default variant.
+        const userId = randomUUID();
+        await db.insert(schema.userTable).values({ id: userId, username: userId.slice(0, 8) });
+        await db.insert(schema.userDisplayLanguageTable).values({ userId, languageCode: "de" });
+        const availability = createContentTranslationAvailabilityService(db);
+        const localizedItem = async () => {
+            const report = await fetchParticipantQvResults({
+                ...params,
+                displayPreferences: {
+                    kind: "localized",
+                    ...(await availability.getContentDisplayLanguagePreferences({
+                        personalizationUserId: userId,
+                        headerDisplayLanguage: "fr",
+                        displayLanguageSource: "request",
+                    })),
+                },
+            });
+            if (report.status !== "ready") throw new Error("Expected published QV results");
+            return report.items.find((row) => row.itemSlugId === frozen.itemSlugId)?.displayContent;
+        };
+        expect(await localizedItem()).toMatchObject({ mode: "translated" });
+        await db.insert(schema.userSpokenLanguagesTable).values({ userId, languageCode: "en" });
+        expect(await localizedItem()).toMatchObject({
+            mode: "original",
+            translationControl: { alternateMode: "translated" },
+        });
+        await db.update(schema.conversationTable).set({ dynamicTranslationEnabled: false })
+            .where(eq(schema.conversationTable.id, f.conversation.id));
+        expect(await localizedItem()).toMatchObject({ mode: "original", translationControl: null });
+        await db.update(schema.conversationTable).set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.conversationTable.id, f.conversation.id));
         await db
             .update(schema.qvInputItemTable)
             .set({ content: "<p>Captured document</p>" })

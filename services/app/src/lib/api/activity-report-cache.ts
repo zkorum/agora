@@ -13,12 +13,45 @@ import {
   publicGatheringResponsesKey,
 } from "./gathering-participant-read.js";
 import type { PostApiV1ProjectManagementOverviewResponse } from "./generated/types.gen.js";
+import { linkedOpinionKey } from "./linked-opinion.js";
 import { mappingLabelsKey, mappingReportKey } from "./mapping-report.js";
 import { projectManagementOverviewKey } from "./project-management-overview.js";
 import { managedGatheringResponsesKey } from "./published-gathering.js";
 import { mappingResultPreferenceKey } from "./published-mapping-setup.js";
 import { qvResultsKey } from "./published-qv.js";
 import type { VisibilityMethod } from "./results-visibility.js";
+
+// A spoken-language change can switch the default variant without changing
+// the URL locale. Keep the current list mounted while refreshing its text.
+export function refreshReaderLanguages({
+  cache,
+  userId,
+}: {
+  cache: QueryClient;
+  userId: string;
+}) {
+  return refreshLiveReportQueries({
+    cache,
+    filters: {
+      predicate: ({ meta, queryKey: [key, first, second] }) => {
+        if (
+          key === "comparison-ballot" ||
+          key === "mapping-next-opinion" ||
+          key === "mapping-opinion-page"
+        )
+          return second === userId;
+        if (key === "qv-ballot" || key === linkedOpinionKey)
+          return first === userId;
+        return (
+          meta?.privateResultsUserId === userId &&
+          (key === mappingReportKey ||
+            key === comparisonReportKey ||
+            key === qvResultsKey)
+        );
+      },
+    },
+  });
+}
 
 // Manual refresh joins existing reads, including the ballot and report observers
 // that share a query. Leave inactive tabs, other readers and drafts alone.

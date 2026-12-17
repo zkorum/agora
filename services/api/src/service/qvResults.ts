@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
@@ -39,6 +39,7 @@ import { mergePrioritizationItemContent } from "@/shared/prioritizationItemConte
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { readQvPluralResults } from "./qvPluralResults.js";
+import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 
 type QvResults = z.infer<typeof Dto.qvResultsResponse>;
 type ParticipantQvResults = z.infer<typeof Dto.participantQvResultsResponse>;
@@ -112,6 +113,14 @@ async function readQvReport({
         const conversation = conversations.at(0);
         if (conversation === undefined)
             throw httpErrors.notFound("Conversation not found");
+        const survey =
+            audience.kind !== "legacy" &&
+            (await hasConfiguredSurvey({
+                db: tx,
+                conversationId: conversation.id,
+            }))
+                ? { hasSurvey: true }
+                : {};
         if (audience.kind === "management") {
             await requireConversationCapabilityBySlug({
                 db: tx,
@@ -121,7 +130,8 @@ async function readQvReport({
             });
         } else {
             const reason = getCommunityResultsRestriction(conversation);
-            if (reason !== undefined) return { status: "restricted", reason };
+            if (reason !== undefined)
+                return { status: "restricted", reason, ...survey };
         }
         // This statement starts after any lifecycle-lock wait. Joining these
         // references into the locking SELECT could combine its older MVCC snapshot
@@ -144,6 +154,11 @@ async function readQvReport({
                     id: qvInputSnapshotTable.id,
                     capturedAt: qvInputSnapshotTable.capturedAt,
                     participantCount: qvInputSnapshotTable.participantCount,
+                    // A served close may retain questions retired from the current form.
+                    hasQuestions:
+                        sql<boolean>`${qvInputSnapshotTable.surveyReport} -> 'questions' -> 0 is not null`.mapWith(
+                            Boolean,
+                        ),
                 },
             })
             .from(conversationTable)
@@ -183,6 +198,7 @@ async function readQvReport({
         if (!conversation.isClosed)
             return {
                 status: "open",
+                ...survey,
                 generation: current.state?.generation ?? 0,
             };
         const {
@@ -206,7 +222,11 @@ async function readQvReport({
             refreshStatus !== undefined &&
             conversation.closedFinalizedAt === null
         )
-            return { status: refreshStatus, generation: state.generation };
+            return {
+                status: refreshStatus,
+                generation: state.generation,
+                ...survey,
+            };
         if (accepted === null)
             throw httpErrors.serviceUnavailable(
                 "Calculation publication unavailable",
@@ -363,6 +383,9 @@ async function readQvReport({
         let previousNetUnits: number | undefined;
         return {
             status: "ready",
+            ...(audience.kind !== "legacy" && snapshot.hasQuestions
+                ? { hasSurvey: true }
+                : survey),
             generation: state.generation,
             calculationId: accepted.id,
             ...(refreshStatus === undefined ? {} : { refreshStatus }),

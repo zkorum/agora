@@ -1888,14 +1888,21 @@ export class Dto {
         analysisView: zodAnalysisView.optional(),
         checkpointSlugId: Dto.checkpointSlugId.optional(),
     });
+    private static mappingOutcome = z.strictObject({
+        qualifiedOpinionIds: z.array(zodSlugId),
+        lowerRankedOpinionIds: z.array(zodSlugId),
+    });
     static mappingReportResponse = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("restricted"),
             reason: z.enum(["while_closed", "facilitators_only"]),
+            hasSurvey: z.literal(true).optional(),
         }),
         z.strictObject({
             kind: z.literal("report"),
             isClosed: z.boolean(),
+            hasSurvey: z.boolean(),
+            hasUnansweredOpinions: z.boolean().optional(),
             checkpoints: z.array(
                 Dto.analysisCheckpoint
                     .omit({ conversationViewSnapshotId: true })
@@ -1927,12 +1934,56 @@ export class Dto {
                 .strictObject({
                     descriptionCursor:
                         Dto.mappingReportLabelsRequest.shape.descriptionCursor,
-                    groups: Dto.analysisFrameGroups.shape.clusters,
+                    groups: z.partialRecord(
+                        zodPolisKey,
+                        Dto.analysisFrameGroup
+                            .omit({ representative: true })
+                            .extend({
+                                representativeOpinionIds: z.array(zodSlugId),
+                            }),
+                    ),
                     labels: Dto.analysisFrameGroupLabels.shape.labels,
-                    agreements: z.array(zodAnalysisOpinionItem),
-                    disagreements: z.array(zodAnalysisOpinionItem),
-                    divisive: z.array(zodAnalysisOpinionItem),
+                    outcomes: z.strictObject({
+                        approved: Dto.mappingOutcome,
+                        rejected: Dto.mappingOutcome,
+                        divisive: Dto.mappingOutcome,
+                    }),
                 })
+                .optional(),
+            // One newest-first catalogue for every tab, even when attribution
+            // omits dates. Votes require a published snapshot.
+            opinions: z
+                .array(
+                    zodAnalysisOpinionItem
+                        .pick({
+                            opinionSlugId: true,
+                            createdAt: true,
+                            updatedAt: true,
+                            username: true,
+                            isSeed: true,
+                            isEdited: true,
+                            content: true,
+                        })
+                        .extend({
+                            groupVotes: z
+                                .array(
+                                    z.strictObject({
+                                        key: zodPolisKey,
+                                        numAgrees: z.int().nonnegative(),
+                                        numDisagrees: z.int().nonnegative(),
+                                        numPasses: z.int().nonnegative(),
+                                    }),
+                                )
+                                .optional(),
+                            votes: zodAnalysisOpinionItem
+                                .pick({
+                                    numAgrees: true,
+                                    numDisagrees: true,
+                                    numPasses: true,
+                                })
+                                .optional(),
+                        }),
+                )
                 .optional(),
         }),
     ]);
@@ -6791,11 +6842,13 @@ export class Dto {
     static comparisonReportResponse = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("restricted"),
+            hasSurvey: z.boolean().optional(),
             reason: z.enum(["while_closed", "facilitators_only"]),
         }),
         z.strictObject({
             kind: z.literal("report"),
             method: z.enum(["pairwise", "bws"]),
+            hasSurvey: z.boolean().optional(),
             isClosed: z.boolean(),
             checkpoints: z.array(Dto.comparisonReportCheckpoint),
             frame: z
@@ -7034,13 +7087,23 @@ export class Dto {
         requestId: z.uuid(),
     });
     static participantQvResultsResponse = z.discriminatedUnion("status", [
-        ...Dto.qvUnavailableResults,
+        Dto.qvUnavailableResults[0].extend({
+            hasSurvey: z.boolean().optional(),
+        }),
+        Dto.qvUnavailableResults[1].extend({
+            hasSurvey: z.boolean().optional(),
+        }),
+        Dto.qvUnavailableResults[2].extend({
+            hasSurvey: z.boolean().optional(),
+        }),
         Dto.readyQvResults.extend({
+            hasSurvey: z.boolean().optional(),
             defaultPluralOptionId: z.uuid().optional(),
             pluralRankings: z.array(Dto.qvPluralRanking).optional(),
         }),
         z.strictObject({
             status: z.literal("restricted"),
+            hasSurvey: z.boolean().optional(),
             reason: z.enum(["while_closed", "facilitators_only"]),
         }),
     ]);

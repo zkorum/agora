@@ -24,7 +24,14 @@
     onselect?: (value: string | undefined) => void;
   } = $props();
   const id = $props.id();
-  const { project, activity } = $derived(observations);
+  const project = $derived(observations.project);
+  // Single-scope lists apply their own preview cap and fade. A second scope
+  // may only use the remaining slots in the same three-question preview.
+  const activity = $derived(
+    compact && project.length
+      ? observations.activity.slice(0, Math.max(0, 3 - project.length))
+      : observations.activity,
+  );
 </script>
 
 {#if !compact && onselect && groups.length > 1}

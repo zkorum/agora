@@ -63,7 +63,7 @@
     const port = scrollPort(nav);
     const sameTab = next === value;
     if (!sameTab) {
-      navigation.positions.set(`${url.pathname}:${value}`, port.scrollTop);
+      navigation.section({ url, view: value }).top = port.scrollTop;
       // Checkpoint links can have a different implicit view.
       url.searchParams.set("view", next);
       await goto(url, { state: page.state, reset: false, replace: true });
@@ -72,7 +72,7 @@
     }
 
     currentTab()?.focus({ preventScroll: true });
-    const top = navigation.positions.get(`${url.pathname}:${next}`);
+    const top = navigation.section({ url, view: next }).top;
     if (sameTab || next === defaultView || jumpToTabs || top === undefined) {
       revealAnalysisTabs(nav);
     } else {

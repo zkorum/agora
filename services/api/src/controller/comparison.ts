@@ -83,14 +83,17 @@ export const comparisonRoutes: FastifyPluginCallbackZod<ComparisonOptions> = (
     async function getConversationContentDisplayPreferences({
         request,
         conversationSlugId,
+        displayLanguageSource,
     }: {
         request: FastifyRequest;
         conversationSlugId: string;
+        displayLanguageSource?: "request" | "account";
     }) {
         return await getDisplayContentPreferencesForConversation({
             conversationSlugId,
             personalizationUserId: await auth.getOptionalReaderId(request),
             headerDisplayLanguage: getRequestDisplayLanguage(request),
+            displayLanguageSource,
         });
     }
 
@@ -116,6 +119,7 @@ export const comparisonRoutes: FastifyPluginCallbackZod<ComparisonOptions> = (
                 displayPreferences:
                     await getDisplayContentPreferencesForConversation({
                         personalizationUserId: viewer?.deviceStatus.userId,
+                        displayLanguageSource: "request",
                         headerDisplayLanguage:
                             getRequestDisplayLanguage(request),
                         conversationSlugId: request.body.conversationSlugId,
@@ -348,6 +352,7 @@ export const comparisonRoutes: FastifyPluginCallbackZod<ComparisonOptions> = (
                     await getConversationContentDisplayPreferences({
                         request,
                         conversationSlugId: request.body.conversationSlugId,
+                        displayLanguageSource: "request",
                     }),
                 audience: { kind: "participant" },
             });
@@ -371,6 +376,7 @@ export const comparisonRoutes: FastifyPluginCallbackZod<ComparisonOptions> = (
                     await getDisplayContentPreferencesForConversation({
                         conversationSlugId: request.body.conversationSlugId,
                         personalizationUserId: userId,
+                        displayLanguageSource: "request",
                         headerDisplayLanguage:
                             getRequestDisplayLanguage(request),
                     }),
