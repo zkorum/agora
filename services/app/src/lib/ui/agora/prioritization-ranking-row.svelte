@@ -14,7 +14,7 @@
   }: {
     id: string;
     rank: number | undefined;
-    content: string | undefined;
+    content: string | null | undefined;
     compact: boolean;
     children?: Snippet;
   } = $props();
@@ -43,11 +43,15 @@
       @max-[14rem]/ranking:w-full @max-[14rem]/ranking:flex-none
     "
   >
-    {#if content !== undefined}
+    {#if content === null}
+      <span class="text-statement text-ink-light italic"
+        >{m.statement_deleted()}</span
+      >
+    {:else if content !== undefined}
       <PrioritizationItemContent {content} lines={compact ? 2 : undefined} />
     {:else}
       <span class="text-sm text-ink-light">
-        {m.polis_analysis_no_observations()}
+        {m.participant_statement_unavailable()}
       </span>
     {/if}
     {@render children?.()}

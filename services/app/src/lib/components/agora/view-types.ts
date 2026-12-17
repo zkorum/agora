@@ -151,6 +151,7 @@ export interface QvAllocationEditorProps {
     change: (rows: readonly QvAllocationRow[] | undefined) => void;
     feedback: Snippet;
     itemReading: QvItemReading;
+    slotIds: readonly string[];
   };
   totalCredits?: number;
   showCreditBalance?: boolean;

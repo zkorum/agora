@@ -28,10 +28,13 @@ export const MAX_MAPPING_OPINION_EXCLUSIONS = 100;
 export type MappingOpinion = PostApiV1OpinionFetchPageResponse["items"][number];
 // A live removal replaces an already displayed row, never a server response.
 // A fresh page naturally drops these slots, including their measured heights.
-export interface OpinionNotice {
-  opinionSlugId: string;
+export interface OpinionNotice extends Pick<
+  MappingOpinion,
+  "opinionSlugId" | "createdAt" | "isEdited"
+> {
+  voting: boolean;
   height: number;
-  notice: "deleted" | "account" | "loading" | "failed" | "unavailable";
+  notice: "deleted" | "loading" | "failed" | "unavailable";
   authorUnlinked?: boolean;
   previousSourceVersion?: string;
 }

@@ -145,6 +145,7 @@
   withdrawalBlocked={live?.withdrawalBlocked}
   feedback={live?.feedback}
   itemReading={live?.itemReading}
+  slotIds={live?.slotIds}
   rows={displayRows}
   {remainingCredits}
   {totalCredits}

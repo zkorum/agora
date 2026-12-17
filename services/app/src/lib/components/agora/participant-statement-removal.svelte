@@ -56,7 +56,7 @@
   }
   function refresh() {
     const { target, conversationSlugId, expectedViewerId } = review.body;
-    if (!review.removed || failed)
+    if (target.kind === "prioritizationItem" || !review.removed || failed)
       void cache.resetQueries({
         queryKey: [
           "contribution-submissions",

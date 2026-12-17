@@ -73,6 +73,7 @@
     paging={{
       count: query.data.count,
       hasMore: query.data.hasMore,
+      refreshing: query.isRefetching,
       failed: query.isError && !query.isFetching,
       request,
     }}

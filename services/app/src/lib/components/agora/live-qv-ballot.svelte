@@ -25,6 +25,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
+  import { visibleSlots } from "$logic/agora/visible-slots.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import type { QvItemReading } from "$ui/agora/view-types.js";
@@ -77,6 +78,9 @@
   const draft = $derived(edits?.draft);
   const pending = $derived(edits?.pending);
   const key = $derived(["qv-ballot", viewerId, conversationSlugId, locale]);
+  // Keep positions only for the current ballot refresh. A missing item may
+  // have been moderated, so it has no readable document or author.
+  let previousItems = $state.raw<readonly string[]>([]);
   const query = createQuery<QvSession>(() => ({
     queryKey: key,
     enabled: admitted && !!(viewerId ? session.client : client),
@@ -84,7 +88,7 @@
     ...safeReadRetry,
     refetchOnReconnect: "always",
     refetchOnWindowFocus: true,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal, queryKey }) => {
       const reader = viewerId ? session.client : client;
       const owner = viewerId;
       const drafts = store;
@@ -98,6 +102,11 @@
         });
         throwIfAborted(signal);
         if (result.viewerId !== owner) throw new Error("Ballot owner changed");
+        const previous = cache.getQueryData<QvSession>(queryKey);
+        previousItems =
+          !analysis && previous && previous.viewerId === owner
+            ? previous.items.map((item) => item.slugId)
+            : [];
         if (result.isClosed !== closed) refresh();
         return result;
       } catch (error) {
@@ -118,6 +127,12 @@
       : undefined,
   );
   const saved = $derived(ballot?.response.saved);
+  const slotIds = $derived(
+    visibleSlots({
+      current: ballot?.items.map((item) => item.slugId) ?? [],
+      previous: previousItems,
+    }),
+  );
   const readings = $derived(
     new Map(
       ballot?.items.map(({ slugId, displayContent }) => [
@@ -134,7 +149,15 @@
     !!draft &&
       !!ballot &&
       (draft.revision !== ballot.response.revision ||
-        draft.statementSetRevision !== ballot.statementSetRevision),
+        draft.statementSetRevision !== ballot.statementSetRevision ||
+        // Moderation can hide an item without changing the locked revision.
+        draft.allocations.some(({ itemId, sourceVersion }) => {
+          const display = readings.get(itemId);
+          return (
+            display?.status !== "available" ||
+            display.sourceVersion !== sourceVersion
+          );
+        })),
   );
   const rows = $derived(
     ballot && draft && !locked && !changed
@@ -257,9 +280,6 @@
     return (
       admitted && !locked && !changed && revision === ballot?.response.revision
     );
-  }
-  function currentRevision() {
-    return ballot?.response.revision ?? 0;
   }
   async function submit(
     opener: HTMLElement,
@@ -399,22 +419,25 @@
         } else notice = m.authoring_action_failed();
         return;
       }
-      if (reply)
-        outcome = {
-          ...original,
-          viewerId: reply.loginStatus.userId,
-          response: reply.response,
-        };
       if (!checking && !owner && !(await identify())) return;
       if (!current()) return;
       const target = key;
       await cache.cancelQueries({ queryKey: target, exact: true });
       if (!current()) return;
+      const cached = cache.getQueryData<QvSession>(target);
+      // A save acknowledges votes only. Keep any newer ballot content.
+      if (reply)
+        outcome = {
+          ...(cached ?? original),
+          viewerId: reply.loginStatus.userId,
+          response: reply.response,
+          confirmedRevision: undefined,
+        };
       const latest = outcome;
       if (
         latest &&
         latest.viewerId === viewerId &&
-        latest.response.revision >= currentRevision()
+        latest.response.revision >= (cached?.response.revision ?? 0)
       )
         cache.setQueryData(target, latest);
       if (!latest) await query.refetch();
@@ -628,6 +651,7 @@
           change,
           feedback,
           itemReading,
+          slotIds,
           canWithdraw: !!epoch,
           confirmed,
           withdrawalBlocked: busy || !!pending || !admitted,

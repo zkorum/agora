@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
@@ -10,6 +10,7 @@
     getGatheringResponseFields,
     normalizeGatheringSearch,
   } from "$logic/agora/gathering-format.js";
+  import { visibleSlots } from "$logic/agora/visible-slots.js";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import ContentAuthor from "$ui/agora/content-author.svelte";
   import ContentCard from "$ui/agora/content-card.svelte";
@@ -43,6 +44,7 @@
     paging?: {
       count: number;
       hasMore: boolean;
+      refreshing: boolean;
       failed: boolean;
       request: (count: number) => Promise<void>;
     };
@@ -94,6 +96,38 @@
     paging?.hasMore && (needsAll || rows.length < pageEnd),
   );
   const cards = $derived(matchingRows.slice(page * cardsPerPage, pageEnd));
+  const refreshing = $derived(paging?.refreshing);
+  let previous = $state.raw<{
+    page: number;
+    sort: typeof sort;
+    ids: string[];
+  }>();
+  // Remember only what was on screen when this refresh began. A partial
+  // window or a changed search cannot establish that a response went away.
+  function rememberPage() {
+    if (!refreshing) return;
+    previous = untrack(() =>
+      needle || incomplete
+        ? undefined
+        : { page, sort, ids: cards.map((card) => card.id) },
+    );
+  }
+  $effect(rememberPage);
+  const slots = $derived.by(() => {
+    const current = cards.map((card) => card.id);
+    if (
+      previous?.page !== page ||
+      previous.sort !== sort ||
+      needle ||
+      paging?.hasMore
+    )
+      return current;
+    return visibleSlots({
+      current,
+      previous: previous.ids,
+      available: new Set(rows.map((row) => row.id)),
+    });
+  });
 
   let readingId = $state<string>();
   // The dialog can navigate past the current grid page. Reuse mounted cards'
@@ -118,10 +152,12 @@
     void paging.request(Math.max(pageEnd, position));
   }
   function resetPage() {
+    previous = undefined;
     requestedPage = 0;
     void paging?.request(needsAll ? Infinity : cardsPerPage);
   }
   async function goToPage(next: number) {
+    previous = undefined;
     requestedPage = next;
     void paging?.request(needsAll ? Infinity : pageEnd);
     await tick();
@@ -265,15 +301,29 @@
           ? m.participant_conversation_load_error()
           : m.participant_conversation_loading()}
       </p>
-    {:else if !rows.length}
+    {:else if !rows.length && !slots.length}
       <EmptyState
         icon="message"
         title={m.gathering_analysis_empty()}
         description={emptyDescription}
       />
     {:else}
-      {#each cards as card, index (card.id)}
-        {@render response(card, page * cardsPerPage + index + 1)}
+      {#each slots as id (id)}
+        {@const index = cards.findIndex((card) => card.id === id)}
+        {#if index >= 0}
+          {@render response(cards[index], page * cardsPerPage + index + 1)}
+        {:else}
+          <article
+            class="
+              rounded-xl border border-sky-lighter bg-sky-white p-3
+              md:p-6
+            "
+          >
+            <p role="status" class="text-statement text-ink-light italic">
+              {m.notification_contribution_unavailable()}
+            </p>
+          </article>
+        {/if}
       {:else}
         <p role="status" class="text-sm text-ink-light"
           >{m.authoring_no_matching_responses()}</p
@@ -295,6 +345,12 @@
   {total}
   onrequest={paging?.request}
   pageFailed={paging?.failed}
+  unavailable={paging &&
+  !paging.hasMore &&
+  readingId &&
+  !rows.some((row) => row.id === readingId)
+    ? m.notification_contribution_unavailable()
+    : undefined}
   bind:readingId={() => readingId, selectResponse}
   focusTarget={() =>
     opener?.isConnected ? opener : document.getElementById(listId)}

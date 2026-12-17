@@ -232,7 +232,9 @@
     variant="reader"
     headingRole="compact"
     bind:open={
-      () => reading !== undefined,
+      () =>
+        reading !== undefined ||
+        (!!readingId && !!live?.slotIds.includes(readingId)),
       (next) => {
         if (!next) readingId = undefined;
       }
@@ -267,6 +269,10 @@
       <div id={readerBodyId} tabindex="-1" class="p-1 wrap-anywhere">
         {@render readingContent?.()}
       </div>
+    {:else if readingId}
+      <p role="status" class="p-1 text-statement text-ink-light italic">
+        {m.participant_statement_unavailable()}
+      </p>
     {/if}
   </Dialog>
 {/if}

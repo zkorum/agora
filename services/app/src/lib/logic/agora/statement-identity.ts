@@ -36,7 +36,7 @@ export function submittedStatementAuthor({
 
 export type StatementIdentity =
   | SubmittedStatementIdentity
-  | { readonly kind: "deleted-account" }
+  | { readonly kind: "deleted-account"; readonly createdAt?: number }
   | { readonly kind: "redacted" }
   | {
       /** Historical linked publications retain activity-level credit only:

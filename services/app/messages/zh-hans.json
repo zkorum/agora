@@ -595,7 +595,7 @@
   "participant_seed_item": "初始陈述",
   "statement_author_guest": "访客参与者",
   "statement_author_you": "你",
-  "statement_deleted_account": "[账户已删除]",
+  "statement_deleted_account": "已删除的账户",
   "statement_deleted": "[已删除]",
   "participant_qv_votes": "票数",
   "participant_qv_credits": "积分",

@@ -208,6 +208,7 @@
   >
     <article class="mt-4">
       {#if redacted}
+        <StatementCardHeader identity={{ kind: "deleted-account" }} />
         <p class="text-statement text-ink-light italic">{opinion.text}</p>
       {:else}
         <StatementCardHeader

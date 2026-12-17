@@ -20,7 +20,7 @@
     onallocationchange,
     onread,
   }: {
-    row: QvAllocationView;
+    row: QvAllocationView | undefined;
     content: string;
     translation?: Snippet;
     actions?: Snippet;
@@ -30,7 +30,7 @@
   } = $props();
   // Changing another allocation can disable a control here, but doesn't
   // require formatting this row's vote count and credit cost again.
-  const votes = $derived(row.votes);
+  const votes = $derived(row?.votes);
   const text = $derived(prioritizationItemText(content));
 </script>
 
@@ -59,17 +59,23 @@
     "
   >
     <div class="w-full min-w-0">
-      <PrioritizationItemContent
-        ballotPreview="qv"
-        {content}
-        reader={onread && {
-          label: m.gathering_analysis_read(),
-          open: () => {
-            onread(row.id, response);
-          },
-        }}
-      />
-      {#if !reading}{@render translation?.()}{/if}
+      {#if row}
+        <PrioritizationItemContent
+          ballotPreview="qv"
+          {content}
+          reader={onread && {
+            label: m.gathering_analysis_read(),
+            open: () => {
+              onread(row.id, response);
+            },
+          }}
+        />
+        {#if !reading}{@render translation?.()}{/if}
+      {:else}
+        <p role="status" class="text-statement text-ink-light italic"
+          >{content}</p
+        >
+      {/if}
     </div>
     {#if actions}
       <div
@@ -94,12 +100,12 @@
     aria-label={`${m.participant_qv_votes()}: ${text}`}
   >
     <Button
-      disabled={row.fewerDisabled}
+      disabled={!row || row.fewerDisabled}
       variant="neutral"
       size="icon"
       aria-label={m.participant_qv_fewer({ item: text })}
       onclick={() => {
-        onallocationchange({ id: row.id, direction: "fewer" });
+        if (row) onallocationchange({ id: row.id, direction: "fewer" });
       }}><Icon name="thumbsDown" size={16} /></Button
     >
     <output
@@ -108,53 +114,58 @@
           min-w-9 text-center text-base tabular-nums
           @max-[15rem]/qv:min-w-[2ch]
         `,
-        votes > 0 && "text-green-darkest",
-        votes < 0 && "text-red-darkest",
+        votes !== undefined && votes > 0 && "text-green-darkest",
+        votes !== undefined && votes < 0 && "text-red-darkest",
       ]}
-      aria-label={m.participant_qv_votes()}>{formatExactAmount(votes)}</output
+      aria-label={m.participant_qv_votes()}
+      >{votes === undefined ? "—" : formatExactAmount(votes)}</output
     >
     <Button
-      disabled={row.moreDisabled}
+      disabled={!row || row.moreDisabled}
       variant="neutral"
       size="icon"
       aria-label={m.participant_qv_more({ item: text })}
       onclick={() => {
-        onallocationchange({ id: row.id, direction: "more" });
+        if (row) onallocationchange({ id: row.id, direction: "more" });
       }}><Icon name="thumbsUp" size={16} /></Button
     >
   </div>
-  <div
-    class="
-      flex min-w-0 flex-row-reverse items-center gap-2 justify-self-end
-      @2xl/qv:flex-col @2xl/qv:justify-self-stretch
-      compact-ballot:@max-[15rem]/qv:flex-row
-      compact-ballot:@max-[15rem]/qv:justify-self-start
-    "
-  >
+  {#if row && votes !== undefined}
     <div
       class="
-        flex size-11 shrink-0 items-end overflow-hidden rounded-[3px]
-        bg-sky-lighter
-        @2xl/qv:size-16
-        compact-ballot:size-6
+        flex min-w-0 flex-row-reverse items-center gap-2 justify-self-end
+        @2xl/qv:flex-col @2xl/qv:justify-self-stretch
+        compact-ballot:@max-[15rem]/qv:flex-row
+        compact-ballot:@max-[15rem]/qv:justify-self-start
       "
-      aria-hidden="true"
     >
+      <div
+        class="
+          flex size-11 shrink-0 items-end overflow-hidden rounded-[3px]
+          bg-sky-lighter
+          @2xl/qv:size-16
+          compact-ballot:size-6
+        "
+        aria-hidden="true"
+      >
+        <span
+          class={[
+            "block size-(--square-size) rounded-xs",
+            votes < 0 && "bg-red-base",
+            votes > 0 && "bg-green-base",
+          ]}
+          style:--square-size={`${row.squarePercent}%`}
+        ></span>
+      </div>
       <span
-        class={[
-          "block size-(--square-size) rounded-xs",
-          votes < 0 && "bg-red-base",
-          votes > 0 && "bg-green-base",
-        ]}
-        style:--square-size={`${row.squarePercent}%`}
-      ></span>
+        class="
+          min-w-0 text-end text-xs wrap-anywhere text-ink-light
+          @2xl/qv:text-center
+        "
+        >{m.authoring_credit_cost({
+          count: formatExactAmount(votes ** 2),
+        })}</span
+      >
     </div>
-    <span
-      class="
-        min-w-0 text-end text-xs wrap-anywhere text-ink-light
-        @2xl/qv:text-center
-      "
-      >{m.authoring_credit_cost({ count: formatExactAmount(votes ** 2) })}</span
-    >
-  </div>
+  {/if}
 </li>

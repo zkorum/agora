@@ -23,6 +23,7 @@
     rows,
     feedback,
     itemReading,
+    slotIds,
     blocked = false,
     withdrawalBlocked = blocked,
     remainingCredits,
@@ -36,6 +37,7 @@
     rows: readonly QvAllocationView[];
     feedback?: Snippet;
     itemReading?: QvItemReading;
+    slotIds?: readonly string[];
     blocked?: boolean;
     withdrawalBlocked?: boolean;
     remainingCredits: number;
@@ -64,6 +66,9 @@
       : formatPercent(remainingFraction),
   );
   let footerHeight = $state(0);
+  // Missing rows are presentation only: they cannot enter the draft, cost
+  // credits, or be included in a submission.
+  const byId = $derived(new Map(rows.map((row) => [row.id, row])));
   const action = $derived.by((): ParticipationFooterAction => {
     switch (mode.kind) {
       case "submitted":
@@ -135,7 +140,8 @@
           compact-ballot:gap-0
         "
       >
-        {#each rows as row (row.id)}
+        {#each slotIds ?? byId.keys() as id (id)}
+          {@const row = byId.get(id)}
           {#snippet allocation(
             content: string,
             translation?: Snippet,
@@ -147,12 +153,14 @@
               {translation}
               {actions}
               {onread}
-              reading={readingId === row.id}
+              reading={readingId === id}
               {onallocationchange}
             />
           {/snippet}
-          {#if itemReading}
-            {@render itemReading(row.id, allocation)}
+          {#if !row}
+            {@render allocation(m.participant_statement_unavailable())}
+          {:else if itemReading}
+            {@render itemReading(id, allocation)}
           {:else}
             {@render allocation(row.content)}
           {/if}

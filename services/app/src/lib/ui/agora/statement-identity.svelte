@@ -29,9 +29,14 @@
     {compactBallot}
   />
 {:else if identity.kind === "deleted-account"}
-  <span class="text-sm text-ink-light italic"
-    >{m.statement_deleted_account()}</span
-  >
+  <ContentAuthorByline
+    author={{
+      name: m.statement_deleted_account(),
+      timestamp: identity.createdAt,
+    }}
+    deletedAccount
+    {compactBallot}
+  />
 {:else if identity.kind !== "redacted" && identity.credit}
   <ContentAuthorByline
     author={{

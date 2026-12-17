@@ -4,6 +4,7 @@
     type InfiniteData,
   } from "@tanstack/svelte-query";
   import type { Snippet } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
@@ -171,6 +172,26 @@
         : [],
     ),
   );
+  // The confirmation can outlive the row's removal by a realtime refresh.
+  // Remember only positions, scoped to this visit to the author's list.
+  const removals = $derived({
+    viewerId,
+    conversationSlugId,
+    view,
+    active,
+    locale,
+    positions: new SvelteMap<string, number>(),
+  });
+  const displayed = $derived.by(() => {
+    const ids = [...cards.keys()];
+    if (unavailable || !removals.positions.size) return ids;
+    const result = ids.filter((slug) => !removals.positions.has(slug));
+    for (const [slug, index] of [...removals.positions].sort(
+      ([, a], [, b]) => a - b,
+    ))
+      result.splice(index, 0, slug);
+    return result;
+  });
   export function opinion(slug: string) {
     const card = cards.get(slug);
     return card?.kind === "opinion" && !("notice" in card.opinion)
@@ -209,8 +230,15 @@
       />
     {/key}
   {/if}
-  {#each cards as [slug, card] (slug)}
-    {#if card.kind === "opinion" && statement}
+  {#each displayed as slug, index (slug)}
+    {@const card = removals.positions.has(slug) ? undefined : cards.get(slug)}
+    {#if !card}
+      <article class="rounded-xl border border-sky-lighter bg-sky-white p-4">
+        <p role="status" class="text-statement text-ink-light italic"
+          >{m.statement_deleted()}</p
+        >
+      </article>
+    {:else if card.kind === "opinion" && statement}
       {@render statement(card.opinion)}
     {:else if card.kind !== "opinion" && (card.kind !== "submission" || card.receipt.status === "rejected")}
       <article
@@ -252,6 +280,7 @@
             />
             <PrioritizationItemContent content={card.content} lines={10} />
             {#if card.canDelete && viewerId}
+              {@const positions = removals.positions}
               <StatementRemovalButton
                 body={{
                   conversationSlugId,
@@ -263,6 +292,7 @@
                   },
                 }}
                 content={card.content}
+                removed={() => positions.set(slug, index)}
               />
             {/if}
           {:else if fields}
@@ -294,7 +324,7 @@
     >
   {:else if query.isPending}
     <ActivitySkeleton view={statement ? "statements" : "responses"} />
-  {:else if !cards.size}
+  {:else if !displayed.length}
     <p role="status"
       >{view === "mine"
         ? m.polis_filter_empty_my_opinions()

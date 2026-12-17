@@ -40,6 +40,7 @@
   import PrioritizationHelp from "./prioritization-help.svelte";
   import QvAnalysisInputSelection from "./qv-analysis-input-selection.svelte";
   import QvPluralResultSources from "./qv-plural-result-sources.svelte";
+  import { qvResultDisplay } from "./ranking-content.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
 
   let {
@@ -509,7 +510,7 @@
             itemSlugId={item.itemSlugId}
             id={`${uid}-community-${item.itemSlugId}`}
             rank={item.rank}
-            displayContent={raw?.displayContent}
+            displayContent={qvResultDisplay(raw?.displayContent)}
             sourceVersion={raw?.sourceVersion}
             {compact}
           >

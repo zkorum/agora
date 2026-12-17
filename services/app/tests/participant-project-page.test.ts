@@ -1067,8 +1067,7 @@ test("live edits and deletion keep the same Mapping turn until Next", async ({
   await expect(
     page.getByText(en.polis_analysis_edited, { exact: true }),
   ).toBeVisible();
-  const choice = page.getByRole("radio").first();
-  await choice.focus();
+  await page.getByRole("radio").first().focus();
   for (const stream of projectApi.streams.keys())
     stream.write(
       `event: opinion_redacted\ndata: ${JSON.stringify({
@@ -1081,7 +1080,18 @@ test("live edits and deletion keep the same Mapping turn until Next", async ({
     page.getByText(en.statement_deleted, { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(edited.opinion)).toHaveCount(0);
-  await expect(choice).toHaveCount(0);
+  await expect(page.getByText(edited.username, { exact: true })).toHaveCount(0);
+  const header = page
+    .locator("header")
+    .filter({ hasText: en.statement_deleted_account });
+  await expect(header.locator("time")).toHaveAttribute(
+    "datetime",
+    edited.createdAt,
+  );
+  await expect(header.getByText(en.polis_analysis_edited)).toBeVisible();
+  await expect(
+    page.getByRole("radio", { disabled: true, checked: false }),
+  ).toHaveCount(3);
   await page
     .getByRole("button", { name: en.authoring_next, exact: true })
     .click();
@@ -1269,6 +1279,7 @@ test("a burst of new statements waits for the reader and an account removal leav
     page.getByText(en.statement_deleted, { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(trees.opinion)).toHaveCount(0);
+  await expect(page.getByRole("radio", { disabled: true })).toHaveCount(3);
   const show = page.getByRole("button", { name: en.polis_new_opinions });
   await expect(show).toBeVisible();
   await page.evaluate(() =>
@@ -2224,6 +2235,97 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
   ).toBeDisabled();
 });
 
+test("QV keeps unavailable ballot slots separate from erased results and their tallies", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "qv";
+  const ballot: PostApiV1ConversationParticipantQvReadResponse = {
+    linkedGathering: false,
+    isClosed: false,
+    statementSetRevision: 0,
+    allowOpposition: true,
+    items: ["Trees", "Buses", "Schools"].map((content, index) => ({
+      slugId: `item${String(index)}`,
+      displayContent: {
+        status: "available",
+        mode: "original",
+        sourceVersion: firstVersion,
+        content: { content: `<p>${content}</p>` },
+        translationControl: null,
+      },
+    })),
+    response: { revision: 0 },
+  };
+  await page.route("**/participant/qv/read", (route) =>
+    route.fulfill({ json: ballot }),
+  );
+  await page.route("**/participant/qv/results", (route) =>
+    route.fulfill({
+      json: {
+        status: "ready",
+        generation: 1,
+        calculationId: firstVersion,
+        capturedAt: "2026-01-08T12:00:00.000Z",
+        participantCount: 3,
+        items: [
+          {
+            itemSlugId: "item1",
+            rank: 1,
+            sourceVersion: firstVersion,
+            displayContent: {
+              status: "available",
+              mode: "original",
+              sourceVersion: firstVersion,
+              content: { content: "" },
+              translationControl: null,
+            },
+            supportUnits: 5,
+            oppositionUnits: 1,
+            netUnits: 4,
+            supportingParticipantCount: 2,
+            opposingParticipantCount: 1,
+          },
+        ],
+      } satisfies PostApiV1ConversationParticipantQvResultsResponse,
+    }),
+  );
+  await page.goto("/conversation/activity");
+  const rows = page
+    .getByRole("region", { name: en.draft_preview_qv })
+    .getByRole("listitem");
+  await expect(rows.nth(1)).toContainText("Buses");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const increase = rows.getByRole("button", { name: /Increase votes/ });
+  await increase.first().click();
+  await increase.nth(1).click();
+  ballot.items.splice(1, 1);
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_qv_stats_updated\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        qvStatsRevision: 1,
+        participantCount: 3,
+      })}\n\n`,
+    );
+  await expect(rows.nth(1)).toContainText(en.participant_statement_unavailable);
+  await expect(rows.nth(1).getByRole("button", { disabled: true })).toHaveCount(
+    2,
+  );
+  await expect(rows.nth(2)).toContainText("Schools");
+  const submit = page.getByRole("button", { name: en.participant_qv_submit });
+  await expect(submit).toBeDisabled();
+  await page.getByRole("button", { name: en.participant_qv_review }).click();
+  await expect(submit).toBeEnabled();
+  projectApi.conversationClosed = ballot.isClosed = true;
+  await page.goto("/conversation/activity?tab=analysis&view=ranking");
+  const deleted = page
+    .getByRole("listitem")
+    .filter({ hasText: en.statement_deleted });
+  await expect(deleted).toContainText("+4");
+  await expect(deleted.locator("time, img, button")).toHaveCount(0);
+});
+
 test("the open activity rereads its current settings after close and after a missed reopen", async ({
   page,
   projectApi,
@@ -2353,6 +2455,108 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     });
     return writes;
   }
+
+  test(`${comparisonMethod} keeps a choice removed during vote confirmation disabled until Next`, async ({
+    page,
+    projectApi,
+  }) => {
+    const initial = { ...comparisonBallot([]), next: earlier.set };
+    const writes = await prepareOpenComparisons({ page, projectApi, initial });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await expect(page.getByText("Trees", { exact: true })).toBeVisible();
+    await page.route("**/participant/comparisons/read", (route) =>
+      route.fulfill({
+        json: {
+          ...initial,
+          operationConfirmed: true,
+          answerCount: 1,
+          revision: "d".repeat(64),
+          items: initial.items.slice(1),
+          next: later.set,
+        },
+      }),
+    );
+    await page
+      .getByRole("radio", {
+        name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
+      })
+      .click();
+    if (comparisonMethod === "bws")
+      await page.getByRole("radio", { name: /Least: Buses/ }).click();
+    await expect(
+      page.getByText(en.participant_statement_unavailable),
+    ).toBeVisible();
+    await expect(page.getByText("Trees", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Buses", { exact: true })).toBeVisible();
+    await expect(page.getByRole("radio", { disabled: true })).toHaveCount(
+      comparisonMethod === "pairwise" ? 2 : 6,
+    );
+    await page
+      .getByRole("button", { name: en.authoring_next, exact: true })
+      .click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    await expect(page.getByRole("radio").first()).toBeEnabled();
+    expect(writes).toHaveLength(1);
+  });
+
+  test(`${comparisonMethod} keeps the original date in details when deletion is confirmed after a live refresh`, async ({
+    page,
+    projectApi,
+  }) => {
+    const initial = {
+      ...comparisonBallot([earlier]),
+      next: ["item0", "item2"],
+    };
+    const createdAt = "2026-01-08T12:00:00.000Z";
+    initial.items[0].identity = {
+      kind: "submitted",
+      participant: { username: "river" },
+      createdAt,
+    };
+    initial.items[0].mine = true;
+    await prepareOpenComparisons({ page, projectApi, initial });
+    await page.route("**/participant/statement/remove", async (route) => {
+      initial.items.shift();
+      initial.history = [];
+      initial.answerCount = 0;
+      initial.next = later.set;
+      initial.revision = "d".repeat(64);
+      const read = page.waitForResponse("**/participant/comparisons/read");
+      for (const stream of projectApi.streams.keys())
+        stream.write(
+          `event: comparison_items_updated\ndata: ${JSON.stringify({ conversationSlugId: "activity", timestamp: Date.now() })}\n\n`,
+        );
+      await read;
+      await route.fulfill({ json: { deleted: true } });
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await expect.poll(() => projectApi.streams.size).toBe(1);
+    const details = page.getByRole("button", { name: en.common_view_details });
+    await details.first().click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: en.abuse_actions })
+      .click();
+    await page
+      .getByRole("menuitem", { name: en.authoring_delete_statement })
+      .click();
+    await page
+      .getByRole("button", { name: en.authoring_delete_statement, exact: true })
+      .click();
+    await expect(
+      page.getByText(en.statement_deleted, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Trees", { exact: true })).toHaveCount(0);
+    await details.first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(en.statement_deleted_account)).toBeVisible();
+    await expect(dialog.locator("time")).toHaveAttribute("datetime", createdAt);
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: en.authoring_next, exact: true })
+      .click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+  });
 
   test(`${comparisonMethod} allows a quick correction even if the first answer has already saved`, async ({
     page,
@@ -2707,11 +2911,24 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
           ],
           frame: {
             checkpointSlugId: historical ? checkpointSlugId : undefined,
-            ranking: [],
+            ranking: historical
+              ? [
+                  {
+                    itemSlugId: "removed",
+                    avgRank: 1,
+                    score: 0.75,
+                    participantCount: participants,
+                    lifecycleStatus: "active",
+                    isDeleted: true,
+                    displayContent: null,
+                    externalUrl: null,
+                  },
+                ]
+              : [],
             counts: {
               participantCount: participants,
               totalParticipantCount: participants,
-              itemCount: 0,
+              itemCount: historical ? 1 : 0,
               comparisonCount: 0,
               totalComparisonCount: 0,
             },
@@ -2730,6 +2947,11 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await retry.press("Enter");
   const count = page.getByRole("button", { name: "Participants: 2" });
   await expect(count).toBeVisible();
+  const deleted = page
+    .getByRole("listitem")
+    .filter({ hasText: en.statement_deleted });
+  await expect(deleted).toContainText("75 / 100");
+  await expect(deleted.getByText(en.statement_deleted_account)).toHaveCount(0);
   await expect(
     page.getByText(en.polis_controls_start, { exact: true }),
   ).toBeVisible();
@@ -3473,6 +3695,7 @@ test("Gathering refreshes only the requested window and searches all translated 
   );
   const cursors: (number | undefined)[] = [];
   let generation = 1;
+  const ids = Array.from({ length: 101 }, (_, index) => 101 - index);
   const delayed = Promise.withResolvers<undefined>();
   await page.route("**/api/v1/gathering/responses/list", async (route) => {
     const { beforeResponseId } = z
@@ -3483,13 +3706,11 @@ test("Gathering refreshes only the requested window and searches all translated 
     if (beforeResponseId && generation === 1) await delayed.promise;
     await route.fulfill({
       json: {
-        accessibleCount: 101,
-        participantResponseCount: 101,
-        nextCursor: beforeResponseId ? undefined : 2,
-        responses: Array.from(
-          { length: beforeResponseId ? 1 : 100 },
-          (_, i) => {
-            const id = beforeResponseId ? 1 : 101 - i;
+        accessibleCount: ids.length,
+        participantResponseCount: ids.length,
+        nextCursor: beforeResponseId || ids.length <= 100 ? undefined : 2,
+        responses: (beforeResponseId ? ids.slice(100) : ids.slice(0, 100)).map(
+          (id) => {
             const value =
               id === 1
                 ? `Edited tail ${current}`
@@ -3578,6 +3799,20 @@ test("Gathering refreshes only the requested window and searches all translated 
   for (let i = 0; i < 5; i++)
     await reader.getByRole("button", { name: en.authoring_next }).click();
   await expect(reader.getByText("Edited tail 4")).toBeVisible();
+  // Remove the open response and another on the page behind the reader.
+  ids.pop();
+  ids.splice(ids.indexOf(20), 1);
+  generation++;
+  wake();
+  await expect(
+    reader.getByText(en.notification_contribution_unavailable),
+  ).toBeVisible();
+  await expect(reader.getByText("Edited tail 4")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(list.getByRole("article").nth(9)).toContainText(
+    en.notification_contribution_unavailable,
+  );
+  await expect(list.getByRole("article").nth(10)).toContainText("Idea 19 v5");
 });
 
 test("Gathering waits for a confirmed signed-out session before showing no personal response", async ({

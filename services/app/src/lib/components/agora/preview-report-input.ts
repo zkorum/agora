@@ -17,6 +17,7 @@ import {
   mappingFramePresentation,
 } from "./mapping-report-presentation.js";
 import type { ParticipantCounts } from "./participant-count-details.js";
+import { qvResultDisplay, rankingContent } from "./ranking-content.js";
 
 // The child only needs keyed presentation rows. In particular it must not
 // receive opaque report cursors, internal calculation IDs or source pins.
@@ -82,10 +83,7 @@ function comparisonFrame(report: Pick<ComparisonReport, "frame">) {
           id: String(index),
           avgRank,
           score,
-          content:
-            displayContent?.status === "available"
-              ? displayContent.content.content
-              : undefined,
+          content: rankingContent(displayContent),
         }),
       ),
     }
@@ -177,10 +175,7 @@ export function previewVotingReportInput(
       netUnits,
       supportUnits,
       oppositionUnits,
-      content:
-        displayContent.status === "available"
-          ? displayContent.content.content
-          : undefined,
+      content: rankingContent(qvResultDisplay(displayContent)),
     }),
   );
   const itemIds = new Map(

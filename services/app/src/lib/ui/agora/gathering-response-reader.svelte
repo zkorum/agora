@@ -13,6 +13,7 @@
     total = rows.length,
     onrequest,
     pageFailed,
+    unavailable,
     readingId = $bindable(),
     description,
     focusTarget,
@@ -22,6 +23,7 @@
     total?: number;
     onrequest?: (count: number) => Promise<void>;
     pageFailed?: boolean;
+    unavailable?: string;
     readingId: string | undefined;
     description?: string;
     focusTarget: () => HTMLElement | null | undefined;
@@ -70,7 +72,7 @@
   variant="reader"
   bind:contentRef={reader}
   bind:open={
-    () => selected !== undefined,
+    () => selected !== undefined || (readingId !== undefined && !!unavailable),
     (open: boolean) => {
       if (!open) readingId = undefined;
     }
@@ -121,5 +123,9 @@
         <p role="status">{m.participant_conversation_load_error()}</p>
       {/if}
     </div>
+  {:else if unavailable}
+    <p role="status" class="p-1 text-statement text-ink-light italic">
+      {unavailable}
+    </p>
   {/if}
 </Dialog>

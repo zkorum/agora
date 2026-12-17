@@ -28,6 +28,7 @@
     isCompleteSelection,
   } from "$logic/agora/comparison-turn.js";
   import { isEmbedRoute } from "$logic/agora/participant-paths.js";
+  import { encodePlainText } from "$logic/agora/prioritization-item.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
@@ -111,7 +112,7 @@
       session.identityStatus === "ready" &&
       !!client &&
       (!viewerId || !!session.client),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<ComparisonBallot> => {
       const reader = viewerId ? session.client : client;
       if (!reader) throw new Error("Missing reader");
       const previous = cache.getQueryData<ComparisonBallot>(key);
@@ -122,6 +123,7 @@
         signal,
       });
       throwIfAborted(signal);
+      const present = reconcileCatalog(fresh);
       // The signed read can finish before the onboarding dialog closes. Keep
       // the public offer in place so the original focus target stays mounted.
       if (
@@ -133,7 +135,8 @@
         return { ...fresh, next: [...edit.task.set] };
       // Routing shuffles candidates. A report wakeup must not rearrange the
       // choices under someone's pointer when their ballot is unchanged.
-      return previous?.revision === fresh.revision
+      return previous?.revision === fresh.revision &&
+        previous.next.every(present)
         ? { ...fresh, next: previous.next }
         : fresh;
     },
@@ -163,6 +166,7 @@
       conversationSlugId,
       method: "comparisons",
       onComparisonItems: () => {
+        rememberTurn();
         void cache.resetQueries({
           queryKey: ["contribution-submissions", viewerId, conversationSlugId],
         });
@@ -233,6 +237,63 @@
     saved?: BwsSelection;
     withdrawn?: true;
   }
+  interface DeletedItem {
+    id: string;
+    createdAt?: number;
+  }
+  interface RememberedTurn extends Pick<Task, "id" | "position" | "set"> {
+    deleted: DeletedItem[];
+  }
+  const turnScope = $derived.by(() => {
+    if (!active || mode !== "voting") return;
+    const scope = $state<{
+      viewerId: string | undefined;
+      conversationSlugId: string;
+      turn?: RememberedTurn;
+    }>({ viewerId, conversationSlugId });
+    return scope;
+  });
+  let catalogVersion = 0;
+  // Both reconnects and vote confirmations can reveal a removal before the event.
+  function reconcileCatalog(fresh: ComparisonBallot) {
+    const present = (id: string) =>
+      fresh.items.some((item) => item.slugId === id);
+    if (turnScope?.turn) {
+      if (turnScope.turn.set.every(present)) turnScope.turn = undefined;
+    } else if (task && !task.set.every(present)) rememberTurn();
+    if (edit && !edit.task.set.every(present)) edit = undefined;
+    return present;
+  }
+  function rememberTurn(deleted?: DeletedItem) {
+    catalogVersion++;
+    if (!turnScope) return;
+    // The event identifies only the activity. Never carry wording, credit or
+    // selections across the reset. A second event can arrive during the read.
+    if (task && !turnScope.turn)
+      turnScope.turn = {
+        id: "unavailable",
+        position: task.position,
+        set: [...task.set],
+        deleted: [],
+      };
+    if (deleted && turnScope.turn?.set.includes(deleted.id))
+      turnScope.turn.deleted.push(deleted);
+  }
+  function removalConfirmed(item: DeletedItem) {
+    const scope = turnScope;
+    return () => {
+      // The stream may already have replaced the item with an unavailable slot.
+      if (!lifetime.signal.aborted && scope === turnScope) rememberTurn(item);
+    };
+  }
+  const unavailableTurn = $derived(
+    ballot &&
+      turnScope?.turn?.set.some(
+        (id) => !ballot.items.some((item) => item.slugId === id),
+      )
+      ? turnScope.turn
+      : undefined,
+  );
   interface ComparisonWithdrawal {
     kind: "comparison";
     position: number;
@@ -321,10 +382,22 @@
       const i = list.findIndex((task) => task.position === draft.task.position);
       if (i >= 0) list[i] = draft.task;
     }
+    if (unavailableTurn) {
+      // Removing a candidate can also compact earlier answers. Never place
+      // the disabled turn after the new unanswered task.
+      const index = list.findIndex(
+        (item) =>
+          (!item.saved && !item.withdrawn) ||
+          item.position >= unavailableTurn.position,
+      );
+      list.splice(index < 0 ? list.length : index, 0, unavailableTurn);
+    }
     return list;
   });
   const position = $derived(
-    Math.min(cursor ?? ballot?.history.length ?? 0, tasks.length),
+    unavailableTurn
+      ? tasks.indexOf(unavailableTurn)
+      : Math.min(cursor ?? ballot?.history.length ?? 0, tasks.length),
   );
   const task = $derived(tasks.at(position));
   const editing = $derived(draft && task === draft.task ? draft : undefined);
@@ -333,7 +406,7 @@
   interface Candidate {
     id: string;
     content: string;
-    translation: Snippet;
+    translation?: Snippet;
   }
   const prompt = $derived(
     pairwise
@@ -355,6 +428,7 @@
   );
   const disabled = $derived(
     closed ||
+      !!unavailableTurn ||
       session.identityStatus !== "ready" ||
       !entry ||
       !session.client ||
@@ -404,7 +478,9 @@
   function move(next: number) {
     if (draft) draft.waiting = false;
     if (editing && next > position) edit = undefined;
-    cursor = next;
+    // Removing the temporary turn shifts the refreshed turn into this index.
+    cursor = unavailableTurn && next > position ? position : next;
+    if (turnScope) turnScope.turn = undefined;
   }
   function retryChoice(local: Edit) {
     if (!confirmation || proposed || local !== editing) return;
@@ -418,6 +494,7 @@
     void send(local);
   }
   function beforeNext({ automatic }: { automatic: boolean }) {
+    if (unavailableTurn) return !automatic;
     if (!editing) return !!task?.saved || !!task?.withdrawn;
     if (!isCompleteSelection(selection) || proposed) return false;
     if (editing.phase === "interrupted") {
@@ -578,7 +655,8 @@
           return;
         }
       }
-      const result = await reconcileBallot({
+      const version = catalogVersion;
+      let result = await reconcileBallot({
         client: signed,
         conversationSlugId,
         locale,
@@ -603,13 +681,22 @@
         onError: session.reportSessionError,
       });
       if (!current()) return;
+      if (result && version !== catalogVersion) {
+        // A pre-reset outcome must not overwrite the refreshed catalog.
+        const fresh = await query.refetch();
+        if (!current()) return;
+        result = fresh.isSuccess ? fresh.data : undefined;
+      } else if (result) {
+        await cache.cancelQueries({ queryKey: key });
+        if (!current()) return;
+        reconcileCatalog(result);
+        cache.setQueryData(key, result);
+        if (!current()) return;
+      }
       if (!result) {
         local.phase = "unconfirmed";
         return;
       }
-      await cache.cancelQueries({ queryKey: key });
-      if (!current()) return;
-      cache.setQueryData(key, result);
       const saved = result.history.find(
         (row) => row.position === change.position,
       )?.answer;
@@ -617,10 +704,7 @@
         result.answerCount !== change.position + (change.answer ? 1 : 0) ||
         (change.answer &&
           (saved?.best !== change.answer.best ||
-            saved.worst !== change.answer.worst)) ||
-        !local.task.set.every((id) =>
-          result.items.some((item) => item.slugId === id),
-        )
+            saved.worst !== change.answer.worst))
       ) {
         edit = undefined;
         cursor = undefined;
@@ -778,7 +862,17 @@
           {@const view = ballot}
           {#snippet detailsHeader(id: string, displayedText: string)}
             {@const source = view.items.find((item) => item.slugId === id)}
-            {#if source?.displayContent.status === "available"}
+            {@const deleted = unavailableTurn?.deleted.find(
+              (item) => item.id === id,
+            )}
+            {#if deleted}
+              <StatementCardHeader
+                identity={{
+                  kind: "deleted-account",
+                  createdAt: deleted.createdAt,
+                }}
+              />
+            {:else if source?.displayContent.status === "available"}
               {@const content = source.displayContent.content.content}
               {@const sourceVersion = source.displayContent.sourceVersion}
               {@const owner = source.mine ? viewerId : undefined}
@@ -809,6 +903,13 @@
                               },
                               content,
                               trigger,
+                              removed: removalConfirmed({
+                                id,
+                                createdAt:
+                                  source.identity.kind === "redacted"
+                                    ? undefined
+                                    : Date.parse(source.identity.createdAt),
+                              }),
                             });
                           }
                         : undefined}
@@ -828,21 +929,25 @@
             <OneAtATime
               statements={tasks}
               bind:requestedPosition={() => position, move}
-              paused={paused || !!proposed}
+              paused={paused || !!proposed || !!unavailableTurn}
               comparison={{
                 method: view.comparisonMethod,
                 prompt,
                 help,
-                instruction: closed
-                  ? m.participant_comparison_review_hint()
-                  : pairwise
-                    ? m.participant_comparison_pairwise_advance()
-                    : m.participant_comparison_bws_advance(),
+                instruction: unavailableTurn
+                  ? m.participant_comparison_changed()
+                  : closed
+                    ? m.participant_comparison_review_hint()
+                    : pairwise
+                      ? m.participant_comparison_pairwise_advance()
+                      : m.participant_comparison_bws_advance(),
                 progressPercent: view.progress,
                 advanceMs: comparisonTiming.advanceMs,
                 beforeNext,
                 forwardDisabled:
-                  (!task?.withdrawn && !isCompleteSelection(selection)) ||
+                  (!unavailableTurn &&
+                    !task?.withdrawn &&
+                    !isCompleteSelection(selection)) ||
                   busy ||
                   !!proposed ||
                   editing?.phase === "unconfirmed" ||
@@ -877,8 +982,8 @@
                      group, linked reader and report all use the same variant. -->
                 {#snippet choices(candidates: Candidate[])}
                   {@const source = sources[candidates.length]}
-                  {#if source?.displayContent.status === "available"}
-                    {@const id = source.slugId}
+                  {@const id = current.set[candidates.length]}
+                  {#if id && source?.displayContent.status === "available"}
                     <ContributionTranslation
                       {locale}
                       enabled={active && source.identity.kind !== "redacted"}
@@ -910,6 +1015,16 @@
                         ])}
                       {/snippet}
                     </ContributionTranslation>
+                  {:else if unavailableTurn && id}
+                    {@const message = source
+                      ? m.participant_statement_load_error()
+                      : unavailableTurn.deleted.some((item) => item.id === id)
+                        ? m.statement_deleted()
+                        : m.participant_statement_unavailable()}
+                    {@render choices([
+                      ...candidates,
+                      { id, content: `<em>${encodePlainText(message)}</em>` },
+                    ])}
                   {:else if candidates.length === current.set.length}
                     {#snippet header(id: string)}
                       {@const candidate = candidates.find(
@@ -938,14 +1053,20 @@
                     />
                   {/if}
                 {/snippet}
-                {#if sources.some((item) => item?.displayContent.status !== "available")}
+                {@const needsRetry = sources.some((item) =>
+                  item
+                    ? item.displayContent.status !== "available"
+                    : !unavailableTurn,
+                )}
+                {#if needsRetry}
                   <Button
                     variant="neutral"
                     loading={query.isFetching}
                     onclick={() => void query.refetch()}
                     >{m.auth_retry()}</Button
                   >
-                {:else}
+                {/if}
+                {#if !needsRetry || unavailableTurn !== undefined}
                   {@render choices([])}
                 {/if}
               {/snippet}

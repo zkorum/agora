@@ -562,28 +562,21 @@
         const action = affected.get(slug);
         if (!action) return slot;
         if (action === "unlink_author") return unlinkOpinionAuthor(slot);
-        if (
-          "notice" in slot &&
-          (slot.notice === "account" ||
-            (slot.notice === "deleted" && action !== "hide_account"))
-        )
-          return slot;
+        if ("notice" in slot && slot.notice === "deleted") return slot;
         if (action === "edit") reload.add(slug);
+        const notice = action === "edit" ? "loading" : "deleted";
+        const height = heights.get(slug) ?? 0;
+        if ("notice" in slot)
+          return { ...slot, notice, height: slot.height || height };
         return {
           opinionSlugId: slug,
-          height: heights.get(slug) ?? 0,
-          authorUnlinked:
-            "notice" in slot ? slot.authorUnlinked : !slot.username,
-          previousSourceVersion:
-            "notice" in slot
-              ? slot.previousSourceVersion
-              : slot.displayContent.sourceVersion,
-          notice:
-            action === "edit"
-              ? "loading"
-              : action === "hide_account"
-                ? "account"
-                : "deleted",
+          createdAt: slot.createdAt,
+          isEdited: slot.isEdited,
+          voting: slot.moderation.status === "unmoderated",
+          height,
+          authorUnlinked: !slot.username,
+          previousSourceVersion: slot.displayContent.sourceVersion,
+          notice,
         };
       },
     });
@@ -1258,8 +1251,9 @@
     if (first) document.getElementById(cardId(first))?.focus();
     else if (!opener.isConnected) heading()?.focus();
   }
-  function identity(item: MappingOpinion): StatementIdentity {
-    if (!item.username) return { kind: "deleted-account" };
+  function identity(item: OpinionSlot): StatementIdentity {
+    if ("notice" in item || !item.username)
+      return { kind: "deleted-account", createdAt: Date.parse(item.createdAt) };
     if (item.isSeed) return { kind: "seed" };
     return {
       kind: "submitted",
@@ -1344,15 +1338,49 @@
     "
   >
     {#if "notice" in slot}
+      {@const deleted = slot.notice === "deleted"}
       <div
-        class="
-          grid min-h-(--slot-height) content-center justify-items-start gap-2
-          rounded-xl border border-sky-lighter bg-sky-white p-4 text-ink-light
-        "
+        class={[
+          "grid min-h-(--slot-height)",
+          !deleted &&
+            `
+              content-center justify-items-start gap-2 rounded-xl border
+              border-sky-lighter bg-sky-white p-4 text-ink-light
+            `,
+        ]}
         style:--slot-height={`${slot.height}px`}
-        role="status"
+        role={deleted ? undefined : "status"}
       >
-        {#if slot.notice === "loading"}
+        {#if deleted}
+          <StatementCard
+            identity={identity(slot)}
+            edited={slot.isEdited}
+            compactBallot={slot.voting}
+          >
+            <p
+              id={contentId}
+              role="status"
+              class={[
+                "wrap-anywhere text-ink-light italic",
+                slot.voting
+                  ? `
+                    mb-4 text-statement-vote
+                    compact-ballot:mb-2 compact-ballot:text-base/snug
+                  `
+                  : "text-statement",
+              ]}>{m.statement_deleted()}</p
+            >
+            {#if slot.voting}
+              <OpinionVoteControls
+                label={m.authoring_statement()}
+                labelledby={contentId}
+                selected={undefined}
+                onvote={undefined}
+                disabled
+              />
+            {/if}
+          </StatementCard>
+        {:else if slot.notice === "loading"}
           <span>{m.polis_analysis_edited()}</span>
         {:else if slot.notice === "failed"}
           <p>{m.participant_statement_load_error()}</p>
@@ -1363,13 +1391,8 @@
               edit(slug);
             }}>{m.auth_retry()}</Button
           >
-        {:else if slot.notice === "unavailable"}
-          <p>{m.participant_statement_unavailable()}</p>
         {:else}
-          {#if slot.notice === "account"}
-            <span class="text-sm italic">{m.statement_deleted_account()}</span>
-          {/if}
-          <p>{m.statement_deleted()}</p>
+          <p>{m.participant_statement_unavailable()}</p>
         {/if}
       </div>
     {:else}

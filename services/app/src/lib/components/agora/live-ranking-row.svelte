@@ -6,6 +6,7 @@
   import PrioritizationRankingRow from "$ui/agora/prioritization-ranking-row.svelte";
 
   import ContributionTranslation from "./contribution-translation.svelte";
+  import { rankingContent } from "./ranking-content.js";
 
   let {
     scope,
@@ -31,9 +32,10 @@
     compact: boolean;
     children?: Snippet;
   } = $props();
+  const content = $derived(rankingContent(displayContent));
 </script>
 
-{#if scope.audience === "participant" && displayContent?.status === "available" && (sourceVersion === undefined || sourceVersion === displayContent.sourceVersion)}
+{#if scope.audience === "participant" && content && displayContent?.status === "available" && (sourceVersion === undefined || sourceVersion === displayContent.sourceVersion)}
   <ContributionTranslation
     locale={scope.locale}
     subject={{
@@ -44,21 +46,13 @@
     }}
     {displayContent}
   >
-    {#snippet text(content: string, control: Snippet)}
-      <PrioritizationRankingRow {id} {rank} {content} {compact}>
+    {#snippet text(translated: string, control: Snippet)}
+      <PrioritizationRankingRow {id} {rank} content={translated} {compact}>
         {@render control()}
         {@render children?.()}
       </PrioritizationRankingRow>
     {/snippet}
   </ContributionTranslation>
 {:else}
-  <PrioritizationRankingRow
-    {id}
-    {rank}
-    content={displayContent?.status === "available"
-      ? displayContent.content.content
-      : undefined}
-    {compact}
-    {children}
-  />
+  <PrioritizationRankingRow {id} {rank} {content} {compact} {children} />
 {/if}

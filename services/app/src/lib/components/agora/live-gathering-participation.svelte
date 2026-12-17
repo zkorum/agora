@@ -158,13 +158,19 @@
     const drafts = sessionDrafts.current;
     const saved = drafts.get(conversationSlugId);
     const state = $state<
-      GatheringDraft & { busy: boolean; failed: boolean; restoreFocus: boolean }
+      GatheringDraft & {
+        busy: boolean;
+        failed: boolean;
+        restoreFocus: boolean;
+        withdrawn: boolean;
+      }
     >({
       editing: false,
       ...saved,
       busy: false,
       failed: false,
       restoreFocus: false,
+      withdrawn: false,
     });
     function remember() {
       drafts.set(conversationSlugId, {
@@ -447,6 +453,8 @@
             ? m.participant_gather_review()
             : m.participant_gather_withdrawn();
       form.uncertain = undefined;
+      if (outcome.kind === "withdraw" || outcome.kind === "save")
+        form.withdrawn = outcome.kind === "withdraw";
       // Keep the confirmed response even if the following refresh fails.
       if (confirmedState) {
         const { queryKey } = ownGatheringResponseOptions({
@@ -695,6 +703,14 @@
       : undefined}
     actions={showFormHeader ? actions : undefined}
   >
+    {#if form.withdrawn && !own && !pending && !rejected && !form.values}
+      <p
+        role="status"
+        class={["text-statement text-ink-light italic", showForm && "mb-4"]}
+      >
+        {m.statement_deleted()}
+      </p>
+    {/if}
     {#if showForm}
       <form
         {id}
@@ -809,7 +825,7 @@
               })}
             /></div
           >
-        {:else}
+        {:else if !form.withdrawn}
           <p class="flex-1 basis-48 wrap-anywhere"
             >{isAmendment && !canStart
               ? m.participant_gather_no_own_help()

@@ -17,10 +17,12 @@
   let {
     author,
     search,
+    deletedAccount = false,
     compactBallot = false,
   }: {
     author: ContentAuthor;
     search?: string;
+    deletedAccount?: boolean;
     compactBallot?: boolean;
   } = $props();
 
@@ -39,7 +41,16 @@
     imageUrl={author.imageUrl}
     {compactBallot}
   >
-    {contentAuthorInitials({ author, locale })}
+    {#if deletedAccount}
+      <span
+        class={[
+          "icon-[lucide--user-round-x] size-5",
+          compactBallot && "compact-ballot:size-4",
+        ]}
+      ></span>
+    {:else}
+      {contentAuthorInitials({ author, locale })}
+    {/if}
   </ContentAvatar>
   <span
     class={[
@@ -53,7 +64,8 @@
   >
     <span
       class={[
-        "text-sm font-medium text-ink-darkest",
+        "text-sm font-medium",
+        deletedAccount ? "text-ink-light" : "text-ink-darkest",
         compactBallot && "compact-ballot:text-xs",
       ]}
       ><bdi
