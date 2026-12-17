@@ -16,6 +16,11 @@ use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
 
 For upgrades from V0118.2, drain exports and stop writers before migrating.
+[V0125.6](V0125.6__retire_empty_imported_workspaces.sql) soft-deletes empty
+personal workspaces created for imported participants by V0071.1. It stops
+for review if ownership or content differs from the generated defaults.
+V0126 skips handles for these personal organizations, including retired ones.
+Imported authors, statements and votes are retained.
 [V0127](V0127__reconcile_project_addresses.sql) expects `project_public_slug`
 to be empty. If it contains reservations, reconcile them against the original
 project addresses before retrying. After Flyway, run
