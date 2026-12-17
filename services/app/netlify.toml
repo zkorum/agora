@@ -1,6 +1,9 @@
 [build]
 # Keep the per-asset listing from obscuring build failures in deploy logs.
-command = "pnpm build --logLevel warn"
+command = """
+pnpm build --logLevel warn && \
+node --no-require-module --permission --allow-fs-read='*' tests/netlify-ssr.ts
+"""
 publish = "build"
 # Build hooks bypass this Git check. Fall back to the production branch if
 # only Git metadata is available when Netlify evaluates the ignore command.

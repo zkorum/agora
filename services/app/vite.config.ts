@@ -27,6 +27,11 @@ export default defineConfig({
     ...browserBuildOptions,
     sourcemap: true,
   },
+  ssr: {
+    // Netlify Functions can disable require(ESM). Bundle the CommonJS
+    // sanitizer and its ESM parser together instead of loading them at runtime.
+    noExternal: ["sanitize-html", "htmlparser2"],
+  },
   resolve: {
     // Netlify installs this app's dependencies, not the sibling shared package.
     dedupe: [

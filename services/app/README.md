@@ -269,7 +269,15 @@ audience and Turnstile site key.
 Set `SENTRY_AUTH_TOKEN` in Netlify for source map uploads.
 
 The adapter writes server output to `.netlify/v1/` and prerendered pages and
-client assets to `build/`. SvelteKit's script policy uses hashes for static
+client assets to `build/`. Before publishing, Netlify runs the generated SSR
+function for `/manage` with network access and `require(ESM)` disabled. To
+repeat the check after building locally:
+
+```bash
+node --no-require-module --permission --allow-fs-read='*' tests/netlify-ssr.ts
+```
+
+SvelteKit's script policy uses hashes for static
 pages and nonces for SSR. The early language redirect has its own build-time
 hash. Netlify sets framing restrictions on static files; the server hook adds
 them to HTML responses except on conversation embeds.
