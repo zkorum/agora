@@ -29,7 +29,7 @@ if the deployed site or provisioned resources differ.
 | --- | --- |
 | `FRONTEND_ORIGIN` | `https://www.agoracitizen.network` (Svelte invitation review) |
 | `SES_REGION` | `eu-west-1` (Ireland) |
-| `SES_FROM_ADDRESS` | `invitations@invites.agoracitizen.network` |
+| `SES_FROM_ADDRESS` | `noreply@invites.agoracitizen.network` |
 | `SES_CONFIGURATION_SET` | `organization-invitations` |
 
 Supply these five additional values through the deployment environment:

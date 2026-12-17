@@ -44,9 +44,10 @@ for reconciliation, lease and retry behavior.
    worker can finish paid jobs even while new jobs and manual retries are disabled.
 2. Provision the [shared AI allowance](../../services/api/README.md#shared-ai-allowance)
    after V0133. Verify production Turnstile (`gathering_to_mapping`), the provider-specific
-   claim index and compatible draft writers. Check the approved region
-   (`AI_SUGGESTIONS_BEDROCK_REGION`) and grant the worker `bedrock:InvokeModel`
-   for both the extraction and check models, including any queued model IDs.
+   claim index and compatible draft writers. Grant the worker `bedrock:InvokeModel`
+   for Mistral Large 3 (`AI_SUGGESTIONS_BEDROCK_REGION=us-east-1`) and Qwen3
+   32B (`GATHERING_TO_POLIS_CHECK_REGION=eu-west-1`). Drain any jobs using
+   older model IDs before changing regions.
    The API snapshots `AI_SUGGESTIONS_BEDROCK_MODEL_ID` and
    `GATHERING_TO_POLIS_CHECK_MODEL`. The worker sends selected responses
    from both **Everyone** and **Facilitators only** Gatherings to Bedrock.

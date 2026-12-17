@@ -23,6 +23,10 @@ ui/
 
 ## Sharing
 
+Use [`NavigationIcon`](agora/navigation-icon.svelte) for the workspace sidebar
+and account menu. It preserves the SVG dimensions and handles directional
+icons in right-to-left layouts.
+
 Use [`signInEntry(isGuest)`](agora/sign-in-entry.ts) for buttons, menu items
 and titles that open sign-in. Read guest status from the confirmed session:
 both visitors and guests lack a signed-in user ID. The dialog uses the same

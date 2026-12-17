@@ -461,8 +461,11 @@ ON CONFLICT (provider) DO UPDATE SET
     platform_micros = excluded.platform_micros;
 ```
 
-`src/service/aiPricing.ts` uses [standard on-demand US East (N. Virginia) prices](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json)
-for Mistral Large 3 and Nova Micro. Review prices before changing models or
+`src/service/aiPricing.ts` uses standard on-demand prices in
+[N. Virginia](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json)
+for Mistral Large 3 and Nova Micro and in
+[Ireland](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/eu-west-1/index.json)
+for Qwen3 32B. Review prices before changing models or
 regions. `ai_usage` stores amounts and token counts, never prompts or responses.
 Reservations cover the next call and a forecast for later turns. Every call,
 including continuations and retries, must fit the current personal, operation
@@ -500,7 +503,14 @@ including retired jobs. No separate daily project or account count applies.
 
 Run `make dev-api` and `make dev-gathering-to-polis-worker` after the local database has completed the [coordinated upgrade](database/flyway/COORDINATED_UPGRADE.md). Both targets select the simulated provider; no AWS credentials or model calls are needed with the local PostgreSQL connection string. Select a worker scenario with `make dev-gathering-to-polis-worker SCENARIO=retry-then-success`. Available scenarios: `success`, `empty`, `slow`, `retry-then-success`, `always-retry`, `unknown-outcome` (loses a writer reply after extraction), `invalid-output`, `truncated` (forces a multi-response extraction to split), and `permanent-failure`. Simulated text exercises the workflow; it does not measure model quality.
 
-Production Compose starts the worker by default. It runs as its own process from the API package (`pnpm start:gathering-to-polis-worker` after building). It uses the shared database configuration and only claims jobs for its configured `GATHERING_TO_POLIS_PROVIDER`. For Bedrock, use `bedrock` on both processes. The API snapshots `AI_SUGGESTIONS_BEDROCK_MODEL_ID` and `GATHERING_TO_POLIS_CHECK_MODEL`; the worker uses `AI_SUGGESTIONS_BEDROCK_REGION`. A timeout after dispatch may incur a second charge on retry.
+Production Compose starts the worker by default. It runs as its own process from the API package (`pnpm start:gathering-to-polis-worker` after building). It uses the shared database configuration and only claims jobs for its configured `GATHERING_TO_POLIS_PROVIDER`. For Bedrock, use `bedrock` on both processes. The API snapshots the model IDs when queuing a job; the worker selects the regions at dispatch.
+
+| Stages | API setting and default | Worker setting and default |
+| --- | --- | --- |
+| Extraction, writing, omissions and repairs | `AI_SUGGESTIONS_BEDROCK_MODEL_ID=mistral.mistral-large-3-675b-instruct` | `AI_SUGGESTIONS_BEDROCK_REGION=us-east-1` |
+| Checks and rechecks | `GATHERING_TO_POLIS_CHECK_MODEL=qwen.qwen3-32b-v1:0` | `GATHERING_TO_POLIS_CHECK_REGION=eu-west-1` |
+
+The writer receives selected responses in Virginia. The checker receives the complete responses referenced by each candidate in Ireland. Grant the worker `bedrock:InvokeModel` on both regional models. Drain jobs using previous model IDs before changing regions: an unpriced model/region pair blocks the whole job. A timeout after dispatch may incur a second charge on retry.
 
 Each generation has a 24-hour dispatch window, up to 256 model calls and eight
 attempts, subject to the [shared allowance](#shared-ai-allowance). The old
@@ -515,7 +525,7 @@ Before dispatch, the worker sizes outstanding extraction batches and mandatory c
 
 Set `GATHERING_TO_POLIS_ENABLED=false` on the API during upgrade preparation or to stop new jobs and manual retries. New selections then use local excerpts without a model call or challenge. Existing reviews remain readable and the worker can finish queued jobs. Apply the coordinated upgrade (including the provider-specific claim index) and replace old draft writers before accepting new jobs.
 
-For the Gathering → Mapping quality benchmark, run `pnpm exec tsx scripts/benchmark-gathering-to-polis.ts` in `services/api`. It defaults to simulation and needs no database. `--bedrock` uses only the script's fixed synthetic responses and requires explicit `AI_SUGGESTIONS_BEDROCK_REGION`, `AI_SUGGESTIONS_BEDROCK_MODEL_ID` and `GATHERING_TO_POLIS_CHECK_MODEL` values. Compare the statements against the fixed rubric. The report separates conservative reservations from Bedrock-reported input/output tokens by model; use the selected region's prices for cost estimates. A missing provider reply has no usage report.
+For the Gathering → Mapping quality benchmark, run `pnpm exec tsx scripts/benchmark-gathering-to-polis.ts` in `services/api`. It defaults to simulation and needs no database. `--bedrock` uses only the script's fixed synthetic responses and requires all four model and region settings in the table above to be set explicitly. Compare the statements against the fixed rubric. The report separates conservative reservations from Bedrock-reported input/output tokens by model and region. A missing provider reply has no usage report.
 
 Two simulation-only modes use the same command:
 

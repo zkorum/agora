@@ -68,13 +68,14 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
 
 Use the root `make dev-*` targets: `dev-app` for SvelteKit, `dev-legacy` for Quasar and `dev-api` for Fastify. `make dev` defaults to SvelteKit. Use `FRONTEND=vue` for legacy development and [simulators](services/README.md#local-simulators). See [worker commands](services/README.md#background-workers).
 
-See each service README for environment setup. In Quasar, `services/agora/src/utils/processEnv.ts` is the Zod source of truth and exports `processEnv` for typed runtime access. `services/agora/src/env.d.ts` derives the type and `quasar.config.ts` derives exposed keys. Its Vite plugin fails the build when required variables are missing or invalid. `env-cmd` loads `.env.dev` for `pnpm dev` and the staging or production file before Quasar evaluates its config. Staging requires `VITE_STAGING=true` and permits staging-only use of dev variables. Production requires `VITE_STAGING=false` and disallows dev-only variables. See [Quasar environment variables](services/agora/README.md#environment-variables).
+Use the Node.js version in [`.nvmrc`](.nvmrc). Follow each service README for
+prerequisites and environment setup. In Quasar, use the [typed environment
+configuration](services/agora/README.md#environment-variables).
 
 ### Development logs
 
-Inspect durable logs before requesting terminal output. Use `make logs`, `make logs-tail service=api`, or `rg` directly on `.local/logs/latest/<service>.log`. Full logs live in `.local/logs/runs/<run-id>/<service>.log`. Latest sidecars are `<service>.events.jsonl` for `AGORA_LOAD_EVENT`, `<service>-browser.jsonl` for `AGORA_BROWSER_EVENT`, and `<service>.summary.json` for exported k6 results.
-
-`scripts/dev-log-runner.mjs` wraps the root dev targets. `run_all_in_kitty_tabs.sh` shares one `AGORA_LOG_RUN_ID` across its tabs. Raw targets and direct service commands need an explicit wrapper for durable capture. The runner defaults to 25 MB per log, five rotated files, seven days of retention, and a 750 MB total cap. Override with `AGORA_LOG_DIR`, `AGORA_LOG_RUN_ID`, `AGORA_LOG_MAX_BYTES`, `AGORA_LOG_MAX_FILES`, `AGORA_LOG_RETENTION_DAYS`, or `AGORA_LOG_MAX_TOTAL_BYTES`.
+Inspect logs before requesting terminal output. Use `make logs`,
+`make logs-tail service=api`, or search `.local/logs/latest/<service>.log`.
 
 ### Testing and linting
 
@@ -84,9 +85,9 @@ Run these from the applicable service directory. See the README or package scrip
 | --- | --- |
 | `agora` | `pnpm lint:fix`, `pnpm test` (see test lifecycle below) |
 | `app` | `pnpm lint:fix`, `pnpm check`, `pnpm test:unit`, `pnpm test:e2e` |
-| `api`, `math-updater` | `pnpm lint`, `pnpm test` |
+| `api` | `pnpm lint`, `pnpm test` |
 | `conversation-email-update-worker` | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test` |
-| `scoring-worker` | `make test`, `make lint`, `make typecheck` |
+| `math-updater`, `scoring-worker` | `make test`, `make lint`, `make typecheck` |
 
 When explicitly asked for `lint:fix`, run only that service's `lint:fix` unless the user requests broader verification.
 
@@ -116,24 +117,11 @@ verify relevant changes to the Vue app.
 
 ## Database and generated code
 
-Ordinary API and worker row removal must use soft deletion (set `deletedAt`) or
-non-destructive updates/upserts. `make check-soft-deletes` enforces this in CI,
-API lint, and scoring-worker lint. The dedicated
-[`services/deletion-worker/`](services/deletion-worker/README.md) is the
-runtime hard-purge exception and currently reclaims only eligible survey choices.
-The [coordinated upgrade guide](services/api/database/flyway/COORDINATED_UPGRADE.md)
-records the gates for broader permanent purge. Other exceptions are tests,
-guarded production-excluded development cleanup, and exact hash-pinned
-historical destructive migrations. The separately approved, hash-pinned
-`V0119__retire_zupass.sql` may permanently remove only retired event-ticket
-premium entitlements. Ticket/nullifier records and other application rows remain
-outside its scope.
-
-The hash-pinned `V0121__20261208232956_retire_user_mute_preference.sql` drops only the retired `user_mute_preference` table.
-
-The hash-pinned `V0123.2__remove_survey_free_text_data.sql` and V0124
-retire standalone survey text questions, write-ins, and the Topics feature.
-The retirement is scoped to these migrations and does not permit runtime purging.
+Use soft deletion (`deletedAt`) or non-destructive updates and upserts in the
+API and workers. Only the [deletion worker](services/deletion-worker/README.md)
+may permanently delete rows at runtime in production. Other exceptions are
+limited to tests, guarded development-only cleanup and individually approved,
+hash-pinned migrations. Run `make check-soft-deletes` to verify compliance.
 
 ### Shared code and schema generation
 
@@ -143,14 +131,10 @@ The retirement is scoped to these migrations and does not permit runtime purging
 
 ### Migration authoring
 
-- For schema changes, edit only `services/shared-backend/src/schema.ts`, run `make sync-ts-backend`, and use the API's `pnpm db:*` commands to generate/apply migrations. Do not manually edit generated API/worker copies, Drizzle SQL files, or Flyway SQL files for normal schema changes.
+- For normal schema changes, follow the [generation workflow](#shared-code-and-schema-generation). Do not hand-edit generated Drizzle or Flyway SQL.
 - If a migration command is interactive or destructive, such as dropping/regenerating migrations, ask the user to run it or explicitly approve it first.
 - Hand-written Flyway SQL is allowed for data backfills that change existing rows, and for database features that `schema.ts` cannot represent, such as PostgreSQL functions, triggers, and `NOTIFY`. Use schema generation for representable schema changes.
 - If generated SQL fails because of ordering or tool limitations, prefer adding or moving generated migration files before editing SQL contents. Edit generated SQL only when necessary to make the migration valid.
-
-### Local tooling
-
-Useful prerequisites include Node.js 20+ (frontends use 22/24), pnpm, Python 3.13+ with uv, Docker, Valkey or Redis, watchman, rsync, make, jq, and sed. Run `pnpm image:build` in the service directory where provided.
 
 ### Database queries and routing
 
@@ -196,24 +180,9 @@ Define Zod request/response schemas, register the route with its Swagger metadat
 
 ### Background Jobs and Queues
 
-Do not use pg-boss. Older docs may mention it, but it is not part of the current target architecture.
-
-Current queue patterns:
-
-- **Import queue**: API pushes import requests to Valkey list `queue:imports` with `RPUSH`; `services/import-worker` consumes batches with `LPOP`. Delivery is at-most-once, and `conversation_import` remains the user-facing source of truth. Import-worker pushes notification events to `queue:imports:events` for API SSE fanout.
-- **Opinion-group analysis queue**: API/shared-backend scheduling and import-worker add dirty conversations to Valkey sorted set `analysis:dirty` with `ZADD`; `services/math-updater` consumes with `ZPOPMIN`, requeues on retryable failures or shutdown, and uses Postgres analysis work-state rows with leases for durable computation/AI-description work coordination.
-- **Solidago scoring queue**: API marks conversations dirty in Valkey sorted set `scoring:dirty:solidago`; `services/scoring-worker` consumes with `ZPOPMIN` lightest-first and re-adds items on retryable failures or shutdown.
-- **AI description and translation retries**: Python workers use Postgres work tables with `lease_owner`, `lease_token`, and `lease_expires_at`; workers claim rows with database leases, heartbeat active leases, recover expired leases, and retry according to persisted work state.
-
-For new durable background work, prefer a Postgres table that is both the job source of truth and result/progress record, with explicit status, retry metadata, and lease/claim fields. Valkey is appropriate for dirty-set wakeups, rate limits, and ephemeral buffers, but correctness should not depend on a lossy queue unless a durable database row is the source of truth.
-
-### Authentication
-
-- **UCAN (User Controlled Authorization Network)**: Capability-based auth with signed requests
-- **Rarimo integration**: Zero-knowledge proof for anonymous human verification
-- **Phone OTP**: Twilio-based phone verification fallback
-
-Authorization headers built via `buildAuthorizationHeader(encodedUcan)` in frontend API wrappers.
+For durable jobs, keep status, progress, results, retries and leases in Postgres.
+Use Valkey for wakeups, rate limits and temporary buffers. Jobs must remain
+recoverable if a queue message is lost. Do not use pg-boss.
 
 ## Code quality
 
@@ -238,17 +207,9 @@ When changing the support floor or tooling, update the shared browser targets, J
 
 Prefer `log.info()`, `log.warn()`, or `log.error()` for production-relevant events.
 
-`log.debug()` is allowed in Python workers for dev-only or high-frequency diagnostics. Python workers default to `DEBUG` when `AGORA_DEV_MODE=true`, default to `INFO` otherwise, and support worker-specific `*_LOG_LEVEL` overrides.
-
-API uses `API_LOG_LEVEL` (default `info`). Database-query diagnostic events require both
-`API_LOG_SQL_QUERIES=true` and DEBUG logging; only parameter counts are logged,
-not SQL statements or parameter values. TypeScript backend logging uses the
-shared privacy projections described in `services/shared-backend/LOGGING.md`.
-Ranking performance events are opt-in with `API_RANKING_PERFORMANCE_ENABLED=true`
-and `SCORING_WORKER_PERFORMANCE_ENABLED=true`, and use the existing
-`AGORA_LOAD_EVENT`/dev-log-runner capture system. See
-`services/load-testing/PERFORMANCE.md`. Keep routine logs production-oriented;
-the frontend still awaits a centralized log-level mechanism.
+Reserve Python `log.debug()` for development or high-frequency diagnostics.
+Keep [performance tracing](services/load-testing/PERFORMANCE.md) and database
+diagnostics opt-in. Log only parameter counts for SQL queries, never values.
 
 **Required pattern for new TypeScript backend logs:**
 
@@ -264,6 +225,7 @@ Avoid `!important` in CSS/SCSS. Adjust selectors or structure to get the needed 
 
 ### Vue/Quasar (`services/agora`)
 
+- Use `buildAuthorizationHeader(encodedUcan)` for signed requests in API wrappers.
 - Keep navigation instant with TanStack Query caching, optimistic updates, and preloading. Show cached data immediately and refresh in the background. Use skeletons or `PageLoadingSpinner` when data is unavailable. Preserve scroll and component state across `KeepAlive` activation.
 - Always use [SpaLink](services/agora/src/components/ui-library/SpaLink.vue) for internal navigation in place of plain anchors, `RouterLink`, or buttons. It renders a native link and uses a [capture-phase interceptor](services/agora/src/boot/spaLinkInterceptor.ts) to avoid full reloads. By default the interceptor prevents native navigation and calls `router.push()`. With `deferred`, the interceptor only prevents native navigation and the component handles routing, such as using `router.back()` for analysis/comment tab history.
 - Pass data through explicit, required, typed props instead of `provide`/`inject`. Normalize nullable upstream data at the source when a concrete value is required. For props where absence is part of the contract, use required `prop: T | undefined` and wire it explicitly at every call site.
@@ -280,6 +242,6 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Treat read-only POSTs as queries. Retry transient reads once, then offer Retry in the affected section. Preserve same-account content and drafts. Never automatically replay a submission; if its response is lost, check the outcome with a read.
 - [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): use [confirmWrite](services/app/src/lib/api/write-recovery.ts) with a reference known before sending. For immutable content, generate `newSourceVersion` and confirm that exact UUID through an authorized primary read.
 - Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
-- Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links. The [Tailwind utilities in app.css](services/app/src/app.css) also include `gradient-secondary`, `gradient-chip`, `gradient-border`, and `gradient-border-light`.
+- Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.
 - Test API recovery at the HTTP boundary so the real client handles delays, disconnects, and lost responses after writes.

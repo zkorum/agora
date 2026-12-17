@@ -330,8 +330,8 @@ Keep writers stopped through the full upgrade. Rehearse the project and content
 updates and deferred ownership checks on a restore to measure transaction time and WAL.
 
 Do not rerun this conversion once facilitators can change project visibility.
-Check generated names on the restore: `nicobao's organization`, handle
-`@nicobao` if available, and the titles above (`Untitled project` for other
+Check generated names on the restore: for example, `demoowner's organization`, handle
+`@demoowner` if available, and the titles above (`Untitled project` for other
 generated titles). Review differing historical
 names privately: a username or organization rename can make an old generated
 name indistinguishable from a chosen one. V0127 preserves those differences.

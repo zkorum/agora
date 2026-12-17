@@ -132,35 +132,11 @@ min–max normalization or additional uncertainty penalty is applied.
 New statistics snapshots and frozen lifecycle scores reference their immutable
 `ranking_score` result, so their raw score provenance is retained.
 
-### Deploying the fixed display scale
+Older checkpoints and lifecycle snapshots without raw-score provenance retain
+their ranks and counts but show no fixed-scale score. Their original spread
+cannot be recovered from the old min–max values alone.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the complete PR #1258 rollout, including
-private configuration files, all migration versions, manual/container backfill
-commands, replica verification, service order, and historical compatibility.
-
-1. Pause ranking/lifecycle writes, drain the API, stop all old scoring workers,
-   and apply the API's `pnpm db:migrate` through V0090.
-2. From `services/scoring-worker`, run:
-
-   ```bash
-   uv sync --locked
-   uv run --locked python scripts/backfill_display_scores.py
-   ```
-
-   This uses the worker's existing primary database configuration. It fills only
-   missing display values in bounded batches using the native Solidago transform,
-   and links current snapshots while holding their configuration-row locks.
-   Raw values, votes, ranks, and scoring input revisions are preserved.
-
-3. Verify the backfill and replica, start the updated scoring worker and API,
-   and deploy/reload the rebuilt Agora frontend.
-
-The backfill is resumable and safe to rerun. A nonzero
-`current_snapshots_skipped` means those snapshots could not be linked safely and
-should be investigated before completing deployment. Older checkpoints and
-lifecycle snapshots without raw-score provenance retain their ranks/counts, but
-show no fixed-scale score. Their original spread cannot be recovered from the
-old min–max values alone; the backfill does not guess it from timestamps or ranks.
+For deployment, follow the [coordinated upgrade](../api/database/flyway/COORDINATED_UPGRADE.md).
 
 ## Modules
 

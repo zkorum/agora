@@ -1,3 +1,0 @@
-question-id,question-slug-id,question-order,question-type,question-text,is-required,question-semantic-version
-0,qTransit001,1,choice,How do you usually get to city meetings?,1,2
-1,qHousing001,2,choice,Which housing proposal should be prioritized?,1,1

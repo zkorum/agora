@@ -44,7 +44,7 @@ async function main(): Promise<void> {
     const { help, options } = parseAuditArguments(process.argv.slice(2));
     if (help) {
         process.stdout.write(
-            "Read-only comparison-retention readiness audit.\nUse RETENTION_AUDIT_DATABASE_URL with a dedicated read-only role.\nOptions: --row-limit (1000), --statement-timeout-ms (2000), --lock-timeout-ms (250), --max-duration-ms (30000).\nCounts are capped; estimates may be stale. No DDL, migrations, backfills, ANALYZE or cleanup.\nSee doc/retention-rollout-readiness.md.\n",
+            "Read-only comparison-retention readiness audit.\nUse RETENTION_AUDIT_DATABASE_URL with a dedicated read-only role.\nOptions: --row-limit (1000), --statement-timeout-ms (2000), --lock-timeout-ms (250), --max-duration-ms (30000).\nCounts are capped; estimates may be stale. No DDL, migrations, backfills, ANALYZE or cleanup.\n",
         );
         return;
     }
