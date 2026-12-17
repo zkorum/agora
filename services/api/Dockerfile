@@ -56,7 +56,8 @@ COPY --chown=node:node --from=deps /app/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node package.json ./
 USER node
-RUN node --input-type=module -e "await import('opencc')"
+RUN node --loader esm-module-alias/loader --no-warnings --input-type=module \
+    -e "await import('opencc'); await import('./dist/shared-backend/processFailure.js')"
 EXPOSE 8080
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/index.js"]
