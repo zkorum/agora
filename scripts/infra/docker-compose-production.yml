@@ -70,7 +70,7 @@ services:
       ORGANIZATION_INVITATION_FRONTEND_ORIGIN: &invitation-frontend-origin "${ORGANIZATION_INVITATION_FRONTEND_ORIGIN:-https://www.agoracitizen.network}"
       ORGANIZATION_INVITATION_SES_REGION: &invitation-ses-region "${ORGANIZATION_INVITATION_SES_REGION:-eu-west-1}"
       ORGANIZATION_INVITATION_SES_ACCOUNT_ID: &invitation-ses-account "${ORGANIZATION_INVITATION_SES_ACCOUNT_ID:?Set the AWS account ID that owns the invitation SES identity}"
-      ORGANIZATION_INVITATION_SES_FROM_ADDRESS: &invitation-ses-from "${ORGANIZATION_INVITATION_SES_FROM_ADDRESS:-invitations@invites.agoracitizen.network}"
+      ORGANIZATION_INVITATION_SES_FROM_ADDRESS: &invitation-ses-from "${ORGANIZATION_INVITATION_SES_FROM_ADDRESS:-noreply@invites.agoracitizen.network}"
       ORGANIZATION_INVITATION_SES_CONFIGURATION_SET: &invitation-ses-config-set "${ORGANIZATION_INVITATION_SES_CONFIGURATION_SET:-organization-invitations}"
       ORGANIZATION_INVITATION_SNS_TOPIC_ARN: &invitation-sns-topic "${ORGANIZATION_INVITATION_SNS_TOPIC_ARN:?Set the invitation SNS topic ARN}"
       ORGANIZATION_INVITATION_SUPPRESSION_KEY: &invitation-suppression-key "${ORGANIZATION_INVITATION_SUPPRESSION_KEY:?Set the invitation suppression key}"
