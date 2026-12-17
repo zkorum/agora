@@ -7,6 +7,7 @@ CREATE OR REPLACE FUNCTION allocate_initial_organization_handle(org organization
 LANGUAGE plpgsql AS $$
 DECLARE
     base text := org.slug;
+    imported boolean;
     candidate text;
     suffix text := '';
     attempt bigint := 1;
@@ -15,7 +16,10 @@ BEGIN
         RETURN;
     END IF;
     IF org.slug = 'user-' || replace(org.auto_provisioned_for_user_id::text, '-', '') THEN
-        SELECT username INTO STRICT base FROM "user" WHERE id = org.auto_provisioned_for_user_id;
+        SELECT username, is_imported INTO STRICT base, imported
+        FROM "user" WHERE id = org.auto_provisioned_for_user_id;
+        -- Legacy imports received personal organizations, not public profiles.
+        IF imported THEN RETURN; END IF;
     END IF;
     LOOP
         candidate := rtrim(left(base, 65 - length(suffix)), '-') || suffix;

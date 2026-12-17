@@ -70,6 +70,7 @@ describe("project and conversation links", () => {
     let db: PostgresJsDatabase;
     const userId = randomUUID();
     const outsiderId = randomUUID();
+    const importedId = randomUUID();
     let ownerOrganizationId: number;
     let legacy: Awaited<ReturnType<typeof addProject>>;
     const unlistedSlug = `project-${randomUUID()}`;
@@ -94,6 +95,7 @@ describe("project and conversation links", () => {
         await db.insert(schema.userTable).values([
             { id: userId, username: "facilitator" },
             { id: outsiderId, username: "outstanding-visitor" },
+            { id: importedId, username: "ext_AbC_1", isImported: true },
         ]);
         await db.insert(schema.userDisplayLanguageTable).values({
             userId,
@@ -234,6 +236,28 @@ describe("project and conversation links", () => {
             conversationType: "polis",
             createdByUserId: userId,
         });
+        const [imported] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: `user-${importedId.replaceAll("-", "")}`,
+                autoProvisionedForUserId: importedId,
+                displayName: "ext_AbC_1",
+                defaultLanguageCode: "en",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+            })
+            .returning({ id: schema.organizationTable.id });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: importedId,
+            organizationId: imported.id,
+            role: "admin",
+        });
+        await addProject({
+            slug: `org-${String(imported.id)}-default`,
+            title: "ext_AbC_1",
+            autoProvisionedForOrganizationId: imported.id,
+            ownerId: imported.id,
+        });
         async function migrate(name: string) {
             const sql = await readFile(
                 new URL(`../database/flyway/${name}.sql`, import.meta.url),
@@ -242,6 +266,7 @@ describe("project and conversation links", () => {
             await client.begin(async (tx) => await tx.unsafe(sql));
         }
         await migrate("V0100.1__record_conversation_project_assignments");
+        await migrate("V0125.6__retire_empty_imported_workspaces");
         await migrate("V0126__allocate_organization_handles");
         await migrate("V0127__reconcile_project_addresses");
         await migrate("V0128__maintain_project_conversation_order");
@@ -430,6 +455,42 @@ describe("project and conversation links", () => {
             .where(eq(schema.conversationTable.id, conversation.id));
         return { ...conversation, contentId: content.id };
     }
+
+    it("keeps imported authors without publishing their legacy workspaces", async () => {
+        const {
+            userTable: user,
+            organizationTable: org,
+            projectTable: project,
+            organizationHandleTable: handle,
+            projectPublicSlugTable: address,
+        } = schema;
+        const rows = await db
+            .select({
+                userDeleted: user.isDeleted,
+                orgDeleted: org.deletedAt,
+                projectDeleted: project.deletedAt,
+                handle: handle.handle,
+                address: address.slug,
+            })
+            .from(user)
+            .innerJoin(org, eq(org.autoProvisionedForUserId, user.id))
+            .innerJoin(
+                project,
+                eq(project.autoProvisionedForOrganizationId, org.id),
+            )
+            .leftJoin(handle, eq(handle.organizationId, org.id))
+            .leftJoin(address, eq(address.projectId, project.id))
+            .where(eq(user.id, importedId));
+        expect(rows).toEqual([
+            {
+                userDeleted: false,
+                orgDeleted: expect.any(Date),
+                projectDeleted: expect.any(Date),
+                handle: null,
+                address: null,
+            },
+        ]);
+    });
 
     it("pages shared drafts and unlisted published activities only for current facilitators", async () => {
         const project = await addProject({
