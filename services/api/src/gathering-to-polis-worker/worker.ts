@@ -24,10 +24,20 @@ import {
 import { authorizedGenerationDraft, parseGenerationDraft } from "./source.js";
 import { generateSeedSuggestions } from "./generate.js";
 import { createGenerationBudget } from "./budget.js";
-import { aiPrice, dispatchMicros } from "../service/aiPricing.js";
+import {
+    aiPrice,
+    dispatchMicros,
+    mistralLarge3,
+    qwen3,
+} from "../service/aiPricing.js";
 import { settleAi } from "../service/aiBudget.js";
 import { measureTurn, type GenerationModelInput } from "./converseInput.js";
-import { GenerationError, type GenerationProvider } from "./protocol.js";
+import {
+    GenerationError,
+    generationRole,
+    type GenerationProvider,
+    type GenerationRegions,
+} from "./protocol.js";
 import type { GatheringToPolisLogEvent } from "@/shared-backend/logPrivacy.js";
 
 function unacceptedSuggestions({
@@ -61,14 +71,14 @@ export function createGatheringToPolisWorker({
     database,
     provider,
     providerKind,
-    region = "us-east-1",
+    regions = { writer: mistralLarge3.region, checker: qwen3.region },
     signal,
     onEvent,
 }: {
     database: PostgresJsDatabase;
     provider: GenerationProvider;
     providerKind: typeof jobs.$inferSelect.provider;
-    region?: string;
+    regions?: GenerationRegions;
     signal: AbortSignal;
     onEvent: (event: GatheringToPolisLogEvent) => void;
 }) {
@@ -116,12 +126,12 @@ export function createGatheringToPolisWorker({
         const simulated = providerKind === "simulated";
         const writerPrice = aiPrice({
             model: context.model,
-            region,
+            region: regions.writer,
             simulated,
         });
         const checkerPrice = aiPrice({
             model: context.checkModel,
-            region,
+            region: regions.checker,
             simulated,
         });
         if (!writerPrice || !checkerPrice)
@@ -142,7 +152,8 @@ export function createGatheringToPolisWorker({
         }) => {
             signal.throwIfAborted();
             const { tokens, inputBytes } = measureTurn(input);
-            const price = stage === "check" ? checkerPrice : writerPrice;
+            const role = generationRole(stage);
+            const price = role === "checker" ? checkerPrice : writerPrice;
             const id = await lease.reserve({
                 tokens,
                 sourceAvailable,
@@ -151,7 +162,7 @@ export function createGatheringToPolisWorker({
                     operationId: job.id,
                     provider: providerKind,
                     stage,
-                    region,
+                    region: regions[role],
                     model: input.modelId,
                     futureMicros: budget.dispatch(stage),
                     reserveMicros: dispatchMicros({

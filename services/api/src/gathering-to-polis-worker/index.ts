@@ -18,12 +18,16 @@ async function runWorker() {
     const provider =
         config.GATHERING_TO_POLIS_PROVIDER === "bedrock"
             ? createBedrockProvider({
-                  region: config.AI_SUGGESTIONS_BEDROCK_REGION,
+                  regions: {
+                      writer: config.AI_SUGGESTIONS_BEDROCK_REGION,
+                      checker: config.GATHERING_TO_POLIS_CHECK_REGION,
+                  },
               })
             : {
                   generate: createSimulatedProvider(
                       config.GATHERING_TO_POLIS_SCENARIO,
                   ),
+                  regions: undefined,
                   close: undefined,
               };
     const shutdown = new AbortController();
@@ -40,10 +44,7 @@ async function runWorker() {
                 database: database.db,
                 provider: provider.generate,
                 providerKind: config.GATHERING_TO_POLIS_PROVIDER,
-                region:
-                    config.GATHERING_TO_POLIS_PROVIDER === "bedrock"
-                        ? config.AI_SUGGESTIONS_BEDROCK_REGION
-                        : undefined,
+                regions: provider.regions,
                 signal: shutdown.signal,
                 onEvent: (gatheringToPolis) => {
                     log.info(

@@ -41,7 +41,7 @@ services:
       GATHERING_TO_POLIS_PROVIDER: &generation-provider "bedrock"
       AI_SUGGESTIONS_BEDROCK_REGION: &generation-region "${AI_SUGGESTIONS_BEDROCK_REGION:-us-east-1}"
       AI_SUGGESTIONS_BEDROCK_MODEL_ID: "${AI_SUGGESTIONS_BEDROCK_MODEL_ID:-mistral.mistral-large-3-675b-instruct}"
-      GATHERING_TO_POLIS_CHECK_MODEL: "${GATHERING_TO_POLIS_CHECK_MODEL:-amazon.nova-micro-v1:0}"
+      GATHERING_TO_POLIS_CHECK_MODEL: "${GATHERING_TO_POLIS_CHECK_MODEL:-qwen.qwen3-32b-v1:0}"
       PHONE_SMS_BUDGET_ALERT_EMAIL: "${PHONE_SMS_BUDGET_ALERT_EMAIL:?Set the operator alert email}"
       VERIFICATOR_SVC_BASE_URL: "http://verificator-svc:8000"
       REACHER_BASE_URL: "http://reacher:8080"
@@ -198,6 +198,7 @@ services:
       NODE_ENV: "production"
       GATHERING_TO_POLIS_PROVIDER: *generation-provider
       AI_SUGGESTIONS_BEDROCK_REGION: *generation-region
+      GATHERING_TO_POLIS_CHECK_REGION: "${GATHERING_TO_POLIS_CHECK_REGION:-eu-west-1}"
     stop_grace_period: 2m
     restart: unless-stopped
     logging:

@@ -103,9 +103,10 @@ async function runQualityBenchmark() {
     const live = bedrock
         ? z
               .object({
-                  AI_SUGGESTIONS_BEDROCK_REGION: z.string().min(1),
-                  AI_SUGGESTIONS_BEDROCK_MODEL_ID: z.string().min(1),
-                  GATHERING_TO_POLIS_CHECK_MODEL: z.string().min(1),
+                  AI_SUGGESTIONS_BEDROCK_REGION: z.string().trim().min(1),
+                  AI_SUGGESTIONS_BEDROCK_MODEL_ID: z.string().trim().min(1),
+                  GATHERING_TO_POLIS_CHECK_MODEL: z.string().trim().min(1),
+                  GATHERING_TO_POLIS_CHECK_REGION: z.string().trim().min(1),
               })
               .parse(process.env)
         : undefined;
@@ -116,7 +117,10 @@ async function runQualityBenchmark() {
     let stage: Stage;
     const remote = live
         ? createBedrockProvider({
-              region: live.AI_SUGGESTIONS_BEDROCK_REGION,
+              regions: {
+                  writer: live.AI_SUGGESTIONS_BEDROCK_REGION,
+                  checker: live.GATHERING_TO_POLIS_CHECK_REGION,
+              },
               onUsage: (row) => usage.push({ ...row, stage }),
           })
         : undefined;
@@ -189,7 +193,7 @@ async function runQualityBenchmark() {
                     rubric,
                     ...result,
                     provider: context.provider,
-                    region: live?.AI_SUGGESTIONS_BEDROCK_REGION,
+                    regions: remote?.regions,
                     calls,
                     reservedTokens,
                     reservations,

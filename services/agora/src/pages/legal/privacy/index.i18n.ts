@@ -65,7 +65,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Last updated on"],
           },
-          ": 2026/12/05 (YYYY/MM/DD)",
+          ": 2026/12/17 (YYYY/MM/DD)",
         ],
       },
       {
@@ -363,7 +363,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " provides hosting, storage, email and diagnostics, generally in Ireland, and Bedrock/Mistral AI processing in the United States. Email requires recipient addresses and messages; AI uses relevant text and context. Full Bedrock input/output logging is disabled. ",
+                  " provides hosting, storage, email and diagnostics, generally in Ireland. Email requires recipient addresses and messages. On Bedrock, Mistral generates suggestions and summaries in the US. In the EU, Qwen checks suggested statements against selected responses. Both models can process responses restricted to facilitators. Full Bedrock input/output logging is disabled. ",
                 ],
               },
               {
@@ -1449,7 +1449,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Zuletzt aktualisiert am"],
           },
-          ": 2026/12/05 (JJJJ/MM/TT)",
+          ": 2026/12/17 (JJJJ/MM/TT)",
         ],
       },
       {
@@ -1755,7 +1755,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " bietet Hosting, Speicher, E-Mail und Diagnostik in der Regel in Irland an; die KI-Verarbeitung mit Bedrock/Mistral erfolgt in den USA. Für E-Mails werden Empfängeradressen und Nachrichten benötigt, für KI relevanter Text und Kontext. Die vollständige Protokollierung von Bedrock-Ein- und -Ausgaben ist deaktiviert. ",
+                  " bietet Hosting, Speicher, E-Mail und Diagnose in der Regel in Irland an. Für den E-Mail-Versand sind Empfängeradressen und Nachrichteninhalte erforderlich. In den USA erstellt Mistral auf Bedrock Vorschläge und Zusammenfassungen. In der EU prüft Qwen, ob die vorgeschlagenen Aussagen die ausgewählten Antworten korrekt wiedergeben. Beide Modelle können auch Antworten verarbeiten, die nur für Moderierende sichtbar sind. Die vollständige Protokollierung der Ein- und Ausgaben von Bedrock ist deaktiviert. ",
                 ],
               },
               {
@@ -2875,7 +2875,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["अंतिम बार अपडेट किया गया:"],
           },
-          ": 2026/12/05 (वर्ष/माह/दिन)",
+          ": 2026/12/17 (वर्ष/माह/दिन)",
         ],
       },
       {
@@ -3177,7 +3177,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " होस्टिंग, भंडारण, ईमेल और निदान सामान्यतः आयरलैंड में तथा Bedrock/Mistral एआई प्रसंस्करण अमेरिका में प्रदान करता है। ईमेल के लिए प्राप्तकर्ता के पते और संदेश चाहिए; एआई संबंधित पाठ और संदर्भ इस्तेमाल करता है। Bedrock के पूरे इनपुट और आउटपुट की लॉगिंग बंद है। ",
+                  " आम तौर पर आयरलैंड में होस्टिंग, डेटा भंडारण, ईमेल और तकनीकी जाँच की सेवाएँ देता है। ईमेल भेजने के लिए प्राप्तकर्ताओं के पते और संदेश ज़रूरी हैं। अमेरिका में Mistral, Bedrock पर सुझाव और सारांश तैयार करता है। यूरोपीय संघ में Qwen सुझाए गए कथनों का चुने गए जवाबों से मिलान करता है। दोनों मॉडल उन जवाबों को भी संसाधित कर सकते हैं जो केवल संचालकों को दिखाई देते हैं। Bedrock के पूरे इनपुट और आउटपुट की लॉगिंग बंद है। ",
                 ],
               },
               {
@@ -4263,7 +4263,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاريخ آخر تحديث"],
           },
-          ": 2026/12/05 (YYYY/MM/DD)",
+          ": 2026/12/17 (YYYY/MM/DD)",
         ],
       },
       {
@@ -4564,7 +4564,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " توفّر الاستضافة والتخزين والبريد الإلكتروني والتشخيصات، في أيرلندا عمومًا، ومعالجة الذكاء الاصطناعي Bedrock/Mistral في الولايات المتحدة. ويتطلب البريد عناوين المتلقين والرسائل؛ ويستخدم الذكاء الاصطناعي النص والسياق المعنيين. وتسجيل مدخلات Bedrock ومخرجاته كاملة معطّل. ",
+                  " توفّر خدمات الاستضافة والتخزين والبريد الإلكتروني والتشخيص، عادةً في أيرلندا. يتطلب إرسال البريد الإلكتروني عناوين المستلمين ومحتوى الرسائل. في الولايات المتحدة، يُعدّ نموذج Mistral اقتراحات وملخصات على منصة Bedrock. وفي الاتحاد الأوروبي، يتحقق نموذج Qwen من مدى تعبير العبارات المقترحة عن الردود المختارة. يمكن لكلا النموذجين معالجة الردود التي لا يطّلع عليها سوى الميسّرين. خاصية تسجيل مدخلات Bedrock ومخرجاته بالكامل معطّلة. ",
                 ],
               },
               {
@@ -5637,7 +5637,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Última actualización"],
           },
-          ": 2026/12/05 (AAAA/MM/DD)",
+          ": 2026/12/17 (AAAA/MM/DD)",
         ],
       },
       {
@@ -5946,7 +5946,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " proporciona alojamiento, almacenamiento, correo y diagnósticos, generalmente en Irlanda, y tratamiento mediante Bedrock/Mistral AI en Estados Unidos. El correo requiere las direcciones de los destinatarios y los mensajes; la IA utiliza el texto y el contexto pertinentes. El registro completo de entradas y salidas de Bedrock está deshabilitado. ",
+                  " ofrece servicios de alojamiento, almacenamiento, correo electrónico y diagnóstico, generalmente en Irlanda. El envío de correo requiere las direcciones de los destinatarios y el contenido de los mensajes. En Estados Unidos, Mistral genera sugerencias y resúmenes en Bedrock. En la UE, Qwen comprueba si las afirmaciones propuestas reflejan las respuestas seleccionadas. Ambos modelos pueden procesar respuestas visibles solo para los facilitadores. El registro completo de entradas y salidas de Bedrock está desactivado. ",
                 ],
               },
               {
@@ -7066,7 +7066,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["آخرین به‌روزرسانی"],
           },
-          ": 2026/12/05 (سال/ماه/روز)",
+          ": 2026/12/17 (سال/ماه/روز)",
         ],
       },
       {
@@ -7369,7 +7369,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " میزبانی، ذخیره‌سازی، ایمیل و عیب‌یابی را عموماً در ایرلند، و پردازش هوش مصنوعی Bedrock/Mistral را در ایالات متحده ارائه می‌کند. ایمیل به نشانی گیرندگان و پیام‌ها نیاز دارد؛ هوش مصنوعی از متن و زمینهٔ مرتبط استفاده می‌کند. ثبت کامل ورودی/خروجی Bedrock غیرفعال است. ",
+                  " خدمات میزبانی، ذخیره‌سازی، ایمیل و عیب‌یابی را عموماً در ایرلند ارائه می‌کند. ارسال ایمیل به نشانی گیرندگان و متن پیام‌ها نیاز دارد. در ایالات متحده، مدل Mistral روی پلتفرم Bedrock پیشنهادها و خلاصه‌ها را تهیه می‌کند. در اتحادیهٔ اروپا، مدل Qwen بررسی می‌کند که آیا گزاره‌های پیشنهادی پاسخ‌های انتخاب‌شده را به‌درستی بازتاب می‌دهند. هر دو مدل می‌توانند پاسخ‌هایی را که فقط برای تسهیل‌گران قابل مشاهده‌اند پردازش کنند. ثبت کامل ورودی‌ها و خروجی‌های Bedrock غیرفعال است. ",
                 ],
               },
               {
@@ -8451,7 +8451,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Dernière mise à jour le"],
           },
-          ": 2026/12/05 (AAAA/MM/JJ)",
+          ": 2026/12/17 (AAAA/MM/JJ)",
         ],
       },
       {
@@ -8762,7 +8762,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " fournit l’hébergement, le stockage, la messagerie électronique et les diagnostics, généralement en Irlande, ainsi que les traitements d’IA Bedrock/Mistral AI aux États-Unis. La messagerie nécessite les adresses des destinataires et les messages ; l’IA utilise les textes et le contexte pertinents. La journalisation intégrale des entrées et sorties Bedrock est désactivée. ",
+                  " assure l’hébergement, le stockage, la messagerie et les diagnostics, généralement en Irlande. L’envoi de courriels nécessite les adresses des destinataires et le contenu des messages. Aux États-Unis, Mistral produit des suggestions et des résumés sur Bedrock. Dans l’UE, Qwen vérifie si les propositions reflètent fidèlement les réponses sélectionnées. Les deux modèles peuvent traiter des réponses visibles uniquement par les facilitateurs. La journalisation intégrale des entrées et sorties de Bedrock est désactivée. ",
                 ],
               },
               {
@@ -9892,7 +9892,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["עודכן לאחרונה בתאריך"],
           },
-          ": 2026/12/05 (YYYY/MM/DD)",
+          ": 2026/12/17 (YYYY/MM/DD)",
         ],
       },
       {
@@ -10193,7 +10193,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " מספקת אירוח, אחסון, דואר אלקטרוני ואבחון, בדרך כלל באירלנד, ועיבוד AI של Bedrock/Mistral בארצות הברית. דואר אלקטרוני מחייב כתובות נמענים והודעות; AI משתמש בטקסט ובהקשר הרלוונטיים. רישום מלא של קלט ופלט Bedrock מושבת. ",
+                  " מספקת שירותי אירוח, אחסון, דואר אלקטרוני ואבחון, בדרך כלל באירלנד. לשליחת דואר אלקטרוני נדרשים כתובות הנמענים ותוכן ההודעות. בארצות הברית, מודל Mistral מפיק הצעות וסיכומים באמצעות Bedrock. באיחוד האירופי, מודל Qwen בודק אם ההיגדים המוצעים משקפים את התשובות שנבחרו. שני המודלים יכולים לעבד גם תשובות שרק המנחים יכולים לראות. רישום מלא של הקלט והפלט של Bedrock מושבת. ",
                 ],
               },
               {
@@ -11267,7 +11267,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最終更新日"],
           },
-          "：2026/12/05（YYYY/MM/DD）",
+          "：2026/12/17（YYYY/MM/DD）",
         ],
       },
       {
@@ -11572,7 +11572,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " は主にアイルランドでホスティング、ストレージ、メールおよび診断を提供し、米国でBedrock/MistralのAI処理を行います。メールには受信者アドレスとメッセージが必要で、AIには関連するテキストと文脈情報を用います。Bedrockの入力・出力全体のログ記録は無効です。 ",
+                  " は主にアイルランドでホスティング、ストレージ、メール、診断の各サービスを提供します。メールの送信には宛先アドレスと本文が必要です。米国では、Bedrock上のMistralが提案や要約を作成します。EUでは、Qwenが、提案された意見に選択された回答の内容が正確に反映されているかを確認します。どちらのモデルも、ファシリテーターだけが閲覧できる回答を処理することがあります。Bedrockの入出力をすべて記録する機能は無効です。 ",
                 ],
               },
               {
@@ -12652,7 +12652,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Акыркы жаңыртылган күнү"],
           },
-          ": 2026/12/05 (YYYY/MM/DD)",
+          ": 2026/12/17 (YYYY/MM/DD)",
         ],
       },
       {
@@ -12957,7 +12957,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " хостинг, сактоо, электрондук почта жана диагностиканы адатта Ирландияда, ал эми Bedrock/Mistral AI иштетүүсүн АКШда камсыздайт. Электрондук почтага алуучулардын даректери жана билдирүүлөр керек; AI тиешелүү текстти жана контекстти колдонот. Bedrock киргизүүлөрүн/чыгарууларын толук журналга жазуу өчүрүлгөн. ",
+                  " хостинг, маалымат сактоо, электрондук почта жана диагностика кызматтарын адатта Ирландияда көрсөтөт. Кат жөнөтүү үчүн алуучулардын даректери жана каттын тексти керек. АКШда Mistral модели Bedrock платформасында сунуштарды жана кыскача баяндарды даярдайт. Европа Биримдигинде Qwen модели сунушталган пикирлер тандалган жоопторду туура чагылдырарын текшерет. Эки модель тең алып баруучуларга гана көрүнгөн жоопторду иштете алат. Bedrock системасына кирген жана андан чыккан маалыматтарды толук журналга жазуу өчүрүлгөн. ",
                 ],
               },
               {
@@ -14060,7 +14060,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Дата последнего обновления"],
           },
-          ": 2026/12/05 (ГГГГ/ММ/ДД)",
+          ": 2026/12/17 (ГГГГ/ММ/ДД)",
         ],
       },
       {
@@ -14363,7 +14363,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " предоставляет хостинг, хранение, электронную почту и диагностику, как правило, в Ирландии, а обработку ИИ Bedrock/Mistral — в США. Для электронной почты нужны адреса получателей и сообщения; ИИ использует соответствующий текст и контекст. Полное журналирование входных и выходных данных Bedrock отключено. ",
+                  " предоставляет услуги хостинга, хранения данных, электронной почты и диагностики, как правило, в Ирландии. Для отправки писем нужны адреса получателей и тексты сообщений. В США модель Mistral на платформе Bedrock готовит предложения и сводки. В ЕС модель Qwen проверяет, точно ли предложенные высказывания передают смысл выбранных ответов. Обе модели могут обрабатывать ответы, доступные только ведущим. Полное журналирование входных и выходных данных Bedrock отключено. ",
                 ],
               },
               {
@@ -15466,7 +15466,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最后更新日期"],
           },
-          "：2026/12/05（YYYY/MM/DD）",
+          "：2026/12/17（YYYY/MM/DD）",
         ],
       },
       {
@@ -15763,7 +15763,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " 提供托管、存储、电子邮件和诊断服务，通常位于爱尔兰；Bedrock/Mistral AI 处理则位于美国。电子邮件服务需要收件人地址和邮件内容；AI使用相关文本和上下文。Bedrock 的完整输入/输出日志已禁用。 ",
+                  " 通常在爱尔兰提供托管、存储、电子邮件和诊断服务。发送电子邮件需要收件人地址和邮件内容。在美国，Mistral 通过 Bedrock 生成建议和摘要。在欧盟，Qwen 检查拟议的陈述是否准确反映了选定的回复。两种模型都可以处理仅主持人可见的回复。Bedrock 的完整输入和输出日志记录功能已停用。 ",
                 ],
               },
               {
@@ -16813,7 +16813,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最後更新日期"],
           },
-          "：2026/12/05（YYYY/MM/DD）",
+          "：2026/12/17（YYYY/MM/DD）",
         ],
       },
       {
@@ -17112,7 +17112,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " 提供託管、儲存、電子郵件及診斷服務，通常位於愛爾蘭；Bedrock／Mistral AI 處理則位於美國。電子郵件服務需要收件人地址及訊息；AI 使用相關文字及脈絡。完整的 Bedrock 輸入／輸出日誌已停用。 ",
+                  " 通常在愛爾蘭提供託管、儲存、電子郵件及診斷服務。寄送電子郵件需要收件人地址及郵件內容。在美國，Mistral 透過 Bedrock 產生建議和摘要。在歐盟，Qwen 檢查陳述草稿是否準確反映所選的回覆。兩種模型都可以處理僅主持人可見的回覆。Bedrock 的完整輸入及輸出記錄功能已停用。 ",
                 ],
               },
               {

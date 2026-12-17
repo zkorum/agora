@@ -8,7 +8,9 @@ import { z } from "zod";
 import { meteredConverse } from "../service/aiBudget.js";
 import {
     GenerationError,
+    generationRole,
     type GenerationProvider,
+    type GenerationRegions,
     type ModelTurn,
 } from "./protocol.js";
 import { buildConverseInput, rereadToolName } from "./converseInput.js";
@@ -64,18 +66,24 @@ async function readToolResults({
 }
 export interface BedrockUsage {
     model: string;
+    region: string;
     inputTokens: number | undefined;
     outputTokens: number | undefined;
 }
 export function createBedrockProvider({
-    region,
+    regions,
     onUsage,
 }: {
-    region: string;
+    regions: GenerationRegions;
     onUsage?: (usage: BedrockUsage) => void;
 }) {
     // Retries reserve budget durably; don't hide extra attempts inside the SDK.
-    const client = new BedrockRuntimeClient({ region, maxAttempts: 1 });
+    const client = (region: string) =>
+        new BedrockRuntimeClient({ region, maxAttempts: 1 });
+    const clients = {
+        writer: client(regions.writer),
+        checker: client(regions.checker),
+    };
     const generate: GenerationProvider = async ({
         context,
         request,
@@ -84,6 +92,8 @@ export function createBedrockProvider({
         read,
     }) => {
         const input = buildConverseInput({ context, request });
+        const role = generationRole(request.stage);
+        const region = regions[role];
         const allowedRefs =
             request.stage === "write"
                 ? new Set(
@@ -96,13 +106,14 @@ export function createBedrockProvider({
             const command = new ConverseCommand(input);
             const settle = await reserve(input);
             const output = await meteredConverse({
-                client,
+                client: clients[role],
                 command,
                 settle,
                 signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
             });
             onUsage?.({
                 model: input.modelId,
+                region,
                 inputTokens: output.usage?.inputTokens,
                 outputTokens: output.usage?.outputTokens,
             });
@@ -131,12 +142,18 @@ export function createBedrockProvider({
             const text =
                 message.content
                     ?.map((block) => {
+                        if (role === "checker" && block.reasoningContent)
+                            return "";
                         if (block.text === undefined)
                             throw new GenerationError("invalid");
                         return block.text;
                     })
                     .join("") ?? "";
-            const result: unknown = JSON.parse(text);
+            const fenced =
+                role === "checker"
+                    ? /^```json\s*([\s\S]*?)```$/i.exec(text.trim())
+                    : undefined;
+            const result: unknown = JSON.parse(fenced?.[1] ?? text);
             return result;
         }
     };
@@ -154,8 +171,10 @@ export function createBedrockProvider({
     };
     return {
         generate: handleProviderErrors,
+        regions,
         close: () => {
-            client.destroy();
+            clients.writer.destroy();
+            clients.checker.destroy();
         },
     };
 }

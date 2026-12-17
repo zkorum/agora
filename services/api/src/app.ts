@@ -25,6 +25,7 @@ import {
     phoneSmsCostOverridesSchema,
 } from "./service/phoneSmsPricing.js";
 import { seedSuggestionSourceNames } from "./service/seedSuggestionSourceName.js";
+import { mistralLarge3, qwen3 } from "./service/aiPricing.js";
 import { PROJECT_DOCUMENT_MAX_URL_EXPIRY_SECONDS } from "./service/projectDocumentPolicy.js";
 
 export type Environment = "development" | "production" | "staging" | "test";
@@ -307,7 +308,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .string()
         .trim()
         .min(1)
-        .default("amazon.nova-micro-v1:0"),
+        .default(qwen3.model),
     // Where suggestions come from: "bedrock" (the real model, with the AWS credentials
     // of the process) or "simulated" (canned answers with no model call, for tests).
     AI_SUGGESTIONS_SOURCE: z.enum(seedSuggestionSourceNames).default("bedrock"),
@@ -315,12 +316,12 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .string()
         .trim()
         .min(1)
-        .default("us-east-1"),
+        .default(mistralLarge3.region),
     AI_SUGGESTIONS_BEDROCK_MODEL_ID: z
         .string()
         .trim()
         .min(1)
-        .default("mistral.mistral-large-3-675b-instruct"),
+        .default(mistralLarge3.model),
     AI_SUGGESTIONS_TEMPERATURE: z.coerce.number().min(0).max(1.5).default(0.3),
     AI_SUGGESTIONS_TIMEOUT_MS: z.coerce
         .number()

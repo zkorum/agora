@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sharedConfigSchema } from "@/shared-backend/config.js";
 import { simulationScenario } from "../runtimeProviders.js";
+import { mistralLarge3, qwen3 } from "../service/aiPricing.js";
 
 export const gatheringToPolisWorkerConfig = z.discriminatedUnion(
     "GATHERING_TO_POLIS_PROVIDER",
@@ -18,7 +19,12 @@ export const gatheringToPolisWorkerConfig = z.discriminatedUnion(
                 .string()
                 .trim()
                 .min(1)
-                .default("us-east-1"),
+                .default(mistralLarge3.region),
+            GATHERING_TO_POLIS_CHECK_REGION: z
+                .string()
+                .trim()
+                .min(1)
+                .default(qwen3.region),
         }),
     ],
 );

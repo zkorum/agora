@@ -1,10 +1,23 @@
 import type { TokenUsage } from "@aws-sdk/client-bedrock-runtime";
 
-// AWS AmazonBedrock us-east-1 on-demand standard price list, Dec 2026.
+export const mistralLarge3 = {
+    model: "mistral.mistral-large-3-675b-instruct",
+    region: "us-east-1",
+};
+export const qwen3 = { model: "qwen.qwen3-32b-v1:0", region: "eu-west-1" };
+
+// AWS AmazonBedrock regional on-demand standard price lists, Dec 2026.
 // USD per million tokens is numerically micro-USD per token. Sum before rounding.
 const mistral = { input: 0.5, output: 1.5, cacheRead: 0.5, cacheWrite: 0.5 };
+const qwen = { input: 0.18, output: 0.7, cacheRead: 0.18, cacheWrite: 0.18 };
 const nova = { input: 0.035, output: 0.14, cacheRead: 0.00875, cacheWrite: 0 };
 export type AiPrice = typeof mistral;
+
+const prices = [
+    { ...mistralLarge3, price: mistral },
+    { ...qwen3, price: qwen },
+    { model: "amazon.nova-micro-v1:0", region: "us-east-1", price: nova },
+];
 
 export function aiPrice({
     model,
@@ -15,10 +28,10 @@ export function aiPrice({
     region: string;
     simulated: boolean;
 }): AiPrice | undefined {
-    if (region !== "us-east-1" && !simulated) return;
-    if (model === "amazon.nova-micro-v1:0") return nova;
-    if (model === "mistral.mistral-large-3-675b-instruct" || simulated)
-        return mistral;
+    const entry = prices.find(
+        (row) => row.model === model && (simulated || row.region === region),
+    );
+    return entry?.price ?? (simulated ? mistral : undefined);
 }
 
 export function usageMicros({

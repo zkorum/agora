@@ -15,15 +15,87 @@ const converseClient: {
         command: ConverseCommand,
     ): Promise<Pick<ConverseCommandOutput, "output" | "stopReason" | "usage">>;
 } = BedrockRuntimeClient.prototype;
+const regions = { writer: "us-east-1", checker: "eu-west-1" };
 const context: ModelTurn["context"] = {
     protocol: 1,
     provider: "bedrock",
-    model: "writer",
-    checkModel: "checker",
+    model: "mistral.mistral-large-3-675b-instruct",
+    checkModel: "qwen.qwen3-32b-v1:0",
     language: "en",
     sourceTitle: "Retrofits",
     sourceBody: null,
 };
+
+it("sends only checks to Ireland and reads the Qwen verdict, not reasoning", async () => {
+    const verdict = [{ index: 0, support: "contradicted", judgments: "one" }];
+    const send = vi
+        .spyOn(converseClient, "send")
+        .mockResolvedValueOnce({
+            stopReason: "end_turn",
+            usage: undefined,
+            output: {
+                message: { role: "assistant", content: [{ text: "[]" }] },
+            },
+        })
+        .mockResolvedValueOnce({
+            stopReason: "end_turn",
+            usage: undefined,
+            output: {
+                message: {
+                    role: "assistant",
+                    content: [
+                        { reasoningContent: { reasoningText: { text: "[]" } } },
+                        {
+                            text:
+                                "```json\n" + JSON.stringify(verdict) + "\n```",
+                        },
+                    ],
+                },
+            },
+        });
+    const provider = createBedrockProvider({ regions });
+    const turn = {
+        context,
+        attempt: 1,
+        signal: new AbortController().signal,
+        read: vi.fn(),
+        reserve: vi.fn().mockResolvedValue(undefined),
+    };
+    const responses = [
+        { ref: 0, fields: [{ label: "Policy", value: "Insulate first." }] },
+    ];
+    try {
+        await provider.generate({
+            ...turn,
+            request: { stage: "extract", responses },
+        });
+        const result = await provider.generate({
+            ...turn,
+            request: {
+                stage: "check",
+                responses,
+                candidates: [{ text: "Never insulate.", refs: [0] }],
+            },
+        });
+        expect(result).toEqual(verdict);
+        const destinations = await Promise.all(
+            send.mock.contexts.map(async (client, i) => {
+                if (!(client instanceof BedrockRuntimeClient))
+                    throw new Error("Missing client");
+                return [
+                    send.mock.calls[i][0].input.modelId,
+                    await client.config.region(),
+                ];
+            }),
+        );
+        expect(destinations).toEqual([
+            [context.model, "us-east-1"],
+            [context.checkModel, "eu-west-1"],
+        ]);
+    } finally {
+        provider.close();
+    }
+});
 
 it.each(["model_context_window_exceeded", "max_tokens"] as const)(
     "treats %s as a size failure before parsing partial output",
@@ -37,7 +109,7 @@ it.each(["model_context_window_exceeded", "max_tokens"] as const)(
                 message: { role: "assistant", content: [{ text: "[" }] },
             },
         });
-        const provider = createBedrockProvider({ region: "us-east-1" });
+        const provider = createBedrockProvider({ regions });
         try {
             await expect(
                 provider.generate({
@@ -106,7 +178,7 @@ it.each([7, 8])(
                     message: { role: "assistant", content: [{ text: "[]" }] },
                 },
             });
-        const provider = createBedrockProvider({ region: "us-east-1" });
+        const provider = createBedrockProvider({ regions });
         const responses = [
             {
                 ref: 7,

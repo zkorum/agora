@@ -70,6 +70,12 @@ export type GenerationRequest =
           candidates: Candidate[];
       };
 
+export type GenerationRegions = Readonly<{ writer: string; checker: string }>;
+
+export function generationRole(stage: GenerationRequest["stage"]) {
+    return stage === "check" ? "checker" : "writer";
+}
+
 export class GenerationError extends Error {
     constructor(
         readonly reason:

@@ -12,6 +12,8 @@ import { generationLimits } from "../src/service/gatheringToPolisGeneration.js";
 import {
     aiPrice,
     dispatchMicros,
+    mistralLarge3,
+    qwen3,
     usageMicros,
 } from "../src/service/aiPricing.js";
 import { simulatedAiPolicy } from "../src/service/aiBudget.js";
@@ -20,8 +22,8 @@ import { MAX_GATHERING_TEXT_LENGTH } from "../src/shared/gatheringLimits.js";
 const context: Context = {
     protocol: 1,
     provider: "simulated",
-    model: "mistral.mistral-large-3-675b-instruct",
-    checkModel: "amazon.nova-micro-v1:0",
+    model: mistralLarge3.model,
+    checkModel: qwen3.model,
     sourceTitle: "How should the crossing change?",
     sourceBody: null,
     language: "en",
@@ -85,12 +87,12 @@ async function measure(shape: Shape) {
     let simulatedMicros = 0;
     const writerPrice = aiPrice({
         model: context.model,
-        region: "us-east-1",
+        region: mistralLarge3.region,
         simulated: true,
     });
     const checkerPrice = aiPrice({
         model: context.checkModel,
-        region: "us-east-1",
+        region: qwen3.region,
         simulated: true,
     });
     if (!writerPrice || !checkerPrice)
