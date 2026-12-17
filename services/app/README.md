@@ -264,12 +264,10 @@ SENTRY_UPLOAD_SOURCEMAPS=false VITE_STAGING=true pnpm build
 pnpm preview
 ```
 
-[Netlify](netlify.toml) runs `pnpm build`. Production builds require a bare
-HTTPS `VITE_API_ORIGIN` with a domain name, the matching `VITE_BACK_DID` (`did:web:` followed
-by the encoded host), and a non-test public [Turnstile site key](../api/README.md#cloudflare-turnstile).
-Check that the key covers the deployed hostname. Redeploy after changing
-these settings. The staging flag above allows a local build without an API;
-Netlify's production context always validates all three settings.
+[netlify.toml](netlify.toml) sets public production defaults.
+[production-config.ts](production-config.ts) validates the API origin, signing
+audience and [Turnstile site key](../api/README.md#cloudflare-turnstile).
+Set `SENTRY_AUTH_TOKEN` in Netlify for source map uploads.
 
 The adapter writes server output to `.netlify/v1/` and prerendered pages and
 client assets to `build/`. SvelteKit's script policy uses hashes for static

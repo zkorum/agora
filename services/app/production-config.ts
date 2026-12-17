@@ -41,8 +41,14 @@ const productionEnvironment = z
       .refine((key) => !/^[123]x0{10}/.test(key)),
   })
   .refine(
-    ({ VITE_API_ORIGIN, VITE_BACK_DID }) =>
-      VITE_BACK_DID === `did:web:${encodeURIComponent(VITE_API_ORIGIN.host)}`,
+    ({ VITE_API_ORIGIN, VITE_BACK_DID }) => {
+      // The shared API serves requests on www but verifies the original apex DID.
+      const audienceHost =
+        VITE_API_ORIGIN.host === "www.agoracitizen.app"
+          ? "agoracitizen.app"
+          : VITE_API_ORIGIN.host;
+      return VITE_BACK_DID === `did:web:${encodeURIComponent(audienceHost)}`;
+    },
     { path: ["VITE_BACK_DID"] },
   );
 

@@ -12,6 +12,9 @@ test -n "$CACHED_COMMIT_REF" && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_R
 NODE_VERSION = "26.13.1"
 
 [context.production.environment]
+VITE_API_ORIGIN = "https://www.agoracitizen.app"
+VITE_BACK_DID = "did:web:agoracitizen.app"
+VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAFNiJ3ssjfL2QxuX"
 VITE_SENTRY_ENABLED = "true"
 
 # Netlify applies these to static files only. SSR sets its own headers and
@@ -27,7 +30,7 @@ for = "/*"
 # capability route, preserving the method and form body without a redirect.
 [[redirects]]
 from = "https://www.agoracitizen.network/api/v1/conversation/email-update/action/one-click/:token"
-to = "https://agoracitizen.app/api/v1/conversation/email-update/action/one-click/:token"
+to = "https://www.agoracitizen.app/api/v1/conversation/email-update/action/one-click/:token"
 status = 200
 force = true
 
