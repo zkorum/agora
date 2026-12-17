@@ -148,13 +148,14 @@
 </script>
 
 {#if controls && showToolbar}
+  <!-- -mt-4 offsets ParticipantActionBar’s mb-6 to match the list gap. -->
   <div
     id={toolbarId}
     class={[
       `
-        @container/statement-toolbar flex min-h-11 max-w-full min-w-0 flex-wrap
-        items-center justify-end gap-2
-        md:border-b md:bg-sky-off-white md:py-1
+        @container/statement-toolbar -mt-4 box-content flex min-h-11 max-w-full
+        min-w-0 flex-wrap items-center justify-end gap-2 py-1
+        md:border-b md:bg-sky-off-white
       `,
       pinnedHeight > 0 &&
         "sticky top-(--analysis-sticky-top) z-10 bg-sky-off-white",
@@ -165,15 +166,21 @@
       {updates ? m.polis_new_opinions() : ""}
     </span>
     {#if updates}
-      <div class="me-auto min-w-0 flex-1">
+      <!-- Mirror the actions’ width with a spacer that shrinks first on narrow screens. -->
+      <div
+        class="
+          flex min-w-0 flex-1 justify-center
+          before:w-[calc(100cqi-100%)]
+        "
+      >
         <Button
           size="control"
-          variant={!desktop.current && listUnderToolbar
-            ? "tinted-outline"
-            : "ghost"}
+          variant="solid"
           class="
-            min-h-11 max-w-full px-2
-            max-md:rounded-full
+            max-w-full min-w-0 shrink-0 shadow-lg ring-1 ring-white/70
+            max-md:gap-1.5 max-md:px-3
+            md:min-h-11
+            [&&]:rounded-full [&&]:py-0.5
           "
           title={m.polis_new_opinions()}
           aria-label={m.polis_new_opinions()}
@@ -182,11 +189,16 @@
         >
           {#if !updates.busy}
             <span
-              class="icon-[lucide--arrow-up] size-4 shrink-0"
+              class="icon-[lucide--arrow-up] size-5 shrink-0"
               aria-hidden="true"
             ></span>
           {/if}
-          <span class="truncate">{m.polis_new_opinions()}</span>
+          <span
+            class="
+              line-clamp-2 leading-4 text-balance wrap-anywhere
+              whitespace-normal
+            ">{m.polis_new_opinions()}</span
+          >
         </Button>
       </div>
     {/if}
@@ -270,8 +282,7 @@
   class={[
     showToolbar &&
       `
-        mt-1
-        md:mt-2
+        mt-2
         [&_:is(button,input,a,[tabindex])]:scroll-mt-[calc(var(--analysis-sticky-top,0px)+var(--statement-sticky-height)+6px)]
       `,
   ]}
