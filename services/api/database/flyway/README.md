@@ -23,8 +23,9 @@ project addresses before retrying. After Flyway, run
 against the same primary. Verify `ranking_item_content.content` has no nulls
 before starting the updated workers and API.
 
-V0133.1 seeds the [Bedrock spending limits](../../AI_GENERATION.md#shared-ai-allowance)
-if missing. Existing limits are preserved. No manual policy insert is needed.
+V0133.1 seeds a missing `bedrock` row in `ai_budget_policy` with limits of USD 2
+per operation, USD 5 per user over a rolling 30 days and USD 100 per UTC
+calendar month. Existing limits are preserved.
 
 ## Topics and survey free-text retirement
 

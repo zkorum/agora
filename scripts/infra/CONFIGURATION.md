@@ -146,7 +146,7 @@ fields that reference it. Preserve existing authentication peppers.
 Set `GATHERING_TO_POLIS_ENABLED=false` on `organization-invitation-email-worker`.
 It loads the API configuration, whose default enables generation and requires
 Turnstile in production. The sender does not handle generation requests.
-Configure the API's [generation switch](../../services/api/AI_GENERATION.md#gathering--mapping-seed-suggestions) independently.
+Configure `GATHERING_TO_POLIS_ENABLED` independently on the API.
 
 ## Worker capacity and maintenance
 

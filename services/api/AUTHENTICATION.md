@@ -51,7 +51,7 @@ appears only when Cloudflare requires interaction.
    the Svelte Netlify production build environment. Deploy the API and rebuild
    both clients. For local development with verification off, omit the site key.
 4. Verify phone sign-in and adding a phone (`phone_sms`), a new translation
-   signed out and signed in on each domain, and [AI generation](AI_GENERATION.md) where
+   signed out and signed in on each domain, and AI generation where
    enabled. Check for a single newly signed submission after a 428 and
    confirm the result by reading it back. Do not log tokens.
 
