@@ -47,15 +47,20 @@
 {#snippet questions()}
   <div
     class="
-      grid min-w-0 gap-x-8 gap-y-7
+      grid min-w-0 gap-x-8 gap-y-5 text-sm
+      @min-[34rem]/report:gap-y-7 @min-[34rem]/report:text-base
       @min-[44rem]/report:grid-cols-2
     "
   >
     {#each displayedResults as result (result.id)}
       <article class="min-w-0">
         {#snippet body(labels?: SurveyQuestionLabels, control?: Snippet)}
-          <h3 class="text-lg font-semibold wrap-anywhere" dir="auto"
-            >{labels?.prompt ?? result.title}</h3
+          <h3
+            class="
+              text-base font-semibold wrap-anywhere
+              @min-[34rem]/report:text-lg
+            "
+            dir="auto">{labels?.prompt ?? result.title}</h3
           >
           {@render control?.()}
           {#if result.kind === "available"}
@@ -74,12 +79,18 @@
                 })}
               </p>
             {/if}
-            <dl class="mt-3 grid gap-3">
+            <dl
+              class="
+                mt-2 grid gap-2
+                @min-[34rem]/report:mt-3 @min-[34rem]/report:gap-3
+              "
+            >
               {#each result.answers as answer, i (answer.id ?? `${i}:${answer.label}`)}
                 <div
                   class="
                     grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3
-                    gap-y-1.5 text-base
+                    gap-y-1
+                    @min-[34rem]/report:gap-y-1.5
                   "
                 >
                   <dt class="wrap-anywhere" dir="auto"
@@ -125,10 +136,10 @@
               {/each}
             </dl>
           {:else if result.kind === "suppressed"}
-            <p class="mt-2 text-base text-ink-base"
+            <p class="mt-2 text-ink-base"
               >{m.participant_activity_survey_suppressed()}</p
             >
-          {:else}<p class="mt-2 text-base text-ink-base"
+          {:else}<p class="mt-2 text-ink-base"
               >{m.polis_analysis_no_observations()}</p
             >{/if}
         {/snippet}
@@ -143,7 +154,12 @@
 {/snippet}
 
 {#if results.length}
-  <div class="relative mt-4">
+  <div
+    class="
+      relative mt-3
+      @min-[34rem]/report:mt-4
+    "
+  >
     {#if compact}
       <div
         class={reading

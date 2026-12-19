@@ -336,7 +336,7 @@
       />
     {:else if !read.data}
       <div role="progressbar" aria-label={m.project_banner_title()}>
-        <Skeleton class="aspect-878/170 h-auto min-h-20 w-full rounded-xl" />
+        <Skeleton class="aspect-project-banner h-auto w-full rounded-xl" />
       </div>
     {/if}
 
@@ -361,7 +361,7 @@
           <p class="font-semibold">{m.mapping_draft_current()}</p>
           {#if read.data.banner}
             <img
-              class="aspect-878/170 w-full rounded-lg object-cover"
+              class="aspect-project-banner w-full rounded-lg object-cover"
               src={read.data.banner.url}
               alt={m.project_header_background_preview()}
             />
@@ -412,10 +412,12 @@
       >
         {#snippet renderPreview(attachPreview)}
           <div
-            class="
-              relative aspect-878/170 min-h-20 overflow-hidden rounded-xl
-              gradient-border-light
-            "
+            class={[
+              "relative w-full overflow-hidden rounded-xl gradient-border-light",
+              attachPreview || shownUrl
+                ? "aspect-project-banner"
+                : "aspect-878/170 min-h-20",
+            ]}
           >
             {#if attachPreview}
               <img

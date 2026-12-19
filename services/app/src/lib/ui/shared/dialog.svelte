@@ -292,7 +292,7 @@
   const participantAction = $derived(variant === "participant-action");
   const menu = $derived(variant === "participant-menu");
   const headingClasses = {
-    standard: "text-title-sm",
+    standard: "text-title-xs md:text-title-sm",
     compact: "text-lg tracking-ui",
     confirmation: "text-xl tracking-ui",
   };

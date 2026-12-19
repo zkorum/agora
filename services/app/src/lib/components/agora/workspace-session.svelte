@@ -1521,7 +1521,12 @@
       : protectedTitle}
     class="grid justify-items-start gap-4 p-6"
   >
-    <h1 class="text-title-md font-semibold">{protectedTitle}</h1>
+    <h1
+      class="
+        text-title-xs font-semibold
+        md:text-title-md
+      ">{protectedTitle}</h1
+    >
     {#if blocked}
       {@render status(false)}
     {:else if identityStatus === "checking"}

@@ -1538,20 +1538,23 @@ test.describe("touch refresh", () => {
   }) => {
     projectApi.conversationType = "polis";
     let reads = 0;
+    const reply = Promise.withResolvers<undefined>();
     const items = Array.from({ length: 10 }, (_, i) =>
       mappingStatement({
         opinionSlugId: `item${String(i)}`,
         text: `Statement ${String(i)}`,
       }),
     );
-    await page.route("**/opinion/fetch-page", (route) => {
+    await page.route("**/opinion/fetch-page", async (route) => {
       reads++;
+      if (reads === 2) await reply.promise;
       return route.fulfill({ json: { items, nextCursor: null } });
     });
     await openInteractivePage({ page, path: "/conversation/activity" });
     await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
     const refresh = page.getByRole("button", { name: en.refresh, exact: true });
-    await expect(refresh).toBeInViewport();
+    await expect(refresh).not.toBeInViewport();
+    const spinner = page.getByRole("progressbar", { name: en.refresh });
     const main = page.locator("main");
     const cdp = await page.context().newCDPSession(page);
     async function pull(distance: number) {
@@ -1585,8 +1588,19 @@ test.describe("touch refresh", () => {
     await main.evaluate((node) => (node.scrollTop = 0));
     expect(reads).toBe(1);
     await pull(130);
+    try {
+      await expect.poll(() => reads).toBe(2);
+      await expect(spinner).toBeInViewport({ ratio: 1 });
+      await pull(130);
+      await expect(spinner).toBeInViewport({ ratio: 1 });
+    } finally {
+      reply.resolve(undefined);
+    }
+    await expect(spinner).toBeHidden();
     await expect(updates).toHaveCount(0);
     expect(reads).toBe(2);
+    await refresh.focus();
+    await expect(refresh).toBeInViewport();
     await refresh.press("Enter");
     await expect.poll(() => reads).toBe(3);
     await expect(refresh).toBeFocused();
@@ -3407,7 +3421,9 @@ test("comparison search preserves ranks and deep reading positions across Analys
     .getByRole("button", { name: en.polis_controls_pause, exact: true })
     .click();
   originalOnly = true;
-  await main.getByRole("button", { name: en.refresh, exact: true }).click();
+  await main
+    .getByRole("button", { name: en.refresh, exact: true })
+    .press("Enter");
   await expect(rows).toContainText(original);
   await expect(rows).toHaveAttribute("value", "41");
   await main

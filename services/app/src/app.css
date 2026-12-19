@@ -57,6 +57,9 @@
   /* Figma node 784:6700: Large body is 18/24; titles use 130% leading. */
   --tracking-ui: -0.01em;
   --text-lg--line-height: calc(24 / 18);
+  --text-title-xs: 1.25rem;
+  --text-title-xs--line-height: 1.3;
+  --text-title-xs--letter-spacing: var(--tracking-ui);
   --text-title-sm: 1.5rem;
   --text-title-sm--line-height: 1.3;
   --text-title-sm--letter-spacing: var(--tracking-ui);
@@ -358,6 +361,17 @@
   span {
     @apply block text-sm;
   }
+}
+
+/* The full-width participant banner is 878 × 170. Cap narrow previews too. */
+@utility aspect-project-banner {
+  aspect-ratio: 5 / 2;
+  min-height: 5rem;
+  max-height: 10.625rem;
+}
+
+@utility text-panel-title {
+  @apply text-lg tracking-ui md:text-title-sm;
 }
 
 @utility text-statement-vote {

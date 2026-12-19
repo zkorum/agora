@@ -20,10 +20,18 @@
     >
   {/if}
   {#if header}
-    <div class="grid gap-4 pb-3">
-      <Skeleton class="aspect-878/170 h-auto min-h-20 w-full rounded-md" />
-      <Skeleton class="h-7 w-36 max-w-full" />
-      <Skeleton class="h-9 w-3/4" />
+    <div class="@container grid gap-4 pb-3">
+      <Skeleton class="aspect-project-banner h-auto w-full rounded-md" />
+      <div class="flex items-center justify-between gap-2">
+        <Skeleton class="h-7 w-28" />
+        <Skeleton class="h-10 w-36" />
+      </div>
+      <Skeleton
+        class="
+          h-7 w-3/4
+          @min-[37rem]:h-9
+        "
+      />
       <Skeleton class="w-5/6" />
       <div class="flex gap-4 border-b border-sky-light py-3">
         <Skeleton class="h-5 w-28" />

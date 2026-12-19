@@ -477,7 +477,7 @@
           <h2
             tabindex="-1"
             id={`${id}-review`}
-            class="text-title-sm font-semibold"
+            class="text-panel-title font-semibold"
             >{m.email_update_compose_review()}</h2
           >
           <p class="text-sm text-ink-light"

@@ -27,7 +27,7 @@
     class={[
       "font-semibold wrap-anywhere text-ink-dark",
       size === "small" ? "text-title-sm" : "text-title-md",
-      size === "responsive" && "max-md:text-title-sm",
+      size !== "large" && "max-md:text-title-xs",
       count !== undefined && "flex items-center gap-3",
     ]}
   >

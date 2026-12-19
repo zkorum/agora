@@ -175,7 +175,7 @@
       <Panel>
         <div class="grid gap-4">
           <div class="grid gap-1">
-            <h2 class="text-title-sm font-semibold wrap-anywhere" dir="auto"
+            <h2 class="text-panel-title font-semibold wrap-anywhere" dir="auto"
               >{record.subject}</h2
             >
             <time class="text-sm text-ink-light" datetime={record.acceptedAt}>

@@ -128,13 +128,13 @@
         <ConversationBadge {kind} {method} variant="guidance" />
       {/if}
       <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
-        <ConversationBadge {status} />
         {#if onrefresh}
           <RefreshButton
             {onrefresh}
             disabled={visit.publishedBusy || visit.dirty}
           />
         {/if}
+        <ConversationBadge {status} />
         {#if visit.dirty}
           <Chip variant="tinted">
             <span

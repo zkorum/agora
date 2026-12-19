@@ -3,7 +3,6 @@
 
   import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
   import type { ParticipantEmailPreferences } from "$state/agora/participant-onboarding.js";
-  import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import type { WorkspacePageIdentity } from "$ui/agora/view-types.js";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
 
@@ -48,15 +47,10 @@
       {project}
       {title}
       {activity}
+      {status}
       {emailPreferences}
       {conversationId}
     >
-      {#snippet badges()}
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <ConversationBadge {...activity} />
-          <ConversationBadge {status} />
-        </div>
-      {/snippet}
       {#snippet description()}
         {#if text}
           <div dir="auto" class="text-ink-light"

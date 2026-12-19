@@ -66,6 +66,7 @@
       relative h-(--viewport-height) overflow-auto bg-sky-off-white
       text-ink-dark
       max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
+      any-pointer-coarse:overscroll-y-contain
     `,
     participantActionPlacement,
   ]}

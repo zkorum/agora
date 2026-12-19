@@ -54,10 +54,12 @@ uses the seed avatar and translated label.
   available space rather than the viewport.
 - Use the shared palette in `src/app.css` and Tailwind's spacing and radius
   scales. Keep genuinely component-specific geometry local.
-- Text inherits Albert Sans. Use `text-title-sm`, `text-title-md`, and
-  `text-title-lg` for the 24, 32, and 48px design titles. On participant project
-  and activity pages, `ParticipantPageHeading` sizes the title to its container.
-  Put the subscription bell and more-actions menu together in `titleAction`.
+- Text inherits Albert Sans. `text-title-xs`, `text-title-sm`, `text-title-md`,
+  and `text-title-lg` are 20, 24, 32, and 48px. Use `text-panel-title` for
+  facilitator sections (18px on mobile, 24px from `md`). Participant project
+  and activity headings give narrow titles the full row. Keep the subscription
+  bell and more-actions menu together in `titleAction`, following the activity
+  status where present. Use `aspect-project-banner` for photos and previews.
 - Live ballots and Preview share [OpinionCardBody](agora/opinion-card-body.svelte)
   for Mapping and [PrioritizationItemContent](agora/prioritization-item-content.svelte)
   for prioritization. Use `text-statement-vote` for full readers (18–20px),
@@ -86,6 +88,11 @@ uses the seed avatar and translated label.
 
 ## Loading and notifications
 
+- Use one `shared/refresh-button.svelte` per refreshable page. It listens for
+  pulls at the top of `main` and keeps the floating spinner there until the
+  read completes. The button shows its own spinner for direct activation.
+  Below `md` it stays accessible to screen readers and appears on keyboard
+  focus. Keep local Retry actions available at every width.
 - Compose `shared/skeleton.svelte` into the shape of unavailable content on
   first load. Reserve the space the real content will occupy. Keep cached
   content visible during refresh rather than replacing it with a skeleton.

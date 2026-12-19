@@ -53,8 +53,11 @@
   {#if Boolean(title) || Boolean(description) || Boolean(actions)}
     <header
       class={[
-        "mb-6 flex flex-wrap items-center justify-between gap-4",
-        appearance === "activity" && "max-md:mb-3",
+        `
+          flex flex-wrap items-center justify-between gap-3
+          md:mb-6 md:gap-4
+        `,
+        appearance === "activity" ? "mb-3" : "mb-4",
         compactHeadingAction &&
           `
             max-md:grid max-md:grid-cols-[minmax(0,1fr)_fit-content(48%)]
@@ -65,9 +68,8 @@
       <div class={compactHeadingAction ? "max-md:contents" : undefined}>
         {#if title}<h2
             class={[
-              "text-title-sm font-semibold",
-              compactHeadingAction &&
-                "max-md:wrap-anywhere max-md:hyphens-auto",
+              "text-panel-title font-semibold wrap-anywhere",
+              compactHeadingAction && "max-md:hyphens-auto",
             ]}
           >
             {title}

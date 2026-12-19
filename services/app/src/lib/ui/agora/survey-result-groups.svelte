@@ -52,7 +52,12 @@
 {/if}
 
 {#if project.length && activity.length}
-  <div class="grid min-w-0 gap-7">
+  <div
+    class="
+      grid min-w-0 gap-5
+      @min-[34rem]/report:gap-7
+    "
+  >
     {#each scopes as scope (scope)}
       <section class="min-w-0" aria-labelledby={`${id}-${scope}`}>
         <p id={`${id}-${scope}`} class="text-sm font-semibold text-ink-base">

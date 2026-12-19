@@ -160,12 +160,7 @@
         })}
       >
         {#snippet badges()}
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <ConversationBadge {kind} {method} />
-            <span role="status" aria-live={confirmed ? "polite" : "off"}>
-              <ConversationBadge {status} />
-            </span>
-          </div>
+          <ConversationBadge {kind} {method} />
         {/snippet}
         {#snippet titleAction()}
           {#if confirmed}
@@ -177,6 +172,18 @@
                   audience: "participant",
                 })}
             />
+          {/if}
+          <span
+            role="status"
+            aria-live={confirmed ? "polite" : "off"}
+            class="
+              flex min-w-0 wrap-anywhere
+              [&>span]:whitespace-normal
+            "
+          >
+            <ConversationBadge {status} />
+          </span>
+          {#if confirmed}
             {#if !embedded}
               {#key conversation.conversationSlugId}
                 <SubscriptionBell

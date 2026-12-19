@@ -260,7 +260,7 @@
 
 <section
   class="
-    mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
+    @container/report mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
     md:gap-6 md:p-6
   "
 >
@@ -324,7 +324,7 @@
         <h3
           id={reportHeadingId}
           tabindex="-1"
-          class="text-title-sm font-semibold">{m.authoring_responses()}</h3
+          class="text-panel-title font-semibold">{m.authoring_responses()}</h3
         >
       {/if}
       {#each rows.responses as response (response.responseSlugId)}

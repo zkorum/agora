@@ -846,7 +846,7 @@
           <h2
             id={`${formId}-seeds`}
             class="
-              flex flex-wrap items-center gap-3 text-title-sm font-semibold
+              flex flex-wrap items-center gap-3 text-panel-title font-semibold
             "
             tabindex="-1"
             {@attach (node: HTMLHeadingElement) => {
@@ -1124,7 +1124,7 @@
   {#if edit?.state === "refused"}
     <section class="grid gap-3 rounded-xl border border-sky-lighter p-4">
       <h2
-        class="text-title-sm font-semibold"
+        class="text-panel-title font-semibold"
         tabindex="-1"
         {@attach (node: HTMLHeadingElement) => {
           node.focus();

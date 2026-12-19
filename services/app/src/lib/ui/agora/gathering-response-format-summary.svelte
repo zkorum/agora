@@ -34,8 +34,13 @@
 </script>
 
 <Panel appearance="activity" labelledby={headingId}>
-  <header class="mb-6 grid gap-1.5">
-    <h2 id={headingId} class="text-title-sm font-medium text-ink-dark">
+  <header
+    class="
+      mb-3 grid gap-1.5
+      md:mb-6
+    "
+  >
+    <h2 id={headingId} class="text-panel-title font-medium text-ink-dark">
       {m.draft_preview_format()}
     </h2>
     <p class="text-base/6 text-ink-light">{m.gathering_format_help()}</p>
