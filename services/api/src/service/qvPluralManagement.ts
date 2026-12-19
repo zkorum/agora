@@ -607,6 +607,11 @@ export async function manageQvPlural({
             const resolvePin = availablePins(catalogue);
             const eligible = new Set<string>();
             const sourceSets = new Set<string>();
+            const newOptions: (typeof prioritizationRankingOptionTable.$inferInsert)[] =
+                [];
+            const newSources: SourceRow[] = [];
+            const choices: (typeof prioritizationRankingChoiceTable.$inferInsert)[] =
+                [];
             for (const [position, choice] of request.choices.entries()) {
                 let sources: SourceRow[];
                 if (choice.kind === "existing") {
@@ -639,21 +644,12 @@ export async function manageQvPlural({
                         sources.length
                     )
                         throw httpErrors.badRequest("Duplicate ranking source");
-                    const inserted = await tx
-                        .insert(prioritizationRankingOptionTable)
-                        .values({
-                            id: choice.optionId,
-                            conversationId: target.conversationId,
-                            rankingRule: "qv_cocm_v1",
-                        })
-                        .onConflictDoNothing();
-                    if (!inserted.count)
-                        throw httpErrors.conflict(
-                            "Ranking option already used",
-                        );
-                    await tx
-                        .insert(prioritizationRankingSourceTable)
-                        .values(sources);
+                    newOptions.push({
+                        id: choice.optionId,
+                        conversationId: target.conversationId,
+                        rankingRule: "qv_cocm_v1",
+                    });
+                    newSources.push(...sources);
                 }
                 for (const source of sources) {
                     const polis = resolvePin(source)?.mapping;
@@ -663,7 +659,7 @@ export async function manageQvPlural({
                 if (sourceSets.has(key))
                     throw httpErrors.badRequest("Duplicate ranking source set");
                 sourceSets.add(key);
-                await tx.insert(prioritizationRankingChoiceTable).values({
+                choices.push({
                     conversationId: target.conversationId,
                     optionId: choice.optionId,
                     label: choice.label,
@@ -671,6 +667,21 @@ export async function manageQvPlural({
                     revision,
                 });
             }
+            if (newOptions.length) {
+                const inserted = await tx
+                    .insert(prioritizationRankingOptionTable)
+                    .values(newOptions)
+                    .onConflictDoNothing();
+                if (inserted.count !== newOptions.length)
+                    throw httpErrors.conflict("Ranking option already used");
+                await tx
+                    .insert(prioritizationRankingSourceTable)
+                    .values(newSources);
+            }
+            if (choices.length)
+                await tx
+                    .insert(prioritizationRankingChoiceTable)
+                    .values(choices);
             await tx.insert(prioritizationRankingConfigTable).values({
                 conversationId: target.conversationId,
                 revision,

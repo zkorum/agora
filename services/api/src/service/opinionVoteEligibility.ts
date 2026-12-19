@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
@@ -72,7 +72,8 @@ export async function getAnalysisEligibleOpinionVotes({
         .where(
             eligibleParticipantIds === undefined
                 ? undefined
-                : inArray(activeVotes.authorId, [...eligibleParticipantIds]),
+                : // Bind the full eligible set once, including an empty set.
+                  sql`${activeVotes.authorId} = ANY(${sql.param([...eligibleParticipantIds])}::uuid[])`,
         )
         .as("analysisEligibleOpinionVotes");
 }

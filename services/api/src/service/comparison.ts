@@ -111,11 +111,14 @@ interface SaveComparisonResponseProps {
     performance: RankingPerformance | undefined;
 }
 
-interface SavedComparisonResponse {
-    revision: string;
+interface SavedComparisonChange {
     answerCount: number;
     success: true;
     conversationId: number;
+}
+
+interface SavedComparisonResponse extends SavedComparisonChange {
+    revision: string;
     items: string[];
     uncertainty: Map<string, number>;
     comparisonMethod: RankingMode;
@@ -171,6 +174,14 @@ function prepareComparisonSave({
     return { ...request, result: catalog };
 }
 
+export function saveComparisonResponse(
+    props: SaveComparisonResponseProps & { request: ComparisonSaveRequest },
+): Promise<SavedComparisonResponse | CheckConversationParticipationFailure>;
+export function saveComparisonResponse(
+    props: SaveComparisonResponseProps & {
+        request: z.infer<typeof Dto.comparisonBallotChange>;
+    },
+): Promise<SavedComparisonChange | CheckConversationParticipationFailure>;
 export async function saveComparisonResponse({
     db,
     request,
@@ -181,18 +192,17 @@ export async function saveComparisonResponse({
     valkey,
     performance,
 }: SaveComparisonResponseProps): Promise<
-    SavedComparisonResponse | CheckConversationParticipationFailure
+    SavedComparisonChange | CheckConversationParticipationFailure
 > {
     const { conversationSlugId, comparisonMethod } = request;
-    // Synchronous DB upsert — user state is immediately consistent.
-    // Counter updates are published asynchronously by the scoring worker;
-    // the frontend optimistically updates counts for the current user.
     const save = async () =>
         await getPrimaryDatabase(db).transaction(
             async (
                 tx,
             ): Promise<
-                SavedComparisonResponse | CheckConversationParticipationFailure
+                | SavedComparisonChange
+                | SavedComparisonResponse
+                | CheckConversationParticipationFailure
             > => {
                 const conversation = await lockConversationForVoteAdmission({
                     db: tx,
@@ -269,6 +279,13 @@ export async function saveComparisonResponse({
                         },
                     });
 
+                const saved: SavedComparisonChange = {
+                    success: true,
+                    conversationId,
+                    answerCount,
+                };
+                if ("operationId" in request) return saved;
+
                 const fetchUncertainty = () =>
                     computeGlobalUncertainty({
                         db: tx,
@@ -283,12 +300,10 @@ export async function saveComparisonResponse({
                               run: fetchUncertainty,
                           });
                 return {
-                    success: true,
+                    ...saved,
                     items: catalog.items,
                     uncertainty,
                     revision: await catalog.readRevision(),
-                    answerCount,
-                    conversationId,
                     comparisonMethod,
                 };
             },

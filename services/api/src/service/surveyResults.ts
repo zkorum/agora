@@ -198,11 +198,11 @@ async function loadRowsInIdBatches<Id extends string | number, Row>({
         offset < ids.length;
         offset += SURVEY_QUERY_ID_BATCH_SIZE
     ) {
-        rows.push(
-            ...(await loadBatch(
-                ids.slice(offset, offset + SURVEY_QUERY_ID_BATCH_SIZE),
-            )),
+        // A single input batch can return more rows than JS allows arguments.
+        const batch = await loadBatch(
+            ids.slice(offset, offset + SURVEY_QUERY_ID_BATCH_SIZE),
         );
+        for (const row of batch) rows.push(row);
     }
     return rows;
 }
