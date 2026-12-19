@@ -217,7 +217,7 @@
   function confirmed(data: ProjectBannerState) {
     void cache.cancelQueries({ queryKey: readKey, exact: true });
     cache.setQueryData(readKey, data);
-    invalidateProjectBannerViews({ cache, userId });
+    invalidateProjectBannerViews({ cache, userId, projectSlugId, data });
     clearDraft();
     open = false;
     saved = true;

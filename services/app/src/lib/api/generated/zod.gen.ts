@@ -10949,6 +10949,15 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
             isClosed: z.boolean(),
             projectTitle: z.string().optional(),
             publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+            bannerImageUrl: z.url().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             displayContent: z.union([
                 z.object({
                     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -11080,6 +11089,15 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
     isClosed: z.boolean(),
     projectTitle: z.string().optional(),
     publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+    bannerImageUrl: z.url().optional(),
+    bannerGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     displayContent: z.union([
         z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),

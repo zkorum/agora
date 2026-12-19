@@ -22,6 +22,9 @@
     saveOrganizationProfile,
     stageOrganizationProfileImage,
   } from "#lib/api/organization-profile-edit.js";
+  import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
+  import { SessionChangedError } from "#lib/api/session-changed-error.js";
+  import { stageImages } from "#lib/api/stage-images.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import {
@@ -238,20 +241,15 @@
   }
 
   function refreshProfileReaders() {
-    void cache.invalidateQueries({ queryKey: ["organization-pages"] });
-    void cache.invalidateQueries({
-      queryKey: [organizationRosterKey, session.userId],
-    });
+    refreshPublicProjectCredits(cache);
+    const roster = { queryKey: [organizationRosterKey, session.userId] };
+    void cache.cancelQueries(roster);
+    void cache.invalidateQueries(roster);
   }
   function confirmed() {
     reset();
     status = "saved";
     refreshProfileReaders();
-  }
-  function forgetStagedImages(images: OrganizationProfileDraft["images"]) {
-    for (const change of [images.logo, images.cover]) {
-      if (change?.kind === "replace") stagedAssets.delete(change.file);
-    }
   }
   function applyReview({
     current,
@@ -389,33 +387,40 @@
       expectedRevision: current.base.revision,
       ...textChanges,
     };
+    const fields: OrganizationProfileImageField[] = ["logo", "cover"];
+    const files = fields.flatMap((field) => {
+      const change = current.images[field];
+      return change?.kind === "replace" ? [change.file] : [];
+    });
     status = "saving";
     let data: OrganizationProfileEdit;
     try {
-      for (const field of [
-        "logo",
-        "cover",
-      ] satisfies OrganizationProfileImageField[]) {
+      await stageImages({
+        files,
+        stagedAssets,
+        upload: (file) =>
+          stageOrganizationProfileImage({
+            client,
+            organizationSlugId: body.organizationSlugId,
+            file,
+            signal: lifecycle.signal,
+          }),
+        verifyScope() {
+          if (!active()) throw new SessionChangedError();
+        },
+      });
+      if (!active()) return;
+      for (const field of fields) {
         const change = current.images[field];
         if (!change) continue;
         if (change.kind === "remove") {
           body[field] = { kind: "remove" };
           continue;
         }
-        let assetSlugId = stagedAssets.get(change.file);
-        if (!assetSlugId) {
-          assetSlugId = await stageOrganizationProfileImage({
-            client,
-            organizationSlugId,
-            file: change.file,
-            signal: lifecycle.signal,
-          });
-          if (!active()) return;
-          stagedAssets.set(change.file, assetSlugId);
-        }
+        const assetSlugId = stagedAssets.get(change.file);
+        if (!assetSlugId) throw new Error("Missing staged image ID");
         body[field] = { kind: "replace", assetSlugId };
       }
-      if (!active()) return;
       submitted = body;
       data = await saveOrganizationProfile({
         client,
@@ -447,7 +452,7 @@
         // A 410 from Save invalidates the staged IDs, not the selected files.
         // Otherwise an acknowledged upload can be reused on the next Save.
         if (submitted && hasHttpStatus(error, 410)) {
-          forgetStagedImages(current.images);
+          for (const file of files) stagedAssets.delete(file);
         }
         submitted = undefined;
         status = "failed";

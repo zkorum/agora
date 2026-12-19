@@ -11078,8 +11078,22 @@ export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
     'isClosed': boolean;
     'projectTitle'?: string;
     'publicProjectSlug'?: string;
+    'bannerImageUrl'?: string;
+    'bannerGradient'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum;
     'displayContent': ApiV1ConversationContentFetchPost200Response;
 }
+
+export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum];
+
 /**
  * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements
  */

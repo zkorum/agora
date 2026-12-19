@@ -98,6 +98,7 @@ interface ProjectApi {
   missedMappingRedaction?: true;
   holdStreamReady?: boolean;
   conversationTranslation?: PostApiV1ConversationPageFetchResponse["translation"];
+  bannerImageUrl?: string;
   projectTranslation?: NonNullable<
     PostApiV1ProjectParticipantPageFetchResponse["project"]["translation"]
   >;
@@ -343,6 +344,8 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                   : { conversationType: "gathering" },
           isClosed: api.conversationClosed,
           projectTitle: "The neighbourhood",
+          bannerImageUrl: api.bannerImageUrl,
+          bannerGradient: "mint",
           translation: api.conversationTranslation,
           displayContent: {
             sourceVersion: firstVersion,
@@ -468,6 +471,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         project: {
           sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
           title: french ? "Le quartier" : "The neighbourhood",
+          bannerImageUrl: api.bannerImageUrl,
           bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
           translation: api.projectTranslation,
           conversationCount: api.singleCard ? 1 : 2,
@@ -6733,6 +6737,69 @@ test("only a confirmed, visited invitation links an activity to an unlisted proj
   expect(projectApi.requests.every(({ auth }) => auth === undefined)).toBe(
     true,
   );
+});
+
+test("a listed activity keeps its banner while loading credits and honors a newer removal", async ({
+  page,
+  projectApi,
+}) => {
+  // Keep the stream's initial activity refresh from overtaking the credits read.
+  projectApi.holdStreamReady = true;
+  projectApi.bannerImageUrl = "https://images.example.test/original.png";
+  await page.route(projectApi.bannerImageUrl, (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    }),
+  );
+  const credits = Promise.withResolvers<undefined>();
+  await page.route(`**${firstPath}`, async (route) => {
+    await credits.promise;
+    await route.continue();
+  });
+  await mockSession({ page, session: { kind: "visitor" } });
+  await openInteractivePage({ page, path: brandedActivity });
+  const banner = page.locator(`img[src="${projectApi.bannerImageUrl}"]`);
+  await expect(banner).toBeVisible();
+  const refreshed = page.waitForResponse(`**${firstPath}`);
+  projectApi.bannerImageUrl = undefined;
+  credits.resolve(undefined);
+  expect((await refreshed).ok()).toBe(true);
+  await expect(banner).toHaveCount(0);
+});
+
+test("project and activity previews follow banner replacements without publishing invitation links", async ({
+  request,
+  projectApi,
+}) => {
+  projectApi.activityIndexed = false;
+  for (const image of ["first", "replacement", undefined]) {
+    projectApi.bannerImageUrl = image && `https://images.example.test/${image}`;
+    const expected =
+      projectApi.bannerImageUrl ??
+      "https://www.agoracitizen.network/thumbnail_2_1.png";
+    for (const path of [
+      `/project/${invitation}`,
+      `/project/${listedAddress}`,
+      "/conversation/activity",
+      brandedActivity,
+    ]) {
+      const response = await request.get(path);
+      expect(response.status()).toBe(200);
+      const [head, body] = (await response.text()).split("</head>");
+      expect(head).toContain(`property="og:image" content="${expected}"`);
+      expect(head).toContain(`name="twitter:image" content="${expected}"`);
+      if (image) expect(body).toContain(`src="${expected}"`);
+      expect(head).not.toContain(invitation);
+      if (path !== `/project/${listedAddress}`) {
+        expect(head).toContain("noindex");
+        expect(head).not.toContain('property="og:url"');
+      }
+    }
+  }
 });
 
 test("a readable activity needs affirmative indexing policy to advertise its standalone URL", async ({

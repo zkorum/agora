@@ -65,6 +65,17 @@
   const project = $derived(
     overview?.kind === "overview" ? overview.data.project : undefined,
   );
+  // A gradient alone can mean the image was removed. Only a newer overview
+  // should override it; older conversation responses omit both banner fields.
+  const banner = $derived(
+    conversation.publicProjectSlug &&
+      overview?.kind === "overview" &&
+      (overview.readStartedAt > conversation.readStartedAt ||
+        (conversation.bannerImageUrl === undefined &&
+          conversation.bannerGradient === undefined))
+      ? overview.data.project
+      : conversation,
+  );
   const matches = createProjectInvitationMatches({
     history: () => context.participationHistory,
     active: () =>
@@ -152,8 +163,8 @@
       <ParticipantPageHeading
         title={text.title}
         showCover={!embedded}
-        coverImageSrc={project?.bannerImageUrl}
-        bannerGradient={project?.bannerGradient}
+        coverImageSrc={banner.bannerImageUrl}
+        bannerGradient={banner.bannerGradient}
         titleRegionAttachment={observeTitle({
           title: text.title,
           parentTitle: conversation.projectTitle,

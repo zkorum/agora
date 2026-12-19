@@ -157,6 +157,9 @@
   }
 
   function refreshViews(project: Project, previousSlug?: string) {
+    // Initial reads have no cached slug to match and can survive invalidation.
+    const standalonePages = { queryKey: ["conversation-page"] };
+    void cache.cancelQueries(standalonePages);
     const retired =
       previousSlug !== project.publicSlug ? previousSlug : undefined;
     const discovery = {
@@ -184,20 +187,20 @@
       const brandedPages = {
         queryKey: ["branded-conversation-page", slug],
       };
+      void cache.cancelQueries(publicPage);
+      void cache.cancelQueries(brandedPages);
       if (slug === retired || project.directoryVisibility === "unlisted") {
         // Back or a transient error must not restore formerly public branding.
         // Drop the known-stale project and branded pages before the next read.
-        void cache.cancelQueries(publicPage);
         cache.setQueriesData(publicPage, () => ({
           pages: [{ kind: "unavailable" }],
           pageParams: [undefined],
         }));
-        void cache.cancelQueries(brandedPages);
         cache.setQueriesData<ConversationPageRead>(brandedPages, (entry) =>
           entry?.kind === "available" ? { kind: "standalone" } : entry,
         );
         const brandedStandalone = {
-          queryKey: ["conversation-page"],
+          ...standalonePages,
           predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => {
             const entry = cache.getQueryData<ConversationPageRead>(queryKey);
             return (
@@ -206,7 +209,6 @@
             );
           },
         };
-        void cache.cancelQueries(brandedStandalone);
         cache.setQueriesData<ConversationPageRead>(
           brandedStandalone,
           (entry) =>
@@ -216,6 +218,8 @@
                   conversation: {
                     ...entry.conversation,
                     publicProjectSlug: undefined,
+                    // Legacy banner paths can reveal the former public address.
+                    bannerImageUrl: undefined,
                   },
                 }
               : entry,
@@ -224,7 +228,7 @@
       void cache.invalidateQueries(publicPage);
       void cache.invalidateQueries(brandedPages);
     }
-    void cache.invalidateQueries({ queryKey: ["conversation-page"] });
+    void cache.invalidateQueries(standalonePages);
   }
 
   async function check() {

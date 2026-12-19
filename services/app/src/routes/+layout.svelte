@@ -37,8 +37,13 @@
   );
   const description = $derived(seo?.description ?? m.meta_description());
   const ogType = $derived(seo?.ogType ?? "website");
-  const ogImage = $derived(seo?.ogImage ?? DEFAULT_OG_IMAGE);
-  const ogImageType = $derived(seo?.ogImage ? seo.ogImageType : "image/png");
+  const { ogImage, ogImageType } = $derived.by(() => {
+    if (seo?.ogImage !== undefined)
+      return { ogImage: seo.ogImage, ogImageType: seo.ogImageType };
+    if (page.data.shareImage !== undefined)
+      return { ogImage: page.data.shareImage, ogImageType: undefined };
+    return { ogImage: DEFAULT_OG_IMAGE, ogImageType: "image/png" };
+  });
 
   let previousPageview: string | undefined;
   afterNavigate(() => {

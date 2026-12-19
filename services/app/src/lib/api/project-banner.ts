@@ -19,6 +19,7 @@ import type {
 } from "./generated/types.gen.js";
 import { refreshOrganizationProjectListings } from "./organization-pages.js";
 import {
+  type ProjectListRead,
   projectManagementListKey,
   projectManagementSettingsKey,
 } from "./project-management-cache.js";
@@ -33,18 +34,39 @@ export const saveProjectBanner = postApiV1ProjectManagementBannerSave;
 export function invalidateProjectBannerViews({
   cache,
   userId,
+  projectSlugId,
+  data,
 }: {
   cache: QueryClient;
   userId: string;
+  projectSlugId: string;
+  data: ProjectBannerState;
 }) {
+  const lists = { queryKey: [projectManagementListKey, userId] };
+  void cache.cancelQueries(lists);
+  cache.setQueriesData<ProjectListRead>(lists, (list) => {
+    if (!list || typeof list === "string") return list;
+    return {
+      ...list,
+      projects: list.projects.map((project) =>
+        project.projectSlugId === projectSlugId
+          ? {
+              ...project,
+              coverImageUrl: data.banner?.url,
+              bannerGradient: data.gradient ?? data.automaticGradient,
+            }
+          : project,
+      ),
+    };
+  });
+  void cache.invalidateQueries(lists);
   const discovery = { cache, unlistedPublicSlug: undefined };
   void refreshExploreProjects(discovery);
   void refreshOrganizationProjectListings(discovery);
-  // Activity previews re-read on open. Standalone activities share the
-  // participant project cache, which can stay fresh across visits.
   for (const queryKey of [
-    [projectManagementListKey, userId],
     ["participant-project-page"],
+    ["conversation-page"],
+    ["branded-conversation-page"],
   ]) {
     // Invalidation alone can reuse an initial request started before the save.
     void cache.cancelQueries({ queryKey });

@@ -302,7 +302,7 @@ server.register(participantProjectPageRoutes, {
     auth,
     ...images,
 });
-server.register(conversationPageRoutes, conversation);
+server.register(conversationPageRoutes, { ...conversation, ...images });
 server.register(conversationReadRoutes, {
     ...conversation,
     baseImageServiceUrl: images.baseImageServiceUrl,

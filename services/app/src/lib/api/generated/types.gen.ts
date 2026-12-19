@@ -3685,6 +3685,8 @@ export type PostApiV1ConversationPageBrandedResponses = {
             isClosed: boolean;
             projectTitle?: string;
             publicProjectSlug?: string;
+            bannerImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             displayContent: {
                 sourceVersion: string;
                 status: 'available';
@@ -3783,6 +3785,8 @@ export type PostApiV1ConversationPageFetchResponses = {
         isClosed: boolean;
         projectTitle?: string;
         publicProjectSlug?: string;
+        bannerImageUrl?: string;
+        bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         displayContent: {
             sourceVersion: string;
             status: 'available';

@@ -90,6 +90,9 @@ test("the live profile stages images only on Save and checks a lost response wit
     await route.fulfill({ json: published });
   });
   let uploadedId: string | undefined;
+  let logoId: string | undefined;
+  const logo = { ...png, name: "logo.png" };
+  const releaseUploads = Promise.withResolvers<undefined>();
   let uploads = 0;
   await page.route(
     "**/api/v1/organization/profile/edit/upload",
@@ -104,9 +107,16 @@ test("the live profile stages images only on Save and checks a lost response wit
       expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
       const file = form.get("file");
       if (!(file instanceof File)) throw new Error("Missing image file");
+      if (file.name === logo.name) {
+        logoId = id;
+        await releaseUploads.promise;
+        await route.fulfill({ json: { assetSlugId: id } });
+        return;
+      }
       expect(file.name).toBe(png.name);
       expect(Buffer.from(await file.arrayBuffer())).toEqual(png.buffer);
       uploadedId = id;
+      await releaseUploads.promise;
       await route.fulfill({ json: { assetSlugId: id } });
     },
   );
@@ -115,7 +125,8 @@ test("the live profile stages images only on Save and checks a lost response wit
     async (route) => {
       saveRequests++;
       expectBearerToken(route.request());
-      if (!uploadedId) throw new Error("Save happened before upload");
+      if (!uploadedId || !logoId)
+        throw new Error("Save happened before upload");
       const original = { displayName: updatedName, description: "" };
       const localizations = [
         {
@@ -130,6 +141,7 @@ test("the live profile stages images only on Save and checks a lost response wit
         websiteUrl,
         original,
         localizations,
+        logo: { kind: "replace", assetSlugId: logoId },
         cover: { kind: "replace", assetSlugId: uploadedId },
       });
       published = {
@@ -138,6 +150,7 @@ test("the live profile stages images only on Save and checks a lost response wit
         websiteUrl,
         original,
         localizations,
+        logo: { assetSlugId: logoId, url: "https://example.org/logo.png" },
         cover: {
           assetSlugId: uploadedId,
           url: "https://example.org/cover.png",
@@ -185,11 +198,16 @@ test("the live profile stages images only on Save and checks a lost response wit
     .getByRole("group", { name: "Français" })
     .getByRole("textbox", { name: messages.org_name })
     .fill("Assemblée du conseil");
+  await page.getByLabel(messages.org_logo, { exact: true }).setInputFiles(logo);
+  await expect(page.getByText(logo.name, { exact: true })).toBeVisible();
   await page.getByLabel(messages.org_cover, { exact: true }).setInputFiles(png);
   await expect(page.getByText(png.name)).toBeVisible();
   expect(uploads).toBe(0);
   expect(saveRequests).toBe(0);
   await page.getByRole("button", { name: messages.org_save_profile }).click();
+  await expect.poll(() => uploads).toBe(2);
+  expect(saveRequests).toBe(0);
+  releaseUploads.resolve(undefined);
   await expect(page.getByText(messages.org_write_uncertain)).toBeVisible();
   await expect(
     original.getByRole("textbox", { name: messages.org_name }),
@@ -201,7 +219,7 @@ test("the live profile stages images only on Save and checks a lost response wit
   await expect(website).toHaveValue(websiteUrl);
   expect(recoveryReads).toBeGreaterThan(0);
   expect(saveRequests).toBe(1);
-  expect(uploads).toBe(1);
+  expect(uploads).toBe(2);
   await expect(
     original.getByRole("textbox", { name: messages.org_name }),
   ).toHaveValue(updatedName);

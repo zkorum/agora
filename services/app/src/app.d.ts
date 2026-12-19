@@ -16,6 +16,7 @@ declare global {
     }
     interface PageData {
       seo?: SeoData;
+      shareImage?: string;
       requiredIdentity?: "registered" | "known-device";
     }
     interface PageState {

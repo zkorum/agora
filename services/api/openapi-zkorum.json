@@ -24641,6 +24641,21 @@
                                                             "maxLength": 65,
                                                             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                         },
+                                                        "bannerImageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        },
+                                                        "bannerGradient": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "sky",
+                                                                "mint",
+                                                                "lilac",
+                                                                "peach",
+                                                                "rose",
+                                                                "sunshine"
+                                                            ]
+                                                        },
                                                         "displayContent": {
                                                             "anyOf": [
                                                                 {
@@ -25180,6 +25195,21 @@
                                             "type": "string",
                                             "maxLength": 65,
                                             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                        },
+                                        "bannerImageUrl": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "bannerGradient": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sky",
+                                                "mint",
+                                                "lilac",
+                                                "peach",
+                                                "rose",
+                                                "sunshine"
+                                            ]
                                         },
                                         "displayContent": {
                                             "anyOf": [

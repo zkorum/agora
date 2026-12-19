@@ -5,6 +5,7 @@ import {
 } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
+import { browser } from "$app/env";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
@@ -22,6 +23,7 @@ import { safeReadRetry } from "./safe-read-retry.js";
 
 interface Overview {
   kind: "overview";
+  readStartedAt: number;
   data: PostApiV1ProjectParticipantPageFetchResponse;
 }
 interface Conversations {
@@ -75,7 +77,7 @@ export function refreshProjectInvitation({
             const data = { conversations, nextCursor: page.data.nextCursor };
             return page.kind === "overview"
               ? {
-                  kind: page.kind,
+                  ...page,
                   data: {
                     ...data,
                     project: { ...page.data.project, documentCount: undefined },
@@ -100,6 +102,8 @@ export async function fetchParticipantProjectFirstPage({
   locale: Locale;
   signal: AbortSignal;
 }): Promise<Overview | Unavailable> {
+  // Appending activity cards updates the query timestamp, but not the banner.
+  const readStartedAt = browser ? performance.now() : 0;
   try {
     const { data } = await postApiV1ProjectParticipantPageFetch({
       client,
@@ -108,7 +112,7 @@ export async function fetchParticipantProjectFirstPage({
       signal,
       throwOnError: true,
     });
-    return { kind: "overview", data };
+    return { kind: "overview", data, readStartedAt };
   } catch (cause) {
     // The address is the only input on this operation. A malformed bookmark
     // is unavailable too; a rejected pagination cursor is a different case.

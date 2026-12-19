@@ -25,6 +25,7 @@
   import { clearUnavailableProjectSettings } from "#lib/api/project-management-settings.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
+  import { stageImages } from "#lib/api/stage-images.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -462,37 +463,35 @@
       return false;
     const body = validate();
     if (!body) return undefined;
+    const replacements = editing.attributions.flatMap((credit, index) => {
+      const submitted = body.attributions.at(index);
+      return credit.source === "external" &&
+        credit.imageEdit?.kind === "replace" &&
+        submitted?.source === "external"
+        ? [{ file: credit.imageEdit.file, submitted }]
+        : [];
+    });
     issue = undefined;
     const controller = new AbortController();
     saveController = controller;
     const { signal } = controller;
     let writeStarted = false;
     try {
-      for (const [index, credit] of editing.attributions.entries()) {
-        const submitted = body.attributions.at(index);
-        if (
-          credit.source !== "external" ||
-          credit.imageEdit?.kind !== "replace" ||
-          submitted?.source !== "external"
-        )
-          continue;
-        const { file } = credit.imageEdit;
-        let assetSlugId = stagedAssets.get(file);
-        if (!assetSlugId) {
-          assetSlugId = generateRandomSlugId(16);
-          await stageProjectAttributionImage({
-            client,
-            projectSlugId,
-            assetSlugId,
-            file,
-            signal,
-          });
+      await stageImages({
+        files: replacements.map(({ file }) => file),
+        stagedAssets,
+        upload: (file) =>
+          stageProjectAttributionImage({ client, projectSlugId, file, signal }),
+        verifyScope: () => {
           verifyScope(signal);
-          stagedAssets.set(file, assetSlugId);
-        }
+        },
+      });
+      verifyScope(signal);
+      for (const { file, submitted } of replacements) {
+        const assetSlugId = stagedAssets.get(file);
+        if (!assetSlugId) throw new Error("Missing staged image ID");
         submitted.imageChange = { kind: "replace", assetSlugId };
       }
-      verifyScope(signal);
       writeStarted = true;
       const data = await saveProjectAttributions({
         client,
@@ -537,12 +536,7 @@
         return await reconcile(attempt);
       } else {
         if (hasHttpStatus(error, 410)) {
-          for (const credit of editing.attributions)
-            if (
-              credit.source === "external" &&
-              credit.imageEdit?.kind === "replace"
-            )
-              stagedAssets.delete(credit.imageEdit.file);
+          for (const { file } of replacements) stagedAssets.delete(file);
         }
         issue = { kind: "failed" };
       }

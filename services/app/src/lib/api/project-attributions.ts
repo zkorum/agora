@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { generateRandomSlugId } from "../../../../shared/src/slugId.js";
 import { projectOrganizationAttributionRoleValues } from "../../../../shared/src/types/project.js";
 import type {
   ProjectAttributionEditState,
@@ -34,6 +35,7 @@ export function refreshPublicProjectCredits(cache: QueryClient) {
     "explore-projects",
     "organization-pages",
   ]) {
+    void cache.cancelQueries({ queryKey: [key] });
     void cache.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -158,16 +160,15 @@ export async function saveProjectAttributions({
 export async function stageProjectAttributionImage({
   client,
   projectSlugId,
-  assetSlugId,
   file,
   signal,
 }: {
   client: Client;
   projectSlugId: string;
   signal: AbortSignal;
-  assetSlugId: string;
   file: File;
 }) {
+  const assetSlugId = generateRandomSlugId(16);
   const { data } = await postApiV1ProjectManagementAttributionsUpload({
     client,
     body: { projectSlugId, assetSlugId, file },
@@ -176,6 +177,7 @@ export async function stageProjectAttributionImage({
   });
   if (data.assetSlugId !== assetSlugId)
     throw new ApiRequestError({ kind: "invalid-response" });
+  return assetSlugId;
 }
 
 type Credit = ProjectAttributionEditState["attributions"][number];

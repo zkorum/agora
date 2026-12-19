@@ -85,6 +85,7 @@ import {
     imagePathToUrl,
     managedMediaUrl,
     resolveOrganizationLogoUrl,
+    resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
@@ -149,7 +150,7 @@ interface ProjectBaseRow {
     bodyHtml: string | null;
     bannerPath: string | null;
     bannerGradient: ProjectBannerGradient | null;
-    bannerMediaAssetId: number | null;
+    bannerAssetSlugId: string | null;
     bannerIsFullPath: boolean;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
@@ -353,7 +354,7 @@ async function fetchProjectBase({
             bodyHtml: projectContentTable.body,
             bannerPath: projectContentTable.bannerPath,
             bannerGradient: projectContentTable.bannerGradient,
-            bannerMediaAssetId: projectContentTable.bannerMediaAssetId,
+            bannerAssetSlugId: mediaAssetTable.slugId,
             bannerIsFullPath: projectContentTable.bannerIsFullPath,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
             sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
@@ -365,6 +366,10 @@ async function fetchProjectBase({
         .innerJoin(
             projectContentTable,
             eq(projectContentTable.id, projectTable.currentContentId),
+        )
+        .leftJoin(
+            mediaAssetTable,
+            eq(mediaAssetTable.id, projectContentTable.bannerMediaAssetId),
         )
         .where(
             and(
@@ -1111,7 +1116,7 @@ async function fetchProjectTranslationWorkStatus({
         : "not_requested";
 }
 
-async function fetchResolvedBannerImageUrl({
+export async function fetchResolvedBannerImageUrl({
     db,
     project,
     languageCodes,
@@ -1119,7 +1124,13 @@ async function fetchResolvedBannerImageUrl({
     mediaOrigin,
 }: {
     db: PostgresJsDatabase;
-    project: ProjectBaseRow;
+    project: Pick<
+        ProjectBaseRow,
+        | "projectContentId"
+        | "bannerPath"
+        | "bannerIsFullPath"
+        | "bannerAssetSlugId"
+    >;
     languageCodes: SupportedDisplayLanguageCodes[];
     baseImageServiceUrl: string;
     mediaOrigin?: string;
@@ -1150,29 +1161,22 @@ async function fetchResolvedBannerImageUrl({
     );
     for (const languageCode of languageCodes) {
         const row = rowsByLanguage.get(languageCode);
-        if (row !== undefined) {
-            return toImageUrl({
-                imagePath: row.bannerPath,
-                isFullImagePath: row.bannerIsFullPath,
-                baseImageServiceUrl,
-            });
-        }
+        if (!row) continue;
+        const url = resolvePublicImageUrl({
+            imagePath: row.bannerPath,
+            isFullImagePath: row.bannerIsFullPath,
+            baseImageServiceUrl,
+        });
+        if (url) return url;
     }
 
-    if (mediaOrigin !== undefined && project.bannerMediaAssetId !== null) {
-        const assets = await db
-            .select({ slugId: mediaAssetTable.slugId })
-            .from(mediaAssetTable)
-            .where(eq(mediaAssetTable.id, project.bannerMediaAssetId));
-        const asset = assets.at(0);
-        if (asset)
-            return managedMediaUrl({
-                origin: mediaOrigin,
-                assetSlugId: asset.slugId,
-            });
-    }
+    if (mediaOrigin !== undefined && project.bannerAssetSlugId !== null)
+        return managedMediaUrl({
+            origin: mediaOrigin,
+            assetSlugId: project.bannerAssetSlugId,
+        });
 
-    return toImageUrl({
+    return resolvePublicImageUrl({
         imagePath: project.bannerPath,
         isFullImagePath: project.bannerIsFullPath,
         baseImageServiceUrl,

@@ -2901,6 +2901,8 @@ export class Dto {
         isClosed: z.boolean(),
         projectTitle: z.string().optional(),
         publicProjectSlug: publicProjectSlugSchema.optional(),
+        bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
+        bannerGradient: zodProjectPageProject.shape.bannerGradient,
         displayContent: zodConversationDisplayedContent,
     });
     static matchConversationProjectsRequest = z.strictObject({
