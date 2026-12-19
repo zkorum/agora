@@ -76,9 +76,13 @@
     questionSlugIds,
     displays,
     activitySaveLabel,
+    lockMessage,
+    readFeedback,
   }: {
     editor: SurveyControl;
     activitySaveLabel?: string;
+    lockMessage?: string;
+    readFeedback?: Snippet;
     dir: "rtl" | "ltr";
     disabled: boolean;
     initialQuestion?: { questionId: string; version: number };
@@ -86,6 +90,8 @@
     displays?: ChoiceDisplays;
   } = $props();
   const { scope, survey } = $derived(editor);
+  const readOnly = $derived(editor.action !== "edit");
+  const saveDisabled = $derived(disabled || readOnly);
   const questionCount = $derived(survey?.questions.length ?? 0);
   const stagesProjectSurvey = $derived(
     editor.action === "edit" && editor.scope === "project" && "apply" in editor,
@@ -421,7 +427,8 @@
     }
   });
   async function save(source: "edit" | "remove" | "review") {
-    if (disabled || pending || !baseline || view?.kind !== source) return false;
+    if (saveDisabled || pending || !baseline || view?.kind !== source)
+      return false;
     saveFailed = false;
     let survey: SurveyValue;
     if (view.kind === "edit") {
@@ -478,6 +485,7 @@
     else if (saveFailed) void focusField("error");
   }
   async function saveOnExit(exitingThroughNavigation: boolean) {
+    if (saveDisabled) return false;
     if (!stagedProjectEditor) return save("edit");
     // Closing just the survey editor never writes. Only the outer leave
     // decision can commit the full project draft.
@@ -619,7 +627,7 @@
           if (view?.kind === "preview") back();
           void focusInvalidField();
         },
-        disabled,
+        disabled: saveDisabled,
         description: stagedProjectEditor.saveDescription,
         getErrorMessage: stagedProjectEditor.navigationError,
         navigationOnly: true,
@@ -632,7 +640,7 @@
           save: saveOnExit,
           validate: () => parsedDraft.success,
           focusInvalid: focusInvalidField,
-          disabled,
+          disabled: saveDisabled,
         }
       : undefined}
   backAction={canGoBack
@@ -720,6 +728,10 @@
     },
   }}
 >
+  {#if baseline}
+    {#if lockMessage}<p role="status">{lockMessage}</p>{/if}
+    {@render readFeedback?.()}
+  {/if}
   <!-- Keep native number inputs mounted behind removal confirmation: browsers
        do not expose partial text such as "-" for reconstruction on Back. -->
   {#if view && baseline}
@@ -748,7 +760,7 @@
             variant="neutral"
             size="sm"
             class="rounded-full border-0 bg-sky-lightest"
-            disabled={pending}
+            disabled={pending || readOnly}
             onclick={() => {
               addExample(example.kind);
             }}
@@ -775,7 +787,7 @@
         })}
         <fieldset
           aria-label={name}
-          disabled={pending}
+          disabled={pending || readOnly}
           class="
             grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-sky-lighter
             bg-sky-lightest p-4
@@ -842,18 +854,17 @@
                 type="single"
                 variant="field"
                 {dir}
-                disabled={pending}
+                disabled={pending || readOnly}
                 items={formats}
                 label={m.gathering_format_preset()}
                 placeholder={m.gathering_format_preset()}
                 value={question.multiple ? "multiple" : "single"}
                 onValueChange={(value) => {
-                  if (value === undefined) return;
+                  if (value === undefined || readOnly) return;
+                  if (question.multiple === (value === "multiple")) return;
                   question.multiple = value === "multiple";
-                  if (!question.multiple) {
-                    question.minSelections = 1;
-                    delete question.maxSelections;
-                  }
+                  question.minSelections = 1;
+                  delete question.maxSelections;
                 }}
               />
             </div>
@@ -862,7 +873,7 @@
                 type="single"
                 variant="field"
                 {dir}
-                disabled={pending}
+                disabled={pending || readOnly}
                 label={m.activity_survey_display()}
                 placeholder={m.activity_survey_auto()}
                 items={[
@@ -955,6 +966,7 @@
           <ProjectSurveyPrivacyField
             {dir}
             disabled={pending ||
+              readOnly ||
               confirmed?.isPublicAggregateSuppressionEnabled === true}
             bind:enabled={question.isPublicAggregateSuppressionEnabled}
           />
@@ -1112,7 +1124,7 @@
         <Button
           variant="neutral"
           size="control"
-          disabled={pending}
+          disabled={pending || readOnly}
           onclick={addQuestion}
         >
           <Icon name="plus" size={16} />{m.project_survey_add_question()}
@@ -1131,7 +1143,7 @@
             id={`${id}-open-remove`}
             variant="danger"
             size="control"
-            disabled={pending}
+            disabled={pending || readOnly}
             onclick={() => {
               view = { kind: "remove" };
               saveFailed = false;
@@ -1193,7 +1205,7 @@
         type="submit"
         id={`${id}-save`}
         form={`${id}-form`}
-        {disabled}
+        disabled={saveDisabled}
         variant="solid"
         size="control"
         loading={pending}
@@ -1227,7 +1239,7 @@
         size="control"
         loading={pending}
         onclick={() => submit("remove")}
-        {disabled}
+        disabled={saveDisabled}
         >{stagesProjectSurvey
           ? m.project_survey_apply()
           : m.survey_remove()}</Button
@@ -1245,7 +1257,7 @@
         size="control"
         loading={pending}
         onclick={() => submit("review")}
-        {disabled}>{m.project_survey_review_confirm_save()}</Button
+        disabled={saveDisabled}>{m.project_survey_review_confirm_save()}</Button
       >
     {/if}
   {/snippet}

@@ -717,7 +717,7 @@
   {/if}
 {:else}
   <EditorDialog
-    dirty={!readOnly &&
+    dirty={editing &&
       content.format.some(
         ({ fieldId }) =>
           (values[fieldId] ?? "") !== (openingAnswers[fieldId] ?? ""),

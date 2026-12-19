@@ -10,12 +10,14 @@
   type Preferences = ParticipationSettings["preferences"];
   let {
     defaults,
+    emailIssue,
     value,
     disabled,
     discoveryRef = $bindable(null),
     onchange,
   }: {
     defaults: ParticipationSettings["defaults"];
+    emailIssue: string | undefined;
     value: Preferences;
     disabled: boolean;
     discoveryRef?: HTMLElement | null;
@@ -84,6 +86,7 @@
   disabled={disabled || !defaults.canConfigureEmailUpdates}
   label={m.project_create_email_updates()}
   placeholder={m.project_create_email_updates()}
+  error={emailIssue}
   value={email === null ? "inherit" : email ? "ask" : "off"}
   items={[
     {
@@ -105,9 +108,6 @@
       });
   }}
 />
-{#if (email ?? defaults.emailUpdatesEnabled) && !defaults.hasContactEmail}
-  <p role="status">{m.conversation_settings_contact()}</p>
-{/if}
 <SettingRow
   icon="globe"
   bind:ref={discoveryRef}

@@ -3,6 +3,7 @@ import {
   type ParticipantProject,
 } from "#lib/api/agora/participant-project.js";
 import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
+import { previewRestriction } from "#lib/api/published-preview-analysis.js";
 import type { ResultsVisibility } from "#lib/api/results-visibility.js";
 import * as m from "#lib/paraglide/messages.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
@@ -46,6 +47,8 @@ export function activityPreviewInput({
   dir,
   linkedGathering = linkedSource?.conversationType === "gathering",
   draftCollection,
+  draftVotingVisibility,
+  preferredOpinionGroupCount,
   publishedRestriction,
   activitySurveyDisplays,
   preModerationEnabled = false,
@@ -67,6 +70,8 @@ export function activityPreviewInput({
   dir: "ltr" | "rtl";
   linkedGathering?: boolean;
   draftCollection?: PreviewGatheringCollection;
+  draftVotingVisibility?: ResultsVisibility;
+  preferredOpinionGroupCount?: number | null;
   publishedRestriction?: Exclude<ResultsVisibility, "everyone">;
   activitySurveyDisplays?: ChoiceDisplays;
   preModerationEnabled?: boolean;
@@ -127,6 +132,11 @@ export function activityPreviewInput({
     ...common,
     activity: {
       kind: "voting" as const,
+      restriction: previewRestriction({
+        visibility: draftVotingVisibility,
+        closed,
+      }),
+      preferredOpinionGroupCount: preferredOpinionGroupCount ?? undefined,
       showQvCreditBalance,
       rankingOptions:
         participation.kind === "prioritizing" && participation.method === "qv"

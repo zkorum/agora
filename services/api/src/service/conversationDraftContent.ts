@@ -188,6 +188,16 @@ export function editMappingDraftDocument({
     // Keep every field outside this edit, including linked-source pins and
     // language settings written by another editor.
     const updated = draftDocument.parse(document);
+    if (edit.kind === "batch") {
+        const {
+            kind: _kind,
+            seeds: _seeds,
+            conversationTitle: _title,
+            conversationBody: _body,
+            ...options
+        } = edit;
+        Object.assign(updated, options);
+    }
     if (edit.kind === "title" || edit.kind === "batch") {
         if (edit.conversationTitle !== undefined)
             updated.conversationTitle = edit.conversationTitle;
@@ -404,11 +414,17 @@ export function linkedDraftContent({
     linkedConversation,
     savingSettings,
     replacedGatheringSource = false,
+    discardIncompatibleSeeds = false,
+    standaloneFormat,
 }: {
     content: DraftContent;
     linkedConversation: DraftLinkedConversation | undefined;
     savingSettings: boolean;
     replacedGatheringSource?: boolean;
+    discardIncompatibleSeeds?: boolean;
+    standaloneFormat?: z.infer<
+        typeof Dto.gatheringDraftChange
+    >["responseFormat"];
 }): DraftContent {
     if (content.conversationType === "gathering") {
         if (linkedConversation?.sourceType === "gathering") {
@@ -437,7 +453,10 @@ export function linkedDraftContent({
                         (replacedGatheringSource && !savingSettings)
                             ? undefined
                             : gathering.responseVisibility,
-                    seedGatheringResponses: gathering?.seedGatheringResponses,
+                    seedGatheringResponses:
+                        replacedGatheringSource && discardIncompatibleSeeds
+                            ? undefined
+                            : gathering?.seedGatheringResponses,
                 },
             };
         }
@@ -449,8 +468,14 @@ export function linkedDraftContent({
                 ...content,
                 gathering: {
                     gatheringMode: "new",
-                    seedGatheringResponses:
-                        content.gathering?.seedGatheringResponses,
+                    responseVisibility: standaloneFormat
+                        ? "facilitators"
+                        : "everyone",
+                    responseFormat: standaloneFormat,
+                    allowNewResponses: content.gathering?.allowNewResponses,
+                    seedGatheringResponses: discardIncompatibleSeeds
+                        ? undefined
+                        : content.gathering?.seedGatheringResponses,
                 },
             };
     }
@@ -546,7 +571,8 @@ export function parseDraftPublication({
     }
     const participationModeSettingsSource =
         content.participationModeSettingsSource ?? "project_inherited";
-    const { preModerationEnabledOverride: _approval, ...publicationContent } = content;
+    const { preModerationEnabledOverride: _approval, ...publicationContent } =
+        content;
     const request = {
         ...publicationContent,
         projectSlug,

@@ -41,7 +41,12 @@ import {
     zodProjectManagementPermissions,
 } from "../organizationAccess.js";
 import { QV_CREDIT_BUDGET } from "../utils/qv.js";
-import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "../seedOpinions.js";
+import {
+    MAX_SEED_OPINIONS_PER_SUBMISSION,
+    getDuplicateSeedOpinionIndexes,
+} from "../seedOpinions.js";
+import { htmlToCountedText } from "../richText.js";
+import { participationIssue } from "../participationRequirements.js";
 import { zodEmailBranding } from "../branding/emailBranding.js";
 import {
     conversationEmailExampleConversations,
@@ -2008,7 +2013,7 @@ export class Dto {
     ]);
     static createNewConversationBaseRequest = z
         .object({
-            conversationTitle: zodConversationTitle,
+            conversationTitle: zodConversationTitle.trim().min(1),
             conversationBody: zodConversationBodyInput,
             projectSlug: zodProjectSlug.optional(),
             languageSettingsSource:
@@ -2111,9 +2116,8 @@ export class Dto {
             seedOpinionList: z.array(z.string()).max(0).default([]),
             seedStatements: z.array(Dto.qvItemInput).min(1),
         });
-    static createNewConversationRequest = z.discriminatedUnion(
-        "conversationType",
-        [
+    static createNewConversationRequest = z
+        .discriminatedUnion("conversationType", [
             Dto.createNewConversationBaseRequest.extend({
                 conversationType: z.literal("gathering"),
                 seedOpinionList: z.array(z.string()).max(0).default([]),
@@ -2124,8 +2128,67 @@ export class Dto {
                 Dto.createComparisonConversation,
                 Dto.createQvConversation,
             ]),
-        ],
-    );
+        ])
+        .superRefine((request, ctx) => {
+            if (request.conversationType === "gathering") {
+                const input = request.gathering;
+                const count =
+                    input.seedGatheringResponses.length +
+                    (input.gatheringMode === "amend"
+                        ? input.selectedResponses.length
+                        : 0);
+                if (
+                    participationIssue({
+                        method: "gathering",
+                        count,
+                        allowSubmissions: input.allowNewResponses,
+                    })
+                )
+                    ctx.addIssue({
+                        code: "custom",
+                        path: ["gathering", "seedGatheringResponses"],
+                        message: "Add a response or allow new responses",
+                    });
+                return;
+            }
+            const qv =
+                request.conversationType === "prioritizing" &&
+                request.prioritizationType === "qv";
+            const items = qv
+                ? request.seedStatements.map((item) => item.content)
+                : request.seedOpinionList;
+            if (
+                "allowParticipantStatements" in request &&
+                // Vue starts the first GitHub sync after the activity exists.
+                !("externalSourceConfig" in request && request.externalSourceConfig != null) &&
+                participationIssue({
+                    method:
+                        request.conversationType === "polis"
+                            ? "polis"
+                            : "comparisons",
+                    count: items.length,
+                    allowSubmissions: request.allowParticipantStatements,
+                })
+            )
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["seedOpinionList"],
+                    message:
+                        "Add enough statements or allow participant statements",
+                });
+            for (const index of getDuplicateSeedOpinionIndexes({
+                opinions: items.map((html, index) => ({
+                    index,
+                    plainText: htmlToCountedText(html),
+                })),
+                existingOpinions: [],
+            }))
+                ctx.addIssue({
+                    code: "custom",
+                    path: [qv ? "seedStatements" : "seedOpinionList", index],
+                    message: "Duplicate statement",
+                });
+        });
     // Shape/bounds for work in progress; the create schema still decides publishability.
     private static draftBase = Dto.createNewConversationBaseRequest
         .omit({ projectSlug: true, postAsOrganization: true })
@@ -2946,6 +3009,10 @@ export class Dto {
             conversationSlugId: zodSlugId,
         })
         .strict();
+    // Existing Vue tabs strictly parse the response and reject unknown fields.
+    static getConversationEditorRequest = Dto.getConversationForEditRequest.extend({
+        includeSeedRemovalPermission: z.literal(true).optional(),
+    });
     static conversationSeedOpinion = z
         .object({
             slugId: zodSlugId,
@@ -2992,6 +3059,7 @@ export class Dto {
                 seedOpinions: z.array(Dto.editableConversationSeedOpinion),
                 qvStatements: Dto.qvItemList.optional(),
                 canAddSeedOpinions: z.boolean(),
+                canRemoveSeedOpinions: z.boolean().optional(),
                 externalSourceConfig: zodExternalSourceConfig.nullable(),
             })
             .strict(),
@@ -4856,6 +4924,8 @@ export class Dto {
         .regex(/^[a-f0-9]{64}$/);
     static projectManagementSettings =
         Dto.getProjectManagementSettingsRequest.extend({
+            canConfigureEmailUpdates: z.boolean(),
+            contactRemovalBlocked: z.boolean(),
             preModerationEnabled: z.boolean(),
             ...Dto.managedProjectContentFields.shape,
             editToken: Dto.projectSettingsEditToken,
@@ -4872,6 +4942,7 @@ export class Dto {
         });
     static saveManagedProjectDefaultsRequest =
         Dto.getProjectManagementSettingsRequest.extend({
+            emailUpdatesEnabled: z.boolean().optional(),
             preModerationEnabled: z.boolean().optional(),
             editToken: Dto.projectSettingsEditToken,
             participationMode: zodParticipationMode,
@@ -4946,6 +5017,7 @@ export class Dto {
             z.strictObject({
                 kind: z.literal("selection"),
                 selection: Dto.draftLinkedConversation.nullable(),
+                standaloneFormat: gatheringResponseFormat.optional(),
             }),
             z.strictObject({
                 kind: z.literal("suggestion"),
@@ -5054,7 +5126,11 @@ export class Dto {
             ]),
         ),
     });
+    static qvResultsVisibility = Dto.communityResultsVisibility.exclude([
+        "everyone",
+    ]);
     static qvDraftChange = z.strictObject({
+        communityResultsVisibility: Dto.qvResultsVisibility,
         conversationTitle: Dto.createQvDraftRequest.shape.conversationTitle,
         conversationBody: Dto.draftBase.shape.conversationBody,
         allowOpposition: z.boolean(),
@@ -5082,6 +5158,7 @@ export class Dto {
     static discardComparisonDraftRequest = Dto.draftRevision;
     static discardGatheringDraftRequest = Dto.draftRevision;
     static conversationSettingsDefaults = z.strictObject({
+        preModerationEnabled: z.boolean(),
         directoryVisibility: zodProjectDirectoryVisibility,
         language: zodConversationMultilingualSetting,
         emailUpdatesEnabled: z.boolean(),
@@ -5238,6 +5315,7 @@ export class Dto {
             .max(MAX_LENGTH_CONVERSATION_TITLE),
     });
     static comparisonDraftChange = z.strictObject({
+        communityResultsVisibility: Dto.communityResultsVisibility,
         preModerationEnabledOverride: z.boolean().nullable().optional(),
         conversationTitle:
             Dto.createComparisonDraftRequest.shape.conversationTitle,
@@ -5359,6 +5437,7 @@ export class Dto {
             participationMode: zodParticipationMode,
             amendmentSource: z
                 .strictObject({
+                    eligibleResponseCount: z.int().nonnegative(),
                     conversationSlugId: zodSlugId,
                     title: z.string(),
                     responseVisibility: gatheringVisibility,
@@ -5402,7 +5481,19 @@ export class Dto {
         projectSlugId: projectSlugIdSchema,
         conversationTitle: z.string().min(1).max(MAX_LENGTH_CONVERSATION_TITLE),
     });
+    static mappingDraftOptions = z.strictObject({
+        votingPresentation:
+            Dto.createPolisConversation.shape.votingPresentation.unwrap(),
+        allowParticipantStatements:
+            Dto.createPolisConversation.shape.allowParticipantStatements.unwrap(),
+        aiLabelingEnabled:
+            Dto.createPolisConversation.shape.aiLabelingEnabled.unwrap(),
+        preferredOpinionGroupCount:
+            Dto.createPolisConversation.shape.preferredOpinionGroupCount.unwrap(),
+        communityResultsVisibility: Dto.communityResultsVisibility,
+    });
     static mappingDraftEditor = Dto.mappingDraftBookmark.extend({
+        ...Dto.mappingDraftOptions.shape,
         preModerationEnabledOverride: z.boolean().nullable().optional(),
         projectSlugId: projectSlugIdSchema,
         revision: z.int().nonnegative(),
@@ -5432,7 +5523,7 @@ export class Dto {
         }),
         z.strictObject({ kind: z.literal("unavailable") }),
     ]);
-    static publishMappingDraftRequest = Dto.mappingDraftBookmark.extend({
+    static publishMappingDraftRequest = Dto.draftRevision.extend({
         organizationSlugId: Dto.managementSlugId.optional(),
     });
     static publishGatheringDraftRequest = Dto.publishMappingDraftRequest;
@@ -5926,6 +6017,7 @@ export class Dto {
                 z
                     .strictObject({
                         kind: z.literal("batch"),
+                        ...Dto.mappingDraftOptions.partial().shape,
                         conversationTitle:
                             Dto.draftBase.shape.conversationTitle,
                         conversationBody:
@@ -5945,9 +6037,8 @@ export class Dto {
                             .optional(),
                     })
                     .refine(
-                        ({ conversationTitle, conversationBody, seeds }) =>
-                            conversationTitle !== undefined ||
-                            conversationBody !== undefined ||
+                        ({ kind: _kind, seeds, ...fields }) =>
+                            hasDefinedChange(fields) ||
                             (seeds?.length ?? 0) > 0,
                         "A Mapping batch must include a change",
                     ),
@@ -7164,7 +7255,6 @@ export class Dto {
             reason: z.enum(["while_closed", "facilitators_only"]),
         }),
     ]);
-    static qvResultsVisibility = z.enum(["while_closed", "facilitators_only"]);
     static qvResultsVisibilityResponse = z.strictObject({
         visibility: Dto.qvResultsVisibility,
     });

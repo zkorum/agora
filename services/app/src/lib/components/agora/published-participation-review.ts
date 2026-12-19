@@ -8,7 +8,7 @@ import {
 import type { PublishedReview } from "$logic/agora/published-activity-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
 
-import { missingContact } from "./conversation-preferences.js";
+import { publishedEmailIssue } from "./conversation-preferences.js";
 import type { getPublishedPreviewSettings } from "./published-preview-settings.svelte.js";
 import { publishedSettingsDecisions } from "./published-settings-decisions.js";
 
@@ -105,8 +105,6 @@ export function reviewParticipation({
       return { kind: "blocked", message: m.email_unavailable() };
     changes.conversationEmailUpdateEnabledOverride =
       proposed?.conversationEmailUpdateEnabledOverride;
-    if (missingContact({ changes, defaults: current.defaults }))
-      return { kind: "blocked", message: m.conversation_settings_contact() };
   }
   if (conflicts.length)
     return {
@@ -116,6 +114,8 @@ export function reviewParticipation({
         reviewParticipation({ draft, current, update, choices }),
     };
   if (!summary.length) return { kind: "satisfied" };
+  const message = publishedEmailIssue({ current, choice, changes });
+  if (message) return { kind: "blocked", message };
   return {
     kind: "ready",
     summary,

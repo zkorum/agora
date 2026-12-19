@@ -171,7 +171,7 @@ worker back to what the user sees. Check only the cases the change can affect:
   fail the refresh: Retry must repeat only the read. Verify the resulting
   state and number of writes.
 - **API and workers:** Can a fresh, authorized read confirm the
-  [exact operation](../../../services/api/FEATURES.md#activity-save-receipts)
+  [exact operation](../../../services/app/README.md#recovering-uncertain-writes)
   after a concurrent edit? Can the client distinguish denial, throttling and
   outages, respect `Retry-After` and read job status after a missed event?
   Check duplicate delivery and a worker restart after a side effect but

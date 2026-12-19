@@ -20,7 +20,11 @@ import {
 import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { readConversationSettingsDefaults } from "./conversationSettingsDefaults.js";
 import { lockConversationEmailUpdateProject } from "./conversationEmailUpdateProjectLock.js";
-import { updateConversationEmailUpdateOverrideInTransaction } from "./conversationEmailUpdate.js";
+import {
+    conversationEmailUpdateFields,
+    prepareConversationEmailUpdateOverride,
+} from "./conversationEmailUpdate.js";
+import { recordEmailDependencyChange, requireEmailParticipation } from "./projectEmailContact.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
 import {
     getConversationMultilingualSetting,
@@ -226,12 +230,12 @@ export async function lockPublishedActivity({
     db: tx,
     userId,
     conversationSlugId,
-    changesEmailOverride,
+    changesParticipation,
 }: {
     db: PostgresTransaction;
     userId: string;
     conversationSlugId: string;
-    changesEmailOverride: boolean;
+    changesParticipation: boolean;
 }) {
     const scope = { db: tx, userId, conversationSlugId };
     // Match project default updates and Vue moves: project before conversation.
@@ -249,7 +253,7 @@ export async function lockPublishedActivity({
         !(await lockConversationEmailUpdateProject({
             db: tx,
             projectId: target.projectId,
-            lockMode: changesEmailOverride ? "update" : "share",
+            lockMode: changesParticipation ? "no key update" : "share",
         }))
     )
         throw httpErrors.notFound();
@@ -319,14 +323,24 @@ export async function applyPublishedParticipationSettings({
         return { settings, workIds };
     const now = new Date();
     const email = preferences?.changes.conversationEmailUpdateEnabledOverride;
+    const emailChanged = email !== undefined && email !== row.conversationOverrideEnabled;
+    const participationChanged = !isDeepStrictEqual(choice, settings.choice);
+    if (emailChanged || participationChanged)
+        requireEmailParticipation({
+            participationMode: effectiveParticipationMode,
+            enabled: (email === undefined ? row.conversationOverrideEnabled : email) ??
+                row.projectDefaultEnabled,
+        });
+    if (!emailChanged && participationChanged &&
+        row.conversationOverrideEnabled !== false)
+        await recordEmailDependencyChange({ db: tx, projectId: row.projectId });
     if (email !== undefined) {
         if (!settings.defaults.canConfigureEmailUpdates)
             throw httpErrors.forbidden();
         const updated =
-            await updateConversationEmailUpdateOverrideInTransaction({
+            await prepareConversationEmailUpdateOverride({
                 ...scope,
                 enabledOverride: email,
-                now,
             });
         if (!updated.success) {
             if (updated.reason === "target_not_found")
@@ -340,6 +354,9 @@ export async function applyPublishedParticipationSettings({
     const [updated] = await tx
         .update(conversationTable)
         .set({
+            ...(email !== undefined && conversationEmailUpdateFields({
+                enabledOverride: email, userId, now,
+            })),
             isIndexed: preferences?.changes.isIndexed,
             languageSettingsSource: language?.languageSettingsSource,
             preModerationEnabledOverride: approval?.override,
@@ -454,9 +471,7 @@ export async function savePublishedParticipationSettings({
                 db: tx,
                 userId,
                 conversationSlugId: request.conversationSlugId,
-                changesEmailOverride:
-                    request.preferences?.changes
-                        .conversationEmailUpdateEnabledOverride !== undefined,
+                changesParticipation: true,
             });
             return await applyPublishedParticipationSettings({
                 db: tx,

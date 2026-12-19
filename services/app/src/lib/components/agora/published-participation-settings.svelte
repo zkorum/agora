@@ -6,6 +6,7 @@
   } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet, tick } from "svelte";
 
+  import { ApiRequestError } from "#lib/api/api-request-error.js";
   import {
     type ParticipationSettings as Settings,
     participationSettingsOptions,
@@ -23,8 +24,8 @@
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import {
-    missingContact,
     preferenceChanges,
+    publishedEmailIssue,
   } from "./conversation-preferences.js";
   import ConversationPreferences from "./conversation-preferences.svelte";
   import EditorDialog from "./editor-dialog.svelte";
@@ -86,7 +87,10 @@
   const saved = $derived(
     session.userId === userId &&
       query.data !== "unavailable" &&
-      (!query.isError || isTransientReadFailure(query.error))
+      (!query.isError ||
+        isTransientReadFailure(query.error) ||
+        (query.error instanceof ApiRequestError &&
+          query.error.failure.kind === "invalid-response"))
       ? query.data
       : undefined,
   );
@@ -150,16 +154,21 @@
   const choiceChanged = $derived(
     !!edit && override(edit.choice) !== override(edit.expected),
   );
+  const choice = $derived(choiceChanged && edit ? edit.choice : saved?.choice);
+  const emailIssue = $derived(
+    saved && choice
+      ? publishedEmailIssue({
+          current: saved,
+          choice,
+          changes: edit?.preferences?.changes,
+        })
+      : undefined,
+  );
   const canStage = $derived(
     saved &&
       !busy &&
       opening.canKeep &&
-      (!edit ||
-        (!saved.isLocked &&
-          !missingContact({
-            changes: edit.preferences?.changes,
-            defaults: saved.defaults,
-          }))),
+      (!edit || (!saved.isLocked && !emailIssue)),
   );
 
   function changePreferences(change: Partial<Settings["preferences"]>) {
@@ -323,12 +332,13 @@
             dir={getTextDirection()}
             disabled={saved.isLocked || busy}
             projectDefault={saved.projectParticipationMode}
-            value={override(choiceChanged && edit ? edit.choice : saved.choice)}
+            value={choice && override(choice)}
             onchange={select}
           />
           <ConversationPreferences
             bind:discoveryRef={discovery}
             defaults={saved.defaults}
+            {emailIssue}
             value={{ ...saved.preferences, ...edit?.preferences?.changes }}
             disabled={saved.isLocked || busy}
             onchange={changePreferences}

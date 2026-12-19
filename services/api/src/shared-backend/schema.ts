@@ -3250,6 +3250,10 @@ export const polisConversationConfigTable = pgTable(
             "polis_conversation_config_preferred_opinion_group_count_check",
             sql`${table.preferredOpinionGroupCount} IS NULL OR ${table.preferredOpinionGroupCount} >= 2`,
         ),
+        check(
+            "polis_preferred_opinion_group_count_max_check",
+            lte(table.preferredOpinionGroupCount, 6),
+        ),
     ],
 );
 
@@ -3396,6 +3400,7 @@ export const gatheringFieldTable = pgTable(
             table.position,
         ),
         unique("gathering_field_config_id_unique").on(table.configId, table.id),
+        check("gathering_field_label_check", sql`${table.label} ~ '[^[:space:]]'`),
         check(
             "gathering_field_position_check",
             sqlAnd(
@@ -3964,6 +3969,24 @@ export const conversationDraftTable = pgTable(
             .on(table.createdByUserId)
             .where(isNotNull(table.createdByUserId)),
         check("conversation_draft_revision_check", gte(table.revision, 0)),
+        check(
+            "conversation_draft_single_source_check",
+            sqlOr(
+                isNull(sql`${table.content}->>'sourceDraftSlugId'`),
+                isNull(sql`${table.content}->>'linkedConversation'`),
+            ),
+        ),
+        check(
+            "conversation_draft_visibility_check",
+            inArray(
+                sql<string>`${table.content}->>'communityResultsVisibility'`,
+                communityResultsVisibilityValues,
+            ),
+        ),
+        check(
+            "conversation_draft_qv_visibility_check",
+            sql`NOT (${table.content} @> '{"prioritizationType":"qv","communityResultsVisibility":"everyone"}'::jsonb)`,
+        ),
         check(
             "conversation_draft_published_link_check",
             sqlOr(

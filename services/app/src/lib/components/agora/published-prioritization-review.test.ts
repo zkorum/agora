@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 
+import * as m from "#lib/paraglide/messages.js";
+
 import {
   planQvItems,
   reviewPrioritizationSetup,
@@ -15,6 +17,79 @@ const qv = {
   isClosed: false,
   surveyConfig: null,
 };
+
+test("closure during Review locks comparison additions and edits but keeps removals and submission repairs", () => {
+  const undo = vi.fn();
+  const review = reviewPrioritizationSetup({
+    setup: {
+      kind: "comparisons",
+      projectSlugId: "project",
+      conversationTitle: "Park",
+      sourceVersion: "activity",
+      titleEditing: "allowed",
+      comparisonMethod: "bws",
+      participantStatements: { supported: true, enabled: false },
+      canChangeParticipantStatements: true,
+      canManageSeedItems: true,
+      isClosed: true,
+      seedItems: [
+        {
+          itemSlugId: "a",
+          content: "A",
+          sourceVersion: "a1",
+          wordingRanked: false,
+        },
+        {
+          itemSlugId: "b",
+          content: "B",
+          sourceVersion: "b1",
+          wordingRanked: true,
+        },
+      ],
+    },
+    policy: { original: false, mine: true },
+    plan: {
+      items: [
+        { id: "a", original: "A", mine: "Edited A" },
+        { id: "b", original: "B", mine: undefined },
+        { id: "c", original: undefined, mine: "Added C" },
+      ],
+    },
+    undo,
+  });
+  if (review.kind !== "conflict") throw new Error("Missing closure lock");
+  const mineUnavailable = m.authoring_closed_content();
+  expect(review.conflicts).toMatchObject([
+    { key: "item:a", mine: "Edited A", mineUnavailable },
+    { key: "item:c", mine: "Added C", mineUnavailable },
+  ]);
+  expect(
+    review.resolve(
+      new Map([
+        ["item:a", "current"],
+        ["item:c", "mine"],
+      ]),
+    ).kind,
+  ).toBe("conflict");
+  const resolved = review.resolve(
+    new Map([
+      ["item:a", "current"],
+      ["item:c", "current"],
+    ]),
+  );
+  expect(resolved).toMatchObject({
+    kind: "ready",
+    change: {
+      setup: {
+        changes: [
+          { action: "set_policy", enabled: true, expectedEnabled: false },
+          { action: "remove", itemSlugId: "b", sourceVersion: "b1" },
+        ],
+      },
+    },
+  });
+  expect(undo).not.toHaveBeenCalled();
+});
 
 test("a new ranking locks wording without preventing an independent ranked statement removal", () => {
   const undo = vi.fn();

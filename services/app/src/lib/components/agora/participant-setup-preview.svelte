@@ -140,6 +140,8 @@
     <ActivityPreviewVoting
       {preModerationEnabled}
       {readAnalysis}
+      restriction={activity.restriction}
+      preferredOpinionGroupCount={activity.preferredOpinionGroupCount}
       rankingOptions={activity.rankingOptions}
       showQvCreditBalance={activity.showQvCreditBalance}
       participation={activity.participation}

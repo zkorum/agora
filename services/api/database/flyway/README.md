@@ -29,6 +29,10 @@ Operators made two repairs with SQL outside Flyway before retrying V0120.6:
 - Verified that 49 deleted users' personal workspaces were empty and unshared,
   then soft-deleted each organization and its default project.
 
+Before restarting the API after V0125.3, upgrade the Email Updates, analysis
+and content translation workers. Older email workers cannot authorize reviews
+without a historical entitlement reference.
+
 [V0125.6](V0125.6__retire_empty_imported_workspaces.sql) soft-deletes empty
 personal workspaces created for imported participants by V0071.1. It stops
 for review if ownership or content differs from the generated defaults.
@@ -37,6 +41,10 @@ Imported authors, statements and votes are retained.
 [V0127](V0127__reconcile_project_addresses.sql) expects `project_public_slug`
 to be empty. If it contains reservations, reconcile them against the original
 project addresses before retrying.
+
+Drain legacy report readers and writers before V0129. After V0130, deploy
+the [managed image cleanup job](../../../deletion-worker/README.md#private-reporting-evidence)
+before accepting new reports so cleanup preserves evidence.
 
 After Flyway, run the separate CLI backfill
 [`pnpm backfill:prioritization-item-content --apply`](../../src/cli/backfillPrioritizationItemContent.ts)
@@ -47,6 +55,21 @@ the updated workers and API.
 V0133.1 seeds a missing `bedrock` row in `ai_budget_policy` with limits of USD 2
 per operation, USD 5 per user over a rolling 30 days and USD 100 per UTC
 calendar month. Existing limits are preserved.
+
+Apply V0136 before deploying the API and account deletion worker with
+participant moderation support.
+
+## Activity settings
+
+V0139 validates existing rows. Before upgrading, check for blank Gathering
+field labels, Mapping preferences above six opinion groups, and drafts with
+both a planned and selected source or an invalid results visibility. Resolve
+any violations before retrying. The migration leaves Email Updates and
+participation settings unchanged.
+
+Deploy the API and Svelte app together. Older Svelte tabs must reload before
+publishing a draft because confirmation now requires the reviewed revision.
+Vue uses the separate creation flow.
 
 ## Optional survey write-ins
 

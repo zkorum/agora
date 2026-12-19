@@ -3019,20 +3019,43 @@ describe("conversation seed statements", () => {
         ).toBe(1);
     });
 
-    it("allows additions to closed conversations without reopening them", async () => {
-        const { request, conversation } = await createConversation({
-            closed: true,
-        });
-        expect(
-            (
-                await save({
-                    ...request,
-                    newSeedOpinionList: ["Prepared for later"],
-                })
-            ).success,
-        ).toBe(true);
-        expect((await storedConversation(conversation.id)).isClosed).toBe(true);
-    });
+    it.each([false, true])(
+        "allows only seed removals while closed (ranking=%s)",
+        async (ranking) => {
+            const { request, conversation, first } = await seedFixture({ ranking });
+            await db.update(conversationTable)
+                .set({ isClosed: true })
+                .where(eq(conversationTable.id, conversation.id));
+            const legacy = await readForEdit(conversation.slugId);
+            expect(legacy).toMatchObject({ success: true, canAddSeedOpinions: false });
+            expect(legacy).not.toHaveProperty("canRemoveSeedOpinions");
+            const editor = await getConversationForEdit({
+                db, userId: OWNER, conversationSlugId: conversation.slugId,
+                includeSeedRemovalPermission: true,
+            });
+            expect(editor).toMatchObject({
+                canAddSeedOpinions: false,
+                canRemoveSeedOpinions: true,
+                seedOpinions: [
+                    { editing: { allowed: false } },
+                    { editing: { allowed: false } },
+                ],
+            });
+            const { slugId, sourceVersion } = first;
+            expect(await save({
+                ...request, newSeedOpinionList: ["Prepared for later"],
+            })).toMatchObject({ success: false, reason: "seed_opinions_not_allowed" });
+            expect(await save({
+                ...request,
+                seedOpinionChanges: [{ action: "edit", slugId, sourceVersion, content: "New wording" }],
+            })).toMatchObject({ success: false, reason: "seed_opinions_not_allowed" });
+            expect(await save({
+                ...request,
+                seedOpinionChanges: [{ action: "delete", slugId, sourceVersion }],
+            })).toMatchObject({ success: true });
+            expect((await storedConversation(conversation.id)).isClosed).toBe(true);
+        },
+    );
 
     it("confirms only the original published save after another edit and rolls back a reused receipt", async () => {
         const { conversation, content } = await createConversation();

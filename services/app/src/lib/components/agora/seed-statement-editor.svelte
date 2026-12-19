@@ -97,10 +97,9 @@
     comparableStatement({ value: initial.content, parsed: item }),
   );
   const dirty = $derived(
-    !readOnly &&
-      (adoptedLatest !== undefined ||
-        comparableStatement({ value: statement, parsed: item }) !==
-          openingStatement),
+    adoptedLatest !== undefined ||
+      comparableStatement({ value: statement, parsed: item }) !==
+        openingStatement,
   );
   const countLabel = $derived.by(() => {
     if (!item)

@@ -44,7 +44,7 @@
   let {
     analysis,
     reads,
-    mapping,
+    method,
     closed,
     personal,
     showPersonal,
@@ -52,14 +52,15 @@
     exportAction,
   }: {
     analysis: PreviewVotingReportInput;
-    reads: PreviewAnalysisReads;
-    mapping: boolean;
+    reads: PreviewAnalysisReads | undefined;
+    method: "mapping" | "comparisons" | "qv";
     closed: boolean;
     personal: readonly (ComparisonRankingItem | QvAnalysisItem)[];
     showPersonal: boolean;
     surveyActions?: Snippet<[string]>;
     exportAction?: Snippet;
   } = $props();
+  const mapping = $derived(method === "mapping");
   const uid = $props.id();
   const navigationId = `${uid}-nav`;
   const survey = $derived("survey" in analysis ? analysis.survey : analysis);
@@ -80,7 +81,7 @@
   );
   const checkpointId = $derived(selectedCheckpoint?.id);
   const checkpoint = $derived(
-    checkpointId === undefined ? undefined : reads.checkpoint(checkpointId),
+    checkpointId === undefined ? undefined : reads?.checkpoint(checkpointId),
   );
   const frame = $derived(
     previewReportFrame({
@@ -292,7 +293,7 @@
       >
         {#snippet empty()}
           <p class="text-sm text-ink-light">
-            {analysis.kind === "qv"
+            {method === "qv"
               ? m.qv_analysis_no_ballot()
               : m.polis_analysis_no_observations()}
           </p>
@@ -340,7 +341,7 @@
         {@render noObservations()}
       </AnalysisReportSection>
     {/if}
-  {:else if checkpointId !== undefined && !checkpoint}
+  {:else if reads && checkpointId !== undefined && !checkpoint}
     {#key checkpointId}
       <PreviewAnalysisRead {reads} {checkpointId} />
     {/key}
@@ -387,6 +388,10 @@
             {analysis.reason === "while_closed"
               ? m.mapping_report_waiting_for_close()
               : m.mapping_report_facilitators_only()}
+          {:else if method === "qv"}
+            {analysis.reason === "while_closed"
+              ? m.qv_analysis_open()
+              : m.qv_analysis_facilitators_only()}
           {:else}
             {analysis.reason === "while_closed"
               ? m.comparison_report_waiting_for_close()

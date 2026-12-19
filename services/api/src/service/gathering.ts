@@ -51,6 +51,7 @@ import {
 } from "./participationGate.js";
 import { useCommonPost } from "./common.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import {
     queueConversationSettingsUpdatedEvent,
     queueResultsChangeEvent,
@@ -462,6 +463,8 @@ export async function manageGatheringResultsVisibility({
                 ? "everyone"
                 : "facilitators_only");
         if (change === undefined) return { kind: "standalone", visibility };
+        if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId: gathering.id }))
+            throw httpErrors.forbidden();
         await requireConversationCapabilityBySlug({
             db: tx,
             conversationSlugId,
@@ -795,7 +798,7 @@ export async function saveManagedGatheringSeed({
     request: z.infer<typeof Dto.saveManagedGatheringSeed>;
 }): Promise<z.infer<typeof Dto.managedGatheringSeed>> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const result = await applyManagedGatheringSeed({ tx, userId, request });
+        const result = await applyManagedGatheringSeed({ tx, userId, request, standalone: true });
         if (result.kind === "removed") return result;
         const { response } = result;
         return {
@@ -815,7 +818,9 @@ export async function applyManagedGatheringSeed({
     tx,
     userId,
     request,
+    standalone = false,
 }: {
+    standalone?: boolean;
     tx: PostgresTransaction;
     userId: string;
     request: z.infer<typeof Dto.saveManagedGatheringSeed>;
@@ -834,12 +839,11 @@ export async function applyManagedGatheringSeed({
         responseSlugId: request.responseSlugId,
     });
     if (
-        change.action !== "remove" &&
-        (conversation.isClosed ||
+        (change.action !== "remove" && conversation.isClosed) ||
             (await useCommonPost().isConversationIdLocked({
                 db: tx,
                 conversationId: conversation.id,
-            })))
+            }))
     )
         throw httpErrors.forbidden("Gathering is closed or locked");
     const now = new Date();
@@ -869,6 +873,8 @@ export async function applyManagedGatheringSeed({
                 .set({ deletedAt: now, currentContentId: null })
                 .where(eq(gatheringResponseTable.id, seed.id));
             await queuePublicGatheringResponseChange({ tx, conversation });
+            if (standalone && !conversation.isClosed)
+                await requireUsableActivity({ tx, conversationId: conversation.id });
             return { kind: "removed", responseSlugId: seed.slugId } as const;
         }
     } else if (seed) {
@@ -1607,6 +1613,8 @@ export async function deleteGatheringResponse({
                 : response.authorId !== ctx.userId
         )
             throw httpErrors.forbidden();
+        if (response.isSeed && response.moderation !== null)
+            throw httpErrors.conflict("Moderated seed response");
         const content = (
             await tx
                 .select({ publicId: gatheringResponseContentTable.publicId })
@@ -1638,6 +1646,8 @@ export async function deleteGatheringResponse({
             .update(gatheringResponseTable)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(gatheringResponseTable.id, response.id));
+        if (response.isSeed && !ctx.conversation.isClosed)
+            await requireUsableActivity({ tx, conversationId: ctx.conversation.id });
         if (response.moderation === null)
             await queuePublicGatheringResponseChange({
                 tx,
@@ -1966,6 +1976,8 @@ export async function updateGatheringSettings({
             conversation: ctx.conversation,
             ...request,
         });
+        if (!ctx.conversation.isClosed)
+            await requireUsableActivity({ tx, conversationId: ctx.conversation.id });
     });
     return { success: true };
 }
@@ -1987,6 +1999,8 @@ export async function applyGatheringAdmission({
     )
         throw httpErrors.conflict("Gathering admission changed");
     if (conversation.config.allowNewResponses === allowNewResponses) return;
+    if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId: conversation.id }))
+        throw httpErrors.forbidden();
     await tx
         .update(gatheringConfigTable)
         .set({ allowNewResponses })

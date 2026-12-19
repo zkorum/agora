@@ -689,6 +689,7 @@ describe("project and conversation links", () => {
         const scope = { db, userId, projectSlugId };
         const before = await getProjectManagementSettings(scope);
         expect(before.emailUpdatesEnabled).toBe(false);
+        expect(before.contactRemovalBlocked).toBe(true);
         await expect(
             saveProjectManagementSettings({
                 db,
@@ -703,6 +704,66 @@ describe("project and conversation links", () => {
             }),
         ).rejects.toMatchObject({ statusCode: 400 });
         expect(await getProjectManagementSettings(scope)).toEqual(before);
+    });
+
+    it("keeps existing partial reach editable while protecting activities newly inheriting updates", async () => {
+        const { projectSlugId, projectId } = await addProject({ slug: "partial-reach" });
+        await addConversation({ projectId, slugId: "partial1" });
+        await db.insert(schema.projectContactTable).values({
+            projectId, email: "public@example.org",
+        });
+        const scope = { db, userId, projectSlugId };
+        const save = async (participationMode: "guest" | "email_verification") => {
+            const { editToken, languageSettings } = await getProjectManagementSettings(scope);
+            return await saveProjectManagementSettings({
+                db, userId, googleCloudCredentials: undefined, enqueueTranslationWork: async () => {},
+                request: {
+                    projectSlugId, editToken,
+                    defaults: {
+                        participationMode, languageSettings, emailUpdatesEnabled: true,
+                        preModerationEnabled: true,
+                    },
+                },
+            });
+        };
+        await expect(save("email_verification")).rejects.toMatchObject({ statusCode: 409 });
+        await db.update(schema.projectTable).set({
+            conversationEmailUpdateDefaultEnabled: true, participationMode: "guest",
+        }).where(eq(schema.projectTable.id, projectId));
+        expect(await save("guest")).toMatchObject({
+            emailUpdatesEnabled: true, participationMode: "guest", preModerationEnabled: true,
+        });
+        expect(await save("email_verification")).toMatchObject({
+            emailUpdatesEnabled: true, participationMode: "email_verification",
+        });
+    });
+
+    it("changes the Email Updates default together with participation and contact", async () => {
+        const { projectSlugId } = await addProject({ slug: "email-defaults" });
+        const scope = { db, userId, projectSlugId };
+        const before = await getProjectManagementSettings(scope);
+        const save = (request: Parameters<typeof saveProjectManagementSettings>[0]["request"]) =>
+            saveProjectManagementSettings({
+                db, userId, googleCloudCredentials: undefined, enqueueTranslationWork: async () => {}, request,
+            });
+        const defaults = {
+            emailUpdatesEnabled: true,
+            languageSettings: before.languageSettings,
+        };
+        const enable = {
+            projectSlugId, editToken: before.editToken,
+            contact: {email: "public@example.org"},
+        };
+        await expect(save({...enable, defaults: {...defaults, participationMode: "guest"}}))
+            .rejects.toMatchObject({statusCode: 409});
+        const enabled = await save({...enable, defaults: {...defaults, participationMode: "email_verification"}});
+        expect(enabled.emailUpdatesEnabled).toBe(true);
+        const disabled = await save({
+            projectSlugId, editToken: enabled.editToken, contact: null,
+            defaults: {...defaults, emailUpdatesEnabled: false, participationMode: "guest"},
+        });
+        expect(disabled.emailUpdatesEnabled).toBe(false);
+        expect(disabled.contact).toBeUndefined();
     });
 
     it("saves project details and defaults together and rolls both back on a survey conflict", async () => {

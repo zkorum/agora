@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { VisibilityMethod } from "#lib/api/results-visibility.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { DraftEditConflict } from "$logic/agora/draft-edit-comparison.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
@@ -10,14 +11,18 @@
   let {
     conflicts,
     itemLabels,
+    visibilityMethod,
     onclose,
   }: {
     conflicts: readonly DraftEditConflict[];
     itemLabels?: ReadonlyMap<string, string>;
+    visibilityMethod?: VisibilityMethod;
     onclose: (choices?: ReadonlyMap<string, EditChoice>) => void;
   } = $props();
   const rows = $derived(
-    conflicts.map((conflict) => presentDraftConflict({ conflict, itemLabels })),
+    conflicts.map((conflict) =>
+      presentDraftConflict({ conflict, itemLabels, visibilityMethod }),
+    ),
   );
 </script>
 

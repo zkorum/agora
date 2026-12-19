@@ -44,16 +44,21 @@ export function contactFields(contact: Settings["contact"]) {
 
 export type ProjectDefaults = Pick<
   Settings,
-  "participationMode" | "preModerationEnabled" | "languageSettings"
+  | "participationMode"
+  | "emailUpdatesEnabled"
+  | "preModerationEnabled"
+  | "languageSettings"
 >;
 
 function projectDefaults({
   participationMode,
+  emailUpdatesEnabled,
   preModerationEnabled,
   languageSettings,
 }: ProjectDefaults): ProjectDefaults {
   return {
     participationMode,
+    emailUpdatesEnabled,
     preModerationEnabled,
     languageSettings: {
       ...languageSettings,
@@ -179,6 +184,10 @@ export function reviewProjectDefaults({
       ].join("\n"),
   });
   // A two-valued switch can only be untouched, changed locally or satisfied.
+  const emailUpdatesEnabled =
+    draft.emailUpdatesEnabled === opening.emailUpdatesEnabled
+      ? current.emailUpdatesEnabled
+      : draft.emailUpdatesEnabled;
   const preModerationEnabled =
     draft.preModerationEnabled === opening.preModerationEnabled
       ? current.preModerationEnabled
@@ -188,6 +197,7 @@ export function reviewProjectDefaults({
     kind: "ready",
     draft: projectDefaults({
       participationMode,
+      emailUpdatesEnabled,
       preModerationEnabled,
       languageSettings,
     }),

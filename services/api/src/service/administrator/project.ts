@@ -1,12 +1,21 @@
 import { httpErrors } from "@fastify/sensible";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { projectManagementMembership } from "../draftManagementAccess.js";
+import { eligibleOwners, projectManagementMembership } from "../draftManagementAccess.js";
+import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { insertOwnedProject } from "../projectCreation.js";
 import { claimProjectAddress } from "../projectAddress.js";
 import { requireProjectListingAccess } from "../projectDirectoryVisibility.js";
-import { enableNewProjectEmailUpdates } from "../conversationEmailUpdate.js";
-import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
+import {
+    enableNewProjectEmailUpdates, getProjectConfigurationRow,
+    hasActiveDelivery, projectEmailUpdateFields,
+} from "../conversationEmailUpdate.js";
+import {
+    explicitlyEnabledConversations,
+    hasExplicitlyEnabledConversation,
+    normalizeContactEmail,
+    requireCompatibleEmailDefaults,
+} from "../projectEmailContact.js";
 import {
     authorizeProjectManagement,
     requireProjectCapabilityBySlug,
@@ -20,6 +29,7 @@ import {
     and,
     asc,
     eq,
+    exists,
     inArray,
     isNotNull,
     isNull,
@@ -2095,6 +2105,16 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
             dynamicTranslationEnabled: projectTable.dynamicTranslationEnabled,
             emailUpdatesEnabled:
                 projectTable.conversationEmailUpdateDefaultEnabled,
+            canConfigureEmailUpdates: exists(
+                eligibleOwners({
+                    db,
+                    userId,
+                    roles: organizationRolesWithCapability("conversation_email_update"),
+                }),
+            ).mapWith(Boolean),
+            hasEnabledActivity: exists(
+                explicitlyEnabledConversations({ db, projectId: projectTable.id }),
+            ).mapWith(Boolean),
             content: projectContentTable,
         })
         .from(projectTable)
@@ -2112,8 +2132,9 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
                 projectManagementMembership({ db, userId }),
             ),
         );
-    const project = projectRows.at(0);
-    if (project === undefined) throw httpErrors.notFound("Project not found");
+    const row = projectRows.at(0);
+    if (row === undefined) throw httpErrors.notFound("Project not found");
+    const { canConfigureEmailUpdates, hasEnabledActivity, ...project } = row;
 
     const [targets, contacts, survey] = await Promise.all([
         db
@@ -2144,6 +2165,11 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
         readManagedProjectSurvey({ db, projectId: project.id }),
     ]);
     const contact = contacts.at(0);
+    const contactRemovalBlocked =
+        hasEnabledActivity ||
+        contact?.organizationId != null ||
+        contact?.externalOrganizationId != null ||
+        contact?.imagePath != null;
     const targetLanguageCodes = targets.map(({ languageCode }) => languageCode);
     const settings: ProjectSettings = {
         projectSlugId,
@@ -2166,6 +2192,8 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
         participationMode: project.participationMode,
         preModerationEnabled: project.preModerationEnabled,
         emailUpdatesEnabled: project.emailUpdatesEnabled,
+        canConfigureEmailUpdates,
+        contactRemovalBlocked,
         contact:
             contact === undefined
                 ? undefined
@@ -2207,6 +2235,7 @@ export async function saveManagedProjectDefaults({
 
 async function applyManagedProjectDefaults({
     tx,
+    emailFields,
     current: { project, settings },
     request,
     prepared,
@@ -2214,6 +2243,7 @@ async function applyManagedProjectDefaults({
     now,
 }: {
     tx: PostgresTransaction;
+    emailFields: ReturnType<typeof projectEmailUpdateFields> | undefined;
     current: Awaited<ReturnType<typeof readProjectSettings>>;
     request: NonNullable<ProjectSettingsSave["defaults"]>;
     prepared: PreparedLanguage;
@@ -2228,7 +2258,7 @@ async function applyManagedProjectDefaults({
         previousTargets.length !== targetLanguageCodes.length ||
         targetLanguageCodes.some((code) => !previousTargets.includes(code));
     if (
-        !languageChanged &&
+        !emailFields && !languageChanged &&
         (request.preModerationEnabled ?? project.preModerationEnabled) ===
             project.preModerationEnabled &&
         request.participationMode === project.participationMode
@@ -2238,6 +2268,7 @@ async function applyManagedProjectDefaults({
     await tx
         .update(projectTable)
         .set({
+            ...emailFields,
             participationMode: request.participationMode,
             preModerationEnabled: request.preModerationEnabled,
             dynamicTranslationEnabled,
@@ -2521,18 +2552,29 @@ async function saveProjectSettingsBatch({
             )
                 throw httpErrors.conflict("Project settings changed");
 
-            if (
-                request.defaults &&
-                current.project.emailUpdatesEnabled &&
-                request.defaults.participationMode !==
-                    current.project.participationMode &&
-                request.defaults.participationMode !== "email_verification"
-            )
+            const emailEnabled =
+                request.defaults?.emailUpdatesEnabled ?? current.project.emailUpdatesEnabled;
+            const emailChanged = emailEnabled !== current.project.emailUpdatesEnabled;
+            const participationMode =
+                request.defaults?.participationMode ?? current.project.participationMode;
+            const participationChanged = participationMode !== current.project.participationMode;
+            const enablingUpdates = emailChanged && emailEnabled;
+            if (emailChanged && !current.settings.canConfigureEmailUpdates)
+                throw httpErrors.forbidden("Missing Email Updates capability");
+            if (emailEnabled && participationMode !== "email_verification" &&
+                (emailChanged || participationChanged))
                 return {
                     result: { kind: "blocked", reason: "email_updates" },
                     workIds: [],
                 };
 
+            if (enablingUpdates || participationChanged)
+                await requireCompatibleEmailDefaults({
+                    db: tx,
+                    projectId: current.project.id,
+                    enablingUpdates,
+                    participationMode,
+                });
             const now = new Date();
             // Serialize two first-time contact inserts against the same project.
             if (
@@ -2547,6 +2589,9 @@ async function saveProjectSettingsBatch({
             const { workIds, languageChanged } = request.defaults
                 ? await applyManagedProjectDefaults({
                       tx,
+                      emailFields: emailChanged
+                          ? projectEmailUpdateFields({ enabled: emailEnabled, now, userId })
+                          : undefined,
                       current,
                       request: request.defaults,
                       prepared,
@@ -2572,23 +2617,9 @@ async function saveProjectSettingsBatch({
             if (request.contact !== undefined) {
                 const { contact, project } = current;
                 if (request.contact === null) {
-                    if (
-                        project.emailUpdatesEnabled ||
-                        (await hasExplicitlyEnabledConversation({
-                            db: tx,
-                            projectId: project.id,
-                        }))
-                    )
+                    if (emailEnabled || current.settings.contactRemovalBlocked)
                         throw httpErrors.badRequest(
-                            "Email updates require a project contact email",
-                        );
-                    if (
-                        contact?.organizationId != null ||
-                        contact?.externalOrganizationId != null ||
-                        contact?.imagePath != null
-                    )
-                        throw httpErrors.badRequest(
-                            "A project contact with an affiliation or image cannot be removed here",
+                            "This project contact cannot be removed",
                         );
                     if (contact !== undefined)
                         await tx
@@ -2622,6 +2653,14 @@ async function saveProjectSettingsBatch({
                             .where(eq(projectContactTable.id, contact.id));
                     }
                 }
+            }
+            if (emailChanged) {
+                const row = await getProjectConfigurationRow({db: tx, projectSlug: current.project.slug});
+                if (!row || (emailEnabled && !row.feature_available)) throw httpErrors.forbidden();
+                if (emailEnabled && !normalizeContactEmail(row.contact_email))
+                    throw httpErrors.badRequest("Email updates require a project contact email");
+                if (await hasActiveDelivery({db: tx, projectId: row.project_id}))
+                    throw httpErrors.locked("An email update is being delivered");
             }
             if (request.surveyEdit !== undefined) {
                 const savedSurvey = await saveProjectSurveyInTransaction({

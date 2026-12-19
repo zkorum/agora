@@ -58,6 +58,7 @@ const draftSettings = {
   projectParticipationMode: "guest",
   defaults: {
     directoryVisibility: "listed",
+    preModerationEnabled: false,
     emailUpdatesEnabled: false,
     canConfigureEmailUpdates: true,
     hasContactEmail: false,
@@ -81,6 +82,11 @@ const mapping = {
     ...draft,
     conversationTitle,
     conversationBody: "<p>Choose streets for the first planting.</p>",
+    votingPresentation: "list",
+    allowParticipantStatements: false,
+    aiLabelingEnabled: true,
+    preferredOpinionGroupCount: null,
+    communityResultsVisibility: "everyone",
     seedOpinions: [
       { draftSeedSlugId: "tR4eeOTjts8T-Yin-MockQ", content: seedItems[0] },
     ],
@@ -437,10 +443,46 @@ test("draft Settings keeps local input and keyboard Retry through a failed refre
   await expect(opener).toBeFocused();
 });
 
+test("an empty Mapping blocks publication unless participants can contribute", async ({
+  page,
+}) => {
+  const current: MappingResolution = {
+    ...mapping,
+    draft: { ...mapping.draft, seedOpinions: [] },
+    publicationOwners: [
+      { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Planning team" },
+    ],
+  };
+  const { save } = await openMappingEditor({ page, current: () => current });
+  const warning = page.getByText(messages.authoring_mapping_min);
+  const publish = page
+    .getByRole("banner")
+    .getByRole("button", { name: messages.project_workspace_publish_tab });
+  await expect(warning).toBeVisible();
+  await expect(publish).toBeDisabled();
+  const allow = page.getByRole("switch", {
+    name: messages.conversation_settings_allow_opinions,
+  });
+  await allow.click();
+  await expect(warning).toBeHidden();
+  await expect(save).toBeEnabled();
+  await allow.click();
+  await expect(warning).toBeVisible();
+  await expect(save).toBeHidden();
+  await expect(publish).toBeDisabled();
+});
+
 test("Mapping stages a description clear, a seed edit and Settings, then checks one lost batch reply", async ({
   page,
 }) => {
   let saved: MappingResolution = mapping;
+  const options = {
+    votingPresentation: "one_at_a_time",
+    allowParticipantStatements: true,
+    aiLabelingEnabled: false,
+    preferredOpinionGroupCount: 3,
+    communityResultsVisibility: "facilitators_only",
+  } as const;
   const participation = {
     participationModeSettingsSource: "conversation_override",
     participationMode: "email_verification",
@@ -484,6 +526,7 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
       settings: { ...saved.settings, participation },
       draft: {
         ...saved.draft,
+        ...options,
         revision: saved.draft.revision + 1,
         conversationBody: undefined,
         seedOpinions: [seed],
@@ -495,6 +538,14 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
     page,
     current: () => saved,
   });
+  await page
+    .getByRole("radio", { name: messages.published_mapping_one_at_a_time })
+    .check();
+  await page
+    .getByRole("switch", {
+      name: messages.conversation_settings_allow_opinions,
+    })
+    .click();
   await page
     .getByRole("button", {
       name: messages.conversation_settings_edit_description,
@@ -527,6 +578,26 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
     .click();
   await page
     .getByRole("option", { name: messages.project_create_email, exact: true })
+    .click();
+  await page
+    .getByRole("switch", { name: messages.conversation_settings_ai_labels })
+    .click();
+  await page
+    .getByRole("combobox", {
+      name: messages.conversation_settings_preferred_groups,
+    })
+    .click();
+  await page.getByRole("option", { name: /^3 / }).click();
+  await page
+    .getByRole("combobox", {
+      name: messages.mapping_results_visibility_question,
+    })
+    .click();
+  await page
+    .getByRole("option", {
+      name: messages.conversation_settings_facilitators,
+      exact: true,
+    })
     .click();
   await done.click();
   await expect(
@@ -570,6 +641,7 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
       expectedRevision: draft.revision,
       change: {
         kind: "batch",
+        ...options,
         conversationBody: null,
         seeds: [{ kind: "seedOpinion", ...seed }],
       },
@@ -780,6 +852,256 @@ test("Mapping rechecks a Settings-only 409 and stages the choice without replayi
   ]);
 });
 
+test("a newer saved draft requires another publication review even if its title did not change", async ({
+  page,
+}) => {
+  let revision = draft.revision;
+  await openMappingEditor({
+    page,
+    current: () => ({
+      ...mapping,
+      draft: { ...mapping.draft, revision },
+      publicationOwners: [
+        { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
+      ],
+    }),
+  });
+  const publish = page.getByRole("banner").getByRole("button", {
+    name: messages.project_workspace_publish_tab,
+  });
+  const dialog = page.getByRole("dialog", { name: messages.authoring_create });
+  const confirm = dialog.getByRole("button", {
+    name: messages.authoring_create,
+  });
+  await publish.click();
+  await expect(confirm).toBeEnabled();
+  revision++;
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await expect(
+    dialog.getByText(messages.mapping_publish_conflict),
+  ).toBeVisible();
+  await expect(confirm).toBeHidden();
+  await dialog
+    .getByRole("button", { name: messages.mapping_publish_back })
+    .click();
+  await publish.click();
+  await expect(confirm).toBeEnabled();
+});
+
+test("cancelling the switch to an amendment keeps the saved Gathering responses", async ({
+  page,
+}) => {
+  const answer = "Start near the schools";
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/conversation/draft/**", (route) => {
+    const request = route.request();
+    if (request.url().endsWith("/gathering/resolve"))
+      return route.fulfill({
+        json: {
+          ...gathering,
+          draft: {
+            ...draft,
+            change: {
+              ...gathering.draft.change,
+              seedGatheringResponses: [
+                [
+                  {
+                    fieldId: gathering.draft.change.responseFormat[0].fieldId,
+                    value: answer,
+                  },
+                ],
+              ],
+            },
+          },
+        },
+      });
+    if (request.url().endsWith("/resolve"))
+      return route.fulfill({ json: { kind: "unavailable" } });
+    if (request.url().endsWith("/linked/review"))
+      return route.fulfill({
+        json: {
+          draftSlugId,
+          revision: draft.revision,
+          review: { kind: "none" },
+        },
+      });
+    if (request.url().endsWith("/linked/save"))
+      writes.push(request.postDataJSON());
+    return route.abort();
+  });
+  await openDraft({ page, conversationType: "gathering" });
+  const amend = page.getByRole("radio", { name: messages.gather_amend });
+  await amend.click();
+  const dialog = page.getByRole("dialog", {
+    name: messages.linked_picker_choose,
+  });
+  await expect(
+    dialog.getByText(messages.gathering_change_source_confirm),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(amend).not.toBeChecked();
+  await expect(amend).toBeFocused();
+  await expect(page.getByText(answer)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("Gathering replaces an unavailable source, then recovers an unconfirmed unlink without replay", async ({
+  page,
+}) => {
+  const source = {
+    conversationSlugId: "garden01",
+    title: "Earlier ideas",
+    responseVisibility: "everyone",
+    eligibleResponseCount: 1,
+  };
+  const selection = {
+    sourceType: "gathering",
+    sourceConversationSlugId: source.conversationSlugId,
+    closeSourceOnPublish: false,
+  };
+  const writes: unknown[] = [];
+  let lostReply = false;
+  await page.route("**/api/v1/conversation/draft/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const revision = draft.revision + writes.length;
+    if (path.endsWith("/gathering/resolve"))
+      return route.fulfill({
+        json: {
+          ...gathering,
+          publicationOwners: [
+            { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
+          ],
+          amendmentSource: writes.length === 1 ? source : undefined,
+          draft: {
+            ...draft,
+            revision,
+            change: { ...gathering.draft.change, allowNewResponses: false },
+          },
+        },
+      });
+    if (path.endsWith("/resolve"))
+      return route.fulfill({ json: { kind: "unavailable" } });
+    if (path.endsWith("/linked/review")) {
+      if (lostReply) {
+        lostReply = false;
+        return route.fulfill(retryLater);
+      }
+      return route.fulfill({
+        json: {
+          draftSlugId,
+          revision,
+          review:
+            writes.length === 0
+              ? {
+                  kind: "planned",
+                  sourceDraftSlugId: "planSrc",
+                  unavailable: true,
+                }
+              : writes.length === 1
+                ? {
+                    kind: "selected",
+                    sourceTitle: source.title,
+                    selection,
+                    needsRefresh: false,
+                  }
+                : { kind: "none" },
+        },
+      });
+    }
+    if (!path.endsWith("/linked/save")) return route.abort();
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1)
+      return route.fulfill({ json: { draftSlugId, revision: revision + 1 } });
+    lostReply = true;
+    return route.abort("connectionreset");
+  });
+  await openDraft({ page, conversationType: "gathering" });
+  const publish = page.getByRole("banner").getByRole("button", {
+    name: messages.project_workspace_publish_tab,
+  });
+  await expect(
+    page.getByText(messages.linked_conversation_project_unavailable),
+  ).toBeVisible();
+  await expect(publish).toBeDisabled();
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({
+      json: {
+        sources: [
+          {
+            slugId: source.conversationSlugId,
+            title: source.title,
+            conversationType: "gathering",
+            status: "closed",
+          },
+          {
+            slugId: "mapping1",
+            title: "Mapping",
+            conversationType: "polis",
+            status: "open",
+          },
+        ],
+      },
+    }),
+  );
+  await page
+    .getByRole("button", { name: messages.linked_picker_choose })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").click();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: source.title }).click();
+  await dialog
+    .getByRole("button", { name: messages.linked_picker_apply })
+    .click();
+  await expect(publish).toBeEnabled();
+  await page
+    .getByRole("button", { name: messages.linked_picker_choose })
+    .click();
+  await expect(dialog.getByRole("combobox")).toContainText(source.title);
+  await expect(
+    dialog.getByRole("button", { name: messages.linked_picker_apply }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: messages.linked_clear_source })
+    .click();
+  await dialog
+    .getByRole("button", { name: messages.linked_clear_source })
+    .click();
+  await page
+    .getByRole("button", { name: messages.project_create_check_again })
+    .press("Enter");
+  await expect(page.getByText(messages.authoring_gathering_min)).toBeVisible();
+  await expect(publish).toBeDisabled();
+  await expect(
+    page.getByRole("radio", {
+      name: messages.project_detail_gathering,
+      exact: true,
+    }),
+  ).toBeChecked();
+  expect(writes).toEqual([
+    {
+      draftSlugId,
+      expectedRevision: 4,
+      change: { kind: "selection", selection },
+    },
+    {
+      draftSlugId,
+      expectedRevision: 5,
+      change: {
+        kind: "selection",
+        selection: null,
+        standaloneFormat: [expect.objectContaining({ required: true })],
+      },
+    },
+  ]);
+});
+
 test("Gathering saves Setup, visibility and Settings once even when the reply is lost", async ({
   page,
 }) => {
@@ -955,11 +1277,22 @@ const qv = {
   draft: {
     ...draft,
     draftSeedItemSlugIds,
-    change: { conversationTitle, allowOpposition: false, seedItems },
+    change: {
+      conversationTitle,
+      allowOpposition: false,
+      seedItems,
+      communityResultsVisibility: "while_closed",
+    },
   },
 } satisfies PostApiV1ConversationDraftQvResolveResponse;
 
-function comparison(comparisonMethod?: "pairwise" | "bws") {
+function comparison({
+  comparisonMethod,
+  communityResultsVisibility = "everyone",
+}: {
+  comparisonMethod?: "pairwise" | "bws";
+  communityResultsVisibility?: "everyone" | "while_closed";
+} = {}) {
   return {
     ...draftSettings,
     ...practiceContext,
@@ -972,6 +1305,7 @@ function comparison(comparisonMethod?: "pairwise" | "bws") {
         conversationTitle,
         comparisonMethod,
         allowParticipantStatements: false,
+        communityResultsVisibility,
         seedItems,
       },
     },
@@ -1054,7 +1388,10 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
 }) => {
   const writes: unknown[] = [];
   const blank = comparison();
-  const pairwise = comparison("pairwise");
+  const pairwise = comparison({
+    comparisonMethod: "pairwise",
+    communityResultsVisibility: "while_closed",
+  });
   let current: typeof blank | typeof qv = blank;
   let saveId: string | undefined;
   let outcomeReads = 0;
@@ -1230,7 +1567,11 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
         draftSlugId,
         expectedRevision: 4,
         saveId,
-        change: { switchTo: "qv", conversationTitle: updatedTitle },
+        change: {
+          switchTo: "qv",
+          conversationTitle: updatedTitle,
+          communityResultsVisibility: "while_closed",
+        },
       },
     },
     {
@@ -1239,7 +1580,10 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
         draftSlugId,
         expectedRevision: 5,
         saveId: expect.any(String),
-        change: { switchTo: "pairwise" },
+        change: {
+          switchTo: "pairwise",
+          communityResultsVisibility: "while_closed",
+        },
       },
     },
   ]);
@@ -1251,12 +1595,12 @@ for (const scenario of [
   {
     method: "Pairwise",
     endpoint: "comparisons",
-    response: comparison("pairwise"),
+    response: comparison({ comparisonMethod: "pairwise" }),
   },
   {
     method: "Best–worst",
     endpoint: "comparisons",
-    response: comparison("bws"),
+    response: comparison({ comparisonMethod: "bws" }),
   },
   { method: "Quadratic voting", endpoint: "qv", response: qv },
 ]) {
@@ -1418,14 +1762,17 @@ for (const scenario of [
       await expect(previewButton).toBeDisabled();
       releaseLinkedReview.resolve(undefined);
     }
-    async function stageGatheringVisibility(label: string) {
+    async function stageVisibility(label: string) {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
       });
       await gear.click();
       await settings
         .getByRole("combobox", {
-          name: messages.gathering_response_visibility_question,
+          name:
+            scenario.endpoint === "comparisons"
+              ? messages.comparison_results_visibility_question
+              : messages.gathering_response_visibility_question,
         })
         .click();
       await page
@@ -1443,9 +1790,9 @@ for (const scenario of [
       await page.route(gathering.project.bannerImageUrl, (route) =>
         route.fulfill({ path: "static/images/agora-logo.png" }),
       );
-      await stageGatheringVisibility(
-        messages.conversation_settings_facilitators,
-      );
+      await stageVisibility(messages.conversation_settings_facilitators);
+    } else if (scenario.endpoint === "comparisons") {
+      await stageVisibility(messages.gathering_visibility_while_closed);
     } else if (scenario.endpoint === "qv") {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
@@ -1457,6 +1804,16 @@ for (const scenario of [
       await page
         .getByRole("option", {
           name: messages.project_create_email,
+          exact: true,
+        })
+        .click();
+      await settings
+        .getByRole("combobox", { name: messages.qv_tally_visibility_question })
+        .click();
+      await expect(page.getByRole("option")).toHaveCount(2);
+      await page
+        .getByRole("option", {
+          name: messages.conversation_settings_facilitators,
           exact: true,
         })
         .click();
@@ -1608,6 +1965,21 @@ for (const scenario of [
         ).toBeVisible();
         break;
     }
+    if (scenario.endpoint === "qv" || scenario.endpoint === "comparisons") {
+      await practice
+        .getByRole("tab", {
+          name: messages.draft_preview_analysis,
+          exact: true,
+        })
+        .click();
+      await expect(
+        practice.getByText(
+          scenario.endpoint === "qv"
+            ? messages.qv_analysis_facilitators_only
+            : messages.comparison_report_waiting_for_close,
+        ),
+      ).toBeVisible();
+    }
     await preview
       .getByRole("button", { name: messages.activity_preview_exit })
       .click();
@@ -1671,9 +2043,7 @@ for (const scenario of [
         messages.pre_moderation_on_hint,
       );
     } else if (scenario.method === "Gathering") {
-      await stageGatheringVisibility(
-        messages.gathering_visibility_while_closed,
-      );
+      await stageVisibility(messages.gathering_visibility_while_closed);
       await previewButton.click();
       await expect(
         practice.getByRole("textbox", { name: "Where is shade needed?" }),

@@ -1,0 +1,158 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b6b9a5cb-d9c8-4029-92c1-4996f6b42d40",
+  "prevIds": [
+    "a8d337b3-0ab7-4e21-807a-f45a9ea91fc1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "n|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "e|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "n|con|public.conversation_draft.conversation_draft_single_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "n|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "e|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "n|con|public.conversation_draft.conversation_draft_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "n|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "e|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "n|con|public.conversation_draft.conversation_draft_qv_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_field"
+      ],
+      "writes": [
+        "s|ck|public.gathering_field.gathering_field_label_check",
+        "n|ck|public.gathering_field.gathering_field_label_check",
+        "e|ck|public.gathering_field.gathering_field_label_check",
+        "n|con|public.gathering_field.gathering_field_label_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_field",
+        "n|sch|public",
+        "n|col|public.gathering_field.label"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "polis_conversation_config"
+      ],
+      "writes": [
+        "s|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "n|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "e|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "n|con|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check"
+      ],
+      "reads": [
+        "n|tbl|public.polis_conversation_config",
+        "n|sch|public",
+        "n|col|public.polis_conversation_config.preferred_opinion_group_count"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_single_source_check",
+        "value": "(((\"content\"->>'sourceDraftSlugId' is null)) or ((\"content\"->>'linkedConversation' is null)))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_visibility_check",
+        "value": "\"content\"->>'communityResultsVisibility' in ('everyone', 'while_closed', 'facilitators_only')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_qv_visibility_check",
+        "value": "NOT (\"content\" @> '{\"prioritizationType\":\"qv\",\"communityResultsVisibility\":\"everyone\"}'::jsonb)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gathering_field",
+        "name": "gathering_field_label_check",
+        "value": "\"label\" ~ '[^[:space:]]'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "polis_conversation_config",
+        "name": "polis_preferred_opinion_group_count_max_check",
+        "value": "\"preferred_opinion_group_count\" <= 6",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

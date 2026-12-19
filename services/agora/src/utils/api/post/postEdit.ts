@@ -6,6 +6,7 @@ import {
   type UpdateConversationResponse,
 } from "src/shared/types/dto";
 import { isVueConversationType } from "src/utils/vueConversationType";
+import type { z } from "zod";
 
 import { api } from "../client";
 import { useCommonApi } from "../common";
@@ -20,7 +21,10 @@ export function useBackendPostEditApi() {
   async function getConversationForEdit(
     conversationSlugId: string
   ): Promise<GetConversationForEditResponse> {
-    const params = { conversationSlugId };
+    const params = {
+      conversationSlugId,
+      includeSeedRemovalPermission: true,
+    } satisfies z.input<typeof Dto.getConversationEditorRequest>;
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ConversationGetForEditPost(
         params

@@ -23,9 +23,36 @@ const opening: ProjectManagementSettings = {
   preModerationEnabled: false,
   participationMode: "guest",
   emailUpdatesEnabled: false,
+  canConfigureEmailUpdates: true,
+  contactRemovalBlocked: false,
   surveyRevision: 0,
   surveyQuestionSlugIds: {},
 };
+
+it("keeps current email defaults unless the draft explicitly changed them", () => {
+  const current: ProjectManagementSettings = {
+    ...opening,
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  };
+  const draft = createProjectSettingsDraft(opening);
+  draft.defaults.preModerationEnabled = true;
+  expect(reviewProjectSettings({ draft, current })).toMatchObject({
+    kind: "ready",
+    draft: {
+      defaults: { emailUpdatesEnabled: true, preModerationEnabled: true },
+    },
+  });
+  const disabling = createProjectSettingsDraft(current);
+  disabling.defaults.emailUpdatesEnabled = false;
+  disabling.defaults.participationMode = "guest";
+  expect(reviewProjectSettings({ draft: disabling, current })).toMatchObject({
+    kind: "ready",
+    draft: {
+      defaults: { emailUpdatesEnabled: false, participationMode: "guest" },
+    },
+  });
+});
 
 it("keeps updated contact fields but asks before removing a changed contact", () => {
   const draft = createProjectSettingsDraft(opening);

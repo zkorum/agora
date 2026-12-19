@@ -21,6 +21,7 @@ export async function readConversationSettingsDefaults({
     const projects = await db
         .select({
             directoryVisibility: projectTable.directoryVisibility,
+            preModerationEnabled: projectTable.preModerationEnabled,
             emailUpdatesEnabled:
                 projectTable.conversationEmailUpdateDefaultEnabled,
             canConfigureEmailUpdates: exists(

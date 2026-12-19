@@ -201,10 +201,12 @@ export async function readDraftForDuplicate({
         conversationType: source.conversationType,
     });
     const { projectId } = source;
+    const communityResultsVisibility = readDraftCommunityResultsVisibility(content);
     if ("draftSlugId" in target && bookmarkMethod === "comparisons" &&
         draft.conversationType === "prioritizing" && draft.prioritizationType === "comparisons") {
         return {
             projectId,
+            communityResultsVisibility,
             settings: {
                 ...draft,
                 surveyConfig: duplicateSurvey(draft.surveyConfig),
@@ -215,6 +217,7 @@ export async function readDraftForDuplicate({
     if ("draftSlugId" in target && draft.conversationType === "polis") {
         return {
             projectId,
+            communityResultsVisibility,
             settings: {
                 ...draft,
                 surveyConfig: duplicateSurvey(draft.surveyConfig),
@@ -230,6 +233,7 @@ export async function readDraftForDuplicate({
     if (draft.conversationType !== "gathering" || !draft.gathering) {
         return {
             projectId,
+            communityResultsVisibility,
             settings:
                 "surveyConfig" in draft
                     ? {
@@ -297,12 +301,7 @@ export async function readDraftForDuplicate({
     }
     return {
         projectId,
-        communityResultsVisibility:
-            "draftSlugId" in target &&
-            bookmarkMethod === "gathering" &&
-            gathering.gatheringMode === "new"
-                ? readDraftCommunityResultsVisibility(content)
-                : undefined,
+        communityResultsVisibility: gathering.gatheringMode === "new" ? communityResultsVisibility : undefined,
         settings: {
             ...draft,
             surveyConfig: duplicateSurvey(draft.surveyConfig),

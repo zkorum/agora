@@ -67,6 +67,8 @@ async function mockProject({ page, saved }: { page: Page; saved: Ownership }) {
         editToken: "0".repeat(64),
         participationMode: "guest",
         emailUpdatesEnabled: false,
+        canConfigureEmailUpdates: true,
+        contactRemovalBlocked: false,
         languageSettings: {
           dynamicTranslationEnabled: false,
           targetLanguageCodes: [],

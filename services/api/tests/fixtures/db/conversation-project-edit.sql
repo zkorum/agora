@@ -91,6 +91,9 @@ CREATE TABLE "conversation_draft" (
 	"published_conversation_id" integer UNIQUE,
 	CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
 	CONSTRAINT "conversation_draft_revision_check" CHECK ("revision" >= 0),
+	CONSTRAINT "conversation_draft_single_source_check" CHECK (((("content"->>'sourceDraftSlugId' is null)) or (("content"->>'linkedConversation' is null)))),
+	CONSTRAINT "conversation_draft_visibility_check" CHECK ("content"->>'communityResultsVisibility' in ('everyone', 'while_closed', 'facilitators_only')),
+	CONSTRAINT "conversation_draft_qv_visibility_check" CHECK (NOT ("content" @> '{"prioritizationType":"qv","communityResultsVisibility":"everyone"}'::jsonb)),
 	CONSTRAINT "conversation_draft_published_link_check" CHECK (((("published_conversation_id" is null)) or (("published_at" is not null)))),
 	CONSTRAINT "conversation_draft_terminal_state_check" CHECK (((("deleted_at" is null)) or (("published_at" is null))))
 );
@@ -422,7 +425,8 @@ CREATE TABLE "polis_conversation_config" (
 	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
+	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2),
+	CONSTRAINT "polis_preferred_opinion_group_count_max_check" CHECK ("preferred_opinion_group_count" <= 6)
 );
 
 CREATE TABLE "premium_feature_entitlement" (

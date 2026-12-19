@@ -309,6 +309,8 @@ for (const recovery of [
               },
               participationMode: "guest",
               emailUpdatesEnabled: false,
+              canConfigureEmailUpdates: true,
+              contactRemovalBlocked: false,
               surveyRevision: 0,
               surveyQuestionSlugIds: {},
             } satisfies PostApiV1ProjectManagementSettingsGetResponse,

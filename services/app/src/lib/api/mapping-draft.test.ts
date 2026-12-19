@@ -9,10 +9,19 @@ import {
 } from "./mapping-draft.js";
 import { mappingDraftPreviewQuery } from "./mapping-draft-preview.js";
 
+const mappingOptions = {
+  votingPresentation: "list",
+  allowParticipantStatements: true,
+  aiLabelingEnabled: true,
+  preferredOpinionGroupCount: null,
+  communityResultsVisibility: "everyone",
+} as const;
+
 it("confirms a Mapping batch only when the description and every seed operation match", () => {
   const first = "tR4eeOTjts8T-Yin-MockQ";
   const second = "BafzgbPSpj6T8zu1KzsxoA";
   const draft = {
+    ...mappingOptions,
     draftSlugId: "map_001",
     projectSlugId: "mEiwYH9",
     revision: 3,
@@ -21,6 +30,8 @@ it("confirms a Mapping batch only when the description and every seed operation 
   };
   const change = {
     kind: "batch",
+    preferredOpinionGroupCount: null,
+    aiLabelingEnabled: true,
     conversationBody: null,
     seeds: [
       { kind: "seedOpinion", draftSeedSlugId: first, content: "<p>School</p>" },
@@ -28,6 +39,12 @@ it("confirms a Mapping batch only when the description and every seed operation 
     ],
   } satisfies Parameters<typeof confirmsMappingDraftChange>[0]["change"];
   expect(confirmsMappingDraftChange({ draft, change })).toBe(true);
+  expect(
+    confirmsMappingDraftChange({
+      draft: { ...draft, preferredOpinionGroupCount: 3 },
+      change,
+    }),
+  ).toBe(false);
   const withBody = { ...draft, conversationBody: "<p>Before</p>" };
   expect(confirmsMappingDraftChange({ draft: withBody, change })).toBe(false);
   expect(
@@ -61,6 +78,7 @@ it("rejects a write response with different wording for the same seed", () => {
   expect(
     confirmsMappingDraftChange({
       draft: {
+        ...mappingOptions,
         draftSlugId: "map_001",
         projectSlugId: "mEiwYH9",
         revision: 2,
@@ -80,6 +98,7 @@ const editorSettings = {
   projectParticipationMode: "guest",
   defaults: {
     directoryVisibility: "listed",
+    preModerationEnabled: false,
     emailUpdatesEnabled: false,
     canConfigureEmailUpdates: true,
     hasContactEmail: false,
@@ -98,6 +117,7 @@ const editorSettings = {
 it("does not cache a batch revision alongside the previous Settings", async () => {
   const cache = new QueryClient();
   const draft = {
+    ...mappingOptions,
     draftSlugId: "map_001",
     projectSlugId: "tR4eeOT",
     conversationTitle: "Neighborhood meeting",
@@ -157,6 +177,7 @@ it.each(["editor", "preview"] as const)(
       ...editorSettings,
       kind: "draft",
       draft: {
+        ...mappingOptions,
         ...draft,
         draftSlugId,
         projectSlugId: "tR4eeOT",
@@ -223,6 +244,7 @@ it.each(["older draft", "access denied"])(
   async (reply) => {
     const cache = new QueryClient();
     const initial = {
+      ...mappingOptions,
       draftSlugId: "map_001",
       projectSlugId: "tR4eeOT",
       conversationTitle: "Neighborhood meeting",

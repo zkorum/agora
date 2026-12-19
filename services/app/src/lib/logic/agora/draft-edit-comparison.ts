@@ -8,6 +8,7 @@ import type { PrioritizationMethod } from "./prioritization-method.js";
 
 export type Settings = ReturnType<typeof Dto.conversationDraftSettings.parse>;
 export type Gathering = ReturnType<typeof Dto.gatheringDraftEditor.parse>;
+type Mapping = ReturnType<typeof Dto.mappingDraftEditor.parse>;
 type Scope = Pick<Gathering, "draftSlugId" | "projectSlugId" | "revision">;
 
 export interface DraftEdits<Snapshot, Patch> {
@@ -31,8 +32,15 @@ type Field =
   | ({ field: "comparisonMethod" } & EditValues<
       PrioritizationMethod | undefined
     >)
+  | ({ field: "votingPresentation" } & EditValues<
+      Mapping["votingPresentation"]
+    >)
+  | ({ field: "preferredOpinionGroupCount" } & EditValues<
+      Mapping["preferredOpinionGroupCount"]
+    >)
   | ({
       field:
+        | "aiLabelingEnabled"
         | "allowParticipantStatements"
         | "allowOpposition"
         | "allowNewResponses"
@@ -71,6 +79,7 @@ type Block =
   | "unsupported"
   | "source"
   | "email-permission"
+  | "email-verification"
   | "contact"
   | "response-setup";
 export type DraftReview<Changes> =
@@ -96,10 +105,12 @@ export function compareDraft<Changes extends object>({
   original,
   current,
   build,
+  validate,
 }: {
   original: Scope;
   current: Scope;
   build: (decisions: Decisions) => Changes;
+  validate?: (changes: Changes) => Block | undefined;
 }): DraftReview<Changes> {
   if (
     original.draftSlugId !== current.draftSlugId ||
@@ -139,9 +150,10 @@ export function compareDraft<Changes extends object>({
     ) {
       return { kind: "conflict", conflicts, resolve: review };
     }
-    return Object.keys(changes).length
-      ? { kind: "ready", expectedRevision, changes }
-      : { kind: "satisfied" };
+    if (!Object.keys(changes).length) return { kind: "satisfied" };
+    const reason = validate?.(changes);
+    if (reason) return { kind: "blocked", reason };
+    return { kind: "ready", expectedRevision, changes };
   }
   return review();
 }

@@ -57,6 +57,8 @@ test("project sharing can undo listing changes, confirms renames and checks lost
         participationMode: "guest",
         preModerationEnabled: false,
         emailUpdatesEnabled: false,
+        canConfigureEmailUpdates: true,
+        contactRemovalBlocked: false,
         languageSettings: {
           dynamicTranslationEnabled: false,
           targetLanguageCodes: [],

@@ -101,7 +101,6 @@ describe("export lifecycle with a stale replica", () => {
                 // Install the historical hooks against their original columns,
                 // then replace the hooks as the production cutover does.
                 await pool.query(`
-                    ALTER TABLE survey_question_option ADD COLUMN allows_text boolean DEFAULT false;
                     ALTER TABLE survey_answer ADD COLUMN text_value_html text, ADD COLUMN text_value_plain_text text;
                     ALTER TABLE survey_answer_option ADD COLUMN text_value_plain_text text;
                 `);
@@ -125,6 +124,8 @@ describe("export lifecycle with a stale replica", () => {
                     ALTER TABLE survey_question_option DROP COLUMN allows_text;
                     ALTER TABLE survey_answer DROP COLUMN text_value_html, DROP COLUMN text_value_plain_text;
                     ALTER TABLE survey_answer_option DROP COLUMN text_value_plain_text;
+                    -- V0134 reintroduces this flag for write-in options.
+                    ALTER TABLE survey_question_option ADD COLUMN allows_text boolean DEFAULT false NOT NULL;
                 `);
             } finally {
                 await pool.end();

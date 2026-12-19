@@ -65,8 +65,10 @@
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import SettingRow from "$ui/shared/setting-row.svelte";
   import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import {
     htmlToCountedText,
     normalizeRichTextInput,
@@ -88,7 +90,6 @@
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
   import DraftSaveCheck from "./draft-save-check.svelte";
-  import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
@@ -99,6 +100,7 @@
   import MappingDraftPublication from "./mapping-draft-publication.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import VotingDraftSettings from "./voting-draft-settings.svelte";
 
   let {
     draftSlugId,
@@ -150,6 +152,19 @@
     }),
     enabled: draft !== undefined,
   }));
+  const issue = $derived.by(() => {
+    const review = linked.data?.review;
+    if (!setup || !linkedDraftCanPublish(review)) return;
+    const accepted =
+      review?.kind === "selected"
+        ? (review.mappingSuggestions?.filter((row) => row.accepted).length ?? 0)
+        : 0;
+    return participationIssue({
+      method: "polis",
+      count: setup.seedOpinions.length + accepted,
+      allowSubmissions: setup.allowParticipantStatements,
+    });
+  });
   let wasMapping = $state(false);
   let operation = $state<DraftSaveOperation>();
   const busy = $derived(operation !== undefined);
@@ -419,15 +434,38 @@
         patch.seeds = [{ kind, draftSeedSlugId, content: seed.content.html }];
       else return;
     }
+    stage({ original: editor.original, patch });
+    void closeEditor();
+  }
+
+  function stage({
+    original,
+    patch,
+  }: {
+    original: MappingDraft | undefined;
+    patch: MappingDraftChanges;
+  }) {
+    if (locked || !original || !draft) return;
+    const store = edits();
+    const previous = staged;
     const next = stageMappingDraft({
-      original: editor.original,
-      changes: staged?.changes,
+      original,
+      changes: previous?.changes,
       patch,
     });
-    if (next) edits().set(draftSlugId, next);
-    else edits().delete(draftSlugId);
+    if (next) store.set(draftSlugId, next);
+    else store.delete(draftSlugId);
     notice = undefined;
-    void closeEditor();
+    return () => {
+      if (
+        store !== edits() ||
+        store.get(draftSlugId) !== next ||
+        result?.kind !== "draft"
+      )
+        return;
+      if (previous) store.set(draftSlugId, previous);
+      else store.delete(draftSlugId);
+    };
   }
 
   function preserveRefusedEdit() {
@@ -819,10 +857,19 @@
       />
     </div>
     {#if settings}
-      <DraftSettings
+      <VotingDraftSettings
         {settingsKey}
         {result}
         {query}
+        original={staged?.original ?? draft}
+        options={{
+          method: "mapping",
+          aiLabelingEnabled: setup.aiLabelingEnabled,
+          preferredOpinionGroupCount: setup.preferredOpinionGroupCount,
+          communityResultsVisibility: setup.communityResultsVisibility,
+        }}
+        onstage={stage}
+        showApproval={setup.allowParticipantStatements}
         pending={locked}
         setupDirty={!!staged}
       />
@@ -836,10 +883,16 @@
       {:else if notice}
         <p role="status">{notice}</p>
       {/if}
-      <!-- Presentation is read-only and only returned by the preview read. -->
       <DraftMethodGuide
         kind="polis"
-        selected={previewDraft?.votingPresentation}
+        selected={setup.votingPresentation}
+        disabled={locked}
+        onselect={(votingPresentation: MappingDraft["votingPresentation"]) => {
+          stage({
+            original: staged?.original ?? draft,
+            patch: { votingPresentation },
+          });
+        }}
         dir={getTextDirection()}
       />
       <Panel appearance="activity" labelledby={`${formId}-seeds`}>
@@ -865,6 +918,21 @@
           <p class="text-base/6 text-ink-light">{m.authoring_seed_help()}</p>
         </header>
         <div class="grid min-w-0 gap-3">
+          <SettingRow
+            title={m.conversation_settings_allow_opinions()}
+            description={m.conversation_settings_participant_submissions_help()}
+            icon="message"
+            disabled={locked}
+            bind:checked={
+              () => setup.allowParticipantStatements,
+              (allowParticipantStatements: boolean) => {
+                stage({
+                  original: staged?.original ?? draft,
+                  patch: { allowParticipantStatements },
+                });
+              }
+            }
+          />
           <LiveLinkedDraftReview
             bind:this={linkedEditor}
             query={linked}
@@ -965,11 +1033,15 @@
           {/if}
         </div>
       </Panel>
+      {#if issue}
+        <p role="status">{m.authoring_mapping_min()}</p>
+      {/if}
       {#if result.publicationOwners?.length}
         <MappingDraftPublication
           {result}
           disabled={locked ||
             dirty ||
+            !!issue ||
             !!editor ||
             linkedEditor?.blocksPublication() === true ||
             linked.isError ||
@@ -1115,6 +1187,7 @@
     {/if}
     {#if review}
       <DraftConflictDialog
+        visibilityMethod="mapping"
         conflicts={review.conflicts}
         onclose={applyChoices}
       />

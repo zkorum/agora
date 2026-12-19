@@ -1,0 +1,5 @@
+ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_single_source_check" CHECK (((("content"->>'sourceDraftSlugId' is null)) or (("content"->>'linkedConversation' is null))));--> statement-breakpoint
+ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_visibility_check" CHECK ("content"->>'communityResultsVisibility' in ('everyone', 'while_closed', 'facilitators_only'));--> statement-breakpoint
+ALTER TABLE "conversation_draft" ADD CONSTRAINT "conversation_draft_qv_visibility_check" CHECK (NOT ("content" @> '{"prioritizationType":"qv","communityResultsVisibility":"everyone"}'::jsonb));--> statement-breakpoint
+ALTER TABLE "gathering_field" ADD CONSTRAINT "gathering_field_label_check" CHECK ("label" ~ '[^[:space:]]');--> statement-breakpoint
+ALTER TABLE "polis_conversation_config" ADD CONSTRAINT "polis_preferred_opinion_group_count_max_check" CHECK ("preferred_opinion_group_count" <= 6);

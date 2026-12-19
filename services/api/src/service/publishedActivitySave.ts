@@ -28,6 +28,7 @@ import {
     manageGatheringResultsVisibility,
 } from "./gathering.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import { applyPublishedQvItems } from "./managementLinks.js";
 import { applyPublishedActivitySurvey } from "./publishedActivitySurvey.js";
 import { applyPublishedComparisonChanges } from "./publishedComparisonSetup.js";
@@ -244,10 +245,7 @@ export async function savePublishedActivity({
                 const scope = { db: tx, userId, conversationSlugId };
                 const lockedProjectId = await lockPublishedActivity({
                     ...scope,
-                    changesEmailOverride:
-                        participation?.preferences?.changes
-                            .conversationEmailUpdateEnabledOverride !==
-                        undefined,
+                    changesParticipation: participation !== undefined,
                 });
                 // Recheck membership, moderation, project and method after any lock wait.
                 const { activity } = await loadSurveyActivity(scope);
@@ -284,6 +282,9 @@ export async function savePublishedActivity({
                     voteBuffer,
                 });
                 workIds.push(...setup.workIds);
+                if (request.method === "gathering" && !activity.closed &&
+                    (request.setup?.seeds?.length || request.setup?.admission))
+                    await requireUsableActivity({ tx, conversationId: activity.conversationId });
                 let refresh = setup.refresh;
                 if (survey) {
                     const applied = await applyPublishedActivitySurvey({

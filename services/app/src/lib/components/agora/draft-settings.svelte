@@ -19,14 +19,12 @@
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import {
-    activitySurveyFromConfig,
-    activitySurveyToConfig,
     type ChoiceDisplays,
-    matchesSurveyConfig,
+    draftSurveyField,
   } from "./activity-survey-config.js";
   import ActivitySurveyFields from "./activity-survey-fields.svelte";
   import {
-    missingContact,
+    conversationEmailIssue,
     preferenceChanges,
   } from "./conversation-preferences.js";
   import ConversationPreferences from "./conversation-preferences.svelte";
@@ -86,22 +84,51 @@
   const dir = $derived(getTextDirection());
   const locked = $derived(additionalBusy || !isActive());
   const stale = $derived(pending || query.isFetching || query.isError);
-  const contactRequired = $derived(
-    missingContact({ changes: edit?.preferences, defaults: result.defaults }),
+  // Preserve each edited field's original value for conflict review, but
+  // validate it against the latest value of the other field.
+  const accessBaseline = $derived({
+    ...baseline.settings,
+    participation: edit?.participation
+      ? baseline.settings.participation
+      : result.settings.participation,
+    conversationEmailUpdateEnabledOverride:
+      edit?.preferences.conversationEmailUpdateEnabledOverride === undefined
+        ? result.settings.conversationEmailUpdateEnabledOverride
+        : baseline.settings.conversationEmailUpdateEnabledOverride,
+  });
+  const participationChoice = $derived(
+    edit?.participation ?? accessBaseline.participation,
   );
-  const doneDisabled = $derived(
-    locked || stale || contactRequired || additionalInvalid,
-  );
-  const mappedSurvey = $derived(
-    activitySurveyFromConfig({
-      source: edit?.survey
-        ? edit.survey.submitted
-        : baseline.settings.surveyConfig,
+  const preferences = $derived({ ...accessBaseline, ...edit?.preferences });
+  const emailIssue = $derived(
+    conversationEmailIssue({
+      current: result.settings,
+      next: { ...preferences, participation: participationChoice },
+      defaults: result.defaults,
+      projectParticipationMode: result.projectParticipationMode,
     }),
   );
-  const participationChoice = $derived(
-    edit?.participation ?? baseline.settings.participation,
+  const doneDisabled = $derived(
+    locked || stale || additionalInvalid || !!emailIssue,
   );
+  // The nested editor captures this callback on open. Keep its row keys and
+  // revision together even when Settings refreshes before the first edit.
+  const mappedSurvey = $derived.by(() => {
+    const expected = baseline;
+    const field = draftSurveyField({
+      source: expected.settings.surveyConfig,
+      staged: edit?.survey,
+    });
+    return {
+      ...field,
+      apply: (value: ProjectSurvey | undefined, displays: ChoiceDisplays) => {
+        update({
+          baseline: expected,
+          survey: field.stage({ survey: value, displays }),
+        });
+      },
+    };
+  });
 
   function isActive() {
     return (
@@ -113,7 +140,7 @@
     );
   }
 
-  function update(change: Partial<Omit<DraftSettingsEdit, "baseline">>) {
+  function update(change: Partial<DraftSettingsEdit>) {
     if (!open || locked) return;
     const {
       participation,
@@ -129,28 +156,15 @@
       Object.keys(preferences).length > 0 ||
       approval !== undefined ||
       survey
-        ? { baseline, participation, preferences, approval, survey }
+        ? {
+            baseline: change.baseline ?? baseline,
+            participation,
+            preferences,
+            approval,
+            survey,
+          }
         : undefined;
     notice = undefined;
-  }
-
-  function applySurvey(
-    value: ProjectSurvey | undefined,
-    displays: ChoiceDisplays,
-  ) {
-    const submitted = activitySurveyToConfig({
-      survey: value,
-      displays,
-      originals: mappedSurvey.originals,
-    });
-    update({
-      survey: matchesSurveyConfig({
-        submitted,
-        read: baseline.settings.surveyConfig,
-      })
-        ? undefined
-        : { submitted },
-    });
   }
 
   function stage(next: DraftSettingsEdit | undefined) {
@@ -225,8 +239,9 @@
                 participationModeSettingsSource: "conversation_override",
                 participationMode: value,
               };
-        const original = baseline.settings.participation;
+        const original = accessBaseline.participation;
         update({
+          baseline: { ...baseline, settings: accessBaseline },
           participation:
             replaceEqualDeep(original, participation) === original
               ? undefined
@@ -236,12 +251,14 @@
     />
     <ConversationPreferences
       defaults={result.defaults}
+      {emailIssue}
       disabled={locked}
-      value={{ ...baseline.settings, ...edit?.preferences }}
+      value={preferences}
       onchange={(change: DraftSettingsEdit["preferences"]) => {
         update({
+          baseline: { ...baseline, settings: accessBaseline },
           preferences: preferenceChanges({
-            expected: baseline.settings,
+            expected: accessBaseline,
             changes: { ...edit?.preferences, ...change },
           }),
         });
@@ -255,6 +272,7 @@
         <PreModerationField
           {dir}
           disabled={locked}
+          projectDefault={result.defaults.preModerationEnabled}
           value={edit?.approval === undefined
             ? baseline.settings.preModerationEnabledOverride
             : edit.approval}
@@ -273,15 +291,20 @@
     <ActivitySurveyFields
       activitySaveLabel={m.participant_statement_draft_save()}
       survey={mappedSurvey.survey}
-      confirmedSurvey={activitySurveyFromConfig({
-        source: baseline.settings.surveyConfig,
-      }).survey}
+      confirmedSurvey={mappedSurvey.confirmedSurvey}
       displays={mappedSurvey.displays}
       pending={stale || locked}
       {dir}
       closed={false}
-      onapply={applySurvey}
-    />
+      onapply={mappedSurvey.apply}
+    >
+      {#snippet readFeedback()}
+        <ActivityReadFeedback
+          {query}
+          message={m.conversation_settings_load_error()}
+        />
+      {/snippet}
+    </ActivitySurveyFields>
     {#if isActive() && session.userId}
       <LiveDeletionSection
         userId={session.userId}

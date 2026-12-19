@@ -73,7 +73,7 @@ authentication requirements.
   `server.inject()`. Check `server.swagger()` after `server.ready()` for
   contract changes, including legacy aliases.
 
-## Configuration and feature guides
+## Configuration
 
 Start with [env.example](env.example) for local settings. The [API configuration
 schema](src/app.ts) defines the defaults and validates overrides.
@@ -84,7 +84,6 @@ for Compose inputs and image versions.
 | --- | --- |
 | Email | [Invitation capture and delivery](ORGANIZATION_INVITATION_DELIVERY.md), [Conversation Email Updates](../conversation-email-update-worker/README.md) |
 | Storage | [Exports, project documents and managed images](STORAGE.md) |
-| API behavior | [Realtime delivery, feature access, moderation, GitHub and translations](FEATURES.md) |
 | Diagnostics | [Logging and privacy](../shared-backend/LOGGING.md) |
 
 ## Test

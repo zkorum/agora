@@ -66,7 +66,10 @@ export type PublishedSelection = Extract<
   LinkedDraftSource,
   { kind: "published" }
 >["selection"];
-export type LinkedDraftReview = PostApiV1ConversationDraftLinkedReviewResponse;
+export type LinkedDraftReview =
+  PostApiV1ConversationDraftLinkedReviewResponse & {
+    editorRevision?: number;
+  };
 export type LinkedDraftReviewChange =
   PostApiV1ConversationDraftLinkedSaveData["body"]["change"];
 
@@ -458,7 +461,7 @@ export function linkedReviewOptions({
             });
             if (data.draftSlugId !== draftSlugId)
               throw new ApiRequestError({ kind: "invalid-response" });
-            return data;
+            return { ...data, editorRevision };
           }
         : skipToken,
     refetchInterval: ({ state }) => {
@@ -483,6 +486,12 @@ export function linkedDraftCanPublish(
   );
 }
 
+export function linkedReviewIsStale(data: LinkedDraftReview | undefined) {
+  return (
+    data?.editorRevision !== undefined && data.revision !== data.editorRevision
+  );
+}
+
 /** A missing or restricted source read is not an unlinked activity. */
 export function linkedReviewForPreview({
   data,
@@ -491,7 +500,8 @@ export function linkedReviewForPreview({
   data: LinkedDraftReview | undefined;
   error: Error | null;
 }) {
-  if (error && !isTransientReadFailure(error)) return undefined;
+  if (linkedReviewIsStale(data) || (error && !isTransientReadFailure(error)))
+    return undefined;
   const review = data?.review;
   if (
     review?.kind === "source_unavailable" ||

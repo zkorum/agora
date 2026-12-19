@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import Select from "$ui/shared/select.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
 
   import ParticipationModeField from "./participation-mode-field.svelte";
@@ -13,7 +14,9 @@
     dir,
     value,
     disabled,
-    blockedByEmail,
+    canConfigureEmailUpdates,
+    emailIssue,
+    needsContact,
     onchange,
     survey,
   }: {
@@ -21,7 +24,9 @@
     dir: "ltr" | "rtl";
     value: ProjectDefaults;
     disabled: boolean;
-    blockedByEmail: boolean;
+    canConfigureEmailUpdates: boolean;
+    emailIssue: string | undefined;
+    needsContact: boolean;
     onchange: (change: Partial<ProjectDefaults>) => void;
     survey: Snippet;
   } = $props();
@@ -55,11 +60,26 @@
       onchange({ participationMode });
     }}
   />
-  {#if blockedByEmail}
-    <p role="status" class="text-red-darkest"
-      >{m.project_defaults_email_guard()}</p
-    >
-  {/if}
+  <Select
+    type="single"
+    variant="field"
+    {dir}
+    disabled={disabled || !canConfigureEmailUpdates}
+    label={m.project_create_email_updates()}
+    placeholder={m.project_create_email_updates()}
+    hint={needsContact
+      ? m.conversation_settings_contact()
+      : m.project_create_email_updates_description()}
+    error={emailIssue}
+    value={value.emailUpdatesEnabled ? "ask" : "off"}
+    items={[
+      { value: "ask", label: m.project_create_email_ask() },
+      { value: "off", label: m.project_create_email_off() },
+    ]}
+    onValueChange={(next) => {
+      if (next) onchange({ emailUpdatesEnabled: next === "ask" });
+    }}
+  />
   {@render survey()}
 </section>
 

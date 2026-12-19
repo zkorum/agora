@@ -67,7 +67,10 @@
               ? 'ranking_item'
               : 'opinion'
           "
-          :editable="session.original.canAddSeedOpinions"
+          :editable="
+            session.original.canRemoveSeedOpinions ??
+            session.original.canAddSeedOpinions
+          "
           :disabled="isSaving"
         />
       </section>
@@ -324,8 +327,10 @@ async function save(): Promise<void> {
   const current = session.value;
   if (current === undefined || isSaveDisabled.value) return;
   if (
-    current.original.canAddSeedOpinions &&
-    (existingSeedEditor.value?.validate() !== true ||
+    ((current.original.canRemoveSeedOpinions ??
+      current.original.canAddSeedOpinions) &&
+      existingSeedEditor.value?.validate() !== true) ||
+    (current.original.canAddSeedOpinions &&
       seedEditor.value?.validate() !== true)
   )
     return;

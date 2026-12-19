@@ -27200,6 +27200,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
+                communityResultsVisibility: z.enum(['while_closed', 'facilitators_only']),
                 conversationTitle: z.string().max(150),
                 conversationBody: z.string().max(16384).optional(),
                 allowOpposition: z.boolean(),
@@ -27219,6 +27220,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
             language: z.object({
                 additionalLanguageCodes: z.array(z.enum([
@@ -27465,6 +27467,7 @@ export const zPostApiV1ConversationDraftQvSaveResponse = z.object({
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
+        communityResultsVisibility: z.enum(['while_closed', 'facilitators_only']),
         conversationTitle: z.string().max(150),
         conversationBody: z.string().max(16384).optional(),
         allowOpposition: z.boolean(),
@@ -27491,6 +27494,11 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
+                communityResultsVisibility: z.enum([
+                    'everyone',
+                    'while_closed',
+                    'facilitators_only'
+                ]),
                 preModerationEnabledOverride: z.boolean().nullish(),
                 conversationTitle: z.string().max(150),
                 conversationBody: z.string().max(16384).optional(),
@@ -27506,6 +27514,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
             language: z.object({
                 additionalLanguageCodes: z.array(z.enum([
@@ -27731,6 +27740,11 @@ export const zPostApiV1ConversationDraftComparisonsSaveResponse = z.object({
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
+        communityResultsVisibility: z.enum([
+            'everyone',
+            'while_closed',
+            'facilitators_only'
+        ]),
         preModerationEnabledOverride: z.boolean().nullish(),
         conversationTitle: z.string().max(150),
         conversationBody: z.string().max(16384).optional(),
@@ -27822,6 +27836,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
             })
         }),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
             language: z.object({
                 additionalLanguageCodes: z.array(z.enum([
@@ -27927,6 +27942,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
             'guest'
         ]),
         amendmentSource: z.object({
+            eligibleResponseCount: z.int().gte(0).lte(9007199254740991),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             responseVisibility: z.enum(['everyone', 'facilitators'])
@@ -28152,6 +28168,15 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         kind: z.enum(['draft']),
         draft: z.object({
             draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            votingPresentation: z.enum(['list', 'one_at_a_time']),
+            allowParticipantStatements: z.boolean(),
+            aiLabelingEnabled: z.boolean(),
+            preferredOpinionGroupCount: z.int().gte(2).lte(6).nullable(),
+            communityResultsVisibility: z.enum([
+                'everyone',
+                'while_closed',
+                'facilitators_only'
+            ]),
             preModerationEnabledOverride: z.boolean().nullish(),
             projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
@@ -28169,6 +28194,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
             language: z.object({
                 additionalLanguageCodes: z.array(z.enum([
@@ -28423,6 +28449,15 @@ export const zPostApiV1ConversationDraftMappingPublishResponse = z.union([
  */
 export const zPostApiV1ConversationDraftMappingSaveResponse = z.object({
     draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    votingPresentation: z.enum(['list', 'one_at_a_time']),
+    allowParticipantStatements: z.boolean(),
+    aiLabelingEnabled: z.boolean(),
+    preferredOpinionGroupCount: z.int().gte(2).lte(6).nullable(),
+    communityResultsVisibility: z.enum([
+        'everyone',
+        'while_closed',
+        'facilitators_only'
+    ]),
     preModerationEnabledOverride: z.boolean().nullish(),
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
@@ -31012,6 +31047,7 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
     emailUpdatesEnabled: z.boolean(),
     participation: z.object({
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
             language: z.object({
                 additionalLanguageCodes: z.array(z.enum([
@@ -32375,6 +32411,8 @@ export const zPostApiV1ProjectManagementCreateResponse = z.object({
  */
 export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    canConfigureEmailUpdates: z.boolean(),
+    contactRemovalBlocked: z.boolean(),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32455,6 +32493,8 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
  */
 export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    canConfigureEmailUpdates: z.boolean(),
+    contactRemovalBlocked: z.boolean(),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32538,6 +32578,8 @@ export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
         kind: z.enum(['saved']),
         settings: z.object({
             projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            canConfigureEmailUpdates: z.boolean(),
+            contactRemovalBlocked: z.boolean(),
             preModerationEnabled: z.boolean(),
             projectTitle: z.string().min(1).max(150),
             body: z.string(),
@@ -32729,6 +32771,7 @@ export const zPostApiV1ConversationManagementMappingResultPreferenceSaveResponse
  */
 export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.object({
     defaults: z.object({
+        preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         language: z.object({
             additionalLanguageCodes: z.array(z.enum([
@@ -32820,6 +32863,7 @@ export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.ob
  */
 export const zPostApiV1ConversationManagementParticipationModeSaveResponse = z.object({
     defaults: z.object({
+        preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         language: z.object({
             additionalLanguageCodes: z.array(z.enum([

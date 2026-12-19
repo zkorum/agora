@@ -3,7 +3,10 @@
   import { onDestroy, type Snippet } from "svelte";
 
   import { refreshAfterActivityLifecycle } from "#lib/api/activity-report-cache.js";
-  import { isUncertainWrite } from "#lib/api/api-request-error.js";
+  import {
+    hasHttpStatus,
+    isUncertainWrite,
+  } from "#lib/api/api-request-error.js";
   import { changePublishedActivityLifecycle } from "#lib/api/published-activity-lifecycle.js";
   import type { VisibilityMethod } from "#lib/api/results-visibility.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -16,6 +19,7 @@
   import type { ActivityLifecycleAction } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityLifecycleDialog from "./published-activity-lifecycle-dialog.svelte";
+  import { publishedRepair } from "./published-contributions.js";
 
   let {
     conversationSlugId,
@@ -96,6 +100,18 @@
           }
         } catch (error) {
           if (!active()) return;
+          if (!desiredClosed && hasHttpStatus(error, 422)) {
+            showErrorToast({
+              id,
+              ...publishedRepair({
+                conversationSlugId: target,
+                method,
+                cache,
+                session,
+              }),
+            });
+            return;
+          }
           if (!isUncertainWrite(error)) {
             session.reportSessionError(error);
             showFailure();

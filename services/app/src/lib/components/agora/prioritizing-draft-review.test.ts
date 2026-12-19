@@ -22,8 +22,44 @@ const original = {
     conversationTitle: "Park",
     seedItems: ["A", "B", "C"],
     allowParticipantStatements: false,
+    communityResultsVisibility: "everyone" as const,
   },
 };
+
+test("a visibility conflict survives a method switch and rebases against the latest revision", () => {
+  const current = {
+    draft: {
+      ...original,
+      revision: 4,
+      change: {
+        ...original.change,
+        communityResultsVisibility: "while_closed" as const,
+      },
+    },
+  };
+  const review = reviewPrioritizingEdit({
+    edit: {
+      original,
+      patch: { method: "qv", communityResultsVisibility: "facilitators_only" },
+    },
+    current,
+  });
+  if (review.kind !== "conflict")
+    throw new Error("Missing visibility conflict");
+  const resolved = review.resolve(
+    new Map([["communityResultsVisibility", "mine"]]),
+  );
+  if (resolved.kind !== "ready") throw new Error("Missing reviewed patch");
+  const edit = rebasePrioritizing({ current, change: resolved.changes });
+  expect(reviewPrioritizingEdit({ current, edit })).toEqual({
+    kind: "ready",
+    expectedRevision: 4,
+    changes: {
+      switchTo: "qv",
+      communityResultsVisibility: "facilitators_only",
+    },
+  });
+});
 
 test("a staged QV switch keeps shared edits and item identities in one revision", () => {
   const patch = {
@@ -45,6 +81,7 @@ test("a staged QV switch keeps shared edits and item identities in one revision"
     expectedRevision: 3,
     changes: {
       switchTo: "qv",
+      communityResultsVisibility: "while_closed",
       conversationTitle: "New park",
       conversationBody: "<p>Choose trees</p>",
       allowOpposition: false,
@@ -73,6 +110,7 @@ test("a QV to comparison switch can resolve a competing method without losing sh
       conversationTitle: "Park",
       seedItems: ["A", "B", "C"],
       allowOpposition: true,
+      communityResultsVisibility: "while_closed" as const,
     },
   };
   const edit = {
@@ -86,7 +124,11 @@ test("a QV to comparison switch can resolve a competing method without losing sh
   expect(reviewPrioritizingEdit({ edit, current: { draft: source } })).toEqual({
     kind: "ready",
     expectedRevision: 3,
-    changes: { switchTo: "pairwise", conversationTitle: "Updated" },
+    changes: {
+      switchTo: "pairwise",
+      conversationTitle: "Updated",
+      communityResultsVisibility: "while_closed",
+    },
   });
   const review = reviewPrioritizingEdit({
     edit,
@@ -134,6 +176,7 @@ test.each(["pairwise", "bws"] as const)(
             conversationTitle: "Park",
             seedItems: original.change.seedItems,
             allowOpposition: true,
+            communityResultsVisibility: "while_closed" as const,
           },
         },
       },
@@ -145,6 +188,7 @@ test.each(["pairwise", "bws"] as const)(
       changes: {
         conversationTitle: "Garden",
         switchTo: method,
+        communityResultsVisibility: "while_closed",
         allowParticipantStatements: true,
       },
     });
@@ -216,6 +260,7 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
     projectParticipationMode: "guest",
     defaults: {
       directoryVisibility: "listed",
+      preModerationEnabled: false,
       language: {
         additionalLanguageCodes: [],
         dynamicTranslationEnabled: false,
@@ -238,6 +283,7 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
       conversationTitle: "Park",
       conversationBody: "Original",
       allowOpposition: false,
+      communityResultsVisibility: "while_closed" as const,
       seedItems: original.change.seedItems,
     },
   };

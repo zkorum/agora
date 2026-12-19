@@ -27,6 +27,7 @@
   import { goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { qvDraftVisibility } from "$logic/agora/draft-edit-review.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import {
     formatCharacterCount,
@@ -46,6 +47,7 @@
   import Field from "$ui/shared/field.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import {
     htmlToCountedText,
     normalizeRichTextInput,
@@ -64,7 +66,6 @@
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftSaveCheck from "./draft-save-check.svelte";
-  import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
@@ -86,6 +87,7 @@
   import { createPrioritizingDraftSave } from "./prioritizing-draft-save.svelte.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SeedContentPanel from "./seed-content-panel.svelte";
+  import VotingDraftSettings from "./voting-draft-settings.svelte";
 
   let {
     draftSlugId,
@@ -286,6 +288,20 @@
   const participation = $derived(
     draftParticipation({ change: opening?.change, patch: edit?.patch }),
   );
+  const issue = $derived.by(() => {
+    if (!previewReview || !participation.method) return;
+    const count = content.statements.length + linkedStatements.length;
+    return participationIssue(
+      participation.method === "qv"
+        ? { method: "qv", count, allowSubmissions: false }
+        : {
+            method: "comparisons",
+            count,
+            allowSubmissions:
+              participation.allowParticipantStatements && !linkedSourceId,
+          },
+    );
+  });
   const editing = $derived(!!modalBase || !!details);
   let discardVisit = $state.raw<{
     owner: PrioritizingDraftEditScope;
@@ -361,6 +377,8 @@
     const statements =
       patch?.statements ?? prioritizingDraftItems(draftResult.draft);
     return activityPreviewInput({
+      draftVotingVisibility:
+        patch?.communityResultsVisibility ?? change.communityResultsVisibility,
       activitySurveyDisplays: preview.displays,
       settings: {
         title:
@@ -402,11 +420,25 @@
   }
 
   function stage(patch: PrioritizingDraftPatch) {
-    const owner = scope;
-    if (!owner || !userFor(owner) || !draft || pending) return false;
-    const next = {
+    return stageChanges({
       original:
         edit?.original ?? modalBase?.original ?? details?.original ?? draft,
+      patch,
+    });
+  }
+
+  function stageChanges({
+    original,
+    patch,
+  }: {
+    original: PrioritizingDraftEdit["original"] | undefined;
+    patch: PrioritizingDraftPatch;
+  }) {
+    const owner = scope;
+    if (!owner || !userFor(owner) || !draft || !original || pending)
+      return false;
+    const next = {
+      original,
       patch: { ...edit?.patch, ...patch },
     };
     // Returning to the saved method or switch value should also restore Publish.
@@ -427,6 +459,19 @@
     } else owner.edits.set(draftSlugId, next);
     saver.edited();
     return true;
+  }
+
+  function stageVisibility({ original, patch }: PrioritizingDraftEdit) {
+    const owner = scope;
+    const previous = edit;
+    if (!owner || !stageChanges({ original, patch })) return;
+    const next = owner.edits.get(draftSlugId);
+    return () => {
+      if (!userFor(owner) || !draft || owner.edits.get(draftSlugId) !== next)
+        return;
+      if (previous) owner.edits.set(draftSlugId, previous);
+      else owner.edits.delete(draftSlugId);
+    };
   }
 
   function showDetails({
@@ -582,19 +627,29 @@
 {:else if draftResult && draft}
   <!-- A query observer can outlive this branch for a tick when access is lost. -->
   {@const projectSlugId = untrack(() => draft.projectSlugId)}
-  {@const emptyQv =
-    participation.method === "qv" &&
-    content.statements.length + linkedStatements.length === 0}
   <div
     class="min-w-0"
     {@attach toolbar.register({ projectSlugId: () => projectSlugId })}
   >
     {#if page.params.section === "settings" && session.userId}
-      <DraftSettings
+      {@const original = edit?.original ?? draft}
+      {@const visibility =
+        edit?.patch.communityResultsVisibility ??
+        original.change.communityResultsVisibility}
+      <VotingDraftSettings
         {settingsKey}
         result={prioritizingSettingsBaseline(draftResult)}
         {query}
         {pending}
+        {original}
+        options={{
+          method: participation.method === "qv" ? "qv" : "comparisons",
+          communityResultsVisibility:
+            participation.method === "qv"
+              ? qvDraftVisibility(visibility)
+              : visibility,
+        }}
+        onstage={stageVisibility}
         setupDirty={!!edit || editing}
         showApproval={participation.allowParticipantStatements}
       />
@@ -728,9 +783,18 @@
           : { allowParticipantStatements: next.allowParticipantStatements },
       )}
   />
-  {#if emptyQv}<p>{m.authoring_qv_min()}</p>{/if}
+  {#if issue}
+    <p role="status"
+      >{issue === "qv"
+        ? m.authoring_qv_min()
+        : linkedSourceId
+          ? m.participant_comparison_not_enough_items()
+          : m.authoring_comparison_min()}</p
+    >
+  {/if}
   {#if saver.conflict}
     <DraftConflictDialog
+      visibilityMethod={participation.method === "qv" ? "qv" : "comparisons"}
       conflicts={saver.conflict.review.conflicts}
       itemLabels={saver.conflict.itemLabels}
       onclose={saver.close}
@@ -761,7 +825,7 @@
             query.isFetching ||
             query.isError ||
             !participation.method ||
-            emptyQv}
+            !!issue}
         />
       {/if}
       <Button

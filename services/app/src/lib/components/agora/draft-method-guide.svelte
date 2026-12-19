@@ -20,15 +20,26 @@
     ParticipationSettings,
     { kind: "polis" }
   >["votingPresentation"];
-  let {
-    kind,
-    selected,
-    dir,
-  }: { dir: "ltr" | "rtl" } & (
-    | { kind: "gathering"; selected: GatheringMode | undefined }
-    | { kind: "polis"; selected: VotingPresentation | undefined }
+  let props: { dir: "ltr" | "rtl"; disabled?: boolean } & (
+    | {
+        kind: "gathering";
+        selected: GatheringMode | undefined;
+        onselect?: (value: GatheringMode) => void;
+      }
+    | {
+        kind: "polis";
+        selected: VotingPresentation;
+        onselect: (value: VotingPresentation) => void;
+      }
   ) = $props();
-
+  const { kind, selected, disabled, dir } = $derived(props);
+  function select(value: GatheringMode | VotingPresentation) {
+    if (props.disabled) return;
+    if (props.kind === "gathering") {
+      if (value === "new" || value === "amend") props.onselect?.(value);
+    } else if (value === "list" || value === "one_at_a_time")
+      props.onselect(value);
+  }
   const title = $derived(
     kind === "gathering"
       ? m.project_workspace_activity_type()
@@ -44,12 +55,14 @@
             label: m.project_detail_gathering(),
             description: m.project_detail_gathering_description(),
             icon: "message",
+            disabled,
           },
           {
             value: "amend",
             label: m.gather_amend(),
             description: m.gather_amend_help(),
             icon: "gathering",
+            disabled,
           },
         ]
       : [
@@ -58,12 +71,14 @@
             label: m.published_mapping_list(),
             description: m.published_mapping_list_help(),
             icon: "list",
+            disabled,
           },
           {
             value: "one_at_a_time",
             label: m.published_mapping_one_at_a_time(),
             description: m.published_mapping_one_at_a_time_help(),
             icon: "panel",
+            disabled,
           },
         ],
   );
@@ -80,8 +95,12 @@
   let exampleProposal = $derived(open ? m.demo_trees() : "");
 </script>
 
-<!-- Draft saves cannot change these modes, and published Gathering is fixed. -->
-<ConversationMethodPanel {title} items={methods} {selected}>
+<ConversationMethodPanel
+  {title}
+  items={methods}
+  {selected}
+  onselect={props.onselect ? select : undefined}
+>
   {#snippet actions()}
     <HelpDialog {dir} {title} bind:open description={m.authoring_demo_help()}>
       <div

@@ -12,7 +12,10 @@
     tick,
   } from "svelte";
 
-  import { isUncertainWrite } from "#lib/api/api-request-error.js";
+  import {
+    hasHttpStatus,
+    isUncertainWrite,
+  } from "#lib/api/api-request-error.js";
   import {
     clearUnavailableProjectSettings,
     isProjectSettingsConflict,
@@ -315,11 +318,23 @@
         defaults: draft.defaults,
       }),
   );
-  const blockedByEmail = $derived(
-    !!query.data?.emailUpdatesEnabled &&
-      !!draft &&
-      draft.defaults.participationMode !== draft.baseline.participationMode &&
-      draft.defaults.participationMode !== "email_verification",
+  const emailChangeDenied = $derived(
+    !query.data?.canConfigureEmailUpdates &&
+      draft?.defaults.emailUpdatesEnabled !==
+        draft?.baseline.emailUpdatesEnabled,
+  );
+  const emailIssue = $derived(
+    emailChangeDenied
+      ? m.email_unavailable()
+      : values?.defaults.emailUpdatesEnabled &&
+          values.defaults.participationMode !== "email_verification" &&
+          (!values.baseline.emailUpdatesEnabled ||
+            values.defaults.participationMode !==
+              values.baseline.participationMode)
+        ? values.baseline.emailUpdatesEnabled
+          ? m.project_defaults_email_guard()
+          : m.email_updates_require_verification()
+        : undefined,
   );
   const mode = $derived(
     projectParticipationModeChoices().find(
@@ -357,22 +372,41 @@
   const populatedContact = $derived(
     Object.values(contactInputs).some((value) => value !== undefined),
   );
+  const contactRemovalBlocked = $derived(
+    !!query.data?.contactRemovalBlocked && !!values?.baseline.contact,
+  );
+  const emailRequiredForUpdates = $derived(
+    !!values?.defaults.emailUpdatesEnabled &&
+      (dirtyContact || !values.baseline.emailUpdatesEnabled),
+  );
+  const missingContact = $derived(
+    dirtyContact && !populatedContact && contactRemovalBlocked
+      ? m.project_contact_removal_blocked()
+      : emailRequiredForUpdates && !contactInputs.email
+        ? m.conversation_settings_contact()
+        : undefined,
+  );
   const contactEmailRequired = $derived(
-    !!query.data?.emailUpdatesEnabled || (dirtyContact && populatedContact),
+    emailRequiredForUpdates ||
+      (dirtyContact && (populatedContact || contactRemovalBlocked)),
   );
   const contactResult = $derived(
     projectParticipantContactSchema.safeParse(contactInputs),
   );
   const errors = $derived.by(() => {
     const errors: Record<string, string | undefined> = {};
-    if (!editor?.attempted) return errors;
-    if (dirtyContent && values) {
+    if (editor?.attempted && dirtyContent && values) {
       if (!projectTitleSchema.safeParse(values.projectTitle).success)
         errors[titleId] = m.project_form_name_required();
       const originalBodyError = projectBodyError(bodyStatus.failure);
       if (originalBodyError) errors[bodyId] = originalBodyError;
     }
-    if (dirtyContact && contactEmailRequired && !contactResult.success) {
+    if (
+      editor?.attempted &&
+      dirtyContact &&
+      contactEmailRequired &&
+      !contactResult.success
+    ) {
       for (const { path } of contactResult.error.issues) {
         if (path[0] === "email")
           errors[`${id}-email`] = m.project_form_email_invalid();
@@ -380,8 +414,19 @@
           errors[`${id}-websiteUrl`] = m.project_form_https_url();
       }
     }
+    if (missingContact) errors[`${id}-email`] = missingContact;
     return errors;
   });
+  const validationMessage = $derived(
+    emailIssue ??
+      missingContact ??
+      (Object.keys(errors).length
+        ? m.project_settings_leave_invalid()
+        : undefined),
+  );
+  const saveDisabled = $derived(
+    fieldsDisabled || saveBlockedByRead || !!emailIssue || !!missingContact,
+  );
   type ContactField = keyof Draft["contact"];
   async function accept({
     confirmed,
@@ -513,7 +558,7 @@
       if (active()) document.getElementById(firstError)?.focus();
       return;
     }
-    if (blockedByEmail) {
+    if (emailIssue) {
       scroller.reveal({ section: "access" });
       return;
     }
@@ -545,6 +590,11 @@
     if (dirtyDefaults) {
       request.defaults = {
         participationMode: current.defaults.participationMode,
+        emailUpdatesEnabled:
+          current.defaults.emailUpdatesEnabled !==
+          current.baseline.emailUpdatesEnabled
+            ? current.defaults.emailUpdatesEnabled
+            : undefined,
         preModerationEnabled:
           current.defaults.preModerationEnabled !==
           current.baseline.preModerationEnabled
@@ -576,7 +626,7 @@
       !active() ||
       fieldsDisabled ||
       saveBlockedByRead ||
-      blockedByEmail
+      emailIssue
     )
       return false;
     if (!(dirtyContent || dirtyContact || dirtyDefaults || hasSurveyEdit)) {
@@ -611,18 +661,6 @@
         if (surveyEdit) surveyEditorEpoch++;
         return undefined;
       }
-      // The mail preference can change independently while Settings is open.
-      if (
-        current.emailUpdatesEnabled &&
-        ((review.draft.defaults.participationMode !==
-          current.participationMode &&
-          review.draft.defaults.participationMode !== "email_verification") ||
-          (dirtyContact && !review.draft.contact.email.trim()))
-      ) {
-        editing.draft = review.draft;
-        if (surveyEdit) surveyEditorEpoch++;
-        return undefined;
-      }
       if (
         !projectSurveysMatch({ from: current.survey, to: review.draft.survey })
       ) {
@@ -643,6 +681,11 @@
       // An explicit Save from the leave decision owns this candidate from
       // here on, including if the write's outcome needs to be checked.
       editing.draft = review.draft;
+      // Recheck the combined defaults and contact after merging concurrent edits.
+      if (validationMessage) {
+        if (surveyEdit) surveyEditorEpoch++;
+        return undefined;
+      }
       if (!dirty) {
         await accept({
           confirmed: current,
@@ -668,7 +711,19 @@
     } catch (error) {
       if (!active()) return false;
       session.reportSessionError(error);
-      if (isProjectSettingsUnavailable(error)) {
+      if (
+        attempt &&
+        ((attempt.request.contact === null && hasHttpStatus(error, 400)) ||
+          (attempt.request.defaults?.emailUpdatesEnabled !== undefined &&
+            hasHttpStatus(error, 403)))
+      ) {
+        // A rejected email change need not mean project access was revoked.
+        editing.issue = { kind: "failed" };
+        await readFresh();
+        if (editing !== editor) return false;
+        if (surveyEdit) surveyEditorEpoch++;
+        if (exit) return undefined;
+      } else if (isProjectSettingsUnavailable(error)) {
         clearUnavailableProjectSettings({
           cache,
           userId,
@@ -706,9 +761,7 @@
     if (issue?.kind === "failed") return m.project_workspace_settings_error();
   }
   function surveyNavigationError() {
-    if (blockedByEmail) return m.project_defaults_email_guard();
-    if (Object.keys(errors).length) return m.project_settings_leave_invalid();
-    return issueMessage();
+    return validationMessage ?? issueMessage();
   }
 
   function discard() {
@@ -985,10 +1038,7 @@
     scope="project"
     saveId={saveButtonId}
     saving={operation === "save" && !impactReview}
-    saveDisabled={fieldsDisabled ||
-      saveBlockedByRead ||
-      blockedByEmail ||
-      !dirty}
+    saveDisabled={saveDisabled || !dirty}
     discardDisabled={fieldsDisabled}
     onsave={() => void save({ exit: false })}
     ondiscard={() => {
@@ -1004,7 +1054,7 @@
       mode="save-changes"
       dir={getTextDirection()}
       pending={busy}
-      saveDisabled={fieldsDisabled || saveBlockedByRead || blockedByEmail}
+      {saveDisabled}
       saveDescription={m.project_settings_leave_description()}
       saveConfirmation={projectImpactConfirmation}
       oncancel={() => (leaving = undefined)}
@@ -1103,11 +1153,9 @@
     </Panel>
   {/if}
   {#if !settingsOpen}
-    {#if blockedByEmail || Object.keys(errors).length}
+    {#if validationMessage}
       <p id={validationId} role="alert" tabindex="-1">
-        {blockedByEmail
-          ? m.project_defaults_email_guard()
-          : m.project_settings_leave_invalid()}
+        {validationMessage}
       </p>
     {/if}
     {@render saveIssue()}
@@ -1249,7 +1297,10 @@
             value={values.defaults}
             dir={getTextDirection()}
             disabled={fieldsDisabled || saveBlockedByRead}
-            {blockedByEmail}
+            {emailIssue}
+            canConfigureEmailUpdates={!!query.data?.canConfigureEmailUpdates ||
+              emailChangeDenied}
+            needsContact={emailRequiredForUpdates && !contactInputs.email}
             onchange={(change: Partial<ProjectDefaults>) => {
               edit((draft) => {
                 draft.defaults = { ...draft.defaults, ...change };
@@ -1272,6 +1323,11 @@
             <p class="text-ink-light"
               >{m.project_create_contact_description()}</p
             >
+            {#if contactRemovalBlocked && !missingContact}
+              <p id={`${id}-contact-restriction`} class="text-ink-light">
+                {m.project_contact_removal_blocked()}
+              </p>
+            {/if}
             <div
               class="
                 grid gap-4
@@ -1295,6 +1351,12 @@
                   error={errors[`${id}-${field}`]}
                   inputProps={{
                     id: `${id}-${field}`,
+                    "aria-describedby":
+                      field === "email" &&
+                      contactRemovalBlocked &&
+                      !missingContact
+                        ? `${id}-contact-restriction`
+                        : undefined,
                     autocomplete: "off",
                     type:
                       field === "email"

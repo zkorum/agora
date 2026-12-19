@@ -25,6 +25,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
@@ -69,11 +70,16 @@
   const visit = getActivityPreviewVisit();
   const kept = getPublishedPreviewSettings();
   const publicClient = createPublicConversationPageClient(globalThis.fetch);
+  let gatheringSnapshot = $state.raw<{
+    changes: typeof seedChanges;
+    count: number;
+  }>();
   function connectAnalysis(signal: AbortSignal): ReadPreviewAnalysis {
     const active = () =>
       !signal.aborted && !!input && session.userId === userId;
     if (!publicClient || !input) throw new Error("Preview unavailable");
     const collection = input.activity.collection;
+    gatheringSnapshot = undefined;
     const read = createPublishedPreviewAnalysis({
       signal,
       client: publicClient,
@@ -88,12 +94,15 @@
       if (!active()) return { kind: "unavailable" };
       const report = await read(checkpointId);
       if (!active()) return { kind: "unavailable" };
+      const projectedReport =
+        report.kind === "checkpoint" ? report : projectAnalysis(report);
+      if (method === "gathering")
+        gatheringSnapshot =
+          projectedReport.kind === "gathering" && projectedReport.responses
+            ? { changes: seedChanges, count: projectedReport.responses.length }
+            : undefined;
       return $state.snapshot(
-        previewReportInput({
-          collection,
-          report:
-            report.kind === "checkpoint" ? report : projectAnalysis(report),
-        }),
+        previewReportInput({ collection, report: projectedReport }),
       );
     };
   }
@@ -280,6 +289,56 @@
       )
     );
   });
+  // Only QV has the whole set in Setup. Other methods need a complete
+  // participant Preview to warn; the server decides whether a save is valid.
+  const warning = $derived.by(() => {
+    if (visit.open || disabled) return;
+    if (method === "qv")
+      return participationIssue({
+        method,
+        count: content.statements.length,
+        allowSubmissions: false,
+      })
+        ? m.authoring_qv_min()
+        : undefined;
+    if (
+      conflict ||
+      !projected ||
+      !context.data ||
+      reads.some((read) => !read.isSuccess || read.isFetching)
+    )
+      return;
+    const { participation } = settings;
+    if (participation.kind === "gathering") {
+      if (!gatheringSnapshot || gatheringSnapshot.changes !== seedChanges)
+        return;
+      if (
+        participationIssue({
+          method: "gathering",
+          count: gatheringSnapshot.count,
+          allowSubmissions: participation.allowNewResponses,
+        })
+      )
+        return m.authoring_gathering_min();
+      return;
+    }
+    if (!projected.statementsComplete) return;
+    if (
+      participationIssue({
+        method: participation.kind === "polis" ? "polis" : "comparisons",
+        count: projected.statements.length,
+        allowSubmissions:
+          participation.kind === "polis"
+            ? participation.allowNewOpinions
+            : participation.allowParticipantStatements,
+      })
+    ) {
+      if (participation.kind === "polis") return m.authoring_mapping_min();
+      return context.data.linkedGathering
+        ? m.participant_comparison_not_enough_items()
+        : m.authoring_comparison_min();
+    }
+  });
   const input = $derived.by(() => {
     if (
       !visit.open ||
@@ -408,3 +467,7 @@
     }),
   );
 </script>
+
+{#if warning}
+  <p role="status">{warning}</p>
+{/if}

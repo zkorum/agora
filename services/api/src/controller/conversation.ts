@@ -89,7 +89,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         "/get-for-edit",
         {
             schema: {
-                body: Dto.getConversationForEditRequest,
+                body: Dto.getConversationEditorRequest,
                 response: { 200: Dto.getConversationForEditResponse },
             },
         },
@@ -99,6 +99,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
             const result = await getConversationForEdit({
                 db,
                 conversationSlugId,
+                includeSeedRemovalPermission: request.body.includeSeedRemovalPermission,
                 userId,
             });
             if (

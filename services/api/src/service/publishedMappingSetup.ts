@@ -25,6 +25,7 @@ import {
 import { getPublishedParticipationSettings } from "./publishedParticipationSettings.js";
 import { queueConversationSettingsUpdatedEvent } from "./realtimeEventOutbox.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import {
     resolveContentLanguageMetadata,
     type ContentLanguageDetectionInput,
@@ -151,7 +152,7 @@ export async function applyPublishedMappingSetup({
         opinions: request.newSeedOpinionList ?? [],
     });
     if (!additions.success)
-        throw httpErrors.unprocessableEntity("Invalid seed statement");
+        throw httpErrors.badRequest("Invalid seed statement");
     const scope = { db: tx, userId, conversationSlugId };
     const locks = await tx
         .select({ configId: conversationTable.polisConfigId })
@@ -242,7 +243,7 @@ export async function applyPublishedMappingSetup({
                     .map((seed) => htmlToCountedText(seed.content)),
             }).length
         )
-            throw httpErrors.unprocessableEntity("Duplicate seed wording");
+            throw httpErrors.conflict("Duplicate seed wording");
     }
     const workIds: number[] = [];
     const seedChanged =
@@ -377,6 +378,8 @@ export async function applyPublishedMappingSetup({
                 )),
             );
     }
+    if (!current.isClosed && (seedChanged || allowParticipantStatements))
+        await requireUsableActivity({ tx, conversationId });
     const refresh =
         seedChanged ||
         preferredOpinionGroupCount !== undefined ||

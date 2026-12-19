@@ -4455,6 +4455,7 @@ export interface ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDra
     'change': ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChange;
 }
 export interface ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChange {
+    'communityResultsVisibility': ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum;
     'preModerationEnabledOverride'?: boolean | null;
     'conversationTitle': string;
     'conversationBody'?: string;
@@ -4463,6 +4464,13 @@ export interface ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDra
     'allowParticipantStatements': boolean;
 }
 
+export const ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum = {
+    Everyone: 'everyone',
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum];
 export const ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChangeComparisonMethodEnum = {
     Bws: 'bws',
     Pairwise: 'pairwise',
@@ -4478,6 +4486,7 @@ export interface ApiV1ConversationDraftComparisonsSavePostRequest {
     'change': ApiV1ConversationDraftComparisonsSavePostRequestChange;
 }
 export interface ApiV1ConversationDraftComparisonsSavePostRequestChange {
+    'communityResultsVisibility'?: ApiV1ConversationDraftComparisonsSavePostRequestChangeCommunityResultsVisibilityEnum;
     'preModerationEnabledOverride'?: boolean | null;
     'conversationTitle'?: string;
     'conversationBody'?: string | null;
@@ -4488,6 +4497,13 @@ export interface ApiV1ConversationDraftComparisonsSavePostRequestChange {
     'switchTo'?: ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum;
 }
 
+export const ApiV1ConversationDraftComparisonsSavePostRequestChangeCommunityResultsVisibilityEnum = {
+    Everyone: 'everyone',
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftComparisonsSavePostRequestChangeCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftComparisonsSavePostRequestChangeCommunityResultsVisibilityEnum];
 export const ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum = {
     Bws: 'bws',
     Pairwise: 'pairwise',
@@ -4915,6 +4931,7 @@ export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfParticipa
 export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfParticipationModeEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfParticipationModeEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfParticipationModeEnum];
 
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfAmendmentSource {
+    'eligibleResponseCount': number;
     'conversationSlugId': string;
     'title': string;
     'responseVisibility': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfAmendmentSourceResponseVisibilityEnum;
@@ -5421,6 +5438,7 @@ export type ApiV1ConversationDraftLinkedSavePostRequestChange = ApiV1Conversatio
 export interface ApiV1ConversationDraftLinkedSavePostRequestChangeOneOf {
     'kind': ApiV1ConversationDraftLinkedSavePostRequestChangeOneOfKindEnum;
     'selection': ApiV1ConversationDraftLinkedSavePostRequestChangeOneOfSelection | null;
+    'standaloneFormat'?: Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2ResponseFormatInner>;
 }
 
 export const ApiV1ConversationDraftLinkedSavePostRequestChangeOneOfKindEnum = {
@@ -5858,6 +5876,11 @@ export type ApiV1ConversationDraftMappingResolvePost200ResponseOneOfProjectParti
 
 export interface ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
+    'votingPresentation': ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftVotingPresentationEnum;
+    'allowParticipantStatements': boolean;
+    'aiLabelingEnabled': boolean;
+    'preferredOpinionGroupCount': number | null;
+    'communityResultsVisibility': ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftCommunityResultsVisibilityEnum;
     'preModerationEnabledOverride'?: boolean | null;
     'projectSlugId': string;
     'revision': number;
@@ -5865,6 +5888,21 @@ export interface ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraft {
     'conversationBody'?: string;
     'seedOpinions': Array<ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftSeedOpinionsInner>;
 }
+
+export const ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftVotingPresentationEnum = {
+    List: 'list',
+    OneAtATime: 'one_at_a_time',
+} as const;
+
+export type ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftVotingPresentationEnum = typeof ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftVotingPresentationEnum[keyof typeof ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftVotingPresentationEnum];
+export const ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftCommunityResultsVisibilityEnum = {
+    Everyone: 'everyone',
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftCommunityResultsVisibilityEnum];
+
 export interface ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraftSeedOpinionsInner {
     'draftSeedSlugId': string;
     'content': string;
@@ -5919,6 +5957,11 @@ export type ApiV1ConversationDraftMappingSavePostRequestChangeOneOf2KindEnum = t
 
 export interface ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3 {
     'kind': ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3KindEnum;
+    'votingPresentation'?: ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3VotingPresentationEnum;
+    'allowParticipantStatements'?: boolean;
+    'aiLabelingEnabled'?: boolean;
+    'preferredOpinionGroupCount'?: number | null;
+    'communityResultsVisibility'?: ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum;
     'conversationTitle'?: string;
     'conversationBody'?: string | null;
     'seeds'?: Array<ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3SeedsInner>;
@@ -5929,6 +5972,19 @@ export const ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3KindEnum = 
 } as const;
 
 export type ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3KindEnum = typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3KindEnum[keyof typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3KindEnum];
+export const ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3VotingPresentationEnum = {
+    List: 'list',
+    OneAtATime: 'one_at_a_time',
+} as const;
+
+export type ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3VotingPresentationEnum = typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3VotingPresentationEnum[keyof typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3VotingPresentationEnum];
+export const ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum = {
+    Everyone: 'everyone',
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum];
 
 /**
  * @type ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3SeedsInner
@@ -6083,6 +6139,7 @@ export type ApiV1ConversationDraftQvPublishPost200ResponseAnyOfOneOf1FailureOneO
 
 export interface ApiV1ConversationDraftQvPublishPostRequest {
     'draftSlugId': string;
+    'expectedRevision': number;
     'organizationSlugId'?: string;
 }
 /**
@@ -6136,6 +6193,7 @@ export const ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = {
 export type ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum];
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaults {
+    'preModerationEnabled': boolean;
     'directoryVisibility': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum;
     'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'emailUpdatesEnabled': boolean;
@@ -6181,11 +6239,20 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraft {
     'change': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChange;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChange {
+    'communityResultsVisibility': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum;
     'conversationTitle': string;
     'conversationBody'?: string;
     'allowOpposition': boolean;
     'seedItems': Array<string>;
 }
+
+export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum = {
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum];
+
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProject {
     'title': string;
     'bannerGradient'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum;
@@ -6307,6 +6374,7 @@ export interface ApiV1ConversationDraftQvSavePostRequest {
     'change': ApiV1ConversationDraftQvSavePostRequestChange;
 }
 export interface ApiV1ConversationDraftQvSavePostRequestChange {
+    'communityResultsVisibility'?: ApiV1ConversationDraftQvSavePostRequestChangeCommunityResultsVisibilityEnum;
     'conversationTitle'?: string;
     'conversationBody'?: string | null;
     'allowOpposition'?: boolean;
@@ -6315,6 +6383,12 @@ export interface ApiV1ConversationDraftQvSavePostRequestChange {
     'switchTo'?: ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum;
 }
 
+export const ApiV1ConversationDraftQvSavePostRequestChangeCommunityResultsVisibilityEnum = {
+    WhileClosed: 'while_closed',
+    FacilitatorsOnly: 'facilitators_only',
+} as const;
+
+export type ApiV1ConversationDraftQvSavePostRequestChangeCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftQvSavePostRequestChangeCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftQvSavePostRequestChangeCommunityResultsVisibilityEnum];
 export const ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum = {
     Qv: 'qv',
 } as const;
@@ -8745,6 +8819,7 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'seedOpinions': Array<ApiV1ConversationGetForEditPost200ResponseOneOfSeedOpinionsInner>;
     'qvStatements'?: ApiV1ConversationGetForEditPost200ResponseOneOfQvStatements;
     'canAddSeedOpinions': boolean;
+    'canRemoveSeedOpinions'?: boolean;
     'externalSourceConfig': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfExternalSourceConfig | null;
 }
 
@@ -9036,6 +9111,10 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfSeedOpinionsInne
     'content': string;
     'sourceVersion': string;
     'editing': ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagementEditing;
+}
+export interface ApiV1ConversationGetForEditPostRequest {
+    'conversationSlugId': string;
+    'includeSeedRemovalPermission'?: boolean;
 }
 /**
  * @type ApiV1ConversationGetPost200Response
@@ -17866,6 +17945,7 @@ export type ApiV1ProjectManagementSettingsDefaultsSavePost200ResponseOneOf1Reaso
 
 export interface ApiV1ProjectManagementSettingsDefaultsSavePostRequest {
     'projectSlugId': string;
+    'emailUpdatesEnabled'?: boolean;
     'preModerationEnabled'?: boolean;
     'editToken': string;
     'participationMode': ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum;
@@ -17883,6 +17963,8 @@ export type ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationMo
 
 export interface ApiV1ProjectManagementSettingsGetPost200Response {
     'projectSlugId': string;
+    'canConfigureEmailUpdates': boolean;
+    'contactRemovalBlocked': boolean;
     'preModerationEnabled': boolean;
     'projectTitle': string;
     'body': string;
@@ -17932,6 +18014,7 @@ export interface ApiV1ProjectManagementSettingsSavePostRequestContent {
     'body': string;
 }
 export interface ApiV1ProjectManagementSettingsSavePostRequestDefaults {
+    'emailUpdatesEnabled'?: boolean;
     'preModerationEnabled'?: boolean;
     'participationMode': ApiV1ProjectManagementSettingsSavePostRequestDefaultsParticipationModeEnum;
     'languageSettings': ApiV1ProjectManagementSettingsSavePostRequestDefaultsLanguageSettings;
@@ -27255,13 +27338,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1ConversationGetForEditPostRequest} apiV1ConversationGetForEditPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationGetForEditPost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationGetForEditPost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+        apiV1ConversationGetForEditPost: async (apiV1ConversationGetForEditPostRequest: ApiV1ConversationGetForEditPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationGetForEditPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationGetForEditPost', 'apiV1ConversationGetForEditPostRequest', apiV1ConversationGetForEditPostRequest)
             const localVarPath = `/api/v1/conversation/get-for-edit`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -27284,7 +27367,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetForEditPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -36879,12 +36962,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1ConversationGetForEditPostRequest} apiV1ConversationGetForEditPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationGetForEditPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest, options);
+        async apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest: ApiV1ConversationGetForEditPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationGetForEditPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationGetForEditPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -40699,12 +40782,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1ConversationGetForEditPostRequest} apiV1ConversationGetForEditPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationGetForEditPost200Response> {
-            return localVarFp.apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest: ApiV1ConversationGetForEditPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationGetForEditPost200Response> {
+            return localVarFp.apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -44032,12 +44115,12 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {ApiV1ConversationGetForEditPostRequest} apiV1ConversationGetForEditPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationGetForEditPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest: ApiV1ConversationGetForEditPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationGetForEditPost(apiV1ConversationGetForEditPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

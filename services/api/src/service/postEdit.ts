@@ -4,6 +4,8 @@ import { log } from "@/app.js";
 import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
 import { getEffectiveConversationParticipationMode } from "./conversationParticipationMode.js";
 import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { requireUsableActivity } from "./participationRequirements.js";
+import { recordEmailDependencyChange } from "./projectEmailContact.js";
 import {
     resolveConversationParticipationMode,
     resolveEditedParticipationModeSettingsSource,
@@ -121,7 +123,8 @@ import {
     normalizeQvItemUpdate,
 } from "./qvItems.js";
 import {
-    updateConversationEmailUpdateOverrideInTransaction,
+    conversationEmailUpdateFields,
+    prepareConversationEmailUpdateOverride,
     hasActiveDelivery,
     prepareConversationEmailUpdateProjectMove,
 } from "./conversationEmailUpdate.js";
@@ -148,12 +151,14 @@ interface GetConversationForEditProps {
     db: PostgresDatabase;
     conversationSlugId: string;
     userId: string;
+    includeSeedRemovalPermission?: boolean;
 }
 
 export async function getConversationForEdit({
     db,
     conversationSlugId,
     userId,
+    includeSeedRemovalPermission,
 }: GetConversationForEditProps): Promise<GetConversationForEditResponse> {
     const primaryDb = getPrimaryDatabase(db);
     const results = await primaryDb
@@ -371,6 +376,12 @@ export async function getConversationForEdit({
                       !isLocked,
               });
 
+    const canRemoveSeedOpinions =
+        conversation.conversationType !== "gathering" &&
+        qvItems === undefined &&
+        !isLocked &&
+        !conversation.isImporting &&
+        externalSourceConfig === null;
     return {
         success: true,
         conversationSlugId: conversation.conversationSlugId,
@@ -418,14 +429,11 @@ export async function getConversationForEdit({
                       conversationId: conversation.conversationId,
                       conversationType: conversation.conversationType,
                       externalSourceManaged: externalSourceConfig !== null,
+                      isClosed: conversation.isClosed,
                   })
                 : [],
-        canAddSeedOpinions:
-            conversation.conversationType !== "gathering" &&
-            qvItems === undefined &&
-            !isLocked &&
-            !conversation.isImporting &&
-            externalSourceConfig === null,
+        canAddSeedOpinions: canRemoveSeedOpinions && !conversation.isClosed,
+        ...(includeSeedRemovalPermission && { canRemoveSeedOpinions }),
         externalSourceConfig,
     };
 }
@@ -608,6 +616,7 @@ export async function updateConversation({
                     projectId,
                     lockMode:
                         projectChange !== undefined ||
+                        data.editIntent?.participationMode !== false ||
                         conversationEmailUpdateEnabledOverride !== undefined
                             ? "no key update"
                             : "share",
@@ -806,14 +815,16 @@ export async function updateConversation({
         const currentTypeConfig = currentSettings.presentation;
         if (
             currentTypeConfig.conversationType === "gathering" &&
-            (surveyConfig != null ||
-                normalizedSeedOpinions.length > 0 ||
+            (normalizedSeedOpinions.length > 0 ||
                 seedOpinionChanges.length > 0)
         ) {
             throw httpErrors.badRequest(
-                "Gathering does not support surveys or seed opinions",
+                "Gathering does not support seed opinions",
             );
         }
+        if (conversation.isClosed && (normalizedSeedOpinions.length ||
+            seedOpinionChanges.some(change => change.action === "edit")))
+            return { success: false, reason: "seed_opinions_not_allowed" } satisfies UpdateConversationServiceResponse;
         const policyChange = data.participantStatementsChange;
         const currentPolicy = currentSettings.participantStatements;
         if (policyChange !== undefined && !currentPolicy.supported)
@@ -1110,14 +1121,15 @@ export async function updateConversation({
                     conversation.projectParticipationMode,
             },
         );
+        const participationChanged =
+            effectiveParticipationMode !== conversation.participationMode ||
+            participationModeSettingsSource !== conversation.participationModeSettingsSource;
         const conversationSettingsChanged =
             participantStatementsChanged ||
             configChanged ||
             projectChanged ||
             isIndexed !== conversation.isIndexed ||
-            effectiveParticipationMode !== conversation.participationMode ||
-            participationModeSettingsSource !==
-                conversation.participationModeSettingsSource ||
+            participationChanged ||
             updatedAiLabelingEnabled !==
                 (conversation.aiLabelingEnabled ?? true) ||
             updatedVotingPresentation !== currentVotingPresentation ||
@@ -1140,12 +1152,11 @@ export async function updateConversation({
             conversationEmailUpdateEnabledOverride !== undefined
         ) {
             const emailUpdateResult =
-                await updateConversationEmailUpdateOverrideInTransaction({
+                await prepareConversationEmailUpdateOverride({
                     db: tx,
                     userId,
                     conversationSlugId,
                     enabledOverride: conversationEmailUpdateEnabledOverride,
-                    now,
                 });
             if (!emailUpdateResult.success) {
                 if (emailUpdateResult.reason === "target_not_found") {
@@ -1187,14 +1198,13 @@ export async function updateConversation({
             newContentPublicId = newContentResult[0].publicId;
         }
 
+        if (!projectChanged && participationChanged)
+            await recordEmailDependencyChange({ db: tx, projectId: conversation.projectId });
         const emailOverrideUpdate =
-            projectChanged &&
             conversationEmailUpdateEnabledOverride !== undefined
-                ? {
-                      conversationEmailUpdateEnabledOverride,
-                      conversationEmailUpdateOverrideUpdatedAt: now,
-                      conversationEmailUpdateOverrideUpdatedByUserId: userId,
-                  }
+                ? conversationEmailUpdateFields({
+                      enabledOverride: conversationEmailUpdateEnabledOverride, now, userId,
+                  })
                 : undefined;
         // Both projects are locked. Even moving to an older or empty survey must
         // advance the participant form version (including when moving back).
@@ -1563,6 +1573,8 @@ export async function updateConversation({
             );
         }
 
+        if (seedStatementsChanged || (!conversation.isClosed && participantStatementsChanged))
+            await requireUsableActivity({ tx, conversationId, closedSeedEdit: conversation.isClosed });
         const projectAssignment: ConversationProjectAssignment | undefined =
             projectChanged &&
             lockedDestination !== undefined &&

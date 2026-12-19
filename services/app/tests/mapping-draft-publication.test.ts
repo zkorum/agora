@@ -56,6 +56,7 @@ for (const outcome of ["published", "unavailable"] as const) {
             kind: "draft",
             projectParticipationMode: "guest",
             defaults: {
+              preModerationEnabled: false,
               directoryVisibility: "listed",
               emailUpdatesEnabled: false,
               canConfigureEmailUpdates: true,
@@ -79,6 +80,11 @@ for (const outcome of ["published", "unavailable"] as const) {
               projectSlugId,
               revision: 4,
               conversationTitle,
+              votingPresentation: "list",
+              allowParticipantStatements: false,
+              aiLabelingEnabled: true,
+              preferredOpinionGroupCount: null,
+              communityResultsVisibility: "everyone",
               seedOpinions: [
                 {
                   draftSeedSlugId: "tR4eeOTjts8T-Yin-MockQ",
@@ -113,6 +119,7 @@ for (const outcome of ["published", "unavailable"] as const) {
       expect(route.request().postDataJSON()).toEqual({
         draftSlugId,
         organizationSlugId,
+        expectedRevision: 4,
       });
       await route.abort("connectionreset");
     });

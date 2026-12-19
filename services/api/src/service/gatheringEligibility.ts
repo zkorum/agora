@@ -153,6 +153,11 @@ export function gatheringResponseEligibleForCopy(db: ReplicaDatabase) {
     return and(
         gatheringResponseEligibility(db),
         isNull(gatheringResponseTable.moderation),
+        // Older all-optional forms accepted a completely blank response.
+        exists(db.select({ id: answer.contentId }).from(answer).where(and(
+            eq(answer.contentId, gatheringResponseTable.currentContentId),
+            sql`${answer.value} ~ '[^[:space:]]'`,
+        ))),
     );
 }
 

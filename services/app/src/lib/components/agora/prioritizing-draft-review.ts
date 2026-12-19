@@ -8,6 +8,7 @@ import type { QvDraftChange } from "#lib/api/qv-draft.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
 import {
   draftMethod,
+  qvDraftVisibility,
   reviewPrioritizingDraft,
 } from "$logic/agora/draft-edit-review.js";
 import type { DraftSettingsEdit } from "$state/agora/draft-settings.js";
@@ -100,7 +101,7 @@ function prioritizingChanges({
   fields,
 }: {
   original: Draft;
-  fields: { title?: string; descriptionHtml?: string; statements?: Items };
+  fields: PrioritizingDraftPatch;
 }) {
   const changes: Pick<
     QvDraftChange,
@@ -143,6 +144,11 @@ export function reviewPrioritizingEdit({
   if (!changes) return { kind: "blocked", reason: "unsupported" };
   const saved = draftMethod(original.change);
   const method = patch.method ?? saved;
+  const visibility =
+    patch.communityResultsVisibility ===
+    original.change.communityResultsVisibility
+      ? undefined
+      : patch.communityResultsVisibility;
   return reviewPrioritizingDraft({
     original: { draft: original },
     current,
@@ -150,14 +156,17 @@ export function reviewPrioritizingEdit({
       method === "qv"
         ? {
             ...changes,
+            communityResultsVisibility:
+              visibility && qvDraftVisibility(visibility),
             switchTo: saved !== "qv" ? "qv" : undefined,
             allowOpposition: patch.allowOpposition,
           }
         : {
             ...changes,
+            communityResultsVisibility: visibility,
             ...(saved === "qv"
               ? { switchTo: method }
-              : { comparisonMethod: patch.method }),
+              : { comparisonMethod: method }),
             allowParticipantStatements: patch.allowParticipantStatements,
           },
   });
@@ -174,6 +183,7 @@ export function rebasePrioritizing({
     original: draft,
     patch: {
       title: change.conversationTitle,
+      communityResultsVisibility: change.communityResultsVisibility,
       descriptionHtml:
         change.conversationBody === null ? "" : change.conversationBody,
       statements:

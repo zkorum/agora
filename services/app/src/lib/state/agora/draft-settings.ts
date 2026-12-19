@@ -27,7 +27,12 @@ export interface DraftSettingsEdit {
     >
   >;
   approval?: boolean | null;
-  survey?: { submitted: Settings["surveyConfig"] };
+  survey?: {
+    submitted: Settings["surveyConfig"];
+    // Draft rows can lack server IDs. These keys belong to this exact
+    // submission, never to a separate read or a merged review.
+    editorIds?: { question: string; options: string[] }[];
+  };
 }
 
 export function reviewStagedSettings({

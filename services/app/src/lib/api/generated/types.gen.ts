@@ -14480,6 +14480,12 @@ export type PostApiV1ConversationDraftLinkedSaveData = {
                     sourceVersion: string;
                 }>;
             } | null;
+            standaloneFormat?: Array<{
+                fieldId: string;
+                label: string;
+                required: boolean;
+                characterLimit: number;
+            }>;
         } | {
             kind: 'suggestion';
             review: {
@@ -14593,6 +14599,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
+                communityResultsVisibility: 'while_closed' | 'facilitators_only';
                 conversationTitle: string;
                 conversationBody?: string;
                 allowOpposition: boolean;
@@ -14602,6 +14609,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -14753,6 +14761,7 @@ export type PostApiV1ConversationDraftQvDuplicateResponse = PostApiV1Conversatio
 export type PostApiV1ConversationDraftQvPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -15002,6 +15011,7 @@ export type PostApiV1ConversationDraftQvSaveData = {
             } | null;
         };
         change: {
+            communityResultsVisibility?: 'while_closed' | 'facilitators_only';
             conversationTitle?: string;
             conversationBody?: string | null;
             allowOpposition?: boolean;
@@ -15032,6 +15042,7 @@ export type PostApiV1ConversationDraftQvSaveResponses = {
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
+            communityResultsVisibility: 'while_closed' | 'facilitators_only';
             conversationTitle: string;
             conversationBody?: string;
             allowOpposition: boolean;
@@ -15085,6 +15096,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
+                communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
                 preModerationEnabledOverride?: boolean | null;
                 conversationTitle: string;
                 conversationBody?: string;
@@ -15095,6 +15107,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         };
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -15247,6 +15260,7 @@ export type PostApiV1ConversationDraftComparisonsDiscardResponse = PostApiV1Conv
 export type PostApiV1ConversationDraftComparisonsPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -15340,6 +15354,7 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
             } | null;
         };
         change: {
+            communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             conversationTitle?: string;
             conversationBody?: string | null;
@@ -15372,6 +15387,7 @@ export type PostApiV1ConversationDraftComparisonsSaveResponses = {
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
+            communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             conversationTitle: string;
             conversationBody?: string;
@@ -15467,6 +15483,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
             };
         };
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -15524,6 +15541,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         responseVisibility: 'everyone' | 'facilitators';
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         amendmentSource?: {
+            eligibleResponseCount: number;
             conversationSlugId: string;
             title: string;
             responseVisibility: 'everyone' | 'facilitators';
@@ -15810,6 +15828,7 @@ export type PostApiV1ConversationDraftGatheringDuplicateResponse = PostApiV1Conv
 export type PostApiV1ConversationDraftGatheringPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -15898,6 +15917,11 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         kind: 'draft';
         draft: {
             draftSlugId: string;
+            votingPresentation: 'list' | 'one_at_a_time';
+            allowParticipantStatements: boolean;
+            aiLabelingEnabled: boolean;
+            preferredOpinionGroupCount: number | null;
+            communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             projectSlugId: string;
             revision: number;
@@ -15910,6 +15934,7 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         };
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -16067,6 +16092,7 @@ export type PostApiV1ConversationDraftMappingPreviewResponse = PostApiV1Conversa
 export type PostApiV1ConversationDraftMappingPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -16173,6 +16199,11 @@ export type PostApiV1ConversationDraftMappingSaveData = {
             draftSeedSlugId: string;
         } | {
             kind: 'batch';
+            votingPresentation?: 'list' | 'one_at_a_time';
+            allowParticipantStatements?: boolean;
+            aiLabelingEnabled?: boolean;
+            preferredOpinionGroupCount?: number | null;
+            communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
             conversationTitle?: string;
             conversationBody?: string | null;
             seeds?: Array<{
@@ -16196,6 +16227,11 @@ export type PostApiV1ConversationDraftMappingSaveResponses = {
      */
     200: {
         draftSlugId: string;
+        votingPresentation: 'list' | 'one_at_a_time';
+        allowParticipantStatements: boolean;
+        aiLabelingEnabled: boolean;
+        preferredOpinionGroupCount: number | null;
+        communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
         preModerationEnabledOverride?: boolean | null;
         projectSlugId: string;
         revision: number;
@@ -18631,6 +18667,7 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
         emailUpdatesEnabled: boolean;
         participation: {
             defaults: {
+                preModerationEnabled: boolean;
                 directoryVisibility: 'listed' | 'unlisted';
                 language: {
                     additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -20620,6 +20657,8 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
      */
     200: {
         projectSlugId: string;
+        canConfigureEmailUpdates: boolean;
+        contactRemovalBlocked: boolean;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20690,6 +20729,7 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
             body: string;
         };
         defaults?: {
+            emailUpdatesEnabled?: boolean;
             preModerationEnabled?: boolean;
             participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             languageSettings: {
@@ -20754,6 +20794,8 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
      */
     200: {
         projectSlugId: string;
+        canConfigureEmailUpdates: boolean;
+        contactRemovalBlocked: boolean;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20818,6 +20860,7 @@ export type PostApiV1ProjectManagementSettingsSaveResponse = PostApiV1ProjectMan
 export type PostApiV1ProjectManagementSettingsDefaultsSaveData = {
     body: {
         projectSlugId: string;
+        emailUpdatesEnabled?: boolean;
         preModerationEnabled?: boolean;
         editToken: string;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
@@ -20839,6 +20882,8 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
         kind: 'saved';
         settings: {
             projectSlugId: string;
+            canConfigureEmailUpdates: boolean;
+            contactRemovalBlocked: boolean;
             preModerationEnabled: boolean;
             projectTitle: string;
             body: string;
@@ -21126,6 +21171,7 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
      */
     200: {
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
@@ -21225,6 +21271,7 @@ export type PostApiV1ConversationManagementParticipationModeSaveResponses = {
      */
     200: {
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
             language: {
                 additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;

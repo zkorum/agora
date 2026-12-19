@@ -16,6 +16,7 @@ export interface PrioritizingDraftPatch {
   >["statements"];
   allowParticipantStatements?: boolean;
   allowOpposition?: boolean;
+  communityResultsVisibility?: PrioritizingDraft["draft"]["change"]["communityResultsVisibility"];
 }
 
 export interface PrioritizingDraftEdit {

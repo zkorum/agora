@@ -1,4 +1,5 @@
 import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
+import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
 import type { Dto } from "../../../../../shared/src/types/dto.js";
 import {
   comparedBy,
@@ -13,6 +14,7 @@ interface SettingsScope {
   draft: Pick<Gathering, "draftSlugId" | "projectSlugId" | "revision">;
   settings: Settings;
   defaults: ReturnType<typeof Dto.conversationSettingsDefaults.parse>;
+  projectParticipationMode: ParticipationMode;
 }
 export type SettingsEdits = DraftEdits<SettingsScope, Partial<Settings>>;
 type Survey = Settings["surveyConfig"];
@@ -55,6 +57,39 @@ export function participationKey(value: Settings["participation"] | undefined) {
     : "project_inherited";
 }
 
+type EmailSettings = Pick<
+  Settings,
+  "participation" | "conversationEmailUpdateEnabledOverride"
+>;
+
+export function emailUpdateSettingsIssue({
+  current,
+  next,
+  defaults,
+  projectParticipationMode,
+}: Pick<SettingsScope, "defaults" | "projectParticipationMode"> & {
+  current: EmailSettings;
+  next: EmailSettings;
+}) {
+  const enabled =
+    next.conversationEmailUpdateEnabledOverride ?? defaults.emailUpdatesEnabled;
+  if (!enabled) return;
+  const emailChanged =
+    next.conversationEmailUpdateEnabledOverride !==
+    current.conversationEmailUpdateEnabledOverride;
+  const choice = participationKey(next.participation);
+  const mode =
+    choice === "project_inherited" ? projectParticipationMode : choice;
+  // Older activities may reach only some participants. Changing the source
+  // is a new choice even if the project currently requires the same mode.
+  if (
+    mode !== "email_verification" &&
+    (emailChanged || choice !== participationKey(current.participation))
+  )
+    return "email-verification";
+  if (!defaults.hasContactEmail) return "contact";
+}
+
 function displayOrder<T extends { displayOrder: number }>(rows: readonly T[]) {
   return [...rows].sort((a, b) => a.displayOrder - b.displayOrder);
 }
@@ -79,7 +114,7 @@ function questionKey(q: Question) {
     ]),
   ]);
 }
-function surveyKey(value: Survey) {
+export function surveyKey(value: Survey) {
   return (
     value && JSON.stringify(displayOrder(value.questions).map(questionKey))
   );
@@ -204,17 +239,25 @@ export function settingsChanges({
   if (keepMine(field({ field: "language", normalize: languageKey })))
     changes.language = mine.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = mine.isIndexed;
-  if (keepMine(field("preModerationEnabledOverride"))) {
+  const approval = field("preModerationEnabledOverride");
+  if (
+    approval &&
+    keepMine({
+      ...approval,
+      mineUnavailable:
+        approval.original !== undefined && approval.current === undefined
+          ? "removed"
+          : undefined,
+    })
+  ) {
     if (current.preModerationEnabledOverride === undefined)
       block("unsupported");
     changes.preModerationEnabledOverride = mine.preModerationEnabledOverride;
   }
-  const email = mine.conversationEmailUpdateEnabledOverride;
   if (keepMine(field("conversationEmailUpdateEnabledOverride"))) {
     if (!defaults.canConfigureEmailUpdates) block("email-permission");
-    if ((email ?? defaults.emailUpdatesEnabled) && !defaults.hasContactEmail)
-      block("contact");
-    changes.conversationEmailUpdateEnabledOverride = email;
+    changes.conversationEmailUpdateEnabledOverride =
+      mine.conversationEmailUpdateEnabledOverride;
   }
   if (mine.surveyConfig !== undefined) {
     const values = {

@@ -18,6 +18,7 @@ import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { generateRandomSlugId } from "@/crypto.js";
 import { log } from "@/app.js";
 import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import { randomUUID } from "node:crypto";
 import { logApiError } from "@/logging/privacy.js";
 import type { VoteBuffer } from "./voteBuffer.js";
@@ -56,7 +57,7 @@ import {
     getProjectLanguageSettings,
     resolveConversationCreateTarget,
 } from "@/service/projectAccess.js";
-import { recordEmailOverrideActivation } from "./projectEmailContact.js";
+import { recordEmailDependencyChange } from "./projectEmailContact.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -407,8 +408,11 @@ export async function createNewPost({
             linkedItemCount > seedItems.length
         )
             throw new Error("Linked item origins do not match prepared seeds");
-        if (request.conversationEmailUpdateEnabledOverride)
-            await recordEmailOverrideActivation({
+        if (request.conversationEmailUpdateEnabledOverride ||
+            (request.conversationEmailUpdateEnabledOverride === undefined &&
+             request.participationModeSettingsSource !== "project_inherited" &&
+             participationMode !== "email_verification"))
+            await recordEmailDependencyChange({
                 db: tx,
                 projectId: target.projectId,
             });
@@ -497,6 +501,8 @@ export async function createNewPost({
 
         const insertedConversationId = insertPostResponse[0].conversationId;
         await gathering?.populate(insertedConversationId);
+        if (gathering)
+            await requireUsableActivity({ tx, conversationId: insertedConversationId });
 
         if (
             importUrl !== undefined ||
@@ -1081,8 +1087,8 @@ export async function openConversation({
             return false;
         }
 
-        const typeSettings = await fetchCurrentConversationTypeSettings({
-            db: tx,
+        const typeSettings = await requireUsableActivity({
+            tx,
             conversationId: conversation.id,
         });
         const { presentation } = typeSettings;

@@ -1,3 +1,4 @@
+import type { VisibilityMethod } from "#lib/api/results-visibility.js";
 import * as m from "#lib/paraglide/messages.js";
 import type {
   DraftEditConflict,
@@ -14,6 +15,10 @@ import {
   describeSurveyOption,
   projectParticipationModeLabel,
 } from "./project-presentation.js";
+import {
+  visibilityLabel,
+  visibilityQuestion,
+} from "./published-result-review.js";
 
 type Question = NonNullable<Settings["surveyConfig"]>["questions"][number];
 const toggle = (enabled: boolean | undefined) =>
@@ -65,9 +70,11 @@ function describeLanguage(
 export function presentDraftConflict({
   conflict,
   itemLabels,
+  visibilityMethod = "gathering",
 }: {
   conflict: DraftEditConflict;
   itemLabels?: ReadonlyMap<string, string>;
+  visibilityMethod?: VisibilityMethod;
 }) {
   function present<T>({
     label,
@@ -88,10 +95,12 @@ export function presentDraftConflict({
       current: show(values.current),
       mine: show(values.mine),
       mineUnavailable: conflict.mineUnavailable
-        ? conflict.field === "surveyConfig" ||
-          conflict.field === "surveyQuestion"
-          ? m.project_survey_conflict_restricted()
-          : m.mapping_draft_statement_refused()
+        ? conflict.field === "preModerationEnabledOverride"
+          ? m.mapping_draft_conflict()
+          : conflict.field === "surveyConfig" ||
+              conflict.field === "surveyQuestion"
+            ? m.project_survey_conflict_restricted()
+            : m.mapping_draft_statement_refused()
         : undefined,
     };
   }
@@ -119,6 +128,24 @@ export function presentDraftConflict({
         label: m.draft_preview_method(),
         values: conflict,
         format: (value) => value && prioritizationMethodLabel(value),
+      });
+    case "votingPresentation":
+      return present({
+        label: m.published_mapping_presentation(),
+        values: conflict,
+        format: (value) =>
+          value === "list"
+            ? m.published_mapping_list()
+            : m.published_mapping_one_at_a_time(),
+      });
+    case "preferredOpinionGroupCount":
+      return present({
+        label: m.conversation_settings_preferred_groups(),
+        values: conflict,
+        format: (count) =>
+          count === null
+            ? m.polis_controls_auto()
+            : m.polis_controls_groups({ count }),
       });
     case "itemOrder":
       return present({
@@ -164,11 +191,13 @@ export function presentDraftConflict({
         label: m.pre_moderation_heading(),
         values: conflict,
         format: (value) =>
-          value == null
-            ? m.pre_moderation_default()
-            : value
-              ? m.pre_moderation_on()
-              : m.pre_moderation_off(),
+          value === undefined && conflict.mineUnavailable
+            ? m.draft_preview_qv()
+            : value == null
+              ? m.pre_moderation_default()
+              : value
+                ? m.pre_moderation_on()
+                : m.pre_moderation_off(),
       });
     case "conversationEmailUpdateEnabledOverride":
       return present({
@@ -222,23 +251,22 @@ export function presentDraftConflict({
           ].join("\n\n"),
       });
     case "communityResultsVisibility":
+      return present({
+        label: visibilityQuestion(visibilityMethod),
+        values: conflict,
+        format: (value) =>
+          value && visibilityLabel({ method: visibilityMethod, value }),
+      });
     case "responseVisibility":
-      return present<
-        | "everyone"
-        | "while_closed"
-        | "facilitators"
-        | "facilitators_only"
-        | undefined
-      >({
+      return present({
         label: m.conversation_settings_visibility(),
         values: conflict,
         format: (value) =>
           value === "everyone"
             ? m.conversation_settings_everyone()
-            : value === "while_closed"
-              ? m.gathering_visibility_while_closed()
-              : m.conversation_settings_facilitators(),
+            : m.conversation_settings_facilitators(),
       });
+    case "aiLabelingEnabled":
     case "allowParticipantStatements":
     case "allowOpposition":
     case "allowNewResponses":
@@ -246,6 +274,7 @@ export function presentDraftConflict({
     case "isIndexed":
       return present({
         label: {
+          aiLabelingEnabled: m.conversation_settings_ai_labels,
           allowParticipantStatements: m.conversation_settings_allow_opinions,
           allowOpposition: m.authoring_opposition,
           allowNewResponses: m.conversation_settings_allow_responses,

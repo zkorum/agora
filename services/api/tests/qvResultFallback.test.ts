@@ -215,7 +215,7 @@ describe("QV accepted-result fallback", () => {
                 generation: 1,
                 currentCalculationId: calculation.id,
             });
-            return { conversation, calculation, snapshot };
+            return { conversation, content, calculation, snapshot };
         });
     }
 
@@ -1219,21 +1219,7 @@ describe("QV accepted-result fallback", () => {
             ]);
     });
 
-    it("localizes the accepted item revision, never a newer working edit or redacted snapshot", async () => {
-        const f = await fixture();
-        await db
-            .update(schema.conversationTable)
-            .set({
-                dynamicTranslationEnabled: true,
-                languageSettingsSource: "conversation_override",
-            })
-            .where(eq(schema.conversationTable.id, f.conversation.id));
-        await db
-            .insert(schema.conversationTranslationTargetLanguageTable)
-            .values({
-                conversationId: f.conversation.id,
-                languageCode: "fr",
-            });
+    async function addLiveItem(f: Awaited<ReturnType<typeof fixture>>) {
         const frozen = first(
             await db
                 .select()
@@ -1246,6 +1232,7 @@ describe("QV accepted-result fallback", () => {
                 .values({
                     slugId: frozen.itemSlugId,
                     conversationId: f.conversation.id,
+                    position: frozen.position,
                     isSeed: true,
                 })
                 .returning(),
@@ -1261,24 +1248,34 @@ describe("QV accepted-result fallback", () => {
                     bodyPlainText: frozen.body,
                     content: "<p>Frozen document</p>",
                     contentPlainText: "Frozen document",
-                    conversationContentId:
-                        f.conversation.currentContentId ??
-                        first(
-                            await db
-                                .select()
-                                .from(schema.conversationContentTable)
-                                .where(
-                                    eq(
-                                        schema.conversationContentTable
-                                            .conversationId,
-                                        f.conversation.id,
-                                    ),
-                                ),
-                        ).id,
+                    conversationContentId: f.content.id,
                     sourceLanguageCode: "en",
                 })
                 .returning(),
         );
+        await db
+            .update(schema.rankingItemTable)
+            .set({ currentContentId: source.id })
+            .where(eq(schema.rankingItemTable.id, item.id));
+        return { item, source, frozen };
+    }
+
+    it("localizes the accepted item revision, never a newer working edit or redacted snapshot", async () => {
+        const f = await fixture();
+        await db
+            .update(schema.conversationTable)
+            .set({
+                dynamicTranslationEnabled: true,
+                languageSettingsSource: "conversation_override",
+            })
+            .where(eq(schema.conversationTable.id, f.conversation.id));
+        await db
+            .insert(schema.conversationTranslationTargetLanguageTable)
+            .values({
+                conversationId: f.conversation.id,
+                languageCode: "fr",
+            });
+        const { item, source, frozen } = await addLiveItem(f);
         const newer = first(
             await db
                 .insert(schema.rankingItemContentTable)
@@ -1721,6 +1718,8 @@ describe("QV accepted-result fallback", () => {
             conversationSlugId: f.conversation.slugId,
             valkey: undefined,
         };
+        await expect(openConversation(params)).rejects.toMatchObject({ statusCode: 422 });
+        await addLiveItem(f);
         expect(await openConversation(params)).toEqual({ success: true });
         expect(await fetchQvResults(params)).toEqual({
             status: "open",

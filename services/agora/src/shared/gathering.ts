@@ -115,6 +115,8 @@ export function createGatheringAnswerParser(
     const knownFields = new Set(fields.map((field) => field.fieldId));
     return (answers: z.infer<typeof gatheringAnswers>) => {
         const parsed = gatheringAnswers.parse(answers);
+        if (!parsed.some(({ value }) => value.trim().length > 0))
+            throw new Error("A Gathering response needs at least one answer");
         const byField = new Map(
             parsed.map((answer) => [answer.fieldId, answer.value]),
         );

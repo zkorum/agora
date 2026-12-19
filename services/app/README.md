@@ -101,14 +101,17 @@ describe specific preview and live scenarios.
 
 Create the reference **before** sending: `newSourceVersion` (`crypto.randomUUID()`)
 for new Gathering or Mapping content, submission slug and revision for
-moderation, response slug for withdrawal, or `saveId` for an
-[activity batch](../api/FEATURES.md#activity-save-receipts).
+moderation, response slug for withdrawal, or one `saveId` per activity batch.
 Matching text or an empty list cannot prove success.
 
 Use the [recovery helpers](src/lib/api/write-recovery.ts) to submit once:
 
 - [Draft saves](src/lib/api/draft-save-recovery.ts) use `confirmWrite` when
   acknowledgment suffices. **Check again** calls it without `write`.
+  A receipt confirms the original revision even after a later edit.
+  `saved: false` can mean the write is still in flight.
+- Publish the reviewed `expectedRevision`. On conflict, reload and review
+  the draft. If the reply is lost, resolve the bookmark to check publication.
 - [Comparison ballots](src/lib/api/comparison-ballot.ts) need fresh authorized
   data even after acknowledgment, so use `sendWrite` followed by `recheckWrite`.
 

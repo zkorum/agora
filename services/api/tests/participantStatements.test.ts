@@ -217,12 +217,16 @@ describe("participant statement policy", () => {
                     ? ("polis" as const)
                     : ("comparisons" as const),
         };
-        const submit = () =>
+        const submit = ({
+            statementBody = "<p>Improve public transit</p>",
+            author = didWrite,
+        } = {}) =>
             createComparisonStatement({
                 ...context,
+                didWrite: author,
                 request: {
                     conversationSlugId: conversation.slugId,
-                    statementBody: "<p>Improve public transit</p>",
+                    statementBody,
                 },
                 googleCloudCredentials: undefined,
                 valkey: undefined,
@@ -1093,7 +1097,7 @@ describe("participant statement policy", () => {
         ).toMatchObject([{ scope: "project", restriction: "all" }]);
     });
 
-    async function publishedSeed() {
+    async function publishedSeed(preModerationEnabledOverride = true) {
         const f = await fixture("polis");
         await db.insert(schema.organizationMembershipTable).values({
             userId: f.userId,
@@ -1102,7 +1106,7 @@ describe("participant statement policy", () => {
         });
         await db
             .update(schema.conversationTable)
-            .set({ preModerationEnabledOverride: true })
+            .set({ preModerationEnabledOverride })
             .where(eq(schema.conversationTable.id, f.conversation.id));
         const seed = await postNewOpinion({
             db,
@@ -1432,6 +1436,10 @@ describe("participant statement policy", () => {
         const other = await fixture("polis");
         await f.edit({ expectedEnabled: false, enabled: true });
         expect(await f.submit()).toMatchObject({ success: true });
+        expect(await f.submit({
+            statementBody: "<p>Add bike lanes</p>",
+            author: other.context.didWrite,
+        })).toMatchObject({ success: true });
         await f.edit({ expectedEnabled: true, enabled: false });
         await db
             .update(schema.conversationTable)
@@ -1562,9 +1570,11 @@ describe("participant statement policy", () => {
                         ),
                     ),
             ).not.toHaveLength(0);
-            expect(
-                await f.edit({ expectedEnabled: true, enabled: false }),
-            ).toMatchObject({ success: true });
+            await expect(f.edit({ expectedEnabled: true, enabled: false }))
+                .rejects.toMatchObject({ statusCode: 422 });
+            expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
+            expect(await f.edit({ expectedEnabled: true, enabled: false }))
+                .toMatchObject({ success: true });
             expect(await f.submit()).toEqual({
                 success: false,
                 reason: "participant_statements_disabled",
@@ -1579,7 +1589,7 @@ describe("participant statement policy", () => {
                             f.conversation.id,
                         ),
                     ),
-            ).toHaveLength(1);
+            ).toHaveLength(2);
         },
     );
 
@@ -1662,7 +1672,7 @@ describe("participant statement policy", () => {
     });
 
     it("lets an admitted write finish before disabling and rejects later writes", async () => {
-        const f = await fixture("polis");
+        const { f } = await publishedSeed(false);
         const entered = barrier();
         const release = barrier();
         const submission = withParticipantStatementAdmission({
@@ -1749,7 +1759,7 @@ describe("participant statement policy", () => {
 
     it("enforces policy and family through the real opinion-creation service without buffering a vote", async () => {
         const voteBuffer = createVoteBufferMock();
-        const f = await fixture("polis");
+        const { f } = await publishedSeed(false);
         await f.edit({ expectedEnabled: true, enabled: false });
         const result = await postNewOpinion({
             ...f.context,
@@ -1783,7 +1793,7 @@ describe("participant statement policy", () => {
                 .where(
                     eq(schema.opinionTable.conversationId, f.conversation.id),
                 ),
-        ).toHaveLength(0);
+        ).toMatchObject([{ isSeed: true }]);
         await f.edit({ expectedEnabled: false, enabled: true });
         const accepted = await postNewOpinion({
             ...f.context,
@@ -1807,7 +1817,7 @@ describe("participant statement policy", () => {
                 .where(
                     eq(schema.opinionTable.conversationId, f.conversation.id),
                 ),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
     });
 
     it("rolls unknown guest registration back when creation is disabled", async () => {
@@ -1851,6 +1861,8 @@ describe("participant statement policy", () => {
     it("rechecks policy after provider work without leaving a rejected guest account", async () => {
         const f = await fixture("pairwise");
         await f.edit({ expectedEnabled: false, enabled: true });
+        expect(await f.submit()).toMatchObject({ success: true });
+        expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
         const entered = barrier();
         const release = barrier();
         vi.spyOn(
@@ -1895,7 +1907,7 @@ describe("participant statement policy", () => {
                         f.conversation.id,
                     ),
                 ),
-        ).toHaveLength(0);
+        ).toHaveLength(2);
     });
 
     it("does not let a deleted account submit or re-register its existing device", async () => {

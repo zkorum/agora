@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { log } from "@/app.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { getDuplicateSeedOpinionIndexes } from "@/shared/seedOpinions.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import type { Dto } from "@/shared/types/dto.js";
 import {
     getPrimaryDatabase,
@@ -90,6 +91,8 @@ export async function applyPublishedComparisonChanges({
     const current = await readPublishedMappingTitleTarget(scope);
     if (!current) throw httpErrors.notFound();
     if (current.titleEditing === "locked") return rejected("not_allowed");
+    if (current.isClosed && changes.some(({action}) => action === "add" || action === "edit"))
+        return rejected("not_allowed");
     const configs = await tx
         .select({
             id: rankingConversationConfigTable.id,
@@ -150,7 +153,10 @@ export async function applyPublishedComparisonChanges({
                 },
             });
         }
-        if (changes.length === 1) return { kind: "saved" } as const;
+        if (changes.length === 1) {
+            if (!current.isClosed) await requireUsableActivity({ tx, conversationId });
+            return { kind: "saved" } as const;
+        }
     }
 
     if (config.externalSourceConfig !== null) return rejected("not_allowed");
@@ -239,8 +245,11 @@ export async function applyPublishedComparisonChanges({
         )
             return rejected("duplicate");
     }
-    if (!additions.length && !prepared.changes.length)
+    if (!additions.length && !prepared.changes.length) {
+        if (change && !current.isClosed)
+            await requireUsableActivity({ tx, conversationId });
         return { kind: "saved" } as const;
+    }
     const resolveLanguageMetadata: ContentLanguageMetadataResolver = (input) =>
         resolveContentLanguageMetadata({
             ...input,
@@ -278,6 +287,7 @@ export async function applyPublishedComparisonChanges({
         .update(conversationTable)
         .set({ updatedAt: now })
         .where(eq(conversationTable.id, conversationId));
+    await requireUsableActivity({ tx, conversationId, closedSeedEdit: current.isClosed });
     await createConversationViewSnapshotsFromCurrentState({
         db: tx,
         conversationId,

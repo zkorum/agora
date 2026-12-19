@@ -30,14 +30,16 @@ export function mappingDraftPreviewInput({
     content,
   }));
   return activityPreviewInput({
+    draftVotingVisibility: setup.communityResultsVisibility,
+    preferredOpinionGroupCount: setup.preferredOpinionGroupCount,
     activitySurveyDisplays: preferences?.displays,
     settings: {
       title: setup.conversationTitle,
       description: htmlToCountedText(setup.conversationBody ?? ""),
       participation: {
         kind: "polis",
-        votingPresentation: draft.votingPresentation,
-        allowNewOpinions: draft.allowParticipantStatements,
+        votingPresentation: setup.votingPresentation,
+        allowNewOpinions: setup.allowParticipantStatements,
       },
       settings: preferences?.settings ?? {
         emailUpdates: draft.emailUpdatesEnabled ? "ask" : "off",

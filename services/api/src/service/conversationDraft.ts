@@ -40,6 +40,7 @@ import {
 } from "./draftManagementAccess.js";
 import { Dto } from "@/shared/types/dto.js";
 import { readConversationSettingsDefaults } from "./conversationSettingsDefaults.js";
+import { eligibleGatheringResponseVersions } from "./gatheringEligibility.js";
 import { readPracticeProject, type PracticePresentationOptions } from "./practiceProject.js";
 import { duplicateConversationTitle } from "@/shared/duplicateConversationTitle.js";
 import { toUnionUndefined } from "@/shared/shared.js";
@@ -140,6 +141,7 @@ function qvDraftEditor({
         draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
             .map(({ draftSeedSlugId }) => draftSeedSlugId),
         change: {
+            communityResultsVisibility: qvDraftVisibility(document),
             conversationTitle: content.conversationTitle ?? "",
             conversationBody: content.conversationBody,
             allowOpposition:
@@ -147,6 +149,29 @@ function qvDraftEditor({
             seedItems,
         },
     };
+}
+
+function qvDraftVisibility(document: unknown) {
+    return readDraftCommunityResultsVisibility(document) === "facilitators_only"
+        ? "facilitators_only" : "while_closed";
+}
+
+function savedDraftVisibility({
+    content,
+    previous,
+    unlinkingGathering,
+}: {
+    content: DraftContent;
+    previous: unknown;
+    unlinkingGathering: boolean;
+}) {
+    if (content.conversationType === "gathering") {
+        if (content.gathering?.gatheringMode === "amend") return undefined;
+        if (unlinkingGathering) return "while_closed";
+    }
+    if (content.conversationType === "prioritizing" && content.prioritizationType === "qv")
+        return qvDraftVisibility(previous);
+    return readDraftCommunityResultsVisibility(previous);
 }
 
 type ComparisonDraftContent = Exclude<
@@ -217,6 +242,7 @@ function comparisonDraftEditor({
         draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
             .map(({ draftSeedSlugId }) => draftSeedSlugId),
         change: {
+            communityResultsVisibility: readDraftCommunityResultsVisibility(document) ?? "everyone",
             conversationTitle: content.conversationTitle ?? "",
             conversationBody: content.conversationBody,
             comparisonMethod: config?.comparisonMethod,
@@ -305,7 +331,7 @@ type DraftChange =
               typeof Dto.saveConversationDraftRequest
           >["linkedPrioritizingItemEdits"];
       }
-    | { kind: "link"; selection: DraftLinkedConversation | null }
+    | { kind: "link"; selection: DraftLinkedConversation | null; standaloneFormat?: z.infer<typeof Dto.gatheringDraftChange>["responseFormat"] }
     | {
           kind: "review";
           selection?: undefined;
@@ -343,9 +369,20 @@ type DraftPublicationRequest = AuthorizedRequest<
     displayLanguage: SupportedDisplayLanguageCodes;
     bookmarkMethod?: "polis" | "gathering" | "qv" | "comparisons";
 };
-const draftChangedDuringPublication = new Error(
-    "Draft changed during publication preparation",
-);
+function mappingDraftOptions({
+    content, visibility,
+}: {
+    content: Extract<DraftContent, {conversationType: "polis"}>;
+    visibility: z.infer<typeof Dto.communityResultsVisibility> | undefined;
+}): z.infer<typeof Dto.mappingDraftOptions> {
+    return {
+        votingPresentation: content.votingPresentation ?? "list",
+        allowParticipantStatements: content.allowParticipantStatements ?? true,
+        aiLabelingEnabled: content.aiLabelingEnabled ?? true,
+        preferredOpinionGroupCount: content.preferredOpinionGroupCount ?? null,
+        communityResultsVisibility: visibility ?? "everyone",
+    };
+}
 
 const summaryColumns = {
     id: draftTable.id,
@@ -593,6 +630,7 @@ async function getDraftProjectScope({
             projectId: projectTable.id,
             projectSlug: projectTable.slug,
             participationMode: projectTable.participationMode,
+            emailUpdatesEnabled: projectTable.conversationEmailUpdateDefaultEnabled,
             organizationId: owner.organizationId,
             organizationSlug: owner.organizationSlug,
             organizationSlugId: owner.organizationSlugId,
@@ -1032,10 +1070,7 @@ export function createConversationDraftService({
                 : undefined;
         return {
             projectId: source.projectId,
-            communityResultsVisibility:
-                bookmarkMethod === "gathering"
-                    ? (source.communityResultsVisibility ?? undefined)
-                    : undefined,
+            communityResultsVisibility: source.communityResultsVisibility ?? undefined,
             settings: {
                 ...settings,
                 conversationTitle: source.title,
@@ -1405,14 +1440,18 @@ export function createConversationDraftService({
                     }))
                 )
                     return { kind: "unavailable" } as const;
-                const gatheringSource =
-                    editor?.kind === "gathering" &&
-                    draft.linkedConversation?.sourceType === "gathering"
-                        ? await readGatheringDraftSource({
-                            tx, draftId: draft.id, userId,
-                            selection: draft.linkedConversation,
-                        })
-                        : undefined;
+                let gatheringSource;
+                if (editor?.kind === "gathering" && draft.linkedConversation?.sourceType === "gathering") {
+                    try {
+                        gatheringSource = await readGatheringDraftSource({
+                            tx, draftId: draft.id, userId, selection: draft.linkedConversation,
+                        });
+                    } catch (error) {
+                        // Leave the authorized draft editable so its broken link can be removed.
+                        if (!(error instanceof Error && "statusCode" in error && error.statusCode === 404))
+                            throw error;
+                    }
+                }
                 const publication =
                     view?.kind === "mapping-editor" || editor
                         ? await getDraftProjectScope({
@@ -1482,9 +1521,7 @@ export function createConversationDraftService({
                         : undefined,
                     preview,
                     gatheringSource,
-                    communityResultsVisibility: editor?.kind !== "gathering"
-                        ? undefined
-                        : readDraftCommunityResultsVisibility(row.draft.content),
+                    communityResultsVisibility: readDraftCommunityResultsVisibility(row.draft.content),
                     practiceProject: presentation && {
                         title: presentation.title,
                         bannerGradient: presentation.bannerGradient,
@@ -1902,7 +1939,10 @@ export function createConversationDraftService({
                 });
                 document = {
                     communityResultsVisibility:
-                        stored.content.communityResultsVisibility,
+                        change.edit.communityResultsVisibility ??
+                        (change.kind === "qv" || content.prioritizationType === "qv"
+                            ? qvDraftVisibility(stored.content)
+                            : stored.content.communityResultsVisibility),
                     linkedConversation: stored.linkedConversation,
                     linkedPrioritizingItems: stored.linkedPrioritizingItems,
                     ...draftContent,
@@ -1929,6 +1969,10 @@ export function createConversationDraftService({
                     change.selection === undefined
                         ? pinsToHydrate
                         : change.selection;
+                if (change.kind === "link" && "draftSlugId" in request &&
+                    (draftContent.conversationType === "gathering" && selection === null) !==
+                        (change.standaloneFormat !== undefined))
+                    throw httpErrors.badRequest("A standalone Gathering needs its own response format");
                 if (
                     selection === undefined &&
                     change.kind !== "review" &&
@@ -1962,19 +2006,27 @@ export function createConversationDraftService({
                     linkedPrioritizingItems,
                     mappingSuggestions,
                 } = resolved;
-                const { conversationType: _type, ...content } =
+                const linkedContent =
                     linkedDraftContent({
                         content: draftContent,
                         linkedConversation,
                         savingSettings: change.kind === "save",
+                        discardIncompatibleSeeds: change.kind === "link" && "draftSlugId" in request,
+                        standaloneFormat: change.kind === "link" ? change.standaloneFormat : undefined,
                         replacedGatheringSource:
                             selection !== undefined &&
-                            stored.linkedConversation
+                            (typeof planned === "string" || stored.linkedConversation
                                 ?.sourceConversationSlugId !==
-                                linkedConversation?.sourceConversationSlugId,
+                                linkedConversation?.sourceConversationSlugId),
                     });
+                const { conversationType: _type, ...content } = linkedContent;
                 document = {
                     ...content,
+                    communityResultsVisibility: savedDraftVisibility({
+                        content: linkedContent,
+                        previous: stored.content,
+                        unlinkingGathering: change.kind === "link" && change.standaloneFormat !== undefined,
+                    }),
                     linkedConversation,
                     mappingSuggestions: applyMappingSuggestionReviews({
                         suggestions: mappingSuggestions,
@@ -2025,7 +2077,7 @@ export function createConversationDraftService({
                     document.prioritizationType === "comparisons" &&
                     document.allowParticipantStatements === true &&
                     before?.content.allowParticipantStatements !== true;
-                const source = selection !== undefined || enablingSubmissions
+                const source = selection === undefined && enablingSubmissions
                     ? await plannedSource({ tx, projectId: project.projectId, userId, sourceDraftSlugId: planned })
                     : undefined;
                 if (selection === undefined) {
@@ -2035,8 +2087,6 @@ export function createConversationDraftService({
                         );
                     document.sourceDraftSlugId = planned;
                 } else {
-                    if (selection === null || source?.publishedSlugId !== selection.sourceConversationSlugId)
-                        throw httpErrors.conflict("Review the started source activity before selecting its contributions");
                     delete document.sourceDraftSlugId;
                 }
             }
@@ -2384,6 +2434,9 @@ export function createConversationDraftService({
             throw draftNotFound();
         return {
             conversationSlugId: source.slugId,
+            eligibleResponseCount: await tx.$count(eligibleGatheringResponseVersions({
+                db: tx, conversationId: source.conversationId,
+            })),
             title: source.title,
             responseVisibility: source.responseVisibility,
             closeSourceOnPublish: selection.closeSourceOnPublish,
@@ -2391,29 +2444,14 @@ export function createConversationDraftService({
         };
     }
 
-    async function publish(params: DraftPublicationRequest) {
-        // A save can win the draft lock while publication prepares its input.
-        // The claim aborts before any write, so reprepare from the latest draft.
-        for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-                return await publishSnapshot(params);
-            } catch (error) {
-                if (error !== draftChangedDuringPublication) throw error;
-            }
-        }
-        throw httpErrors.conflict("Draft is still changing; retry publication");
-    }
-
-    async function publishSnapshot({
+    async function publish({
         request,
         userId,
         displayLanguage,
         bookmarkMethod = "polis",
     }: DraftPublicationRequest): Promise<z.infer<typeof Dto.publishConversationDraftResponse>> {
         const byBookmark = "draftSlugId" in request;
-        const expectedRevision = byBookmark
-            ? undefined
-            : request.expectedRevision;
+        const { expectedRevision } = request;
         const prioritizationType =
             bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
                 ? bookmarkMethod
@@ -2463,8 +2501,7 @@ export function createConversationDraftService({
                 )
         ).at(0);
         if (draft === undefined) throw draftNotFound();
-        if (expectedRevision !== undefined)
-            checkRevision({ revision: draft.revision, expectedRevision });
+        checkRevision({ revision: draft.revision, expectedRevision });
         const { projectId, draftId } = draft;
         if (draft.publishedAt !== null) {
             return {
@@ -2571,6 +2608,20 @@ export function createConversationDraftService({
             };
         }
 
+        // The bookmark editor promises full email reach. Vue's direct creation
+        // and legacy publication flows also support partial reach.
+        const inheritsEmail = publication.data.conversationEmailUpdateEnabledOverride === undefined;
+        if (byBookmark &&
+            (publication.data.conversationEmailUpdateEnabledOverride ?? scope.project.emailUpdatesEnabled) &&
+            publication.data.participationMode !== "email_verification")
+            return {
+                success: false,
+                failure: {
+                    target: "draft",
+                    reason: "invalid_configuration",
+                    fields: ["conversationEmailUpdateEnabledOverride"],
+                },
+            };
         return await createConversation({
             request: publication.data,
             userId,
@@ -2599,11 +2650,7 @@ export function createConversationDraftService({
                         draftId,
                         includeContent: false,
                     });
-                    if (expectedRevision !== undefined)
-                        checkRevision({
-                            revision: state.revision,
-                            expectedRevision,
-                        });
+                    checkRevision({ revision: state.revision, expectedRevision });
                     if (state.publishedAt !== null) {
                         return {
                             kind: "already_published",
@@ -2616,8 +2663,6 @@ export function createConversationDraftService({
                             })),
                         };
                     }
-                    if (state.revision !== draft.revision)
-                        throw draftChangedDuringPublication;
                     if (
                         lockedOwner.organizationSlug !==
                             owner.organizationSlug ||
@@ -2642,7 +2687,9 @@ export function createConversationDraftService({
                                 projectId,
                             }),
                         });
-                    if (modeChanged || languagesChanged) {
+                    const emailChanged = byBookmark && inheritsEmail &&
+                        lockedScope.project.emailUpdatesEnabled !== scope.project.emailUpdatesEnabled;
+                    if (modeChanged || languagesChanged || emailChanged) {
                         throw httpErrors.conflict(
                             "Project settings changed; retry publication",
                         );
@@ -2667,8 +2714,7 @@ export function createConversationDraftService({
                                     .set({preModerationEnabledOverride:content.preModerationEnabledOverride})
                                     .where(eq(conversationTable.id,conversationId));
                             if (
-                                content.conversationType === "gathering" &&
-                                selection === undefined &&
+                                (content.conversationType !== "gathering" || content.gathering?.gatheringMode === "new") &&
                                 communityResultsVisibility !== undefined
                             ) {
                                 await tx
@@ -3075,7 +3121,7 @@ export function createConversationDraftService({
                 turnstileToken,
                 change:
                     change.kind === "selection"
-                        ? { kind: "link", selection: change.selection }
+                        ? { kind: "link", selection: change.selection, standaloneFormat: change.standaloneFormat }
                         : { kind: "review", change },
             });
             return { draftSlugId: request.draftSlugId, revision: result.draft.revision };
@@ -3149,6 +3195,7 @@ export function createConversationDraftService({
                         result.draft.content.conversationTitle ?? "",
                     conversationBody: result.draft.content.conversationBody,
                     seedOpinions: result.mappingSeeds,
+                    ...mappingDraftOptions({content: result.draft.content, visibility: result.communityResultsVisibility}),
                     preModerationEnabledOverride: result.draft.content.preModerationEnabledOverride,
                 },
             };
@@ -3170,6 +3217,7 @@ export function createConversationDraftService({
                 projectSlugId: saved.projectSlugId,
                 revision: draft.revision,
                 conversationTitle: draft.content.conversationTitle ?? "",
+                ...mappingDraftOptions({content: draft.content, visibility: readDraftCommunityResultsVisibility(saved.draft.content)}),
                 conversationBody: draft.content.conversationBody,
                 preModerationEnabledOverride: draft.content.preModerationEnabledOverride,
                 seedOpinions: readMappingDraftSeeds({
@@ -3381,7 +3429,8 @@ export function createConversationDraftService({
                 !result.projectSlugId ||
                 result.draft.content.conversationType !== "gathering" ||
                 (result.draft.content.gathering?.gatheringMode === "amend" &&
-                    result.gatheringSource === undefined && !result.hasPlannedSource)
+                    result.gatheringSource === undefined && !result.hasPlannedSource &&
+                    !result.draft.linkedConversation)
             )
                 return { kind: "unavailable" };
             const { content, revision } = result.draft;
@@ -3392,6 +3441,7 @@ export function createConversationDraftService({
                 settings: result.editorSettings.settings,
                 publicationOwners: result.publicationOwners,
                 amendmentSource: result.gatheringSource && {
+                    eligibleResponseCount: result.gatheringSource.eligibleResponseCount,
                     conversationSlugId: result.gatheringSource.conversationSlugId,
                     title: result.gatheringSource.title,
                     responseVisibility: result.gatheringSource.responseVisibility,

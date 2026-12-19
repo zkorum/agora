@@ -25,6 +25,7 @@
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import { publishedRepair } from "./published-contributions.js";
 
   let { conversationSlugId }: { conversationSlugId: string } = $props();
   const cache = useQueryClient();
@@ -35,7 +36,9 @@
   const active = () =>
     !lifetime.signal.aborted && !!opening && opening === visit.publishedReview;
   const register = getEditorRegistration();
-  let result = $state.raw<PublishedReview>();
+  let result = $state.raw<
+    PublishedReview | ({ kind: "repair" } & ReturnType<typeof publishedRepair>)
+  >();
   const groups = $derived.by(() => {
     if (result?.kind !== "ready") return [];
     const { summary } = result;
@@ -212,6 +215,18 @@
       saveConfirmed = true;
       await finish();
     } catch (error) {
+      if (active() && hasHttpStatus(error, 422)) {
+        result = {
+          kind: "repair",
+          ...publishedRepair({
+            conversationSlugId,
+            method: opening.method,
+            cache,
+            session,
+          }),
+        };
+        return;
+      }
       if (hasHttpStatus(error, [403, 404])) await recheckManagement();
       fail(error);
     } finally {
@@ -346,7 +361,7 @@
           </section>
         {/each}
       </div>
-    {:else if result?.kind === "blocked"}
+    {:else if result?.kind === "blocked" || result?.kind === "repair"}
       <p role="alert">{result.message}</p>
     {:else if result?.kind === "satisfied" && !busy}
       <p role="status">{m.published_comparison_saved_refresh()}</p>
@@ -369,6 +384,13 @@
           >{receipt
             ? m.org_check_again()
             : m.conversation_settings_save()}</Button
+        >
+      {:else if result?.kind === "repair"}
+        <Button
+          variant="solid"
+          size="control"
+          href={result.link.href}
+          onclick={close}>{result.link.label}</Button
         >
       {:else if result?.kind === "blocked"}
         <Button variant="solid" size="control" loading={busy} onclick={review}

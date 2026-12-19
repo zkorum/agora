@@ -143,6 +143,7 @@ import {
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import { useConversationDraft } from "src/composables/conversation/draft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { participationIssue } from "src/shared/participationRequirements";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
@@ -268,11 +269,21 @@ function validateSeedOpinions(): boolean {
   }
 
   if (seedEditor.value?.validate() !== true) return false;
-  if (
-    isPrioritizingDraft.value &&
-    conversationDraft.value.seedOpinions.length < 2
-  ) {
-    showNotifyMessage(t("needMinimumForPrioritization"));
+  const issue = participationIssue({
+    method: isPrioritizingDraft.value ? "comparisons" : "polis",
+    count: conversationDraft.value.seedOpinions.length,
+    // Vue's manual ranking flow always starts with a pair to compare.
+    allowSubmissions:
+      !isPrioritizingDraft.value &&
+      participantStatements.value.supported &&
+      participantStatements.value.enabled,
+  });
+  if (issue) {
+    showNotifyMessage(
+      issue === "comparison"
+        ? t("needMinimumForPrioritization")
+        : t("addOpinion")
+    );
     return false;
   }
 

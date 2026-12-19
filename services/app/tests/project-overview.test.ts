@@ -99,6 +99,8 @@ async function setup(page: Page) {
         },
         participationMode: "guest",
         emailUpdatesEnabled: false,
+        canConfigureEmailUpdates: true,
+        contactRemovalBlocked: false,
         surveyRevision: 0,
         surveyQuestionSlugIds: {},
         contact: { email: "garden@example.org" },

@@ -6,6 +6,7 @@ import {
 import type { z } from "zod";
 import { httpErrors } from "@fastify/sensible";
 import { hasScopedProjectCapability } from "./organizationAuthorization.js";
+import { requireEmailParticipation } from "./projectEmailContact.js";
 import {
     lockActor,
     lockListedProjectOrganizations,
@@ -160,7 +161,7 @@ import {
 import { lockConversationEmailUpdateProject } from "./conversationEmailUpdateProjectLock.js";
 import {
     normalizeContactEmail,
-    recordEmailOverrideActivation,
+    recordEmailDependencyChange,
 } from "./projectEmailContact.js";
 import { getConversationEmailUpdateActor } from "./conversationEmailUpdateAuthorization.js";
 import { normalizeUserRichTextInput } from "./richText.js";
@@ -4190,6 +4191,7 @@ async function queryProjectConfigurationRows({
     const rows = await db
         .select({
             project_id: projectTable.id,
+            participation_mode: projectTable.participationMode,
             project_slug: projectTable.slug,
             directory_visibility: projectTable.directoryVisibility,
             auto_provisioned_for_organization_id:
@@ -4221,7 +4223,7 @@ async function queryProjectConfigurationRows({
     }));
 }
 
-async function getProjectConfigurationRow({
+export async function getProjectConfigurationRow({
     db,
     projectSlug,
 }: {
@@ -4230,6 +4232,20 @@ async function getProjectConfigurationRow({
 }): Promise<ConfigurationProjectDao | undefined> {
     const rows = await queryProjectConfigurationRows({ db, projectSlug });
     return rows.at(0);
+}
+
+export function projectEmailUpdateFields({
+    enabled, now, userId,
+}: {
+    enabled: boolean;
+    now: Date;
+    userId: string;
+}) {
+    return {
+        conversationEmailUpdateDefaultEnabled: enabled,
+        conversationEmailUpdateDefaultUpdatedAt: now,
+        conversationEmailUpdateDefaultUpdatedByUserId: userId,
+    };
 }
 
 /** The project and its monitored contact have just been inserted in this transaction. */
@@ -4252,13 +4268,9 @@ export async function enableNewProjectEmailUpdates({
         throw httpErrors.forbidden(
             "Email updates unavailable for this project",
         );
-    await db
-        .update(projectTable)
-        .set({
-            conversationEmailUpdateDefaultEnabled: true,
-            conversationEmailUpdateDefaultUpdatedAt: now,
-            conversationEmailUpdateDefaultUpdatedByUserId: userId,
-        })
+    requireEmailParticipation({enabled: true, participationMode: row.participation_mode});
+    await db.update(projectTable)
+        .set(projectEmailUpdateFields({enabled: true, userId, now}))
         .where(eq(projectTable.id, row.project_id));
 }
 
@@ -4522,23 +4534,35 @@ export async function prepareConversationEmailUpdateProjectMove({
         return { success: false, reason: "missing_participant_contact_email" };
     if (configured && !row.feature_available)
         return { success: false, reason: "feature_not_available" };
-    if (override === true)
-        await recordEmailOverrideActivation({ db, projectId });
+    if (override !== false)
+        await recordEmailDependencyChange({ db, projectId });
     return { success: true };
 }
 
-export async function updateConversationEmailUpdateOverrideInTransaction({
+export function conversationEmailUpdateFields({
+    enabledOverride, now, userId,
+}: {
+    enabledOverride: boolean | null;
+    now: Date;
+    userId: string;
+}) {
+    return {
+        conversationEmailUpdateEnabledOverride: enabledOverride,
+        conversationEmailUpdateOverrideUpdatedAt: now,
+        conversationEmailUpdateOverrideUpdatedByUserId: userId,
+    };
+}
+
+export async function prepareConversationEmailUpdateOverride({
     db,
     userId,
     conversationSlugId,
     enabledOverride,
-    now,
 }: {
     db: PostgresTransaction;
     userId: string;
     conversationSlugId: string;
     enabledOverride: boolean | null;
-    now: Date;
 }): Promise<ConversationEmailUpdateOverrideUpdateResult> {
     // Match published settings and moves: the project is always locked first.
     const projects = await db
@@ -4593,16 +4617,8 @@ export async function updateConversationEmailUpdateOverrideInTransaction({
     if (await hasActiveDelivery({ db, projectId: row.project_id })) {
         return { success: false, reason: "active_delivery_conflict" };
     }
-    if (enabledOverride && !row.override_enabled)
-        await recordEmailOverrideActivation({ db, projectId: row.project_id });
-    await db
-        .update(conversationTable)
-        .set({
-            conversationEmailUpdateEnabledOverride: enabledOverride,
-            conversationEmailUpdateOverrideUpdatedAt: now,
-            conversationEmailUpdateOverrideUpdatedByUserId: userId,
-        })
-        .where(eq(conversationTable.id, row.conversation_id));
+    if (enabledOverride !== false && enabledOverride !== row.override_enabled)
+        await recordEmailDependencyChange({ db, projectId: row.project_id });
     return {
         success: true,
         row: { ...row, override_enabled: enabledOverride },
@@ -6396,6 +6412,7 @@ export function createConversationEmailUpdateService({
                                 "Accepted delivery insert returned no row",
                             );
                         }
+                        await recordEmailDependencyChange({ db: tx, projectId: attempt.project_id });
                         const insertedOwners = await tx
                             .insert(conversationEmailUpdateRecipientTable)
                             .values(
@@ -7006,15 +7023,8 @@ export function createConversationEmailUpdateService({
                             reason: "active_delivery_conflict",
                         };
                     }
-                    await tx
-                        .update(projectTable)
-                        .set({
-                            conversationEmailUpdateDefaultEnabled:
-                                request.defaultEnabled,
-                            conversationEmailUpdateDefaultUpdatedAt: now,
-                            conversationEmailUpdateDefaultUpdatedByUserId:
-                                userId,
-                        })
+                    await tx.update(projectTable)
+                        .set(projectEmailUpdateFields({enabled: request.defaultEnabled, now, userId}))
                         .where(eq(projectTable.id, row.project_id));
                     return {
                         success: true,
@@ -7030,7 +7040,7 @@ export function createConversationEmailUpdateService({
                     };
                 } else {
                     const result =
-                        await updateConversationEmailUpdateOverrideInTransaction(
+                        await prepareConversationEmailUpdateOverride(
                             {
                                 db: tx,
                                 userId,
@@ -7039,12 +7049,16 @@ export function createConversationEmailUpdateService({
                                     request.setting === "inherit"
                                         ? null
                                         : request.setting === "enabled",
-                                now,
                             },
                         );
                     if (!result.success) {
                         return result;
                     }
+                    await tx.update(conversationTable)
+                        .set(conversationEmailUpdateFields({
+                            enabledOverride: result.row.override_enabled, userId, now,
+                        }))
+                        .where(eq(conversationTable.id, result.row.conversation_id));
                     return mapConfiguration({
                         row: result.row,
                         canConfigure: true,

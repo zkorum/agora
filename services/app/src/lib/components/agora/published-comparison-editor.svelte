@@ -53,6 +53,7 @@
   );
   const busy = $derived(visit.publishedBusy);
   const disabled = $derived(stale || busy);
+  const wordingLocked = $derived(setup.isClosed || !setup.canManageSeedItems);
   const atLimit = $derived(
     items.length >= 2 * MAX_SEED_OPINIONS_PER_SUBMISSION,
   );
@@ -105,6 +106,7 @@
     row?: AuthoringContent["statements"][number];
   }) {
     if (disabled || !setup.canManageSeedItems) return;
+    if (action === "wording" && setup.isClosed) return;
     if (trigger instanceof HTMLElement) opener = trigger;
     const prior = row && staged.get(row.id);
     const original = prior ? prior.original : row && saved.get(row.id)?.content;
@@ -125,7 +127,8 @@
     if (!edit || busy || !setup.canManageSeedItems) return false;
     const { original } = edit;
     const id = edit.id ?? generateRandomSlugId(6);
-    if (mine !== undefined && saved.get(id)?.wordingRanked) return false;
+    if (mine !== undefined && (setup.isClosed || saved.get(id)?.wordingRanked))
+      return false;
     const previous = staged.get(id);
     const next = { id, original, mine };
     if (mine === original) items = items.filter((row) => row.id !== id);
@@ -167,6 +170,9 @@
       }
     }
   />
+  {#if setup.isClosed}
+    <p role="status">{m.authoring_closed_content()}</p>
+  {/if}
   <ol
     class="
       grid gap-3
@@ -181,7 +187,7 @@
       <li>
         <PublishedSeedRow
           {busy}
-          editDisabled={blocked || ranked}
+          editDisabled={blocked || wordingLocked || ranked}
           removeDisabled={blocked}
           reason={ranked ? m.published_comparison_wording_ranked() : undefined}
           confirmRemoval
@@ -225,7 +231,7 @@
       class="justify-self-start"
       variant="quiet"
       size="control"
-      disabled={disabled || atLimit}
+      disabled={disabled || wordingLocked || atLimit}
       aria-haspopup="dialog"
       onclick={(event: MouseEvent) => {
         show({ action: "wording", trigger: event.currentTarget });
@@ -240,7 +246,7 @@
     initialId={edit.id}
     initialValue={edit.content}
     prioritizing
-    readOnly={!setup.canManageSeedItems ||
+    readOnly={wordingLocked ||
       (!!edit.id && saved.get(edit.id)?.wordingRanked === true)}
     pending={busy}
     canAdd={!atLimit}

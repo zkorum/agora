@@ -44,6 +44,7 @@ const publishedSetup = {
 function participation(isIndexed: boolean) {
   return {
     defaults: {
+      preModerationEnabled: false,
       directoryVisibility: "listed",
       language: {
         additionalLanguageCodes: [],
@@ -335,9 +336,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   const resultsPath = "/api/v1/conversation/participant/qv/results";
   expect(reports).toEqual([resultsPath]);
   await retry.click();
-  await expect(
-    practice.getByText(messages.comparison_report_waiting_for_close),
-  ).toBeVisible();
+  await expect(practice.getByText(messages.qv_analysis_open)).toBeVisible();
   expect(reports).toEqual([resultsPath, resultsPath]);
   expect(originalFrame?.isDetached()).toBe(false);
   const refresh = () =>

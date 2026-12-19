@@ -312,11 +312,11 @@ describe("project conversation drafts", () => {
             kind: "planned", sourceType: "gathering", sourceDraftSlugId: source.draftSlugId,
             sourceTitle: "Source", unavailable: false,
         });
-        const publishTarget = () => post({ action: "mapping/publish", userId: colleague, payload: target });
+        const publishTarget = (expectedRevision = 0) => post({ action: "mapping/publish", userId: colleague, payload: {...target, expectedRevision} });
         expect((await publishTarget()).statusCode).toBe(409);
 
         const publishedSource = Dto.publishConversationDraftResponse.parse((await post({
-            action: "gathering/publish", userId, payload: source,
+            action: "gathering/publish", userId, payload: {...source, expectedRevision: 0},
         })).json());
         if (!publishedSource.success) throw new Error("Source publication failed");
         expect(await followUpSource()).toEqual({
@@ -337,7 +337,72 @@ describe("project conversation drafts", () => {
                 } },
             },
         })).statusCode).toBe(200);
-        expect(Dto.publishConversationDraftResponse.parse((await publishTarget()).json()).success).toBe(true);
+        expect(Dto.publishConversationDraftResponse.parse((await publishTarget(revision + 1)).json()).success).toBe(true);
+    });
+
+    it("checks inherited partial email reach on bookmark publication without invalidating the draft", async () => {
+        const { userId, projectSlugId, projectId } = await project();
+        await db.insert(schema.projectContactTable).values({projectId, email: "public@example.org"});
+        await db.update(schema.projectTable)
+            .set({ conversationEmailUpdateDefaultEnabled: true, participationMode: "guest" })
+            .where(eq(schema.projectTable.id, projectId));
+        const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
+        await post({action: "mapping/create", userId, payload: {
+            ...bookmark, projectSlugId, conversationTitle: "New activity",
+        }});
+        const publish = (expectedRevision: number) =>
+            post({action: "mapping/publish", userId, payload: {...bookmark, expectedRevision}});
+        expect((await publish(0)).json()).toMatchObject({
+            success: false, failure: {target: "draft", fields: ["conversationEmailUpdateEnabledOverride"]},
+        });
+        const saved = await post({ action: "settings/save", userId, payload: {
+            ...bookmark, saveId: randomUUID(), expectedRevision: 0,
+            settings: {participation: {
+                participationModeSettingsSource: "conversation_override", participationMode: "email_verification",
+            }},
+        }});
+        expect(saved.statusCode, saved.body).toBe(200);
+        expect((await publish(1)).json()).toMatchObject({success: true});
+    });
+
+    it("lets an editor replace a lost amendment source with a standalone response format", async () => {
+        const { userId, projectSlugId } = await project();
+        const source = { draftSlugId: randomBytes(5).toString("base64url") };
+        const target = { draftSlugId: randomBytes(5).toString("base64url") };
+        const field = { fieldId: randomUUID(), label: "Idea", required: true, characterLimit: 80 };
+        await post({
+            action: "gathering/create", userId,
+            payload: { ...source, projectSlugId, conversationTitle: "Ideas", responseFormat: [field] },
+        });
+        const published = Dto.publishConversationDraftResponse.parse((await post({
+            action: "gathering/publish", userId, payload: { ...source, expectedRevision: 0 },
+        })).json());
+        if (!published.success) throw new Error("Source publication failed");
+        const created = await post({
+            action: "linked/create", userId, payload: {
+                projectSlugId, ...target, conversationTitle: "Review", method: "gathering",
+                source: { kind: "published", selection: {
+                    sourceType: "gathering", sourceConversationSlugId: published.conversationSlugId,
+                    closeSourceOnPublish: false,
+                } },
+            },
+        });
+        expect(created.statusCode, created.body).toBe(200);
+        await db.update(schema.conversationTable).set({ currentContentId: null })
+            .where(eq(schema.conversationTable.slugId, published.conversationSlugId));
+        const resolve = async () => (await post({action: "gathering/resolve", userId, payload: target})).json();
+        const broken = await resolve();
+        expect(broken).toMatchObject({kind: "draft", draft: {change: {responseFormat: []}}});
+        expect(broken).not.toHaveProperty("amendmentSource");
+        const standaloneFormat = [{ ...field, fieldId: randomUUID(), label: "Replacement" }];
+        const unlink = await post({ action: "linked/save", userId, payload: {
+            ...target, expectedRevision: broken.draft.revision,
+            change: {kind: "selection", selection: null, standaloneFormat},
+        }});
+        expect(unlink.statusCode, unlink.body).toBe(200);
+        expect(await resolve()).toMatchObject({ draft: {change: {
+            responseFormat: standaloneFormat, communityResultsVisibility: "while_closed",
+        }}});
     });
 
     it("commits the Gathering response format and seeds together without replacing other fields", async () => {
@@ -669,7 +734,7 @@ describe("project conversation drafts", () => {
             expect(clearDescription.statusCode).toBe(200);
             const afterClear = await resolve(userId);
             if (afterClear.kind !== "draft") throw new Error("Missing comparison draft");
-            expect(afterClear.draft.change).toEqual(withoutDescription);
+            expect(afterClear.draft.change).toEqual({...withoutDescription, communityResultsVisibility: "everyone"});
             const [legacyBookmark] = await db
                 .select({ draftId: schema.conversationDraftTable.id })
                 .from(schema.conversationDraftTable)
@@ -717,7 +782,7 @@ describe("project conversation drafts", () => {
             const publish = await post({
                 action: "comparisons/publish",
                 userId,
-                payload: { draftSlugId },
+                payload: { draftSlugId, expectedRevision: 2 },
             });
             expect(publish.statusCode).toBe(200);
             const outcome = Dto.publishConversationDraftResponse.parse(publish.json());
@@ -4080,6 +4145,11 @@ describe("project conversation drafts", () => {
         const batch = {
             kind: "batch",
             conversationTitle: "Community",
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            aiLabelingEnabled: false,
+            preferredOpinionGroupCount: 3,
+            communityResultsVisibility: "facilitators_only",
             conversationBody:
                 '<p onclick="ignore()"> Local <strong>priorities</strong> </p><script>ignore()</script>',
             seeds,
@@ -4147,6 +4217,11 @@ describe("project conversation drafts", () => {
             revision: 1,
             conversationTitle: "Community",
             conversationBody: "<p>Local <strong>priorities</strong></p>",
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            communityResultsVisibility: "facilitators_only",
+            aiLabelingEnabled: false,
+            preferredOpinionGroupCount: 3,
             preModerationEnabledOverride: true,
             seedOpinions: [first, second],
         };
@@ -4300,6 +4375,11 @@ describe("project conversation drafts", () => {
             projectSlugId,
             ...bookmark,
             revision: 9,
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            communityResultsVisibility: "everyone",
+            aiLabelingEnabled: true,
+            preferredOpinionGroupCount: null,
             conversationTitle: initial.conversationTitle,
             conversationBody: initial.conversationBody,
             seedOpinions: [{ ...first, content: "<p>Edited</p>" }, second],
@@ -4471,7 +4551,7 @@ describe("project conversation drafts", () => {
         ).toEqual({ drafts: [] });
     });
 
-    it("includes a save that commits after publishing starts but before it claims the draft", async () => {
+    it("requires another review if a save commits before publishing claims the draft", async () => {
         const { userId, projectId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
         const draftSlugId = randomBytes(5).toString("base64url");
@@ -4496,7 +4576,11 @@ describe("project conversation drafts", () => {
                 return await conversationWrite.create(input);
             },
         });
-        const published = await service.publish({ request: bookmark, userId, displayLanguage: "en" });
+        const publish = (expectedRevision: number) => service.publish({
+            request: { ...bookmark, expectedRevision }, userId, displayLanguage: "en",
+        });
+        await expect(publish(1)).rejects.toMatchObject({statusCode: 409});
+        const published = await publish(2);
         expect(published.success).toBe(true);
         expect(preparations).toBe(2);
         const opinions = await db.select({ content: schema.opinionContentTable.content })
@@ -4590,7 +4674,7 @@ describe("project conversation drafts", () => {
             post({
                 action: "mapping/publish",
                 userId: collaborator,
-                payload: { draftSlugId },
+                payload: { draftSlugId, expectedRevision: updated.revision },
             });
         expect((await post({
             ...publishRequest,
@@ -4691,6 +4775,7 @@ describe("project conversation drafts", () => {
         if (!owner) throw Error("Missing publication owner");
         const publish = {
             draftSlugId,
+            expectedRevision: initial.draft.revision,
             organizationSlugId: owner.organizationSlugId,
         };
         expect((await qv("publish", publish)).json()).toMatchObject({ success: false });
@@ -4724,6 +4809,8 @@ describe("project conversation drafts", () => {
         if (configured.kind !== "draft") throw Error("Missing QV draft");
         expect(configured.draft.change).toEqual(saved.change);
         expect(configured.participationMode).toBe("email_verification");
+        expect((await qv("publish", publish)).statusCode).toBe(409);
+        publish.expectedRevision = configured.draft.revision;
         const publications = await Promise.all([
             qv("publish", publish),
             qv("publish", publish),

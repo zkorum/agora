@@ -21,6 +21,10 @@ import { prioritizingDraftItems } from "#lib/api/prioritizing-draft-items.js";
 import { saveQvDraft } from "#lib/api/qv-draft.js";
 import * as m from "#lib/paraglide/messages.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
+import {
+  draftMethod,
+  qvDraftVisibility,
+} from "$logic/agora/draft-edit-review.js";
 import { combineDraftReviews } from "$logic/agora/draft-save-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
 import type { PrioritizingDraftRequest } from "$state/agora/draft-save.js";
@@ -107,18 +111,23 @@ export function createPrioritizingDraftSave({
     const setup = edit
       ? reviewPrioritizingEdit({ edit, current })
       : { kind: "satisfied" as const };
-    const method =
-      setup.kind === "ready" ? setup.changes.switchTo : edit?.patch.method;
-    const qv = method
-      ? method === "qv"
-      : "allowOpposition" in current.draft.change;
-    // Approval only applies to comparison submissions. Keep the staged choice
-    // while toggling methods, but never submit it on the QV branch.
+    // Only an explicit switch can drop approval. If a peer changed the
+    // method, keep the missing override visible to the conflict review.
+    const choosingComparison =
+      (edit?.patch.method !== undefined &&
+        edit.patch.method !== "qv" &&
+        edit.patch.method !== draftMethod(edit.original.change)) ||
+      (setup.kind === "conflict" &&
+        setup.conflicts.some(
+          (conflict) => conflict.field === "comparisonMethod",
+        ));
     return combineDraftReviews<Change, Settings>({
       setup,
       settings: reviewStagedSettings({
-        kept: qv ? qvSettings(kept) : kept,
-        current: prioritizingSettingsBaseline(current),
+        kept: edit?.patch.method === "qv" ? qvSettings(kept) : kept,
+        current: choosingComparison
+          ? prioritizingSettingsBaseline(current)
+          : current,
       }),
     });
   }
@@ -310,7 +319,16 @@ export function createPrioritizingDraftSave({
             ) {
               await saveQvDraft({
                 ...input,
-                body: { ...body, change: { ...patch, switchTo } },
+                body: {
+                  ...body,
+                  change: {
+                    ...patch,
+                    switchTo,
+                    communityResultsVisibility:
+                      patch.communityResultsVisibility &&
+                      qvDraftVisibility(patch.communityResultsVisibility),
+                  },
+                },
               });
             } else {
               await saveComparisonDraft({

@@ -85160,6 +85160,41 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "standaloneFormat": {
+                                                        "minItems": 1,
+                                                        "maxItems": 6,
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "fieldId": {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                },
+                                                                "label": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 200
+                                                                },
+                                                                "required": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "characterLimit": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1,
+                                                                    "maximum": 5000
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "fieldId",
+                                                                "label",
+                                                                "required",
+                                                                "characterLimit"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
                                                     }
                                                 },
                                                 "required": [
@@ -85527,6 +85562,13 @@
                                                         "change": {
                                                             "type": "object",
                                                             "properties": {
+                                                                "communityResultsVisibility": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "while_closed",
+                                                                        "facilitators_only"
+                                                                    ]
+                                                                },
                                                                 "conversationTitle": {
                                                                     "type": "string",
                                                                     "maxLength": 150
@@ -85546,6 +85588,7 @@
                                                                 }
                                                             },
                                                             "required": [
+                                                                "communityResultsVisibility",
                                                                 "conversationTitle",
                                                                 "allowOpposition",
                                                                 "seedItems"
@@ -85583,6 +85626,9 @@
                                                 "defaults": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "preModerationEnabled": {
+                                                            "type": "boolean"
+                                                        },
                                                         "directoryVisibility": {
                                                             "type": "string",
                                                             "enum": [
@@ -85636,6 +85682,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "preModerationEnabled",
                                                         "directoryVisibility",
                                                         "language",
                                                         "emailUpdatesEnabled",
@@ -86318,13 +86365,19 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
+                                    "expectedRevision": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                    },
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                     }
                                 },
                                 "required": [
-                                    "draftSlugId"
+                                    "draftSlugId",
+                                    "expectedRevision"
                                 ],
                                 "additionalProperties": false
                             }
@@ -87529,6 +87582,13 @@
                                     "change": {
                                         "type": "object",
                                         "properties": {
+                                            "communityResultsVisibility": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "while_closed",
+                                                    "facilitators_only"
+                                                ]
+                                            },
                                             "conversationTitle": {
                                                 "type": "string",
                                                 "minLength": 1,
@@ -87653,6 +87713,13 @@
                                         "change": {
                                             "type": "object",
                                             "properties": {
+                                                "communityResultsVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "while_closed",
+                                                        "facilitators_only"
+                                                    ]
+                                                },
                                                 "conversationTitle": {
                                                     "type": "string",
                                                     "maxLength": 150
@@ -87672,6 +87739,7 @@
                                                 }
                                             },
                                             "required": [
+                                                "communityResultsVisibility",
                                                 "conversationTitle",
                                                 "allowOpposition",
                                                 "seedItems"
@@ -87817,6 +87885,14 @@
                                                         "change": {
                                                             "type": "object",
                                                             "properties": {
+                                                                "communityResultsVisibility": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "everyone",
+                                                                        "while_closed",
+                                                                        "facilitators_only"
+                                                                    ]
+                                                                },
                                                                 "preModerationEnabledOverride": {
                                                                     "nullable": true,
                                                                     "type": "boolean"
@@ -87848,6 +87924,7 @@
                                                                 }
                                                             },
                                                             "required": [
+                                                                "communityResultsVisibility",
                                                                 "conversationTitle",
                                                                 "seedItems",
                                                                 "allowParticipantStatements"
@@ -87876,6 +87953,9 @@
                                                 "defaults": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "preModerationEnabled": {
+                                                            "type": "boolean"
+                                                        },
                                                         "directoryVisibility": {
                                                             "type": "string",
                                                             "enum": [
@@ -87929,6 +88009,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "preModerationEnabled",
                                                         "directoryVisibility",
                                                         "language",
                                                         "emailUpdatesEnabled",
@@ -88620,13 +88701,19 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
+                                    "expectedRevision": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                    },
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                     }
                                 },
                                 "required": [
-                                    "draftSlugId"
+                                    "draftSlugId",
+                                    "expectedRevision"
                                 ],
                                 "additionalProperties": false
                             }
@@ -89119,6 +89206,14 @@
                                     "change": {
                                         "type": "object",
                                         "properties": {
+                                            "communityResultsVisibility": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "everyone",
+                                                    "while_closed",
+                                                    "facilitators_only"
+                                                ]
+                                            },
                                             "preModerationEnabledOverride": {
                                                 "nullable": true,
                                                 "type": "boolean"
@@ -89255,6 +89350,14 @@
                                         "change": {
                                             "type": "object",
                                             "properties": {
+                                                "communityResultsVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "everyone",
+                                                        "while_closed",
+                                                        "facilitators_only"
+                                                    ]
+                                                },
                                                 "preModerationEnabledOverride": {
                                                     "nullable": true,
                                                     "type": "boolean"
@@ -89286,6 +89389,7 @@
                                                 }
                                             },
                                             "required": [
+                                                "communityResultsVisibility",
                                                 "conversationTitle",
                                                 "seedItems",
                                                 "allowParticipantStatements"
@@ -89691,6 +89795,9 @@
                                                 "defaults": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "preModerationEnabled": {
+                                                            "type": "boolean"
+                                                        },
                                                         "directoryVisibility": {
                                                             "type": "string",
                                                             "enum": [
@@ -89744,6 +89851,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "preModerationEnabled",
                                                         "directoryVisibility",
                                                         "language",
                                                         "emailUpdatesEnabled",
@@ -90039,6 +90147,11 @@
                                                 "amendmentSource": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "eligibleResponseCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
                                                         "conversationSlugId": {
                                                             "type": "string",
                                                             "maxLength": 10
@@ -90055,6 +90168,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "eligibleResponseCount",
                                                         "conversationSlugId",
                                                         "title",
                                                         "responseVisibility"
@@ -91374,13 +91488,19 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
+                                    "expectedRevision": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                    },
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                     }
                                 },
                                 "required": [
-                                    "draftSlugId"
+                                    "draftSlugId",
+                                    "expectedRevision"
                                 ],
                                 "additionalProperties": false
                             }
@@ -91731,6 +91851,33 @@
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
+                                                        "votingPresentation": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "list",
+                                                                "one_at_a_time"
+                                                            ]
+                                                        },
+                                                        "allowParticipantStatements": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "aiLabelingEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "preferredOpinionGroupCount": {
+                                                            "nullable": true,
+                                                            "type": "integer",
+                                                            "minimum": 2,
+                                                            "maximum": 6
+                                                        },
+                                                        "communityResultsVisibility": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "everyone",
+                                                                "while_closed",
+                                                                "facilitators_only"
+                                                            ]
+                                                        },
                                                         "preModerationEnabledOverride": {
                                                             "nullable": true,
                                                             "type": "boolean"
@@ -91773,6 +91920,11 @@
                                                     },
                                                     "required": [
                                                         "draftSlugId",
+                                                        "votingPresentation",
+                                                        "allowParticipantStatements",
+                                                        "aiLabelingEnabled",
+                                                        "preferredOpinionGroupCount",
+                                                        "communityResultsVisibility",
                                                         "projectSlugId",
                                                         "revision",
                                                         "conversationTitle",
@@ -91792,6 +91944,9 @@
                                                 "defaults": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "preModerationEnabled": {
+                                                            "type": "boolean"
+                                                        },
                                                         "directoryVisibility": {
                                                             "type": "string",
                                                             "enum": [
@@ -91845,6 +92000,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "preModerationEnabled",
                                                         "directoryVisibility",
                                                         "language",
                                                         "emailUpdatesEnabled",
@@ -92623,13 +92779,19 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
+                                    "expectedRevision": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                    },
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                     }
                                 },
                                 "required": [
-                                    "draftSlugId"
+                                    "draftSlugId",
+                                    "expectedRevision"
                                 ],
                                 "additionalProperties": false
                             }
@@ -93202,6 +93364,33 @@
                                                             "batch"
                                                         ]
                                                     },
+                                                    "votingPresentation": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "list",
+                                                            "one_at_a_time"
+                                                        ]
+                                                    },
+                                                    "allowParticipantStatements": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "aiLabelingEnabled": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "preferredOpinionGroupCount": {
+                                                        "nullable": true,
+                                                        "type": "integer",
+                                                        "minimum": 2,
+                                                        "maximum": 6
+                                                    },
+                                                    "communityResultsVisibility": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "everyone",
+                                                            "while_closed",
+                                                            "facilitators_only"
+                                                        ]
+                                                    },
                                                     "conversationTitle": {
                                                         "type": "string",
                                                         "maxLength": 150
@@ -93295,6 +93484,33 @@
                                             "type": "string",
                                             "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
+                                        "votingPresentation": {
+                                            "type": "string",
+                                            "enum": [
+                                                "list",
+                                                "one_at_a_time"
+                                            ]
+                                        },
+                                        "allowParticipantStatements": {
+                                            "type": "boolean"
+                                        },
+                                        "aiLabelingEnabled": {
+                                            "type": "boolean"
+                                        },
+                                        "preferredOpinionGroupCount": {
+                                            "nullable": true,
+                                            "type": "integer",
+                                            "minimum": 2,
+                                            "maximum": 6
+                                        },
+                                        "communityResultsVisibility": {
+                                            "type": "string",
+                                            "enum": [
+                                                "everyone",
+                                                "while_closed",
+                                                "facilitators_only"
+                                            ]
+                                        },
                                         "preModerationEnabledOverride": {
                                             "nullable": true,
                                             "type": "boolean"
@@ -93337,6 +93553,11 @@
                                     },
                                     "required": [
                                         "draftSlugId",
+                                        "votingPresentation",
+                                        "allowParticipantStatements",
+                                        "aiLabelingEnabled",
+                                        "preferredOpinionGroupCount",
+                                        "communityResultsVisibility",
                                         "projectSlugId",
                                         "revision",
                                         "conversationTitle",
@@ -105918,6 +106139,12 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "includeSeedRemovalPermission": {
+                                        "type": "boolean",
+                                        "enum": [
+                                            true
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -107293,6 +107520,9 @@
                                                     "additionalProperties": false
                                                 },
                                                 "canAddSeedOpinions": {
+                                                    "type": "boolean"
+                                                },
+                                                "canRemoveSeedOpinions": {
                                                     "type": "boolean"
                                                 },
                                                 "externalSourceConfig": {
@@ -110052,6 +110282,9 @@
                                                 "defaults": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "preModerationEnabled": {
+                                                            "type": "boolean"
+                                                        },
                                                         "directoryVisibility": {
                                                             "type": "string",
                                                             "enum": [
@@ -110105,6 +110338,7 @@
                                                         }
                                                     },
                                                     "required": [
+                                                        "preModerationEnabled",
                                                         "directoryVisibility",
                                                         "language",
                                                         "emailUpdatesEnabled",
@@ -119665,6 +119899,12 @@
                                             "type": "string",
                                             "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
+                                        "canConfigureEmailUpdates": {
+                                            "type": "boolean"
+                                        },
+                                        "contactRemovalBlocked": {
+                                            "type": "boolean"
+                                        },
                                         "preModerationEnabled": {
                                             "type": "boolean"
                                         },
@@ -119974,6 +120214,8 @@
                                     },
                                     "required": [
                                         "projectSlugId",
+                                        "canConfigureEmailUpdates",
+                                        "contactRemovalBlocked",
                                         "preModerationEnabled",
                                         "projectTitle",
                                         "body",
@@ -120033,6 +120275,9 @@
                                     "defaults": {
                                         "type": "object",
                                         "properties": {
+                                            "emailUpdatesEnabled": {
+                                                "type": "boolean"
+                                            },
                                             "preModerationEnabled": {
                                                 "type": "boolean"
                                             },
@@ -120357,6 +120602,12 @@
                                             "type": "string",
                                             "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
+                                        "canConfigureEmailUpdates": {
+                                            "type": "boolean"
+                                        },
+                                        "contactRemovalBlocked": {
+                                            "type": "boolean"
+                                        },
                                         "preModerationEnabled": {
                                             "type": "boolean"
                                         },
@@ -120666,6 +120917,8 @@
                                     },
                                     "required": [
                                         "projectSlugId",
+                                        "canConfigureEmailUpdates",
+                                        "contactRemovalBlocked",
                                         "preModerationEnabled",
                                         "projectTitle",
                                         "body",
@@ -120699,6 +120952,9 @@
                                     "projectSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
+                                    },
+                                    "emailUpdatesEnabled": {
+                                        "type": "boolean"
                                     },
                                     "preModerationEnabled": {
                                         "type": "boolean"
@@ -120785,6 +121041,12 @@
                                                         "projectSlugId": {
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                        },
+                                                        "canConfigureEmailUpdates": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "contactRemovalBlocked": {
+                                                            "type": "boolean"
                                                         },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
@@ -121095,6 +121357,8 @@
                                                     },
                                                     "required": [
                                                         "projectSlugId",
+                                                        "canConfigureEmailUpdates",
+                                                        "contactRemovalBlocked",
                                                         "preModerationEnabled",
                                                         "projectTitle",
                                                         "body",
@@ -122024,6 +122288,9 @@
                                         "defaults": {
                                             "type": "object",
                                             "properties": {
+                                                "preModerationEnabled": {
+                                                    "type": "boolean"
+                                                },
                                                 "directoryVisibility": {
                                                     "type": "string",
                                                     "enum": [
@@ -122077,6 +122344,7 @@
                                                 }
                                             },
                                             "required": [
+                                                "preModerationEnabled",
                                                 "directoryVisibility",
                                                 "language",
                                                 "emailUpdatesEnabled",
@@ -122597,6 +122865,9 @@
                                         "defaults": {
                                             "type": "object",
                                             "properties": {
+                                                "preModerationEnabled": {
+                                                    "type": "boolean"
+                                                },
                                                 "directoryVisibility": {
                                                     "type": "string",
                                                     "enum": [
@@ -122650,6 +122921,7 @@
                                                 }
                                             },
                                             "required": [
+                                                "preModerationEnabled",
                                                 "directoryVisibility",
                                                 "language",
                                                 "emailUpdatesEnabled",

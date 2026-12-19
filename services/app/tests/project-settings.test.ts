@@ -35,6 +35,8 @@ async function setupProject(page: Page) {
     editToken: initialToken,
     participationMode: "guest",
     emailUpdatesEnabled: false,
+    canConfigureEmailUpdates: true,
+    contactRemovalBlocked: false,
     languageSettings,
     surveyRevision: 0,
     surveyQuestionSlugIds: {},
@@ -390,6 +392,45 @@ test("Discard resets the survey and project defaults together across settings vi
   expect(writes).toEqual([]);
 });
 
+test("a protected contact without email can be kept during a title change but not removed", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const websiteUrl = "https://example.org/garden";
+  update({ contact: { websiteUrl }, contactRemovalBlocked: true });
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: update({ projectTitle: "Garden plans", editToken: "1".repeat(64) }),
+    });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const website = page.getByRole("textbox", {
+    name: messages.project_create_contact_website,
+  });
+  const email = page.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await website.clear();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await website.fill(websiteUrl);
+  await expect(email).not.toHaveAttribute("required");
+  await page
+    .getByRole("textbox", { name: messages.project_create_name, exact: true })
+    .fill("Garden plans");
+  await stageSettings(page);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: initialToken,
+      content: { projectTitle: "Garden plans", body: "" },
+    },
+  ]);
+});
+
 test("email updates require a public contact even if the contact has no name", async ({
   page,
 }) => {
@@ -412,6 +453,78 @@ test("email updates require a public contact even if the contact has no name", a
   await expect(email).toBeFocused();
   await expect(email).toHaveValue("");
   await expect(email).toHaveAttribute("aria-invalid", "true");
+});
+
+test("turning off email updates allows a mode change but a new contact restriction keeps the draft", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  update({
+    contact: { email: "garden@example.org" },
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  });
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: update({
+        editToken: "2".repeat(64),
+        participationMode: "guest",
+        emailUpdatesEnabled: false,
+        contact: { email: "new@example.org" },
+      }),
+    });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("combobox", { name: messages.project_create_authentication })
+    .click();
+  await page
+    .getByRole("option", { name: messages.project_create_guest, exact: true })
+    .click();
+  const updates = dialog.getByRole("combobox", {
+    name: messages.project_create_email_updates,
+  });
+  await expect(updates).toHaveAttribute("aria-invalid", "true");
+  await updates.click();
+  await page
+    .getByRole("option", { name: messages.project_create_email_off })
+    .click();
+  const email = dialog.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await email.clear();
+  await stageSettings(page);
+  update({ contactRemovalBlocked: true });
+  await projectSave(page).click();
+  await expect(
+    page.getByText(messages.project_contact_removal_blocked),
+  ).toBeVisible();
+  expect(writes).toEqual([]);
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  await expect(updates).toContainText(messages.project_create_email_off);
+  await expect(email).toHaveValue("");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await email.fill("new@example.org");
+  await stageSettings(page);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: initialToken,
+      contact: { email: "new@example.org" },
+      defaults: {
+        participationMode: "guest",
+        emailUpdatesEnabled: false,
+        languageSettings,
+      },
+    },
+  ]);
 });
 
 test("settings preserve unrelated changes and recheck a choice if the save loses a race", async ({

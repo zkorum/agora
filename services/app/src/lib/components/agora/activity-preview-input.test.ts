@@ -4,6 +4,7 @@ import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
 import { activityPreviewInput } from "./activity-preview-input.js";
+import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
 import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
 import {
   type PreviewAnalysisInput,
@@ -56,6 +57,52 @@ const gathering = {
   closed: false,
   dir: "ltr",
 } satisfies Parameters<typeof activityPreviewInput>[0];
+
+test("Mapping practice uses staged participation and result settings instead of saved preview defaults", () => {
+  const input = mappingDraftPreviewInput({
+    draft: {
+      kind: "draft",
+      revision: 1,
+      conversationTitle: "Park",
+      seedOpinions: [],
+      linkedSeedOpinions: ["A linked statement"],
+      votingPresentation: "list",
+      allowParticipantStatements: true,
+      participationMode: "guest",
+      emailUpdatesEnabled: false,
+      project: {
+        title: "Garden",
+        preModerationEnabled: false,
+        emailUpdatesEnabled: false,
+        attributions: [],
+      },
+    },
+    setup: {
+      draftSlugId: "map_001",
+      projectSlugId: "mEiwYH9",
+      revision: 1,
+      conversationTitle: "Park",
+      seedOpinions: [],
+      votingPresentation: "one_at_a_time",
+      allowParticipantStatements: false,
+      aiLabelingEnabled: false,
+      preferredOpinionGroupCount: 4,
+      communityResultsVisibility: "facilitators_only",
+    },
+    savedPreModerationOverride: undefined,
+    dir: "ltr",
+  });
+  expect(input.activity).toMatchObject({
+    participation: {
+      kind: "polis",
+      votingPresentation: "one_at_a_time",
+      allowNewOpinions: false,
+    },
+    statements: [{ content: "A linked statement" }],
+    preferredOpinionGroupCount: 4,
+    restriction: "facilitators_only",
+  });
+});
 
 test.each([
   { id: "source", responseVisibility: "facilitators", visible: false },

@@ -1,6 +1,8 @@
 import { replaceEqualDeep } from "@tanstack/svelte-query";
 
 import type { ParticipationSettings } from "#lib/api/published-mapping-setup.js";
+import * as m from "#lib/paraglide/messages.js";
+import { emailUpdateSettingsIssue } from "$logic/agora/draft-settings-review.js";
 
 type Preferences = ParticipationSettings["preferences"];
 export function preferenceChanges({
@@ -29,17 +31,28 @@ export function preferenceChanges({
   };
 }
 
-export function missingContact({
+export function conversationEmailIssue(
+  input: Parameters<typeof emailUpdateSettingsIssue>[0],
+) {
+  const issue = emailUpdateSettingsIssue(input);
+  if (issue === "email-verification")
+    return m.email_updates_require_verification();
+  if (issue === "contact") return m.conversation_settings_contact();
+}
+
+export function publishedEmailIssue({
+  current,
+  choice,
   changes,
-  defaults,
 }: {
+  current: ParticipationSettings;
+  choice: ParticipationSettings["choice"];
   changes: Partial<Preferences> | undefined;
-  defaults: ParticipationSettings["defaults"];
 }) {
-  const email = changes?.conversationEmailUpdateEnabledOverride;
-  return (
-    email !== undefined &&
-    (email ?? defaults.emailUpdatesEnabled) &&
-    !defaults.hasContactEmail
-  );
+  return conversationEmailIssue({
+    current: { ...current.preferences, participation: current.choice },
+    next: { ...current.preferences, ...changes, participation: choice },
+    defaults: current.defaults,
+    projectParticipationMode: current.projectParticipationMode,
+  });
 }
