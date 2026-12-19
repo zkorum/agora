@@ -16,6 +16,19 @@ use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
 
 For upgrades from V0118.2, drain exports and stop writers before migrating.
+
+[V0120.6](V0120.6__install_governance_and_retention_guards.sql) stops if an
+active organization lacks an active Admin or an active project lacks an active
+owner. Keep writers stopped, confirm access and ownership for each case,
+apply any necessary repairs manually, then rerun `pnpm db:migrate`.
+
+During the production upgrade, 62 organizations lacked an active Admin.
+Operators made two repairs with SQL outside Flyway before retrying V0120.6:
+
+- Granted two approved users the Admin role in each of 13 organizations.
+- Verified that 49 deleted users' personal workspaces were empty and unshared,
+  then soft-deleted each organization and its default project.
+
 [V0125.6](V0125.6__retire_empty_imported_workspaces.sql) soft-deletes empty
 personal workspaces created for imported participants by V0071.1. It stops
 for review if ownership or content differs from the generated defaults.
@@ -23,10 +36,13 @@ V0126 skips handles for these personal organizations, including retired ones.
 Imported authors, statements and votes are retained.
 [V0127](V0127__reconcile_project_addresses.sql) expects `project_public_slug`
 to be empty. If it contains reservations, reconcile them against the original
-project addresses before retrying. After Flyway, run
+project addresses before retrying.
+
+After Flyway, run the separate CLI backfill
 [`pnpm backfill:prioritization-item-content --apply`](../../src/cli/backfillPrioritizationItemContent.ts)
-against the same primary. Verify `ranking_item_content.content` has no nulls
-before starting the updated workers and API.
+against the same primary. The production run reported `count: 0` (no remaining
+nulls in `ranking_item_content.content`). Verify this result before starting
+the updated workers and API.
 
 V0133.1 seeds a missing `bedrock` row in `ai_budget_policy` with limits of USD 2
 per operation, USD 5 per user over a rolling 30 days and USD 100 per UTC
