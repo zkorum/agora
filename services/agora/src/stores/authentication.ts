@@ -26,11 +26,7 @@ export const useAuthenticationStore = defineStore("authentication", () => {
   const isRegistered = computed(() => _loginStatus.value.isRegistered);
   const isKnown = computed(() => _loginStatus.value.isKnown);
   const isGuest = computed(() => !isRegistered.value && isKnown.value); // there is no such thing as "logged-in" for guests
-  const isLoggedIn = computed(
-    () =>
-      // note that backend already enforces that loggedIn users must be registered
-      isRegistered.value && _loginStatus.value.isLoggedIn
-  );
+  const isLoggedIn = computed(() => _loginStatus.value.isLoggedIn);
   const isGuestOrLoggedIn = computed(() => {
     return isGuest.value || isLoggedIn.value;
   });
@@ -80,28 +76,32 @@ export const useAuthenticationStore = defineStore("authentication", () => {
         isRegistered: false,
         credentials: nullCredentials,
       };
-    } else if (status.isKnown === true) {
-      _loginStatus.value = {
-        isKnown: true,
-        isLoggedIn: status.isLoggedIn ?? _loginStatus.value.isLoggedIn,
-        isRegistered: status.isLoggedIn
-          ? true
-          : (status.isRegistered ?? _loginStatus.value.isRegistered),
-        userId: status.userId,
-        credentials:
-          status.credentials ??
-          (oldLoginStatus.isKnown
-            ? oldLoginStatus.credentials
-            : nullCredentials),
-      };
-    } else if (oldLoginStatus.isKnown) {
-      _loginStatus.value = {
-        ...oldLoginStatus,
-        isLoggedIn: status.isLoggedIn ?? oldLoginStatus.isLoggedIn,
-        isRegistered: status.isLoggedIn
-          ? true
-          : (status.isRegistered ?? oldLoginStatus.isRegistered),
-      };
+    } else {
+      const device = status.isKnown ? status : oldLoginStatus;
+      if (device.isKnown) {
+        const previous =
+          oldLoginStatus.isKnown && oldLoginStatus.userId === device.userId
+            ? oldLoginStatus
+            : undefined;
+        const registered =
+          status.isLoggedIn || (status.isRegistered ?? previous?.isRegistered);
+        _loginStatus.value = registered
+          ? {
+              userId: device.userId,
+              isKnown: true,
+              isRegistered: true,
+              isLoggedIn: status.isLoggedIn ?? previous?.isLoggedIn ?? false,
+              credentials:
+                device.credentials ?? previous?.credentials ?? nullCredentials,
+            }
+          : {
+              userId: device.userId,
+              isKnown: true,
+              isRegistered: false,
+              isLoggedIn: false,
+              credentials: nullCredentials,
+            };
+      }
     }
     statusRevision.value += 1;
     return {

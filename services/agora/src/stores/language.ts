@@ -11,7 +11,10 @@ import type {
   SupportedSpokenLanguageCodes,
 } from "src/shared/languages";
 import { parseSupportedDisplayLanguageOrUndefined } from "src/shared/languages";
-import type { UpdateLanguagePreferencesRequest } from "src/shared/types/dto";
+import {
+  Dto,
+  type UpdateLanguagePreferencesRequest,
+} from "src/shared/types/dto";
 import type { LanguagePreferences } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { setApiDisplayLanguage } from "src/utils/api/client";
@@ -380,12 +383,14 @@ export const useLanguageStore = defineStore("language", () => {
       spokenLanguageRevision === revision;
 
     try {
-      spokenLanguages.value = newLanguages;
+      const languages =
+        Dto.updateLanguagePreferencesRequest.shape.spokenLanguages
+          .unwrap()
+          .parse(newLanguages);
+      spokenLanguages.value = languages;
 
       if (authStore.isGuestOrLoggedIn) {
-        await saveLanguagePreferences({
-          spokenLanguages: newLanguages,
-        });
+        await saveLanguagePreferences({ spokenLanguages: languages });
       }
 
       return isCurrent();
