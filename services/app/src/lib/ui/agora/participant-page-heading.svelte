@@ -59,7 +59,11 @@
             ms-auto flex max-w-full flex-wrap items-center justify-end gap-1
             empty:hidden
           `,
-          !badges && "@min-[37rem]:self-start",
+          !badges &&
+            `
+              @max-[37rem]:grow @max-[37rem]:justify-start
+              @min-[37rem]:self-start
+            `,
         ]}
       >
         {@render titleAction()}

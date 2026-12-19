@@ -5959,6 +5959,8 @@ export class Dto {
             z.strictObject({
                 access: z.enum(["managing", "moderating"]),
                 projectSlugId: projectSlugIdSchema,
+                // Match a public page without exposing its invitation ID there.
+                sourceVersion: z.uuid().optional(),
                 title: z.string(),
                 description: z.string().optional(),
                 translation: readingTranslation.optional(),

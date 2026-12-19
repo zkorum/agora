@@ -17070,6 +17070,7 @@ export interface ApiV1ProjectManagementListPost200Response {
 export interface ApiV1ProjectManagementListPost200ResponseProjectsInner {
     'access': ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum;
     'projectSlugId': string;
+    'sourceVersion'?: string;
     'title': string;
     'description'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;

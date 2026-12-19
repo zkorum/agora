@@ -2,14 +2,17 @@
   import { createQuery } from "@tanstack/svelte-query";
 
   import type { PostApiV1OrganizationProfileResponse } from "#lib/api/generated/types.gen.js";
-  import { organizationHandleAccess } from "#lib/api/organization-handle.js";
+  import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
+  import RoleViewLink from "$ui/agora/role-view-link.svelte";
   import Button from "$ui/shared/button.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
+  import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import AbuseMenu from "./abuse-menu.svelte";
-  import { profileHref } from "./organization-links.js";
+  import { membershipHref, profileHref } from "./organization-links.js";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
@@ -25,20 +28,30 @@
     onrefresh: () => Promise<unknown>;
   } = $props();
   const session = getProjectManagementSession();
-  const permission = createQuery(() =>
-    organizationHandleAccess({
+  const memberships = createQuery(() =>
+    organizationMembershipsQueryOptions({
       client: session.client,
+      locale: getDisplayLocale(),
       getUserId: () => session.userId,
       onSessionError: session.reportSessionError,
-      organizationSlugId: profile.organizationSlugId,
     }),
   );
-  const canEdit = $derived(
+  const membership = $derived(
     session.identityStatus === "ready" &&
       session.userId &&
-      permission.isSuccess &&
-      !permission.isFetching &&
-      permission.data?.organizationHandle === profile.organizationHandle,
+      memberships.isSuccess &&
+      !memberships.isFetching
+      ? memberships.data?.organizations.find(
+          (org) => org.organizationSlugId === profile.organizationSlugId,
+        )
+      : undefined,
+  );
+  const canEdit = $derived(
+    membership?.organizationHandle === profile.organizationHandle &&
+      organizationRoleHasCapability({
+        role: membership.role,
+        capability: "organization_manage_profile",
+      }),
   );
   const website = $derived(
     projectHttpsUrlSchema.safeParse(profile.websiteUrl).data,
@@ -48,7 +61,7 @@
   function refresh() {
     return Promise.all([
       onrefresh(),
-      permission.isEnabled && permission.refetch({ cancelRefetch: false }),
+      memberships.isEnabled && memberships.refetch({ cancelRefetch: false }),
     ]);
   }
 </script>
@@ -56,7 +69,8 @@
 <header
   class="
     grid min-w-0 grid-cols-1 justify-items-start gap-3 rounded-xl border
-    border-sky-lighter bg-sky-white p-5
+    border-sky-lighter bg-sky-white p-4
+    sm:p-5
     md:p-8
   "
 >
@@ -69,35 +83,67 @@
       onerror={() => (cover = undefined)}
     />
   {/if}
-  <div class="flex w-full flex-wrap items-start justify-between gap-2">
+  <div class="flex w-full items-start gap-1">
     <ParticipantCreditMark
       credit={{ name: profile.displayName, image: profile.imageUrl }}
       size="tile"
     />
-    <div class="flex max-w-full flex-wrap items-center gap-1">
-      <RefreshButton onrefresh={refresh} />
-      {#if canEdit}
-        <Button
-          href={profileHref(profile.organizationSlugId)}
-          aria-label={m.org_profile_edit()}
-          size="control"
-          variant="ghost"
-        >
-          <span class="icon-[lucide--pencil] size-4" aria-hidden="true"></span>
-          {m.org_public_edit()}
-        </Button>
+    <div
+      class="
+        flex min-w-0 flex-1 flex-wrap items-center justify-end
+        md:gap-1
+      "
+    >
+      {#if membership}
+        <RoleViewLink
+          href={membershipHref(membership.organizationSlugId)}
+          view={membership.role}
+        />
       {/if}
-      <AbuseMenu
-        target={{
-          kind: "organization",
-          organizationSlugId: profile.organizationSlugId,
-          organizationHandle: profile.organizationHandle,
-          field: "other",
-        }}
-        displayedText={[profile.displayName, profile.description, website].join(
-          "\n",
-        )}
-      />
+      <RefreshButton onrefresh={refresh} />
+      <div
+        class="
+          flex max-w-full items-center
+          md:gap-1
+        "
+      >
+        {#if canEdit}
+          <Button
+            href={profileHref(profile.organizationSlugId)}
+            aria-label={m.org_profile_edit()}
+            size="control"
+            variant="ghost"
+            class="
+              max-md:size-10 max-md:shrink-0
+              max-md:[&&]:px-0
+            "
+          >
+            <span
+              class="icon-[lucide--pencil] size-4 shrink-0"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="
+                wrap-anywhere whitespace-normal
+                max-md:hidden
+              ">{m.org_public_edit()}</span
+            >
+          </Button>
+        {/if}
+        <AbuseMenu
+          target={{
+            kind: "organization",
+            organizationSlugId: profile.organizationSlugId,
+            organizationHandle: profile.organizationHandle,
+            field: "other",
+          }}
+          displayedText={[
+            profile.displayName,
+            profile.description,
+            website,
+          ].join("\n")}
+        />
+      </div>
     </div>
   </div>
   <div class="grid max-w-full min-w-0 gap-1">

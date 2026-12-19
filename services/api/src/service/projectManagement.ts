@@ -7,6 +7,7 @@ import {
     organizationRoleHasCapability,
     organizationRolesWithCapability,
 } from "@/shared/organizationAccess.js";
+import { toUnionUndefined } from "@/shared/shared.js";
 import { readSpokenLanguages } from "./language.js";
 import { readProjectReadingSummaries } from "./projectReadingSummaries.js";
 import type { Dto } from "@/shared/types/dto.js";
@@ -133,6 +134,7 @@ export async function listProjectManagement({
                     id: projectTable.id,
                     canManage: projectManagementMembership({ db: tx, userId }),
                     projectSlugId: projectTable.slugId,
+                    sourceVersion: projectContentTable.publicId,
                     title: projectTable.title,
                     directoryVisibility: projectTable.directoryVisibility,
                     bannerPath: projectContentTable.bannerPath,
@@ -271,8 +273,8 @@ export async function listProjectManagement({
                     }
                     return {
                         access: project.canManage ? "managing" : "moderating",
-                        projectSlugId:
-                            project.projectSlugId,
+                        projectSlugId: project.projectSlugId,
+                        sourceVersion: toUnionUndefined(project.sourceVersion),
                         title: summary?.title ?? project.title,
                         description: summary?.description,
                         translation: project.canManage

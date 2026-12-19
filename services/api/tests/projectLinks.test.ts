@@ -1512,13 +1512,23 @@ describe("project and conversation links", () => {
                 (project) => project.projectSlugId === projectSlugId,
             );
         };
+        const page = await participantApi().inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/fetch",
+            payload: { projectAddress: `p_${projectSlugId}` },
+        });
+        const { sourceVersion } = Dto.fetchParticipantProjectResponse.parse(
+            page.json(),
+        ).project;
         expect(await listed(userId)).toMatchObject({
             access: "managing",
+            sourceVersion,
             conversationCount: 3,
             managementOrganizationSlugIds: [expect.any(String)],
         });
         expect(await listed(moderator)).toMatchObject({
             access: "moderating",
+            sourceVersion,
             conversationCount: 2,
             managementOrganizationSlugIds: [],
             moderationOrganizationSlugIds: [expect.any(String)],

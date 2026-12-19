@@ -31907,6 +31907,7 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
     projects: z.array(z.object({
         access: z.enum(['managing', 'moderating']),
         projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional(),
         title: z.string(),
         description: z.string().optional(),
         translation: z.object({

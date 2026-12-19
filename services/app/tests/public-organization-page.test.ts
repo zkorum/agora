@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import type {
   PostApiV1OrganizationDirectoryResponse,
+  PostApiV1OrganizationMembershipsListResponse,
   PostApiV1OrganizationProfileResponse,
+  PostApiV1ProjectManagementListResponse,
   PostApiV1ProjectParticipantPageFetchResponse,
 } from "#lib/api/generated/types.gen.js";
 
@@ -37,6 +39,11 @@ const riverCouncil = {
   organizationHandle: "river-council",
   displayName: "River Council",
   projectCount: 2,
+};
+const councilMembership = {
+  organizationSlugId: riverCouncil.organizationSlugId,
+  organizationHandle: riverCouncil.organizationHandle,
+  name: riverCouncil.displayName,
 };
 const councilProjects = [
   {
@@ -371,6 +378,7 @@ test("an old handle resolves to the current signed-out profile", async ({
   await expect(
     page.getByRole("link", { name: messages.org_profile_edit }),
   ).toHaveCount(0);
+  await expect(header.locator('a[href^="/organizations/"]')).toHaveCount(0);
   expect(organizationApi.requests[0]?.authorization).toBeUndefined();
 });
 
@@ -476,21 +484,20 @@ test("project searches keep the profile through failure and restore list view an
   ).toBeVisible();
 });
 
-test("only confirmed editors see the shortcut; a failed access check stays out of the public profile", async ({
+test("admins can open the admin view or edit directly; a failed membership check hides both links", async ({
   page,
   organizationApi,
 }) => {
   await provisionSignedInDevice(page);
   let checks = 0;
-  await page.route("**/api/v1/organization/handle/get", (route) => {
+  await page.route("**/api/v1/organization/memberships/list", (route) => {
     expectBearerToken(route.request());
-    expect(route.request().postDataJSON()).toEqual({
-      organizationSlugId: riverCouncil.organizationSlugId,
-    });
     checks++;
     return checks === 1
       ? route.fulfill({
-          json: { organizationHandle: riverCouncil.organizationHandle },
+          json: {
+            organizations: [{ ...councilMembership, role: "admin" }],
+          } satisfies PostApiV1OrganizationMembershipsListResponse,
         })
       : route.fulfill({ status: 503, json: {} });
   });
@@ -498,6 +505,13 @@ test("only confirmed editors see the shortcut; a failed access check stays out o
   await openInteractivePage({ page, path });
   const main = page.getByRole("main");
   const edit = main.getByRole("link", { name: messages.org_profile_edit });
+  const adminView = main.getByRole("link", {
+    name: messages.workspace_admin_view,
+  });
+  await expect(adminView).toHaveAttribute(
+    "href",
+    `/organizations/${riverCouncil.organizationSlugId}`,
+  );
   await expect(edit).toHaveAttribute(
     "href",
     `/organizations/${riverCouncil.organizationSlugId}/profile`,
@@ -506,6 +520,7 @@ test("only confirmed editors see the shortcut; a failed access check stays out o
   await page.reload();
   await expect.poll(() => checks).toBe(3);
   await expect(edit).toHaveCount(0);
+  await expect(adminView).toHaveCount(0);
   await expect(main.getByText(messages.authoring_action_failed)).toHaveCount(0);
   await expect(
     main.getByRole("button", { name: messages.auth_retry }),
@@ -516,6 +531,78 @@ test("only confirmed editors see the shortcut; a failed access check stays out o
   expect(
     organizationApi.requests.every(({ authorization }) => !authorization),
   ).toBe(true);
+});
+
+test("on mobile, Moderator view opens the right project even when titles match", async ({
+  page,
+  organizationApi,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await provisionSignedInDevice(page);
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    route.fulfill({
+      json: {
+        organizations: [{ ...councilMembership, role: "moderator" }],
+      } satisfies PostApiV1OrganizationMembershipsListResponse,
+    }),
+  );
+  const project = {
+    projectSlugId: "river01",
+    sourceVersion: councilProjects[0].sourceVersion,
+    title: "River restoration",
+    access: "moderating",
+    directoryVisibility: "listed",
+    managingOrganizationNames: [riverCouncil.displayName],
+    managementOrganizationSlugIds: [],
+    moderationOrganizationSlugIds: [riverCouncil.organizationSlugId],
+    conversationCount: 0,
+  } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({
+      json: {
+        projects: [
+          {
+            ...project,
+            projectSlugId: "other01",
+            sourceVersion: councilProjects[1].sourceVersion,
+          },
+          project,
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({
+      json: { access: project.access, title: project.title, conversations: [] },
+    }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/explore/organizations/river-council",
+  });
+  const main = page.getByRole("main");
+  const moderatorView = main.getByRole("link", {
+    name: messages.workspace_moderator_view,
+  });
+  await expect(moderatorView).toHaveAttribute(
+    "href",
+    `/organizations/${riverCouncil.organizationSlugId}`,
+  );
+  await expect(
+    main.getByRole("link", { name: messages.org_profile_edit }),
+  ).toHaveCount(0);
+  await main.getByRole("link", { name: "River restoration" }).click();
+  await expect(moderatorView).toHaveAttribute(
+    "href",
+    "/manage/project/river01",
+  );
+  await expect(moderatorView).toBeInViewport({ ratio: 1 });
+  await moderatorView.press("Enter");
+  await expect(page).toHaveURL("/manage/project/river01");
+  await expect(
+    main.getByText(messages.org_moderator, { exact: true }),
+  ).toBeVisible();
+  expect(organizationApi.requests[0]?.authorization).toBeUndefined();
 });
 
 test("Explore links organization search results to their public profile and back", async ({
@@ -580,6 +667,9 @@ test("public credits link to the organization and show the project contact below
   organizationApi,
 }) => {
   await openInteractivePage({ page, path: "/project/river-project" });
+  await expect(
+    page.locator('main header a[href^="/manage/project/"]'),
+  ).toHaveCount(0);
   await page
     .getByRole("button", { name: "Public credits: River Council" })
     .click();

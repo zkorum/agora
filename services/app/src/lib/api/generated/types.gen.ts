@@ -20070,6 +20070,7 @@ export type PostApiV1ProjectManagementListResponses = {
         projects: Array<{
             access: 'managing' | 'moderating';
             projectSlugId: string;
+            sourceVersion?: string;
             title: string;
             description?: string;
             translation?: {
