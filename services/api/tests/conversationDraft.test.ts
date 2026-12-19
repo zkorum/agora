@@ -38,7 +38,7 @@ import {
     setOrganizationMembershipRole,
 } from "../src/service/projectAccess.js";
 import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { createGatheringToPolisWorker } from "../src/gathering-to-polis-worker/worker.js";
 import { expireGenerationWork } from "../src/gathering-to-polis-worker/lease.js";
 import type { GatheringToPolisLogEvent } from "../src/shared-backend/logPrivacy.js";
@@ -88,7 +88,7 @@ describe("project conversation drafts", () => {
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: realtime,
-            voteBuffer: undefined,
+            voteBuffer: createVoteBufferMock(),
             assertComparisonGitHubAllowed: () => undefined,
             enqueueTranslationWork: () => Promise.resolve(),
         });
@@ -4804,12 +4804,7 @@ describe("project conversation drafts", () => {
         });
 
         const lifecycle = { db, conversationSlugId: outcome.conversationSlugId, valkey: undefined };
-        const voteBuffer: VoteBuffer = {
-            add: () => Promise.resolve(undefined),
-            hasBlockingVotes: () => Promise.resolve(false),
-            flush: () => Promise.resolve(),
-            shutdown: () => Promise.resolve(),
-        };
+        const voteBuffer = createVoteBufferMock();
         expect(await closeConversation({ ...lifecycle, voteBuffer })).toEqual({ success: true });
         expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
             kind: "rejected", reason: "closed",

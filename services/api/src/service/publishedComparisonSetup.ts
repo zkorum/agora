@@ -199,7 +199,6 @@ export async function applyPublishedComparisonChanges({
         conversationId,
         conversationType: "prioritizing",
         changes: edits,
-        voteBuffer: undefined,
         lockTargets: true,
     });
     if (!prepared.success) {

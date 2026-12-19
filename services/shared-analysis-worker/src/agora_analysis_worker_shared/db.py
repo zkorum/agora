@@ -112,10 +112,11 @@ from agora_analysis_worker_shared.retained_inputs import (
     LiveAnalysisResultInput,
     PreparedAnalysisBaseline,
     RetainedAnalysisInput,
+    load_closing_analysis_evidence,
     parse_retained_analysis_input,
     prepare_analysis_baseline,
     prepare_closing_analysis_input,
-    prepare_closing_analysis_result_input,
+    verified_closing_view_counters,
 )
 from agora_analysis_worker_shared.survey_aggregates import (
     SurveyAggregateGroupMembership,
@@ -1555,7 +1556,9 @@ def capture_closing_analysis_input(
         raise AnalysisWorkStatePersistenceError("Closing claim no longer matches its bound source")
     _ensure_owned_work_states_locked(session=session, claims=[claim])
     prepared = prepare_closing_analysis_input(
-        session=session,
+        evidence=load_closing_analysis_evidence(
+            session=session, source_view_snapshot_ids=[bound.original_view_snapshot_id]
+        ),
         conversation_id=claim.conversation_id,
         opinion_group_spec_id=claim.opinion_group_spec_id,
         source_view_snapshot_id=bound.original_view_snapshot_id,
@@ -1635,9 +1638,13 @@ def capture_closing_analysis_input(
             ]
             if links:
                 session.execute(sqlalchemy_insert(source), links)
-        baseline = session.get(AnalysisInputSnapshot, certificate.baseline_input_snapshot_id)
-        if baseline is not None and baseline.export_votes_revoked_at is not None:
-            snapshot.export_votes_revoked_at = baseline.export_votes_revoked_at
+        revoked_at = session.scalar(
+            select(AnalysisInputSnapshot.export_votes_revoked_at).where(
+                AnalysisInputSnapshot.id == certificate.baseline_input_snapshot_id
+            )
+        )
+        if revoked_at is not None:
+            snapshot.export_votes_revoked_at = revoked_at
     elif (
         existing.baseline_input_snapshot_id != certificate.baseline_input_snapshot_id
         or existing.conversation_id != certificate.conversation_id
@@ -2681,54 +2688,53 @@ def _prepare_analysis_view_counters(
     inputs_by_conversation_id: Mapping[int, AnalysisResultInput],
 ) -> dict[int, AnalysisViewCounters]:
     """Check source provenance under publication locks before writing any result."""
-    counters_by_conversation_id = _fetch_conversation_view_snapshot_counters_by_id(
-        session,
-        conversation_ids=[
-            claim.conversation_id
-            for claim in claims
-            if inputs_by_conversation_id[claim.conversation_id].kind == "live"
-        ],
-    )
+    live_ids: list[int] = []
+    closing: list[tuple[ClaimedWorkItem, ClosingAnalysisResultInput, int]] = []
     for claim in claims:
         source = inputs_by_conversation_id[claim.conversation_id]
-        stored = stored_input_snapshots_by_conversation_id[claim.conversation_id]
-        if claim.uses_closing_inputs:
-            bound = admission.closing_by_claim[claim.id]
-            binding = bound.generation
-            if source.kind != "closing":
+        capture_id = stored_input_snapshots_by_conversation_id[claim.conversation_id].id
+        if source.kind == "live":
+            if claim.uses_closing_inputs:
                 raise AnalysisWorkStatePersistenceError(
                     "Analysis input does not match the bound mode"
                 )
+            live_ids.append(claim.conversation_id)
+            continue
+
+        if claim.uses_closing_inputs:
+            bound = admission.closing_by_claim[claim.id]
             if bound.original_view_snapshot_id != source.source_view_snapshot_id:
                 raise AnalysisWorkStatePersistenceError(
                     "Closing source is not the bound checkpoint"
                 )
-            if binding.input_snapshot_id is None:
-                binding.input_snapshot_id = stored.id
-                session.flush()
-            elif binding.input_snapshot_id != stored.id:
+            if bound.generation.input_snapshot_id is None:
+                bound.generation.input_snapshot_id = capture_id
+            elif bound.generation.input_snapshot_id != capture_id:
                 raise AnalysisWorkStatePersistenceError(
                     "Analysis input differs from the pinned capture"
                 )
-        if isinstance(source, ClosingAnalysisResultInput):
-            prepared, counters = prepare_closing_analysis_result_input(
-                session=session,
-                conversation_id=claim.conversation_id,
-                opinion_group_spec_id=claim.opinion_group_spec_id,
-                source_view_snapshot_id=source.source_view_snapshot_id,
-                data_generation=claim.data_generation,
-            )
-            captured = session.get_one(
-                AnalysisInputSnapshot,
-                stored.id,
-            )
-            if (
-                prepared.numerical != source.numerical
-                or parse_retained_analysis_input(captured) != prepared.numerical
-            ):
-                raise ValueError("Closing result does not match its current certified projection")
-            counters_by_conversation_id[claim.conversation_id] = counters
-    return counters_by_conversation_id
+        closing.append((claim, source, capture_id))
+
+    session.flush()
+    counters = _fetch_conversation_view_snapshot_counters_by_id(session, conversation_ids=live_ids)
+    if not closing:
+        return counters
+
+    evidence = load_closing_analysis_evidence(
+        session=session,
+        source_view_snapshot_ids=[source.source_view_snapshot_id for _, source, _ in closing],
+        capture_ids=[capture_id for _, _, capture_id in closing],
+    )
+    for claim, source, capture_id in closing:
+        counters[claim.conversation_id] = verified_closing_view_counters(
+            evidence=evidence,
+            source=source,
+            capture_id=capture_id,
+            conversation_id=claim.conversation_id,
+            opinion_group_spec_id=claim.opinion_group_spec_id,
+            data_generation=claim.data_generation,
+        )
+    return counters
 
 
 def _persist_conversation_view_snapshot_rows(

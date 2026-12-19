@@ -64,15 +64,16 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   user ID is `userId`, not a conversation-participant ID. Qualify local participant
   identifiers at mixed-scope boundaries; product roles such as participant or
   facilitator do not change the underlying global identity.
-- Naming refactors need source evidence and an explicit scope. Do not treat every
-  historical spelling as a defect or replace accurate mathematical/upstream
-  terminology. Keep temporary cleanup priorities in the local refactor inventory,
-  not in glossary definitions.
-- When already working on historical code, small, directly related naming
-  improvements toward the canonical terms are allowed when they improve clarity
-  and affected callers/tests can be updated safely. Do not make unrelated
-  historical cleanup a prerequisite for normal work. Aggressive, broad or
-  repository-wide renaming requires an explicit request.
+- Base renames on source evidence and the scope of the affected flow. Do not
+  treat every historical spelling as a defect or replace accurate mathematical
+  or upstream terminology. Keep temporary cleanup priorities in the local
+  refactor inventory, not in glossary definitions.
+- Whenever you work on a feature, fix or review, you may aggressively rename
+  related internal identifiers to use the glossary's canonical terms. Follow
+  the concept beyond the original diff and update definitions, callers and
+  tests together, even across services. This needs no separate refactoring
+  request or approval. Respect explicit scope limits and leave unrelated
+  cleanup for a separate task.
 - Update the glossary when an agreed decision changes a term's meaning or
   distinguishes it from another concept. Keep definitions short. Put detailed
   behavior, eligibility and retention rules, and edge cases in the owning
@@ -80,9 +81,8 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   proposed renames and implementation sequencing out of it. No
   terminology-specific lint rule is required.
 - A glossary update does not authorize bulk renaming of existing code, database
-  structures, API contracts, generated code or published URLs. Apply changes only
-  in deliberately scoped refactors; do not introduce parallel domain models
-  merely to match UI wording.
+  structures, API contracts, generated code or published URLs. Do not introduce
+  parallel domain models merely to match UI wording.
 
 ## Privacy and compliance
 

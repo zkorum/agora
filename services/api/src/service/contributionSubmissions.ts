@@ -162,7 +162,7 @@ export async function saveContributionSubmission({
     voteBuffer,
 }: Context & {
     request: Save;
-    voteBuffer?: VoteBuffer;
+    voteBuffer: VoteBuffer;
     admission?: Pick<
         Parameters<typeof checkConversationParticipation>[0],
         "userAgent" | "currentDisplayLanguage"
@@ -312,25 +312,25 @@ export async function saveContributionSubmission({
                     set: { value: sql`excluded.value` },
                 });
         } else {
-            const mapping = body.kind === "opinion";
+            const isOpinion = body.kind === "opinion";
             const policy = await fetchParticipantStatementPolicy({
                 db: tx,
                 conversationSlugId,
-                family: mapping ? "polis" : "comparisons",
+                family: isOpinion ? "polis" : "comparisons",
             });
             if (!policy.success) throw httpErrors.forbidden(policy.reason);
             const normalized = normalizeUserRichTextInput({
                 html: body.content,
-                validationMode: mapping ? "opinion" : "ranking_item",
+                validationMode: isOpinion ? "opinion" : "ranking_item",
             });
             if (!normalized.success)
                 throw httpErrors.badRequest(normalized.reason);
             const content = normalized.content.html;
             const { polisConfigId, rankingConfigId } = conversation;
-            if (mapping && polisConfigId !== null) {
+            if (isOpinion && polisConfigId !== null) {
                 const opinion = opinionSubmissionTable;
                 const target =
-                    create && body.sourceVersion && voteBuffer
+                    create && body.sourceVersion
                         ? await reviewedOpinionTarget({
                               db: tx,
                               userId: authorId,
@@ -362,7 +362,7 @@ export async function saveContributionSubmission({
                           .where(match);
                 if (!saved.count)
                     throw httpErrors.conflict("Submission changed");
-            } else if (!mapping && rankingConfigId !== null) {
+            } else if (!isOpinion && rankingConfigId !== null) {
                 const item = prioritizationItemSubmissionTable;
                 const saved = create
                     ? await tx

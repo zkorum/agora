@@ -4,8 +4,7 @@ import {
     shouldUseSystemDescriptions,
 } from "./analysisDescriptionReadiness.js";
 import {
-    buildAnalysisViewOptions,
-    getDisplayableGroupCounts,
+    resolveAnalysisView,
     getRequestedAnalysisView,
     type SnapshotCandidateOption,
 } from "./opinionGroupAnalysis.js";
@@ -31,7 +30,6 @@ describe("analysis view snapshot defaults", () => {
             }),
         ).toBe("facilitator_preference");
     });
-
     it("preserves explicit requests before canonical snapshot fallback", () => {
         expect(
             getRequestedAnalysisView({
@@ -39,7 +37,6 @@ describe("analysis view snapshot defaults", () => {
             }),
         ).toBe("3");
     });
-
 });
 
 describe("analysis description readiness", () => {
@@ -108,17 +105,19 @@ describe("analysis description readiness", () => {
     });
 });
 
-describe("buildAnalysisViewOptions", () => {
+describe("analysis view selection", () => {
     it("marks unavailable fixed group counts as unavailable when variants are enabled", () => {
         const systemCandidate = candidate({
             candidateId: 22,
             groupCount: 2,
         });
 
-        const options = buildAnalysisViewOptions({
+        const {
+            viewState: { options },
+        } = resolveAnalysisView({
             preferredGroupCount: null,
             candidates: [systemCandidate],
-            systemCandidate,
+            requestedView: "auto",
         });
 
         expect(options.find((option) => option.view === "2")).toMatchObject({
@@ -141,7 +140,7 @@ describe("buildAnalysisViewOptions", () => {
             selectionScore: 0.95,
         });
 
-        const options = buildAnalysisViewOptions({
+        const { viewState } = resolveAnalysisView({
             preferredGroupCount: 4,
             candidates: [
                 candidate({
@@ -156,9 +155,10 @@ describe("buildAnalysisViewOptions", () => {
                     selectionScore: 0.8,
                 }),
             ],
-            systemCandidate,
+            requestedView: "facilitator_preference",
         });
-
+        expect(viewState.resolvedCandidateId).toBe(44);
+        const { options } = viewState;
         expect(options.map((option) => option.view)).toEqual([
             "facilitator_preference",
             "auto",
@@ -188,14 +188,19 @@ describe("buildAnalysisViewOptions", () => {
             selectionScore: 0.95,
         });
 
-        const options = buildAnalysisViewOptions({
+        const { viewState } = resolveAnalysisView({
             preferredGroupCount: 5,
             candidates: [systemCandidate],
-            systemCandidate,
+            requestedView: "facilitator_preference",
         });
-
+        expect(viewState).toMatchObject({
+            resolvedBy: "facilitator_fallback",
+            resolvedCandidateId: 33,
+        });
         expect(
-            options.find((option) => option.view === "facilitator_preference"),
+            viewState.options.find(
+                (option) => option.view === "facilitator_preference",
+            ),
         ).toMatchObject({
             view: "facilitator_preference",
             status: "unavailable",
@@ -217,10 +222,12 @@ describe("buildAnalysisViewOptions", () => {
             selectionScore: 0.8,
         });
 
-        const options = buildAnalysisViewOptions({
+        const {
+            viewState: { options },
+        } = resolveAnalysisView({
             preferredGroupCount: null,
             candidates: [discouragedCandidate, systemCandidate],
-            systemCandidate,
+            requestedView: "2",
         });
 
         expect(options.find((option) => option.view === "2")).toMatchObject({
@@ -230,18 +237,19 @@ describe("buildAnalysisViewOptions", () => {
             },
         });
     });
-});
 
-describe("getDisplayableGroupCounts", () => {
-    it("only includes selectable candidates", () => {
-        expect(
-            getDisplayableGroupCounts({
-                candidates: [
-                    candidate({ groupCount: 2, selectionScore: 0.8 }),
-                    candidate({ groupCount: 3, selectionScore: null }),
-                    candidate({ groupCount: 4, selectionScore: 0.6 }),
-                ],
-            }),
-        ).toEqual([2, 4]);
+    it("excludes unscored candidates without falling back for a fixed count", () => {
+        const selection = resolveAnalysisView({
+            candidates: [
+                candidate({ groupCount: 2, selectionScore: 0.8 }),
+                candidate({ groupCount: 3, selectionScore: null }),
+                candidate({ groupCount: 4, selectionScore: 0.6 }),
+            ],
+            preferredGroupCount: 2,
+            requestedView: "3",
+        });
+        expect(selection.displayableGroupCounts).toEqual([2, 4]);
+        expect(selection.candidate).toBeUndefined();
+        expect(selection.viewState.resolvedBy).toBe("unavailable_fixed_count");
     });
 });

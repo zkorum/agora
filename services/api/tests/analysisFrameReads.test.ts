@@ -11,7 +11,10 @@ import {
 } from "../src/service/comment.js";
 import { requirePublicCommunityResults } from "../src/service/communityResultsVisibility.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
-import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
+import {
+    getDescriptionTextsByGroupId,
+    getPolisRankingInputs,
+} from "../src/service/opinionGroupAnalysis.js";
 import {
     readLinkedMappingCatalogue,
     readLinkedMappingOpinions,
@@ -221,6 +224,42 @@ describe("published analysis frame reads", () => {
             viewValues,
         };
     }
+
+    it("keeps each ranking source paired with its served view and eligible group set", async () => {
+        const ready = await publishedFrame();
+        const unscored = await publishedFrame();
+        const pending = await publishedFrame();
+        const assessment = schema.opinionGroupCandidateAssessmentTable;
+        await db
+            .update(assessment)
+            .set({ selectionScore: null })
+            .where(eq(assessment.candidateId, unscored.frameKey.candidateId));
+        const view = schema.conversationViewSnapshotTable;
+        await db
+            .update(view)
+            .set({ activatedAt: null })
+            .where(eq(view.id, pending.frameKey.conversationViewSnapshotId));
+
+        const { statements, measuredDb } = measuredReads();
+        const inputs = await getPolisRankingInputs({
+            db: measuredDb,
+            conversationIds: [pending, unscored, ready].map(
+                (frame) => frame.viewValues.conversationId,
+            ),
+        });
+        expect(inputs.get(ready.viewValues.conversationId)).toEqual({
+            viewSnapshotId: ready.frameKey.conversationViewSnapshotId,
+            candidateId: ready.frameKey.candidateId,
+            checkedPreferenceRevision: 0,
+        });
+        expect(inputs.get(unscored.viewValues.conversationId)).toEqual({
+            viewSnapshotId: unscored.frameKey.conversationViewSnapshotId,
+            candidateId: undefined,
+            checkedPreferenceRevision: 0,
+        });
+        expect(inputs.has(pending.viewValues.conversationId)).toBe(false);
+        expect(statements.length).toBeLessThanOrEqual(2);
+    });
 
     it("rechecks public report access on the primary after reopening", async () => {
         const { conversationSlugId } = await publishedFrame();
@@ -764,6 +803,15 @@ describe("published analysis frame reads", () => {
                 servedInputMode: "closing",
                 status: "pending",
             },
+        });
+        const inputs = await getPolisRankingInputs({
+            db,
+            conversationIds: [conversationId],
+        });
+        expect(inputs.get(conversationId)).toEqual({
+            viewSnapshotId: replacement.conversationViewSnapshotId,
+            candidateId: replacement.candidateId,
+            checkedPreferenceRevision: 0,
         });
         await db.insert(schema.analysisWorkStateTable).values({
             conversationId,

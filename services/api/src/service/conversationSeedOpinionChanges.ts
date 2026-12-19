@@ -240,9 +240,8 @@ async function assertNoBufferedVotes({
 }: {
     db: PostgresJsDatabase;
     changes: readonly PreparedChange[];
-    voteBuffer: SeedVoteGuard | undefined;
+    voteBuffer: SeedVoteGuard;
 }): Promise<void> {
-    if (voteBuffer === undefined) return;
     const targets = changes.flatMap((change) =>
         change.action === "edit" && change.target.kind === "polis"
             ? [change.target]
@@ -339,12 +338,13 @@ export async function prepareSeedOpinionChanges({
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
-    conversationType: ConversationType;
     changes: readonly Change[];
     mappingSeedScope?: MappingSeedScope;
-    voteBuffer: SeedVoteGuard | undefined;
     lockTargets: boolean;
-}): Promise<{ success: true; changes: PreparedChange[] } | Failure> {
+} & (
+    | { conversationType: ConversationType; voteBuffer: SeedVoteGuard }
+    | { conversationType: "prioritizing"; voteBuffer?: never }
+)): Promise<{ success: true; changes: PreparedChange[] } | Failure> {
     if (changes.length === 0) return { success: true, changes: [] };
     const seen = new Set<string>();
     for (const change of changes) {
@@ -418,7 +418,8 @@ export async function prepareSeedOpinionChanges({
                 },
             });
     }
-    await assertNoBufferedVotes({ db, changes: prepared, voteBuffer });
+    if (conversationType === "polis")
+        await assertNoBufferedVotes({ db, changes: prepared, voteBuffer });
     return { success: true, changes: prepared };
 }
 

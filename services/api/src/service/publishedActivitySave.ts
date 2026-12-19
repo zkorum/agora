@@ -103,7 +103,7 @@ async function applySetup({
     db: PostgresTransaction;
     userId: string;
     request: Save;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
 }) {
     const { conversationSlugId } = request;
     const scope = { db, userId, conversationSlugId };
@@ -233,7 +233,7 @@ export async function savePublishedActivity({
     scheduleTranslations,
 }: Scope & {
     request: Save;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
     valkey: ValkeyRef["current"];
     scheduleTranslations: (ids: number[]) => Promise<void>;
 }) {

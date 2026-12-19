@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code, loading, navigation, recovery and missing or outdated instructions.
+description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, glossary and naming consistency, type safety, security, performance, dead code, loading, navigation, recovery and missing or outdated instructions.
 ---
 
 # Review changes
@@ -18,6 +18,12 @@ service's README.
   twelve callers, change the type, migrate all twelve, and delete the old path.
   Preserve supported behavior and unrelated edits. File count alone is no
   reason to keep a workaround or ask for approval.
+- **Follow the concept beyond the diff.** During ordinary feature work, fixes
+  and reviews, you may aggressively rename related internal variables,
+  functions, types, props, files and tests to match the glossary, including
+  unchanged callers. No separate refactoring request is needed. Check references
+  and verify affected consumers. Respect explicit scope limits and preserve
+  persisted names, public contracts and URLs unless their migration is in scope.
 - **Get confirmation before changing data architecture.** This includes moving
   the source of truth, redesigning persisted relationships, or changing which
   services communicate, what they exchange, or their consistency and delivery
@@ -51,6 +57,12 @@ service's README.
    and tests for retired behavior. Zero text references don't prove a route,
    export, or queue handler is dead. Check registrations and supported consumers;
    edit canonical sources and regenerate their outputs.
+7. **Domain names.** Read the [glossary](../../../GLOSSARY.md) and check
+   identifiers, fixtures, stories and flow-specific i18n keys against its
+   headings. Check translated values against the UI wording. For example,
+   use `polis` in code and “Mapping” in English copy. Trace definitions,
+   callers, schema, DTOs and UI usage before renaming: a historical alias
+   in nearby code can be misleading, and a generic data mapping is unrelated.
 
 ## Architecture warnings
 

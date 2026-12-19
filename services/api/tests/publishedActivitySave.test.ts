@@ -29,6 +29,7 @@ import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { createTestPostgres } from "./testPostgres.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 
 describe("published activity save", () => {
     const pg = createTestPostgres();
@@ -59,12 +60,13 @@ describe("published activity save", () => {
             { id: userId, username: "editor" },
             { id: other, username: "other" },
         ]);
+        const voteBuffer = createVoteBufferMock();
         writes = createConversationWriteService({
             db,
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: new RealtimeSSEManager(),
-            voteBuffer: undefined,
+            voteBuffer,
             assertComparisonGitHubAllowed: vi.fn(),
             enqueueTranslationWork,
         });
@@ -86,12 +88,7 @@ describe("published activity save", () => {
             baseImageServiceUrl: "https://images.example.com",
             mediaOrigin: "https://api.example.com",
             queueValkeyRef: { current: undefined },
-            voteBuffer: {
-                add: vi.fn(),
-                hasBlockingVotes: vi.fn(),
-                flush: vi.fn(),
-                shutdown: vi.fn(),
-            },
+            voteBuffer,
         });
         await server.ready();
     }, 120_000);

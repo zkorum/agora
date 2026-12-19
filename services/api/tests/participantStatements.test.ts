@@ -58,7 +58,7 @@ import {
     readReportOutcome,
     submitReport,
 } from "../src/service/abuseReport/submission.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { createTestPostgres } from "./testPostgres.js";
 import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 
@@ -234,6 +234,7 @@ describe("participant statement policy", () => {
         ) =>
             updateConversation({
                 db,
+                voteBuffer: createVoteBufferMock(),
                 userId,
                 data: Dto.updateConversationRequest.parse({
                     conversationSlugId: conversation.slugId,
@@ -420,6 +421,7 @@ describe("participant statement policy", () => {
                 ids.push(submissionSlugId);
                 await saveContributionSubmission({
                     ...author.context,
+                    voteBuffer: createVoteBufferMock(),
                     request: {
                         conversationSlugId,
                         submissionSlugId,
@@ -478,6 +480,7 @@ describe("participant statement policy", () => {
             const save = (expectedRevision: number) =>
                 saveContributionSubmission({
                     ...f.context,
+                    voteBuffer: createVoteBufferMock(),
                     request: {
                         conversationSlugId,
                         submissionSlugId,
@@ -538,6 +541,7 @@ describe("participant statement policy", () => {
             const withdrawn = randomUUID().replaceAll("-", "").slice(0, 22);
             await saveContributionSubmission({
                 ...f.context,
+                voteBuffer: createVoteBufferMock(),
                 request: {
                     conversationSlugId,
                     submissionSlugId: withdrawn,
@@ -607,8 +611,10 @@ describe("participant statement policy", () => {
                     .set({ preModerationEnabledOverride: enabled })
                     .where(eq(schema.conversationTable.id, f.conversation.id));
             await policy(true);
+            const voteBuffer = createVoteBufferMock();
             await saveContributionSubmission({
                 ...f.context,
+                voteBuffer,
                 request: {
                     conversationSlugId,
                     submissionSlugId,
@@ -623,12 +629,6 @@ describe("participant statement policy", () => {
                 },
             });
             await policy(false);
-            const voteBuffer: VoteBuffer = {
-                add: vi.fn(async () => undefined),
-                flush: vi.fn(async () => {}),
-                hasBlockingVotes: vi.fn(async () => false),
-                shutdown: vi.fn(async () => {}),
-            };
             const approve = () =>
                 approveContributionSubmission({
                     ...reviewer.context,
@@ -826,6 +826,7 @@ describe("participant statement policy", () => {
         await expect(
             saveContributionSubmission({
                 ...f.context,
+                voteBuffer: createVoteBufferMock(),
                 request: {
                     conversationSlugId,
                     submissionSlugId: randomUUID()
@@ -993,12 +994,7 @@ describe("participant statement policy", () => {
             organizationId: f.organizationId,
             role: "moderator",
         });
-        const voteBuffer: VoteBuffer = {
-            add: vi.fn(async () => undefined),
-            flush: vi.fn(async () => {}),
-            hasBlockingVotes: vi.fn(async () => false),
-            shutdown: vi.fn(async () => {}),
-        };
+        const voteBuffer = createVoteBufferMock();
         for (const body of ["First", "Second"]) {
             await postNewOpinion({
                 ...f.context,
@@ -1227,12 +1223,7 @@ describe("participant statement policy", () => {
                     await f.edit({ expectedEnabled: false, enabled: true }),
                 ).toMatchObject({ success: true });
             }
-            const voteBuffer: VoteBuffer = {
-                add: vi.fn(async () => undefined),
-                flush: vi.fn(async () => {}),
-                hasBlockingVotes: vi.fn(async () => false),
-                shutdown: vi.fn(async () => {}),
-            };
+            const voteBuffer = createVoteBufferMock();
             const submit =
                 family === "polis"
                     ? () =>
@@ -1757,16 +1748,7 @@ describe("participant statement policy", () => {
     });
 
     it("enforces policy and family through the real opinion-creation service without buffering a vote", async () => {
-        const voteBuffer = {
-            add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
-            hasBlockingVotes: vi
-                .fn<VoteBuffer["hasBlockingVotes"]>()
-                .mockResolvedValue(false),
-            flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
-            shutdown: vi
-                .fn<VoteBuffer["shutdown"]>()
-                .mockResolvedValue(undefined),
-        } satisfies VoteBuffer;
+        const voteBuffer = createVoteBufferMock();
         const f = await fixture("polis");
         await f.edit({ expectedEnabled: true, enabled: false });
         const result = await postNewOpinion({

@@ -159,8 +159,8 @@ rolling back, or stop `gathering-to-polis-worker` to pause processing.
 
 Size each worker against measurements on representative data. The
 [math updater](../../services/math-updater/README.md) runs opinion-group analysis
-directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY`,
-`MATH_UPDATER_DB_CLAIM_BATCH_SIZE` and `MATH_UPDATER_DB_WRITE_BATCH_SIZE`
+directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY` and
+`MATH_UPDATER_DB_CLAIM_BATCH_SIZE`
 against CPU, memory, queue delay and database load. Budget connections across
 all API and worker instances, including readers.
 

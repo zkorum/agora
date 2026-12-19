@@ -51,7 +51,7 @@ import {
 } from "../src/service/administrator/project.js";
 import { excludeAccountFromLiveInputs } from "../src/service/accountLiveInputs.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { requestGatheringContentTranslation } from "../src/service/gatheringTranslation.js";
 import { createEagerGatheringTranslationWork } from "../src/service/gatheringTranslationScheduling.js";
 import { gatheringTranslationBatches } from "../src/service/gatheringTranslationSources.js";
@@ -72,6 +72,7 @@ function barrier() {
 }
 
 describe("Gathering backend", () => {
+    const buffer = createVoteBufferMock();
     const pg = createTestPostgres("gathering_test");
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
@@ -138,6 +139,7 @@ describe("Gathering backend", () => {
         });
         const created = await createNewPost({
             db: database,
+            voteBuffer: buffer,
             request,
             normalizedRichText: { body: undefined, seedOpinions: [] },
             authorId: actor.userId,
@@ -665,6 +667,7 @@ describe("Gathering backend", () => {
             if (!normalized.success) throw new Error("Invalid statements");
             const result = await createNewPost({
                 db,
+                voteBuffer: buffer,
                 request,
                 createTarget: { projectId: project.id, organizationId },
                 normalizedRichText: normalized.content,
@@ -1574,6 +1577,7 @@ describe("Gathering backend", () => {
             const submit = (expectedRevision: number) =>
                 saveContributionSubmission({
                     db,
+                    voteBuffer: buffer,
                     didWrite,
                     request: {
                         conversationSlugId,
@@ -1627,6 +1631,7 @@ describe("Gathering backend", () => {
             };
             await saveContributionSubmission({
                 db,
+                voteBuffer: buffer,
                 didWrite,
                 request: {
                     ...replacement,
@@ -2124,6 +2129,7 @@ describe("Gathering backend", () => {
                     .slice(0, 22);
                 await saveContributionSubmission({
                     db,
+                    voteBuffer: buffer,
                     didWrite: actor.didWrite,
                     request: {
                         conversationSlugId,
@@ -2208,6 +2214,7 @@ describe("Gathering backend", () => {
         const answers = f.answer("Reviewed");
         await saveContributionSubmission({
             db,
+            voteBuffer: buffer,
             didWrite: destination.didWrite,
             request: {
                 conversationSlugId,
@@ -2551,14 +2558,6 @@ describe("Gathering backend", () => {
         expect(first(copy.answers).value).toBe("Independent");
         expect(copy.baseline?.answers).toEqual(copy.answers);
     });
-    const buffer: VoteBuffer = {
-        add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
-        hasBlockingVotes: vi
-            .fn<VoteBuffer["hasBlockingVotes"]>()
-            .mockResolvedValue(false),
-        flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
-        shutdown: vi.fn<VoteBuffer["shutdown"]>().mockResolvedValue(undefined),
-    };
     it("closes and reopens without analysis/scoring work; waiting writes recheck closure", async () => {
         const f = await fixture();
         const actor = await identity();

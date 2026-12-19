@@ -93,7 +93,8 @@ from agora_analysis_worker_shared.retained_inputs import (
     ClosingAnalysisResultInput,
     LiveAnalysisResultInput,
     RetainedAnalysisInput,
-    prepare_closing_analysis_result_input,
+    load_closing_analysis_evidence,
+    prepare_closing_analysis_input,
 )
 
 if TYPE_CHECKING:
@@ -101,10 +102,33 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
-    from agora_analysis_worker_shared.retained_inputs import AnalysisResultInput
+    from agora_analysis_worker_shared.retained_inputs import (
+        AnalysisResultInput,
+        AnalysisViewCounters,
+    )
 
 
 SOURCE_COUNTS = AnalysisSourceCounts(vote_count=12, participant_count=6)
+
+
+def closing_result(
+    session: Session,
+    *,
+    conversation_id: int = 10,
+    opinion_group_spec_id: int = 1,
+    source_view_snapshot_id: int = 30,
+    data_generation: int = 2,
+) -> tuple[ClosingAnalysisResultInput, AnalysisViewCounters]:
+    prepared = prepare_closing_analysis_input(
+        evidence=load_closing_analysis_evidence(
+            session=session, source_view_snapshot_ids=[source_view_snapshot_id]
+        ),
+        conversation_id=conversation_id,
+        opinion_group_spec_id=opinion_group_spec_id,
+        source_view_snapshot_id=source_view_snapshot_id,
+        data_generation=data_generation,
+    )
+    return prepared.result_input, prepared.counters
 
 
 @dataclass(frozen=True)
@@ -567,13 +591,7 @@ def test_native_closing_preserves_complete_unvoted_catalogue_after_content_erasu
 ) -> None:
     fixture = seed(engine=engine, empty=empty, unvoted=True)
     with Session(engine) as session:
-        source, counters = prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        )
+        source, counters = closing_result(session)
     assert source == fixture.closing
     assert counters.total_opinion_count == 3
     if empty:
@@ -747,13 +765,7 @@ def test_closing_retains_broader_source_totals_without_admitting_ineligible_vote
         engine=engine, source_counts=AnalysisSourceCounts(vote_count=14, participant_count=7)
     )
     with Session(engine) as session:
-        source, counters = prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        )
+        source, counters = closing_result(session)
     assert source.numerical.participant_count == 6
     assert len(source.numerical.votes) == 12
     assert counters.total_vote_count == 14
@@ -881,13 +893,7 @@ def test_closing_preparation_uses_only_certified_inputs_and_current_moderation(
         )
         session.add(moderation)
         session.flush()
-        source, counters = prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        )
+        source, counters = closing_result(session)
         assert source.source_view_snapshot_id == 30
         assert len(source.numerical.opinions) == 1
         assert len(source.numerical.votes) == 6
@@ -901,22 +907,10 @@ def test_closing_preparation_uses_only_certified_inputs_and_current_moderation(
         assert counters.hidden_opinion_count == (1 if action == OpinionModerationAction.hide else 0)
         moderation.moderation_explanation = "Explanation-only edit"
         session.flush()
-        assert prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        ) == (source, counters)
+        assert closing_result(session) == (source, counters)
         moderation.deleted_at = now
         session.flush()
-        restored, restored_counters = prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        )
+        restored, restored_counters = closing_result(session)
         assert restored == fixture.closing
         assert restored_counters.opinion_count == 2
         assert restored_counters.moderated_opinion_count == 0
@@ -981,13 +975,7 @@ def test_closing_preparation_rejects_unprovable_source_provenance(
             case "result_scope":
                 session.get_one(AnalysisSnapshotResult, 1).opinion_group_spec_id = 2
     with Session(engine) as session, pytest.raises(ValueError, match="Closing source"):
-        prepare_closing_analysis_result_input(
-            session=session,
-            conversation_id=10,
-            opinion_group_spec_id=1,
-            source_view_snapshot_id=30,
-            data_generation=2,
-        )
+        closing_result(session)
 
 
 @pytest.mark.parametrize("boundary", ["conversation", "spec", "view", "generation"])
@@ -996,7 +984,7 @@ def test_closing_preparation_enforces_source_scope_and_generation(
 ) -> None:
     seed(engine=engine)
     with Session(engine) as session, pytest.raises(ValueError, match="Closing"):
-        prepare_closing_analysis_result_input(
+        closing_result(
             session=session,
             conversation_id=11 if boundary == "conversation" else 10,
             opinion_group_spec_id=2 if boundary == "spec" else 1,
