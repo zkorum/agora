@@ -32,7 +32,7 @@ repository root, start the web application with:
 ```bash
 nvm install
 nvm use
-npm install --global pnpm@12.4.1
+npm install --global pnpm@12.29.0
 pnpm --dir services/app install --frozen-lockfile
 make dev
 ```

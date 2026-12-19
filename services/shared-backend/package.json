@@ -1,7 +1,7 @@
 {
     "name": "@zkorum/agora-shared-backend",
     "version": "1.0.0",
-    "packageManager": "pnpm@12.4.1",
+    "packageManager": "pnpm@12.29.0",
     "type": "module",
     "description": "Shared backend code for API and TypeScript worker services",
     "main": "index.js",
