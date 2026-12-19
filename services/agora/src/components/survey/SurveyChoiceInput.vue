@@ -6,6 +6,10 @@
     <ZKSelect
       v-if="usesDropdown"
       class="choice-input__select"
+      :class="{
+        'choice-input__select--wrap':
+          visibleOptions.length === 1 && selectedIds.size === 1,
+      }"
       :model-value="dropdownModelValue"
       :clearable="!isRequired"
       :label="selectOptionLabel"
@@ -53,17 +57,20 @@
         :class="{ 'choice-input__text--nested': !usesDropdown }"
       >
         <label
-          :id="`${inputId}-label-${option.value}`"
+          v-if="usesDropdown && selectedIds.size > 1"
           :for="`${inputId}-${option.value}`"
-          >{{ t("label", { option: option.label }) }}</label
+          class="choice-input__option-label"
         >
+          <bdi>{{ option.label }}</bdi>
+        </label>
         <q-input
+          class="choice-input__write-in"
           :for="`${inputId}-${option.value}`"
-          :aria-labelledby="`${inputId}-label-${option.value}`"
-          :aria-describedby="privacyId"
+          :label="t('label')"
+          :aria-label="`${t('label')} – ${option.label}`"
           :model-value="option.text"
           outlined
-          dense
+          stack-label
           autogrow
           counter
           type="textarea"
@@ -82,13 +89,6 @@
         />
       </div>
     </div>
-    <p
-      v-if="visibleOptions.some((option) => option.showText)"
-      :id="privacyId"
-      class="choice-input__privacy"
-    >
-      {{ t("privacy") }}
-    </p>
   </div>
 </template>
 
@@ -144,7 +144,6 @@ const { t } = useComponentI18n<SurveyWriteInTranslations>(
   surveyWriteInTranslations
 );
 const inputId = useId();
-const privacyId = useId();
 const textFields = useTemplateRef<HTMLElement[]>("textFields");
 let dropdownOpen = false;
 const usesDropdown = computed(() => {
@@ -275,9 +274,19 @@ function handleDropdownUpdate(value: string | string[] | null): void {
   gap: 0.75rem;
 }
 
-.choice-input__select {
+.choice-input__select,
+.choice-input__write-in {
   // Quasar scales a 133%-wide floating label down to fit the field.
   overflow-x: clip;
+}
+
+.choice-input__select--wrap :deep(.q-field__native .ellipsis) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.choice-input__select--wrap :deep(.q-chip) {
+  height: auto;
 }
 
 .choice-input__text {
@@ -292,10 +301,24 @@ function handleDropdownUpdate(value: string | string[] | null): void {
   margin-inline-start: 2.225rem;
 }
 
-.choice-input__privacy {
-  margin: 0;
-  font-size: 0.85rem;
-  color: $color-text-weak;
+.choice-input__option-label {
+  color: $ink-dark;
+  font-weight: 500;
+}
+
+.choice-input__write-in :deep(.q-field__control) {
+  border-radius: 16px;
+  background: $color-background-default;
+}
+
+.choice-input__write-in:not(.q-field--error):not(.q-field--disabled)
+  :deep(.q-field__control::before) {
+  border-color: rgba($primary, 0.38);
+}
+
+.choice-input__write-in :deep(.q-field__native) {
+  color: $ink-dark;
+  line-height: 1.4;
 }
 
 .choice-input__checkbox {

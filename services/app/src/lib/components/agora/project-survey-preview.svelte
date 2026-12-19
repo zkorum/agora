@@ -11,7 +11,10 @@
     validSurveyOptionText,
   } from "$logic/agora/participant-survey-answer.js";
   import { useSurveyChoiceDropdown } from "$logic/agora/project-survey.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatCharacterCount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
   import { surveyAnswerEditor } from "$state/agora/survey-answer-editor.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
@@ -58,7 +61,14 @@
       write: (answer) => previewAnswers.set(id, answer),
     });
   });
-  const display = $derived((question && displays?.[question.id]) ?? "auto");
+  const usesDropdown = $derived.by(() => {
+    if (!question) return false;
+    const display = displays?.[question.id] ?? "auto";
+    return (
+      display === "dropdown" ||
+      (display === "auto" && useSurveyChoiceDropdown(question.options.length))
+    );
+  });
   const selected = $derived(editor?.selected ?? []);
   const selectedIds = $derived(new Set(selected));
   const atMaximum = $derived(
@@ -107,6 +117,23 @@
       : undefined,
   );
   const describedBy = $derived(`${id}-selection-hint`);
+  let dropdownInput = $state<HTMLInputElement | null>(null);
+  let openInputId = $state<string>();
+  let clippedLabel = $state<string>();
+
+  function observeClipping(label: string) {
+    const input = dropdownInput;
+    if (!input || input.id === openInputId) return;
+
+    const observer = new ResizeObserver(() => {
+      clippedLabel = input.scrollWidth > input.clientWidth ? label : undefined;
+    });
+    observer.observe(input);
+    return () => {
+      observer.disconnect();
+    };
+  }
+
   function select(selection: string[]) {
     if (!question || pending) return;
     editor?.select(selection);
@@ -124,25 +151,41 @@
 
 {#snippet optionText(option: ProjectSurveyQuestion["options"][number])}
   {#if option.allowsText}
+    {@const isSelected = selectedIds.has(option.id)}
+    {@const singleDropdown = usesDropdown && !question?.multiple}
     <div
+      {@attach isSelected &&
+        singleDropdown &&
+        (() => observeClipping(option.label))}
       aria-live="polite"
       aria-relevant="additions"
-      class="
-        mb-2 min-w-0 wrap-anywhere [--field-textarea-min-height:4rem]
-        empty:sr-only
-      "
+      class={[
+        `
+          mt-1 mb-2 min-w-0 wrap-anywhere [--field-radius:var(--radius-xl)]
+          [--field-textarea-min-height:4rem]
+          empty:sr-only
+        `,
+        !usesDropdown && "ms-4",
+      ]}
     >
-      {#if selectedIds.has(option.id) && editor}
+      {#if isSelected && editor}
         {@const text =
           surveyOptionText({
             id: option.id,
             values: editor.optionTextValues,
           }) ?? ""}
+        {@const showOption =
+          (usesDropdown && selected.length > 1) ||
+          (singleDropdown && clippedLabel === option.label)}
+        {@const label = showOption
+          ? m.survey_option_text({ option: option.label })
+          : m.survey_option_specify()}
         <Field
           multiline
-          label={m.survey_option_text({ option: option.label })}
-          hint={m.survey_option_text_privacy()}
+          {label}
+          labelSize="sm"
           textareaProps={{
+            "aria-label": showOption ? undefined : `${label} – ${option.label}`,
             autocomplete: "off",
             dir: "auto",
             rows: 2,
@@ -157,7 +200,21 @@
           error={validSurveyOptionText(text)
             ? undefined
             : m.survey_text_invalid()}
-        />
+        >
+          {#snippet footerAction()}
+            <small
+              class="ms-auto text-xs text-ink-light tabular-nums"
+              aria-live="off"
+            >
+              <bdi dir="ltr"
+                >{formatCharacterCount({
+                  count: text.length,
+                  limit: surveyOptionTextLimit,
+                })}</bdi
+              >
+            </small>
+          {/snippet}
+        </Field>
       {/if}
     </div>
   {/if}
@@ -189,7 +246,7 @@
           <SurveyPrivacyHint />
         {/if}
       </div>
-      {#if display === "dropdown" || (display === "auto" && useSurveyChoiceDropdown(question.options.length))}
+      {#if usesDropdown}
         {#key questionId}
           {@const inputProps = {
             "aria-labelledby": `${id}-page-${page}`,
@@ -211,6 +268,10 @@
           {:else}
             <Combobox
               type="single"
+              bind:inputRef={dropdownInput}
+              onOpenChange={(open) => {
+                openInputId = open ? dropdownInput?.id : undefined;
+              }}
               disabled={pending}
               {dir}
               {items}

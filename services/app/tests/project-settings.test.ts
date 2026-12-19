@@ -966,9 +966,10 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("button", { name: messages.project_survey_add_option })
     .click();
+  const option = "Not listed – I use a different age range";
   await dialog
     .getByRole("textbox", { name: m.project_survey_option({ number: "9" }) })
-    .fill("Not listed");
+    .fill(option);
   const allowText = dialog.getByRole("checkbox", {
     name: `${messages.survey_allow_option_text} · ${m.project_survey_option({ number: "9" })}`,
     exact: true,
@@ -991,20 +992,24 @@ test("the project survey automatically switches from inline choices to search at
   );
   await search.fill("listed");
   await expect(page.getByRole("option")).toHaveCount(1);
-  await page.getByRole("option", { name: "Not listed" }).click();
-  await expect(search).toHaveValue("Not listed");
-  const detail = dialog.getByRole("textbox", {
-    name: m.survey_option_text({ option: "Not listed" }),
-  });
-  await expect(detail).toHaveAccessibleDescription(
-    messages.survey_option_text_privacy,
+  await page.getByRole("option", { name: option }).click();
+  await expect(search).toHaveValue(option);
+  const detail = dialog.getByRole("textbox");
+  await expect(detail).toHaveAccessibleName(
+    `${messages.survey_option_specify} – ${option}`,
   );
+  await expect(finish).toBeEnabled();
   await detail.fill("Somewhere else");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(
+    dialog.getByText(m.survey_option_text({ option })),
+  ).toBeVisible();
+  await expect(detail).toHaveValue("Somewhere else");
   await search.fill("18");
   await page.getByRole("option", { name: "18–24" }).click();
   await expect(detail).toHaveCount(0);
   await search.fill("listed");
-  await page.getByRole("option", { name: "Not listed" }).click();
+  await page.getByRole("option", { name: option }).click();
   await expect(detail).toHaveValue("");
   await finish.click();
   await expect(preview).toBeFocused();
@@ -1014,7 +1019,7 @@ test("the project survey automatically switches from inline choices to search at
     .click();
   await commit();
   expect(writes[0].questions[0].options[8]).toMatchObject({
-    label: "Not listed",
+    label: option,
     allowsText: true,
   });
   await page.setViewportSize({ width: 360, height: 740 });
