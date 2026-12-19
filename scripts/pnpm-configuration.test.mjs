@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
-const expectedPackageManager = "pnpm@12.4.1";
+const expectedPackageManager = "pnpm@12.29.0";
 const servicesDirectory = new URL("../services/", import.meta.url);
 
 for (const entry of await readdir(servicesDirectory, { withFileTypes: true })) {

@@ -2,14 +2,14 @@
   "name": "app",
   "private": true,
   "version": "0.0.1",
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.29.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"
   },
   "engines": {
-    "node": "^26.13.1"
+    "node": "^26.15.1"
   },
   "scripts": {
     "dev": "vite dev",

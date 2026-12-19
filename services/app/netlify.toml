@@ -13,7 +13,7 @@ test -n "$CACHED_COMMIT_REF" && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_R
 '''
 
 [build.environment]
-NODE_VERSION = "26.13.1"
+NODE_VERSION = "26.15.1"
 
 [context.production.environment]
 VITE_API_ORIGIN = "https://www.agoracitizen.app"

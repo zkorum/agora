@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-// Minimum patched releases from the November 2026 Node.js security advisory.
-const expectedVersion = "26.13.1";
-const expectedEngines = "^26.13.1";
+const expectedVersion = "26.15.1";
+const expectedEngines = `^${expectedVersion}`;
 const root = new URL("../", import.meta.url);
 
 test("local and Netlify Node pins match the patched runtime", async () => {

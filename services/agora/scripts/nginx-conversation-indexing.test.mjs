@@ -121,7 +121,7 @@ test(
         network,
         "--volume",
         `${directory}:/fixtures:ro`,
-        "node:26.13.1-alpine",
+        "node:26.15.1-alpine",
         "node",
         "/fixtures/api.mjs",
       ]);

@@ -88,6 +88,13 @@ describe("admin organization management and membership capabilities", () => {
                 "conversation_email_update_default_enabled" boolean NOT NULL DEFAULT false,
                 "deleted_at" timestamp
             );
+            CREATE TABLE "conversation" (
+                "id" integer PRIMARY KEY,
+                "project_id" integer NOT NULL REFERENCES "project" ("id"),
+                "current_content_id" integer,
+                "deleted_at" timestamp,
+                "conversation_email_update_enabled_override" boolean
+            );
             CREATE TABLE "project_contact" (
                 "id" integer PRIMARY KEY,
                 "project_id" integer NOT NULL,

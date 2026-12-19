@@ -1,7 +1,7 @@
 {
     "name": "@zkorum/agora-load-testing",
     "version": "1.0.0",
-    "packageManager": "pnpm@12.4.1",
+    "packageManager": "pnpm@12.29.0",
     "description": "k6 load testing suite for Agora voting system",
     "license": "AGPL-3.0-only",
     "type": "module",

@@ -1,4 +1,4 @@
-FROM node:26.13.1-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 RUN printf 'Acquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/80-build-network && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tini && \
@@ -7,7 +7,7 @@ RUN printf 'Acquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/
 WORKDIR /app
 
 FROM base AS build
-RUN npm install --global pnpm@12.4.1
+RUN npm install --global pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # The service's CLI uses tsx (including tsconfig path resolution) at runtime.
 RUN pnpm install --frozen-lockfile
