@@ -143,15 +143,17 @@
       : undefined,
   );
   const formActive = $derived(activeSection === undefined);
-  const own = createQuery(() =>
-    ownGatheringResponseOptions({
+  const showPersonal = $derived(formActive || activeSection === "own");
+  const own = createQuery(() => ({
+    ...ownGatheringResponseOptions({
       client: session.client,
       getUserId: () => viewerId,
       onSessionError: session.reportSessionError,
       conversationSlugId,
       locale,
     }),
-  );
+    enabled: showPersonal && !!viewerId && !!session.client,
+  }));
   const personal = $derived(
     viewerId && (!own.isError || isTransientReadFailure(own.error))
       ? own.data
@@ -230,7 +232,7 @@
     />
   {/if}
   {#if report}
-    {#if retryPersonal && (!activeSection || activeSection === "own")}
+    {#if retryPersonal && showPersonal}
       <ReadRetry
         message={m.participant_conversation_load_error()}
         loading={own.isFetching}

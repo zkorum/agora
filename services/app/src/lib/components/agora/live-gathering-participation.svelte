@@ -119,6 +119,7 @@
     const slug = conversationSlugId;
     return {
       queryKey: ["gathering-review", viewerId, slug],
+      enabled: formActive && !!client && !!viewerId,
       // The review can finish while the form is still waiting for the
       // personal response and has only observed the review's status.
       notifyOnChangeProps: "all",
