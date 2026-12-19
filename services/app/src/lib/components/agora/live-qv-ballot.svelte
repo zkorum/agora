@@ -281,10 +281,9 @@
     if (!draft || !ballot) return;
     change(qvRows({ ballot, allocations: draft.allocations }));
   }
-  function stillOpen(revision: number) {
-    return (
-      admitted && !locked && !changed && revision === ballot?.response.revision
-    );
+  function ballotForSave() {
+    if (!admitted || analysis || !draft || pending) return;
+    if (!locked && !changed && !unavailable) return ballot;
   }
   async function submit(
     opener: HTMLElement,
@@ -292,8 +291,7 @@
   ) {
     const signed = session.client;
     if (!ballot || !signed || busy || !admitted || !entry) return;
-    const original = ballot;
-    const owner = viewerId;
+    let submittedBallot = ballot;
     const input = draft;
     const checkOnly = action === "check";
     const command: QvEdits["pending"] = checkOnly
@@ -307,7 +305,7 @@
       !command ||
       (!checkOnly &&
         (pending ||
-          (action === "save" && (changed || !input || locked || unavailable)) ||
+          (action === "save" && !ballotForSave()) ||
           (action === "withdraw" && (!saved || (locked && !epoch)))))
     )
       return;
@@ -327,38 +325,56 @@
     let outcome: QvSession | undefined;
     let reply: Awaited<ReturnType<typeof writeQvBallot>>;
     try {
-      if (action === "save" && !locked) {
+      if (action === "save") {
         const admission = await entry.requestParticipation({
           action: "vote",
           opener,
         });
-        if (signal.aborted) return;
         if (
-          admission.kind === "returned" &&
-          admission.viewerId === viewerId &&
-          !owner &&
-          input &&
-          !edits
-        ) {
+          signal.aborted ||
+          admission.kind === "interrupted" ||
+          admission.viewerId !== viewerId
+        )
+          return;
+        const transfer = submittedBallot.viewerId !== viewerId;
+        if (transfer) {
+          if (submittedBallot.viewerId || !input || edits) {
+            if (admission.kind === "ready")
+              notice = m.authoring_action_failed();
+            return;
+          }
           activeStore = store;
           activeStore.set(conversationSlugId, { draft: input });
-          // Signing in replaces the visitor's editor. Wait for the owner's
-          // ballot before returning focus to the new submit control.
+        }
+        if (!current()) return;
+        // Login starts a private read. Join it, or refresh a ballot that
+        // stayed mounted for the same viewer throughout onboarding.
+        const refreshBallot = transfer
+          ? query.isEnabled && (query.isPending || query.isFetching)
+          : admission.kind === "ready" && admission.onboarded;
+        if (refreshBallot) {
           await query.refetch({ cancelRefetch: false });
+          await tick();
+        }
+        if (admission.kind === "returned") {
           if (current() && !analysis) {
             busy = false;
             await tick();
             if (current() && document.activeElement === document.body)
               editor?.submitButton()?.focus({ preventScroll: true });
           }
+          return;
         }
+        const ready = ballotForSave();
         if (
-          admission.kind !== "ready" ||
-          !current() ||
-          admission.viewerId !== viewerId ||
-          !stillOpen(original.response.revision)
+          !ready ||
+          ready.viewerId !== admission.viewerId ||
+          (admission.onboarded && !query.isSuccess) ||
+          draft !== input ||
+          (!submittedBallot.response.saved && ready.response.saved)
         )
           return;
+        submittedBallot = ready;
       }
       if (!current()) return;
       activeStore.set(conversationSlugId, { draft: input, pending: command });
@@ -366,7 +382,7 @@
         slow = true;
       }, ballotTiming.slowWriteMs);
       async function identify() {
-        if (owner) return current();
+        if (submittedBallot.viewerId) return current();
         const identity = await refreshActiveSession({
           client: scope.client,
           queryClient: cache,
@@ -391,7 +407,7 @@
           : async () => {
               reply = await writeQvBallot({
                 ...scope,
-                ballot: original,
+                ballot: submittedBallot,
                 draft: action === "save" ? input : undefined,
                 closeEpoch: epoch,
               });
@@ -420,11 +436,17 @@
         if (reply.reason === "conversation_closed") return;
         if ("participationStatus" in reply) {
           // Resolve the current step without exposing legacy project links.
-          await entry.requestParticipation({ action: "vote", opener });
-        } else notice = m.authoring_action_failed();
+          const admission = await entry.requestParticipation({
+            action: "vote",
+            opener,
+          });
+          if (admission.kind !== "ready" || admission.viewerId !== viewerId)
+            return;
+        }
+        notice = m.authoring_action_failed();
         return;
       }
-      if (!checking && !owner && !(await identify())) return;
+      if (!checking && !submittedBallot.viewerId && !(await identify())) return;
       if (!current()) return;
       const target = key;
       await cache.cancelQueries({ queryKey: target, exact: true });
@@ -433,7 +455,7 @@
       // A save acknowledges votes only. Keep any newer ballot content.
       if (reply)
         outcome = {
-          ...(cached ?? original),
+          ...(cached ?? submittedBallot),
           viewerId: reply.loginStatus.userId,
           response: reply.response,
           confirmedRevision: undefined,

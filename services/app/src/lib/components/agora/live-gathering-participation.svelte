@@ -72,6 +72,7 @@
 
   type State = PostApiV1ConversationParticipantGatheringReadResponse;
   let {
+    formActive,
     conversationSlugId,
     viewerId,
     locale,
@@ -80,12 +81,14 @@
     approvalRequired,
     format,
     personal,
+    awaitPersonal,
     retryPersonal,
     allowNewResponses,
     isAmendment,
     browseHref,
     refresh,
   }: {
+    formActive: boolean;
     conversationSlugId: string;
     viewerId: string | undefined;
     locale: Locale;
@@ -94,6 +97,7 @@
     approvalRequired: boolean;
     format: GatheringResponseFormat;
     personal: State | undefined;
+    awaitPersonal: () => Promise<boolean>;
     retryPersonal: boolean;
     allowNewResponses: boolean;
     isAmendment: boolean;
@@ -128,7 +132,10 @@
                   body: { conversationSlugId: slug, audience: "author" },
                 });
                 throwIfAborted(signal);
-                return { latest: data.submissions.at(0) };
+                return {
+                  latest: data.submissions.at(0),
+                  approvalRequired: data.approvalRequired,
+                };
               } catch (error) {
                 if (!signal.aborted) {
                   session.reportSessionError(error);
@@ -277,10 +284,14 @@
   const changed = $derived(
     answers?.some((a) => a.value !== (baseline[a.fieldId] ?? "")),
   );
-  const blocked = $derived(form.busy || !!form.uncertain || closed);
+  // The admission belongs to this click, even if login replaces the editor.
+  let admitting = $state(false);
+  const busy = $derived(admitting || form.busy);
+  const blocked = $derived(busy || !!form.uncertain || closed);
   const staleReview = $derived(
     form.editing && form.pendingRevision !== pending?.revision,
   );
+  const canSubmit = $derived(!blocked && !staleReview && !!changed);
   let footerHeight = $state(0);
 
   // Login or the first survey answer can replace the opener with a skeleton
@@ -326,13 +337,30 @@
     form.values = undefined;
     form.editing = false;
     form.failed = false;
+    form.restoreFocus = false;
+  }
+  type Answers = Extract<Outcome, { kind: "review" }>["answers"];
+  function sameAnswers({
+    sent,
+    current,
+  }: {
+    sent: Answers;
+    current: Answers | undefined;
+  }) {
+    return (
+      sent.length === current?.length &&
+      sent.every(
+        ({ fieldId, value }, i) =>
+          current[i]?.fieldId === fieldId && current[i].value === value,
+      )
+    );
   }
   async function perform(
     outcome: Outcome,
     write?: (confirm: (state: State) => void) => Promise<unknown>,
   ) {
     const client = session.client;
-    if (!client || form.busy) return;
+    if (!client || busy) return;
     let active = editor;
     const current = () => !signal.aborted && active === editor;
     let confirmedState: State | undefined;
@@ -416,14 +444,12 @@
           if (saved?.body.kind !== "gatheringResponse") return false;
           // Another tab can win the same revision. Both sets of answers
           // follow the frozen field order, including empty optional fields.
-          const stored = saved.body.answers;
           reviewCheck.conflict =
             saved.revision === outcome.revision &&
-            (stored.length !== outcome.answers.length ||
-              outcome.answers.some(
-                ({ fieldId, value }, i) =>
-                  stored[i]?.fieldId !== fieldId || stored[i].value !== value,
-              ));
+            !sameAnswers({
+              sent: outcome.answers,
+              current: saved.body.answers,
+            });
           return saved.revision === outcome.revision && !reviewCheck.conflict;
         },
       });
@@ -492,13 +518,13 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const client = session.client;
+    const isActive = () => !signal.aborted && formActive;
     if (
       !client ||
       !entry ||
+      !isActive() ||
       !answers ||
-      !changed ||
-      staleReview ||
-      blocked ||
+      !canSubmit ||
       !event.submitter
     )
       return;
@@ -506,37 +532,70 @@
     const original = own;
     const sent = answers;
     const reviewRequired = approvalRequired;
+    const originalReview = review;
     const target = pending;
-    form.busy = true;
+    admitting = true;
     try {
       const result = await entry.requestParticipation({
         action: "contribute",
         opener: event.submitter,
       });
-      if (signal.aborted) return;
       if (
-        result.kind === "returned" &&
-        !active.owner &&
-        result.viewerId === viewerId &&
-        !original
-      ) {
-        form.values = active.state.values;
-        form.restoreFocus = true;
-        editor.remember();
-      }
-      if (
-        result.kind !== "ready" ||
-        active !== editor ||
-        result.viewerId !== viewerId ||
-        closed ||
-        reviewRequired !== approvalRequired ||
-        original?.responseSlugId !== own?.responseSlugId ||
-        target?.revision !== pending?.revision ||
-        target?.submissionSlugId !== pending?.submissionSlugId
+        !isActive() ||
+        result.kind === "interrupted" ||
+        result.viewerId !== viewerId
       )
         return;
+      if (editor !== active) {
+        // A linked guest draft can already have moved with the session.
+        // Never replace an account's existing draft or recovery receipt.
+        if (!active.owner && !editor.drafts.has(conversationSlugId)) {
+          form.values = active.state.values;
+          editor.remember();
+        } else if (
+          editor.drafts.get(conversationSlugId) !==
+          active.drafts.get(conversationSlugId)
+        )
+          return;
+        form.restoreFocus = true;
+      }
+      if (result.kind !== "ready") return;
+      const destination = editor;
+      if (result.onboarded && viewerId) {
+        const [loaded] = await Promise.all([
+          awaitPersonal(),
+          reviews.isFetching && reviews.refetch({ cancelRefetch: false }),
+        ]);
+        await tick();
+        if (!loaded || !reviews.isSuccess || !personal) return;
+      }
+      if (
+        !isActive() ||
+        editor !== destination ||
+        session.identityStatus !== "ready"
+      )
+        return;
+      if (
+        closed ||
+        !showForm ||
+        !changed ||
+        !!form.uncertain ||
+        reviewRequired !== approvalRequired ||
+        (result.onboarded &&
+          viewerId &&
+          reviews.data?.approvalRequired !== reviewRequired) ||
+        original?.responseSlugId !== own?.responseSlugId ||
+        original?.sourceVersion !== own?.sourceVersion ||
+        originalReview?.revision !== review?.revision ||
+        originalReview?.submissionSlugId !== review?.submissionSlugId ||
+        originalReview?.status !== review?.status ||
+        !sameAnswers({ sent, current: answers })
+      ) {
+        form.failed = true;
+        return;
+      }
     } finally {
-      active.state.busy = false;
+      admitting = false;
     }
     const options = {
       client,
@@ -645,7 +704,7 @@
     label={m.authoring_response_preview()}
     triggerProps={{
       "aria-label": m.org_actions({ name: m.authoring_response_preview() }),
-      disabled: form.busy || !!form.uncertain,
+      disabled: busy || !!form.uncertain,
     }}
   >
     {#snippet trigger()}<Icon name="more" size={18} />{/snippet}
@@ -719,7 +778,7 @@
     {#if showForm}
       <form
         {id}
-        {@attach form.restoreFocus ? restoreSubmitFocus : undefined}
+        {@attach form.restoreFocus && !busy ? restoreSubmitFocus : undefined}
         autocomplete="off"
         class="
           @container [--participation-footer-gutter:--spacing(4)]
@@ -784,8 +843,8 @@
             bind:pinnedHeight={footerHeight}
             action={{
               kind: "submit",
-              loading: form.busy,
-              disabled: blocked || staleReview || !changed,
+              loading: busy,
+              disabled: !canSubmit,
               label:
                 approvalRequired || pending
                   ? m.submission_send()
@@ -871,13 +930,11 @@
     {:else if form.failed}
       <p role="alert">{m.participant_gather_failed()}</p>
     {/if}
-    {#if form.uncertain && !form.busy}
+    {#if form.uncertain && !busy}
       {@const outcome = form.uncertain}
       <p role="status">{m.org_write_uncertain()}</p>
-      <Button
-        variant="neutral"
-        disabled={form.busy}
-        onclick={() => perform(outcome)}>{m.org_check_again()}</Button
+      <Button variant="neutral" onclick={() => perform(outcome)}
+        >{m.org_check_again()}</Button
       >
     {/if}
   </Panel>

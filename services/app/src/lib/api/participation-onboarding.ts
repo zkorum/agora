@@ -16,10 +16,10 @@ export type ParticipationStatus =
   PostApiV1ConversationParticipantOnboardingStatusResponse;
 
 export type ParticipationResult =
-  | { kind: "ready"; viewerId: string | undefined }
-  // Never replay a write. Only open a new editor if onboarding completed;
-  // a cancellation after an identity change can still return a draft owner.
-  | { kind: "returned"; viewerId: string | undefined; completed?: boolean }
+  // Only the caller still awaiting admission can send its original action.
+  | { kind: "ready"; viewerId: string | undefined; onboarded: boolean }
+  // Cancellation after a confirmed identity change can still return a draft owner.
+  | { kind: "returned"; viewerId: string | undefined }
   | { kind: "interrupted" };
 
 export interface ParticipationEntry {

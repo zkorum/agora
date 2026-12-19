@@ -230,6 +230,7 @@
         gate.viewerId !== viewerId
       )
         return;
+      admission.onadmitted();
       const { submissionSlugId, revision: expectedRevision } = editing;
       const body: Body = { kind: editing.body.kind, content: content.html };
       form.uncertain = {

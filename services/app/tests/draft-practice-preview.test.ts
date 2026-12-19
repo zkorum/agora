@@ -1516,8 +1516,6 @@ for (const scenario of [
           await next.click();
         }
         await expect(onboarding).toBeHidden();
-        await expect(vote).not.toBeChecked();
-        await vote.press("Space");
         await expect(vote).toBeChecked();
         await practice
           .getByRole("tab", {

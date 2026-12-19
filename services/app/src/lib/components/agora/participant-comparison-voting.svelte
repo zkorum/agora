@@ -313,10 +313,13 @@
           {selection}
           linkedGathering={!!participant?.linkedResponses}
           detailsHeader={participant ? readerHeader : undefined}
-          beforeChange={participant?.allowParticipation}
           disabled={paused || !!correction}
-          onchange={(choice: BwsSelection) =>
-            void updateChoice({ task, choice, advance })}
+          onchange={(choice: BwsSelection, trigger?: HTMLInputElement) => {
+            const change = { task, choice, advance };
+            const apply = () => void updateChoice(change);
+            if (!participant || participant.allowParticipation(trigger, apply))
+              apply();
+          }}
         />
       {/snippet}
     </OneAtATime>

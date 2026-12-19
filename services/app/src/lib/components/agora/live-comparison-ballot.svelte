@@ -439,6 +439,7 @@
   const disabled = $derived(
     closed ||
       !!unavailableTurn ||
+      query.isPlaceholderData ||
       session.identityStatus !== "ready" ||
       !entry ||
       !session.client ||
@@ -508,8 +509,7 @@
     if (!editing) return !!task?.saved || !!task?.withdrawn;
     if (!isCompleteSelection(selection) || proposed) return false;
     if (editing.phase === "interrupted") {
-      // A completed or cancelled onboarding visit never authorizes a write.
-      // Only a new, deliberate Next may request admission again.
+      // A cancelled visit or rejected change needs a deliberate retry.
       if (!automatic) retryChoice(editing);
       return false;
     }
@@ -627,36 +627,55 @@
     const timer = setTimeout(() => {
       local.slow = true;
     }, comparisonTiming.slowWriteMs);
-    const current = () =>
-      !lifetime.signal.aborted && edit === local && local.owner === viewerId;
+    const stillEditing = () => !lifetime.signal.aborted && edit === local;
+    const current = () => stillEditing() && local.owner === viewerId;
     try {
       if (!checkOnly) {
+        const choice = local.selection;
         const admission = await entry.requestParticipation({
           action: "vote",
           opener,
         });
+        if (!stillEditing()) return;
+        const onboarded = admission.kind === "ready" && admission.onboarded;
         if (
-          admission.kind === "returned" &&
-          admission.viewerId === viewerId &&
-          edit === local &&
-          !lifetime.signal.aborted
+          admission.kind !== "interrupted" &&
+          admission.viewerId === viewerId
         ) {
-          // Transfer only this interrupted choice, and only if the signed
-          // ballot has the same catalog and answer history as the offer.
-          if (local.revision !== ballot?.revision) {
+          const transfer = local.owner === undefined && !!viewerId;
+          // The public offer can remain visible while the signed read runs.
+          // A revision covers both the catalog and the viewer's answer history.
+          const refreshBallot = transfer
+            ? query.isPlaceholderData || query.isFetching || query.isPending
+            : onboarded && current();
+          if (refreshBallot) {
+            await query.refetch({ cancelRefetch: false });
+            await tick();
+            if (!stillEditing()) return;
+          }
+          if (admission.viewerId !== viewerId) return;
+          if (
+            (!transfer && local.owner !== viewerId) ||
+            (transfer &&
+              (!query.isSuccess ||
+                query.isPlaceholderData ||
+                ballot?.answerCount !== 0)) ||
+            local.revision !== ballot?.revision
+          ) {
             edit = undefined;
             cursor = undefined;
-            changed = true;
+            changed = onboarded;
             return;
           }
-          local.owner = viewerId;
+          if (transfer) local.owner = viewerId;
         }
         if (!current()) return;
         if (
           admission.kind !== "ready" ||
           admission.viewerId !== viewerId ||
-          closed ||
-          (local.task.saved && local.revision !== ballot?.revision)
+          paused ||
+          (onboarded &&
+            (!query.isSuccess || disabled || local.selection !== choice))
         ) {
           cancelChoice();
           local.phase = "interrupted";
@@ -664,6 +683,9 @@
           local.waiting = false;
           return;
         }
+        // Moving focus to onboarding cancelled the deck's advance timer.
+        if (onboarded && change.answer && !readingChoice && !document.hidden)
+          local.waiting = "automatic";
       }
       const version = catalogVersion;
       const scope: BallotRecoveryScope = {
@@ -1095,7 +1117,7 @@
               oncancel={cancelChoice}
               onconfirm={confirmChoice}
             />
-            {#if editing?.phase === "interrupted" && !closed && !isCompleteSelection(editing.selection) && editing.task.saved}
+            {#if editing?.phase === "interrupted" && !closed && (isCompleteSelection(editing.selection) || editing.task.saved)}
               {@const pending = editing}
               <Button
                 variant="neutral"

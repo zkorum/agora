@@ -597,6 +597,7 @@
         !flow.required
       ) {
         event.preventDefault();
+        focusOpener(opener);
         previous.resume();
         return;
       }

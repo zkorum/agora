@@ -95,13 +95,7 @@
           opener,
           focusFallback,
         });
-        // Onboarding may resume writing, never the submission itself.
-        if (
-          result.kind === "interrupted" ||
-          (result.kind === "returned" && !result.completed) ||
-          result.viewerId !== viewerId
-        )
-          return;
+        if (result.kind !== "ready" || result.viewerId !== viewerId) return;
       }
       trigger = opener;
       editing = opinion;
@@ -244,21 +238,18 @@
         action: "contribute",
         ...admission,
       });
-      if (result.kind === "returned" && result.viewerId === viewerId)
-        writer = result.viewerId;
+      if (result.kind === "interrupted" || result.viewerId !== viewerId) return;
+      // Keep this editor mounted for both a completed and a cancelled handoff.
+      writer = result.viewerId;
+      if (result.kind !== "ready" || !canPublish()) return;
       if (requiresReview !== approvalRequired) {
         notice = m.submission_changed();
         return;
       }
-      if (
-        result.kind !== "ready" ||
-        result.viewerId !== viewerId ||
-        !canPublish()
-      )
-        return;
     } finally {
       gateOpen = false;
     }
+    admission.onadmitted();
     const receipt: Receipt = requiresReview
       ? { kind: "submission", submissionSlugId: generateRandomSlugId(16) }
       : { kind: "publication", newSourceVersion: crypto.randomUUID() };

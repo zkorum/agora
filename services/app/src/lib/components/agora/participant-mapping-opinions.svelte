@@ -146,12 +146,15 @@
       selected={localVotes.get(item.id)}
       disabled={paused}
       onvote={(vote: OpinionVoteChoice) => {
-        if (paused || !allowParticipation()) return;
-        // Map insertion order records vote recency, including changes to an
-        // earlier answer. No clocks or timestamp ties are involved.
-        localVotes.delete(item.id);
-        localVotes.set(item.id, vote);
-        advance?.();
+        const { id } = item;
+        const apply = () => {
+          if (paused || onboardingRequired || item.id !== id) return;
+          // Reinsert changed votes to keep the most recent vote last.
+          localVotes.delete(id);
+          localVotes.set(id, vote);
+          advance?.();
+        };
+        if (!paused && allowParticipation(undefined, apply)) apply();
       }}
       actions={menu.length ? actions : undefined}
     />

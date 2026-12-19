@@ -33,7 +33,10 @@
     format: AuthoringContent["format"];
     collection: PreviewGatheringCollection;
     closed: boolean;
-    allowParticipation: (trigger?: HTMLElement | null) => boolean;
+    allowParticipation: (
+      trigger: HTMLElement | null,
+      resume: () => void,
+    ) => boolean;
     hasConfiguredSurvey: boolean;
     surveyActions: Snippet<[string]> | undefined;
     surveyReport?: PreviewSurveyInput;

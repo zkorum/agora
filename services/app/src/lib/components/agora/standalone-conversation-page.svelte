@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { tick } from "svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
@@ -226,6 +227,14 @@
   );
   // The public document can supply the heading, but not the reader's ballot.
   const ballotReady = $derived(admitted && session.identityStatus === "ready");
+  async function confirmActivity() {
+    // Login can finish before the signed page replaces the public placeholder.
+    if (query.isPlaceholderData) {
+      await query.refetch({ cancelRefetch: false });
+      await tick();
+    }
+    return ballotReady;
+  }
   const hasFailure = $derived(
     query.isError || query.data?.kind === "initial-failure",
   );
@@ -416,6 +425,7 @@
         {conversationSlugId}
         {locale}
         viewerId={userId}
+        {confirmActivity}
         isClosed={conversation.isClosed}
         onBlocked={() => void query.refetch({ cancelRefetch: false })}
       />

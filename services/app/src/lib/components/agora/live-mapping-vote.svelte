@@ -35,13 +35,17 @@
     replaceOpinionSlots,
     unlinkOpinionAuthor,
   } from "#lib/api/mapping-vote.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import type {
+    ParticipationEntry,
+    ParticipationResult,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import { beforeNavigate } from "$app/navigation";
   import type { StatementIdentity } from "$logic/agora/statement-identity.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
@@ -52,6 +56,7 @@
   import type { OpinionVoteChoice } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import { dismissToast, showErrorToast } from "$ui/shared/toast.js";
 
@@ -479,6 +484,7 @@
   }
   function resetSources() {
     ++revision;
+    onboarding = undefined;
     edits.clear();
     liveCounts.clear();
     newOpinion = undefined;
@@ -517,8 +523,8 @@
   function observeViewer() {
     const reader = observedViewer;
     observedViewer = viewerId;
-    // Only the newly provisioned guest can inherit a visitor's pending vote.
-    // A concurrent sign-in must start from that account's own history.
+    // A sign-in starts with that account's own history. Only the gate can
+    // authorize transferring an unsubmitted choice to the new ballot.
     if (reader !== viewerId && (reader || session.userId))
       untrack(() => {
         if (target.request?.kind === "publication") target.clear();
@@ -595,6 +601,8 @@
       const node = document.getElementById(cardId(slug));
       if (node) heights.set(slug, node.getBoundingClientRect().height);
       if (action === "unlink_author") continue;
+      if (onboarding?.request.item.opinionSlugId === slug)
+        onboarding = undefined;
       if (node?.contains(document.activeElement))
         node.focus({ preventScroll: true });
       edits.delete(slug);
@@ -1017,6 +1025,7 @@
   }
   function voteLocked(slug: string) {
     return (
+      onboarding?.request.item.opinionSlugId === slug ||
       handingOff ||
       !readable ||
       !admitted ||
@@ -1059,8 +1068,17 @@
   }
   interface VoteRequest extends VoteSelection {
     opener: HTMLElement;
+    admission?: Extract<ParticipationResult, { kind: "ready" }>;
   }
   let pendingAdvance: VoteRequest | undefined;
+  let mountedAdvance: VoteSelection["advance"];
+  let onboarding = $state.raw<{ request: VoteRequest; checking: boolean }>();
+  const checkingVote = $derived(
+    onboarding?.checking ? onboarding.request.item.opinionSlugId : undefined,
+  );
+  beforeNavigate(({ from, to }) => {
+    if (from?.url.href !== to?.url.href) onboarding = undefined;
+  });
   let proposal = $state.raw<{
     slug: string;
     currentRequest: () => VoteRequest | undefined;
@@ -1151,6 +1169,113 @@
       trigger.focus({ preventScroll: true });
     else heading()?.focus({ preventScroll: true });
   }
+  async function transferVote({
+    request,
+    admission,
+  }: {
+    request: VoteRequest;
+    admission: Extract<ParticipationResult, { kind: "ready" }>;
+  }) {
+    const slug = request.item.opinionSlugId;
+    const version = request.item.displayContent.sourceVersion;
+    const scope = votesOptions;
+    const currentVisit = () =>
+      onboarding?.request === request &&
+      scope === votesOptions &&
+      admission.viewerId === viewerId &&
+      canVote() &&
+      votes.isSuccess &&
+      (oneAtATime || (pages.isSuccess && !pages.isPlaceholderData)) &&
+      !changes.has(slug);
+    function unavailable() {
+      showErrorToast({
+        id: cardId(slug),
+        message: m.participant_statement_unavailable(),
+      });
+    }
+    // Join the new viewer's reads. A public placeholder isn't a signed page,
+    // and an unanswered card alone doesn't establish an empty vote history.
+    await Promise.all([
+      (votes.isPending || votes.isFetching) &&
+        votes.refetch({ cancelRefetch: false }),
+      target.pending && target.query.refetch({ cancelRefetch: false }),
+      oneAtATime
+        ? !current && next.isPending && next.refetch({ cancelRefetch: false })
+        : (pages.isPending || pages.isPlaceholderData) &&
+          pages.refetch({ cancelRefetch: false }),
+    ]);
+    await tick();
+    if (!currentVisit()) return;
+    // Discovery order can change at sign-in. Restore the original turn, not
+    // whichever statement now occupies its position.
+    if (!displayed(slug)) {
+      const options = linkedOpinionOptions({
+        client,
+        userId: admission.viewerId,
+        locale,
+        conversationSlugId,
+        opinionSlugId: slug,
+      });
+      let item: MappingOpinion | null;
+      try {
+        item = await cache.query({ ...options, staleTime: 0 });
+      } catch {
+        if (currentVisit())
+          showErrorToast({
+            id: cardId(slug),
+            message: m.participant_statement_load_error(),
+          });
+        return;
+      }
+      if (!currentVisit()) return;
+      if (
+        item?.moderation.status !== "unmoderated" ||
+        item.displayContent.sourceVersion !== version
+      ) {
+        unavailable();
+        return;
+      }
+      if (oneAtATime) {
+        if (history.cards.some((card) => card.id === slug)) return;
+        history.cards.splice(history.position, 0, createCard(item));
+      } else {
+        replaceSlots({ pinned: item, replace: (slot) => slot });
+      }
+      await tick();
+    }
+    const item = displayed(slug);
+    const opener = document
+      .getElementById(cardId(slug))
+      ?.querySelector<HTMLElement>(`[data-value="${request.choice}"]`);
+    if (!currentVisit()) return;
+    if (
+      !opener ||
+      item?.moderation.status !== "unmoderated" ||
+      item.displayContent.sourceVersion !== version
+    ) {
+      unavailable();
+      return;
+    }
+    // Bring a returning participant back to the account's saved choice.
+    // Changing it still requires the normal confirmation.
+    const saved = persisted.get(slug);
+    if (saved) {
+      if (saved.sourceVersion !== version) {
+        unavailable();
+        return;
+      }
+      returnTo = { viewerId, item, choice: saved.votingAction, pageCount: 0 };
+      return;
+    }
+    cast({
+      item,
+      choice: request.choice,
+      opener,
+      advance: mountedAdvance,
+      admission,
+    });
+    returnTo = { viewerId, item, choice: request.choice, pageCount: 0 };
+  }
   function cast(request: VoteRequest) {
     const { item, choice, advance, opener } = request;
     const signed = session.client;
@@ -1169,6 +1294,7 @@
       displayed(slug)?.opinionSlugId === slug &&
       displayed(slug)?.displayContent.sourceVersion === sourceVersion;
     failures.delete(slug);
+    onboarding = undefined;
     returnTo = undefined;
     if (advance) pendingAdvance = request;
     ballot ??= createMappingBallot({
@@ -1197,29 +1323,59 @@
       choice: clearing ? undefined : choice,
       async admit(onpresent) {
         if (!visible() || reader !== viewerId) return false;
-        const admission = await participation.requestParticipation({
-          action: "vote",
-          opener,
-          focusFallback: heading,
-          onpresent,
-        });
-        if (admission.kind !== "ready") {
-          if (
-            active &&
-            !destroyed &&
-            (viewerId === reader ||
-              (admission.kind === "returned" &&
-                admission.viewerId === viewerId))
-          )
-            returnTo = { viewerId, item, choice, pageCount };
-          return false;
+        const admission =
+          request.admission ??
+          (await participation.requestParticipation({
+            action: "vote",
+            opener,
+            focusFallback: heading,
+            onpresent() {
+              if (onpresent()) onboarding = { request, checking: false };
+            },
+          }));
+        try {
+          if (admission.kind !== "ready") {
+            if (
+              active &&
+              !destroyed &&
+              (viewerId === reader ||
+                (admission.kind === "returned" &&
+                  admission.viewerId === viewerId))
+            )
+              returnTo = { viewerId, item, choice, pageCount };
+            return false;
+          }
+          if (admission.viewerId !== viewerId) return false;
+          if (request.admission && persisted.has(slug)) return false;
+          if (admission.onboarded && !request.admission) {
+            if (onboarding?.request !== request) return false;
+            const resumed = { request, checking: true };
+            onboarding = resumed;
+            if (reader && reader === viewerId && votes.isFetching) {
+              const history = await votes.refetch({ cancelRefetch: false });
+              if (!history.data || history.isError || reader !== viewerId)
+                return false;
+            }
+            if (
+              onboarding !== resumed ||
+              source !== revision ||
+              !enabled ||
+              isClosed ||
+              destroyed
+            )
+              return false;
+            if (reader !== viewerId) {
+              if (viewerId && !before)
+                await transferVote({ request, admission });
+              return false;
+            }
+            if (selected(item) !== before) return false;
+            if (advance) pendingAdvance = request;
+          }
+        } finally {
+          if (onboarding?.request === request) onboarding = undefined;
         }
-        if (
-          !visible() ||
-          admission.viewerId !== viewerId ||
-          reader !== viewerId
-        )
-          return false;
+        if (!visible() || reader !== viewerId) return false;
         if (!reader) guestCard = slug;
         else if (pendingAdvance === request && opener.isConnected)
           advance?.(!clearing);
@@ -1364,7 +1520,12 @@
 </script>
 
 {#snippet feedback(slug: string)}
-  {#if changes.get(slug)?.phase === "unconfirmed"}
+  {#if checkingVote === slug}
+    <LoadingStatus
+      label={m.participant_mapping_votes_checking()}
+      delayMs={200}
+    />
+  {:else if changes.get(slug)?.phase === "unconfirmed"}
     <div class="grid justify-items-start gap-2">
       <p role="status">{m.settings_change_unconfirmed()}</p>
       <Button
@@ -1485,11 +1646,22 @@
             {/snippet}
             <OpinionCardBody {html} {contentId} {voting} />
             {#if advance}
+              {@const capture = () => {
+                mountedAdvance = advance;
+                return () => {
+                  if (mountedAdvance === advance) mountedAdvance = undefined;
+                };
+              }}
               {@const pause = () => {
                 pendingAdvance = undefined;
                 advance(false);
               }}
-              <div role="presentation" onfocusin={pause} onpointerdown={pause}>
+              <div
+                role="presentation"
+                {@attach capture}
+                onfocusin={pause}
+                onpointerdown={pause}
+              >
                 {@render control()}
               </div>
             {:else}
@@ -1596,6 +1768,7 @@
       value: filter,
       onfilter: (value: ParticipantStatementFilter) => {
         if (value !== "voting" && value !== filter) {
+          onboarding = undefined;
           target.clear();
           liveCounts.clear();
           newOpinion = undefined;
@@ -1612,6 +1785,12 @@
         {:else if !admitted && !handingOff}
           <ActivitySkeleton view={oneAtATime ? "single" : "statements"} />
         {:else}
+          {#if checkingVote && !displayed(checkingVote)}
+            <LoadingStatus
+              label={m.participant_mapping_votes_checking()}
+              delayMs={200}
+            />
+          {/if}
           {#if viewerId && (votes.isError || votes.data === null)}
             <div class="grid justify-items-start gap-2">
               <p role="status">{m.participant_mapping_votes_load_error()}</p>
@@ -1697,7 +1876,13 @@
             {#key order}
               <OneAtATime
                 statements={history.cards}
-                bind:requestedPosition={history.position}
+                bind:requestedPosition={
+                  () => history.position,
+                  (position: number) => {
+                    onboarding = undefined;
+                    history.position = position;
+                  }
+                }
                 paused={!active ||
                   (!!current && "notice" in current.slot) ||
                   isClosed ||

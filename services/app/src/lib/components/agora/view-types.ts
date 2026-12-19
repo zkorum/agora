@@ -61,6 +61,7 @@ export interface StatementComposerHandle {
 export interface StatementAdmission {
   opener: HTMLElement;
   onpresent: () => void;
+  onadmitted: () => void;
 }
 
 export type OpenEmailUpdates = (view: "new" | "sent") => void;

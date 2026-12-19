@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    createQuery,
-    matchQuery,
-    useQueryClient,
-  } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
@@ -80,30 +76,24 @@
       getUserId: () => viewerId,
     }),
   );
+  // Keep the editor mounted across a login or first guest save, including a
+  // transient failure of the new reader's report. Only reuse the public format.
+  function publicFormat() {
+    if (!viewerId) return;
+    const { queryKey } = gatheringFormatOptions({
+      client,
+      conversationSlugId,
+      locale,
+    });
+    return cache.getQueryData(queryKey);
+  }
   const query = createQuery(() => ({
     ...gatheringFormatOptions(scope),
-    // The first guest save can establish a session while its confirmation
-    // is in flight. Keep the form mounted using only this public format.
-    placeholderData: (previous, query) =>
-      viewerId &&
-      query &&
-      matchQuery(
-        {
-          queryKey: gatheringFormatOptions({
-            client,
-            conversationSlugId,
-            locale,
-          }).queryKey,
-          exact: true,
-        },
-        query,
-      )
-        ? previous
-        : undefined,
+    placeholderData: publicFormat,
   }));
   const report = $derived(
     !query.isError || isTransientReadFailure(query.error)
-      ? query.data
+      ? (query.data ?? publicFormat())
       : undefined,
   );
   // A refused write or a reconnect can reveal closure before the settings
@@ -152,6 +142,7 @@
         )?.value ?? "responses")
       : undefined,
   );
+  const formActive = $derived(activeSection === undefined);
   const own = createQuery(() =>
     ownGatheringResponseOptions({
       client: session.client,
@@ -167,6 +158,13 @@
       : undefined,
   );
   const retryPersonal = $derived(!!viewerId && showReadRetry(own));
+  async function awaitPersonal() {
+    await Promise.all([
+      own.isFetching && own.refetch({ cancelRefetch: false }),
+      query.isPlaceholderData && query.refetch({ cancelRefetch: false }),
+    ]);
+    return own.isSuccess && query.isSuccess && !query.isPlaceholderData;
+  }
   async function refresh(withdrawn = false) {
     const slug = conversationSlugId;
     const userId = viewerId;
@@ -239,15 +237,17 @@
         retry={() => void own.refetch()}
       />
     {/if}
-    <div hidden={!!activeSection}>
+    <div hidden={!formActive}>
       {#key conversationSlugId}
         <LiveGatheringParticipation
+          {formActive}
           {conversationSlugId}
           {entry}
           {viewerId}
           {locale}
           {approvalRequired}
           {personal}
+          {awaitPersonal}
           {retryPersonal}
           closed={closed || report.isClosed}
           format={fields}

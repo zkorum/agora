@@ -283,6 +283,9 @@
             onpresent: () => {
               suspended = true;
             },
+            onadmitted: () => {
+              suspended = false;
+            },
           }));
       if (completed === undefined) return;
       if (typeof completed === "object") {

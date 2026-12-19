@@ -63,7 +63,10 @@
     open: boolean;
     tab?: ParticipantActivityTab;
     section?: GatheringAnalysisSection;
-    allowParticipation: (trigger?: HTMLElement | null) => boolean;
+    allowParticipation: (
+      trigger: HTMLElement | null,
+      resume: () => void,
+    ) => boolean;
     onsave: (answers: GatheringParticipantResponse["answers"]) => void;
     surveyActions?: Snippet<[string]>;
     surveyResults?: Snippet<[string]>;
@@ -148,6 +151,9 @@
   const changed = $derived(
     parsed?.some(({ fieldId, value }) => value !== (baseline[fieldId] ?? "")),
   );
+  const submission = $derived(
+    canWrite && !showingSaved && changed ? parsed : undefined,
+  );
   const formId = $props.id();
   const toastId = `${formId}-submitted`;
   onDestroy(() => {
@@ -180,11 +186,19 @@
       ?.focus();
   }
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!canWrite || !parsed || !changed || showingSaved) return;
-    if (!allowParticipation(event.submitter)) return;
-    onsave(parsed);
+    const answers = submission;
+    if (!answers) return;
+    const save = () => void saveResponse(answers);
+    if (allowParticipation(event.submitter, save)) save();
+  }
+
+  async function saveResponse(
+    answers: GatheringParticipantResponse["answers"],
+  ) {
+    if (submission !== answers) return;
+    onsave(answers);
     editing = false;
     showSuccessToast({
       id: toastId,
@@ -370,7 +384,7 @@
                   : saved
                     ? m.conversation_settings_save()
                     : m.participant_gather_submit(),
-                disabled: !parsed || !changed,
+                disabled: !submission,
               }}
             />
           </form>

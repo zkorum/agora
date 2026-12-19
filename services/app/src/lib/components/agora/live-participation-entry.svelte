@@ -48,6 +48,7 @@
     locale,
     viewerId,
     isClosed,
+    confirmActivity,
     onBlocked,
   }: {
     conversationSlugId: string;
@@ -55,6 +56,7 @@
     locale: Locale;
     viewerId: string | undefined;
     isClosed: boolean;
+    confirmActivity: () => Promise<boolean>;
     onBlocked: () => void;
   } = $props();
 
@@ -68,6 +70,8 @@
     initialViewerId: string | undefined;
     viewerId: string | undefined;
     controller: AbortController;
+    blocked?: boolean;
+    resumesAction?: boolean;
     settle?: (result: ParticipationResult) => void;
     focusFallback?: () => HTMLElement | null;
   }
@@ -232,6 +236,7 @@
       dismissToast(readyToastId);
       // Reopening must not revive an initial click whose check was in flight.
       untrack(() => {
+        if (visit) visit.blocked = true;
         if (visit && !status && !showLogin) reset();
       });
     }
@@ -256,13 +261,21 @@
   }
   $effect(releaseParticipationStatus);
 
-  function close(result?: Exclude<ParticipationResult, { kind: "ready" }>) {
+  function close(result?: ParticipationResult) {
     navigation.leave(() => void finishClose(result));
   }
 
-  async function finishClose(
-    result?: Exclude<ParticipationResult, { kind: "ready" }>,
-  ) {
+  async function finishClose(result?: ParticipationResult) {
+    if (result?.kind === "ready") {
+      // The viewer or activity can change during the history traversal.
+      if (!visit || !isCurrent(visit) || isClosed || visit.blocked)
+        result = undefined;
+      else if (!visit.resumesAction)
+        showSuccessToast({
+          id: readyToastId,
+          message: m.participant_onboarding_ready_notice(),
+        });
+    }
     const opener = visit?.opener;
     const focusFallback = visit?.focusFallback;
     const currentViewer = viewerId;
@@ -291,29 +304,26 @@
   }
 
   async function present(next: ParticipationStatus) {
-    if (next.status !== "ready") {
-      const current = visit;
-      const resolution =
-        next.status === "onboarding_required" && next.nextStep.kind === "survey"
-          ? next.nextStep.routeResolution
-          : undefined;
-      await navigation.enter(
-        resolution?.kind === "question" ? resolution.questionSlugId : undefined,
-      );
-      if (!current || !isCurrent(current)) return;
-      firstEntry ??= visitToken;
-    }
-    status = next;
+    const current = visit;
+    if (!current) return;
     if (next.status === "ready") {
-      if (!isClosed)
-        showSuccessToast({
-          id: readyToastId,
-          message: m.participant_onboarding_ready_notice(),
-        });
-      // Only a check that was already ready on the original click can permit
-      // a write. Completing onboarding always requires a second click.
-      close({ kind: "returned", viewerId, completed: true });
-    } else if (next.status === "blocked") {
+      const ready = await confirmActivity();
+      if (!isCurrent(current)) return;
+      close(ready ? { kind: "ready", viewerId, onboarded: true } : undefined);
+      return;
+    }
+    const resolution =
+      next.status === "onboarding_required" && next.nextStep.kind === "survey"
+        ? next.nextStep.routeResolution
+        : undefined;
+    await navigation.enter(
+      resolution?.kind === "question" ? resolution.questionSlugId : undefined,
+    );
+    if (!isCurrent(current)) return;
+    firstEntry ??= visitToken;
+    status = next;
+    if (next.status === "blocked") {
+      current.blocked = true;
       onBlocked();
     } else if (
       next.nextStep.kind === "account" &&
@@ -362,7 +372,7 @@
       );
       if (!isCurrent(current)) return;
       if (initial && next.status === "ready" && !isClosed) {
-        reset({ kind: "ready", viewerId });
+        reset({ kind: "ready", viewerId, onboarded: false });
         return;
       }
       if (isClosed) {
@@ -399,6 +409,7 @@
           initialViewerId: viewerId,
           viewerId,
           controller: new AbortController(),
+          resumesAction: request.action !== "survey",
           settle,
           focusFallback: request.focusFallback,
         };

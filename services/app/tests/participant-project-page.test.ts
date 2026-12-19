@@ -10,6 +10,7 @@ import type {
   PostApiV1ConversationPageFetchResponse,
   PostApiV1ConversationParticipantComparisonsReadResponse,
   PostApiV1ConversationParticipantComparisonsReportResponse,
+  PostApiV1ConversationParticipantGatheringReadResponse,
   PostApiV1ConversationParticipantGatheringReportResponse,
   PostApiV1ConversationParticipantMappingReportLabelsResponse,
   PostApiV1ConversationParticipantMappingReportResponse,
@@ -25,6 +26,7 @@ import type {
   PostApiV1OpinionNextUnansweredResponse,
   PostApiV1ParticipantHistoryResolveResponse,
   PostApiV1ParticipantTranslationRequestResponse,
+  PostApiV1PrioritizationQvSaveResponse,
   PostApiV1ProjectDocumentAccessResponse,
   PostApiV1ProjectParticipantPageConversationsFetchResponse,
   PostApiV1ProjectParticipantPageDocumentsFetchResponse,
@@ -2464,10 +2466,7 @@ test("participant onboarding Back edits the recipient, then returns to the activ
   await expect(page).toHaveURL(brandedActivity);
 });
 
-test("completed participant onboarding resumes the editor without leaving login in Back history", async ({
-  page,
-  projectApi,
-}) => {
+async function requireParticipantLogin(page: Page) {
   await mockReturningLogin(page);
   let checks = 0;
   await page.route("**/participant/onboarding/status", (route) =>
@@ -2481,6 +2480,14 @@ test("completed participant onboarding resumes the editor without leaving login 
           : { status: "ready" },
     }),
   );
+  return () => checks;
+}
+
+test("completed participant onboarding resumes the editor without leaving login in Back history", async ({
+  page,
+  projectApi,
+}) => {
+  const checks = await requireParticipantLogin(page);
   await openMappingOnboarding({ page, projectApi });
   await completeEmailLogin({ page, labels: en });
   await expect(
@@ -2492,7 +2499,281 @@ test("completed participant onboarding resumes the editor without leaving login 
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.goBack();
   await expect(page).toHaveURL(`/project/${listedAddress}`);
-  expect(checks).toBe(2);
+  expect(checks()).toBe(2);
+});
+
+test("Mapping onboarding casts the original vote once after login and a slow history read", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await requireParticipantLogin(page);
+  const history = Promise.withResolvers<undefined>();
+  const writes: unknown[] = [];
+  const vote = { opinionSlugId: "trees", sourceVersion: firstVersion };
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route("**/participant/mapping/votes", async (route) => {
+    await history.promise;
+    await route.fulfill({
+      json: writes.length ? [{ ...vote, votingAction: "agree" }] : [],
+    });
+  });
+  await page.route("**/vote/cast", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: `/ar${brandedActivity}` });
+  const agree = page.getByRole("radio", {
+    name: ar.authoring_agree,
+    exact: true,
+  });
+  try {
+    await agree.click();
+    const reading = page.waitForRequest("**/participant/mapping/votes");
+    await completeEmailLogin({ page, labels: ar });
+    await reading;
+    await expect(
+      page.getByText(ar.participant_mapping_votes_checking),
+    ).toBeInViewport();
+    await expect(
+      page.getByText(ar.participant_onboarding_ready_notice),
+    ).toHaveCount(0);
+    expect(writes).toEqual([]);
+  } finally {
+    history.resolve(undefined);
+  }
+  await expect
+    .poll(() => writes)
+    .toMatchObject([{ ...vote, chosenOption: "agree" }]);
+  await expect(agree).toBeChecked();
+  await expect(
+    page.getByText(ar.participant_mapping_votes_checking),
+  ).toBeHidden();
+  await expect(page.getByText("Run more buses", { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.reload();
+  await expect(agree).toBeChecked();
+  expect(writes).toHaveLength(1);
+});
+
+test("Mapping explains when a statement disappears during onboarding", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  await requireParticipantLogin(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  const other = mappingStatement({
+    opinionSlugId: "buses",
+    text: "Run more buses",
+  });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({
+      json: {
+        items: [route.request().headers().authorization ? other : opinion],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/opinion/fetch-by-slug-id-list", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  let casts = 0;
+  await page.route("**/vote/cast", (route) => {
+    casts++;
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: brandedActivity });
+  await page
+    .getByRole("radio", { name: en.authoring_agree, exact: true })
+    .click();
+  await completeEmailLogin({ page, labels: en });
+  await expect(
+    page.getByText(en.participant_statement_unavailable),
+  ).toBeVisible();
+  await expect(page.getByText("Run more buses", { exact: true })).toBeVisible();
+  expect(casts).toBe(0);
+});
+
+test("onboarding never changes an account's existing vote without confirmation", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  await requireParticipantLogin(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  await mockOpinionTarget({ page, opinion });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({
+      json: {
+        items: route.request().headers().authorization ? [] : [opinion],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({
+      json: [
+        {
+          opinionSlugId: "trees",
+          sourceVersion: firstVersion,
+          votingAction: "disagree",
+        },
+      ],
+    }),
+  );
+  let casts = 0;
+  await page.route("**/vote/cast", (route) => {
+    casts++;
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: brandedActivity });
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  await agree.click();
+  await completeEmailLogin({ page, labels: en });
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("radio", { checked: true })).toHaveAccessibleName(
+    en.authoring_disagree,
+  );
+  await agree.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(casts).toBe(0);
+});
+
+test("a first guest survey answer resumes the vote even if Discover reorders the list", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  const other = mappingStatement({
+    opinionSlugId: "buses",
+    text: "Run more buses",
+  });
+  const writes: unknown[] = [];
+  let guest = false;
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: guest
+        ? { kind: "guest", userId: signedInSession.userId }
+        : { kind: "visitor" },
+    }),
+  );
+  await mockOpinionTarget({ page, opinion });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({
+      json: { items: guest ? [other] : [opinion], nextCursor: null },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: {
+        status: "onboarding_required",
+        nextStep: {
+          kind: "survey",
+          routeResolution: { kind: "question", questionSlugId: "travel" },
+        },
+      },
+    }),
+  );
+  await page.route("**/participant/onboarding/survey/read", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        canEdit: true,
+        isClosed: false,
+        currentRevision: 1,
+        reviewToken: "a".repeat(64),
+        surveyGate: {
+          hasSurvey: true,
+          canParticipate: false,
+          status: "in_progress",
+        },
+        questions: [
+          {
+            questionSlugId: "travel",
+            displayOrder: 0,
+            questionText: "Travel?",
+            questionType: "choice",
+            choiceDisplay: "list",
+            constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
+            isRequired: true,
+            isPublicAggregateSuppressionEnabled: false,
+            isPassed: false,
+            isMissingRequired: true,
+            isStale: false,
+            currentSemanticVersion: 1,
+            isCurrentAnswerValid: false,
+            options: ["rail", "road"].map((optionText, displayOrder) => ({
+              optionSlugId: optionText,
+              optionText,
+              allowsText: false,
+              displayOrder,
+            })),
+            displayContent: {
+              sourceVersion: firstVersion,
+              status: "not_requested",
+              translationControl: null,
+            },
+          },
+        ],
+      } satisfies PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
+    }),
+  );
+  await page.route("**/participant/onboarding/survey/save", (route) => {
+    guest = true;
+    return route.fulfill({
+      json: { saved: true, participationStatus: { status: "ready" } },
+    });
+  });
+  await page.route("**/vote/cast", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: brandedActivity });
+  await page
+    .getByRole("radio", { name: en.authoring_disagree, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "rail" }).check();
+  expect(writes).toEqual([]);
+  await dialog
+    .getByRole("button", { name: en.auth_continue, exact: true })
+    .click();
+  await expect(page.getByRole("radio", { checked: true })).toHaveAccessibleName(
+    en.authoring_disagree,
+  );
+  await expect
+    .poll(() => writes)
+    .toMatchObject([
+      {
+        opinionSlugId: "trees",
+        sourceVersion: firstVersion,
+        chosenOption: "disagree",
+      },
+    ]);
 });
 
 test("participant onboarding revisits saved survey questions and Close skips the entire visit", async ({
@@ -2726,24 +3007,66 @@ test("publishing a Mapping statement reveals it even outside the first Discover 
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: { status: "ready" } }),
   );
-  await page.route("**/participant/mapping/opinion/publish", (route) =>
-    route.fulfill({
+  const writes: unknown[] = [];
+  const publication = Promise.withResolvers<undefined>();
+  await page.route("**/participant/mapping/opinion/publish", async (route) => {
+    writes.push(route.request().postDataJSON());
+    await publication.promise;
+    return route.fulfill({
       json: { success: true, opinionSlugId: opinion.opinionSlugId },
-    }),
-  );
+    });
+  });
   await openMappingOnboarding({ page, projectApi });
   const editor = page.getByRole("dialog", {
     name: en.participant_statement_add,
   });
   await editor.getByRole("textbox").fill(opinion.opinion);
-  await editor
-    .getByRole("button", { name: en.participant_statement_submit })
-    .click();
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: {
+        status: "onboarding_required",
+        nextStep: { kind: "email_updates", scope: "conversation" },
+      },
+    }),
+  );
+  await page.route("**/participant/onboarding/consent/save", (route) =>
+    route.fulfill({
+      json: { saved: true, participationStatus: { status: "ready" } },
+    }),
+  );
+  const publish = editor.getByRole("button", {
+    name: en.participant_statement_submit,
+  });
+  const decline = page.getByRole("button", {
+    name: en.participant_email_updates_decline,
+  });
+  await publish.click();
+  await expect(decline).toBeVisible();
+  await page.goBack();
+  await expect(editor.getByRole("textbox")).toContainText(opinion.opinion);
+  expect(writes).toEqual([]);
+  await publish.click();
+  try {
+    await decline.click();
+    await expect(publish).toBeVisible();
+    await expect(publish).toHaveAttribute("aria-busy", "true");
+    await expect(
+      page.getByText(en.participant_statement_published),
+    ).toHaveCount(0);
+  } finally {
+    publication.resolve(undefined);
+  }
   await expect(editor).toBeHidden();
+  await expect(
+    page.getByText(en.participant_statement_published),
+  ).toBeVisible();
   const target = page.locator("[data-linked-opinion]");
   await expect(target).toContainText(opinion.opinion);
   await expect(target).toBeInViewport();
   await expect(target.getByRole("radio")).toHaveCount(3);
+  expect(writes).toMatchObject([
+    { opinionBody: expect.stringContaining(opinion.opinion) },
+  ]);
 });
 
 test("Mapping writing tips share the composer and return to the unsent selection", async ({
@@ -2795,6 +3118,120 @@ test("Mapping writing tips share the composer and return to the unsent selection
     .click();
   await add.click();
   await expect(field).toHaveText("");
+});
+
+test("QV onboarding submits the visitor's allocation against the signed ballot", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "qv";
+  projectApi.allowSignedRead = true;
+  await requireParticipantLogin(page);
+  const allocation = { itemId: "item0", sourceVersion: firstVersion, votes: 1 };
+  const writes: unknown[] = [];
+  const response = {
+    revision: 1,
+    saved: {
+      creditsSpent: 1,
+      savedAt: "2026-01-08T12:00:00Z",
+      allocations: [allocation],
+    },
+  };
+  await page.route("**/participant/qv/read", (route) =>
+    route.fulfill({
+      json: {
+        viewerId: route.request().headers().authorization
+          ? signedInSession.userId
+          : undefined,
+        linkedGathering: false,
+        isClosed: false,
+        statementSetRevision: 0,
+        allowOpposition: true,
+        items: ["Trees", "Buses"].map((content, i) => ({
+          slugId: `item${String(i)}`,
+          displayContent: {
+            status: "available",
+            mode: "original",
+            sourceVersion: firstVersion,
+            content: { content },
+            translationControl: null,
+          },
+        })),
+        response: writes.length ? response : { revision: 0 },
+      } satisfies PostApiV1ConversationParticipantQvReadResponse,
+    }),
+  );
+  await page.route("**/prioritization/qv/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        success: true,
+        response,
+        loginStatus: {
+          isKnown: true,
+          isLoggedIn: true,
+          isRegistered: true,
+          userId: signedInSession.userId,
+          credentials: { email: null, rarimo: null, phone: null },
+        },
+      },
+    });
+  });
+  await openInteractivePage({ page, path: brandedActivity });
+  await page.getByRole("button", { name: "Increase votes for: Trees" }).click();
+  await page.getByRole("button", { name: en.participant_qv_submit }).click();
+  await completeEmailLogin({ page, labels: en });
+  await expect(page.getByText(en.participant_qv_submitted)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: en.participant_qv_withdraw }),
+  ).toBeEnabled();
+  expect(writes).toMatchObject([
+    { expectedViewerId: signedInSession.userId, allocations: [allocation] },
+  ]);
+
+  // A requirement introduced after admission rejects an already sent edit.
+  // Finishing that step must not silently retry the edit.
+  const required = {
+    status: "onboarding_required",
+    nextStep: { kind: "email_updates", scope: "conversation" },
+  } satisfies PostApiV1ConversationParticipantOnboardingStatusResponse;
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: writes.length > 1 ? required : { status: "ready" } }),
+  );
+  await page.route("**/participant/onboarding/consent/save", (route) =>
+    route.fulfill({
+      json: { saved: true, participationStatus: { status: "ready" } },
+    }),
+  );
+  await page.route("**/prioritization/qv/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        success: false,
+        reason: "email_update_choice_required",
+        participationStatus: {
+          status: "onboarding_required",
+          nextStep: {
+            kind: "email_updates",
+            action: {
+              operation: "set_conversation_preference",
+              conversationSlugId: "activity",
+              initialEnabled: false,
+            },
+          },
+        },
+      } satisfies PostApiV1PrioritizationQvSaveResponse,
+    });
+  });
+  await page.getByRole("button", { name: "Increase votes for: Trees" }).click();
+  const edit = page.getByRole("button", { name: en.participant_qv_edit });
+  await edit.click();
+  await page
+    .getByRole("button", { name: en.participant_email_updates_decline })
+    .click();
+  await expect(page.getByText(en.authoring_action_failed)).toBeVisible();
+  await expect(edit).toBeEnabled();
+  expect(writes).toHaveLength(2);
 });
 
 test("QV keeps edits separate from a guest's confirmed ranking and hides facilitator-only results", async ({
@@ -3178,19 +3615,24 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     page,
     projectApi,
     initial,
+    loginRequired = false,
   }: {
     page: Page;
     projectApi: ProjectApi;
     initial: PostApiV1ConversationParticipantComparisonsReadResponse;
+    loginRequired?: boolean;
   }) {
     projectApi.conversationType = "prioritizing";
     projectApi.comparisonMethod = comparisonMethod;
     projectApi.allowSignedRead = true;
-    await provisionSignedInDevice(page);
+    if (loginRequired) await requireParticipantLogin(page);
+    else {
+      await provisionSignedInDevice(page);
+      await page.route("**/participant/onboarding/status", (route) =>
+        route.fulfill({ json: { status: "ready" } }),
+      );
+    }
     const writes: unknown[] = [];
-    await page.route("**/participant/onboarding/status", (route) =>
-      route.fulfill({ json: { status: "ready" } }),
-    );
     await page.route("**/participant/comparisons/read", (route) =>
       route.fulfill({
         json: writes.length
@@ -3209,6 +3651,44 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     });
     return writes;
   }
+
+  test(`${comparisonMethod} onboarding submits the selected comparison once after login`, async ({
+    page,
+    projectApi,
+  }) => {
+    const writes = await prepareOpenComparisons({
+      page,
+      projectApi,
+      loginRequired: true,
+      initial: { ...comparisonBallot([]), next: earlier.set },
+    });
+    const submission = Promise.withResolvers<undefined>();
+    await page.route("**/participant/comparisons/change", async (route) => {
+      await submission.promise;
+      await route.fallback();
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await page
+      .getByRole("radio", {
+        name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
+      })
+      .click();
+    if (comparisonMethod === "bws")
+      await page.getByRole("radio", { name: /Least: Buses/ }).click();
+    try {
+      await completeEmailLogin({ page, labels: en });
+      await expect(
+        page.getByText(en.participant_comparison_saving),
+      ).toBeVisible();
+      await expect(page.getByRole("radio", { checked: true })).toHaveCount(
+        comparisonMethod === "bws" ? 2 : 1,
+      );
+    } finally {
+      submission.resolve(undefined);
+    }
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    expect(writes).toMatchObject([{ position: 0, answer: earlier }]);
+  });
 
   test(`${comparisonMethod} checks the same receipt after a lost reply without repeating the vote`, async ({
     page,
@@ -5547,16 +6027,7 @@ test("Gathering retires a searched collection when the window check loses access
   expect(cursors).toEqual([]);
 });
 
-test("Gathering waits for a confirmed signed-out session before showing no personal response", async ({
-  page,
-  projectApi,
-}) => {
-  await provisionExistingDevice(page);
-  const discovery = Promise.withResolvers<undefined>();
-  await page.route("**/auth/session", async (route) => {
-    await discovery.promise;
-    await route.fulfill({ status: 503 });
-  });
+async function mockGatheringForm(page: Page) {
   await page.route(
     "**/api/v1/conversation/participant/gathering/report",
     (route) =>
@@ -5582,6 +6053,80 @@ test("Gathering waits for a confirmed signed-out session before showing no perso
         } satisfies PostApiV1ConversationParticipantGatheringReportResponse,
       }),
   );
+}
+
+test("Gathering onboarding submits the original answers once when the account can start", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  await requireParticipantLogin(page);
+  await mockGatheringForm(page);
+  const answers = [{ fieldId: firstVersion, value: "More shade" }];
+  const writes: unknown[] = [];
+  const response = {
+    responseSlugId: "shade",
+    sourceVersion: firstVersion,
+    savedAt: "2026-01-08T12:00:00Z",
+    isSeed: false,
+    isOwn: true,
+    answers,
+    displayContent: {
+      mode: "original",
+      status: "available",
+      sourceVersion: firstVersion,
+      content: { answers },
+      translationControl: null,
+    },
+  } satisfies PostApiV1ConversationParticipantGatheringReadResponse["response"];
+  await page.route("**/conversation/submission/read", (route) =>
+    route.fulfill({ json: { approvalRequired: false, submissions: [] } }),
+  );
+  await page.route("**/participant/gathering/read", (route) =>
+    route.fulfill({
+      json: {
+        canStart: !writes.length,
+        confirmed: false,
+        response: writes.length ? response : undefined,
+      },
+    }),
+  );
+  const submission = Promise.withResolvers<undefined>();
+  await page.route("**/participant/gathering/save", async (route) => {
+    writes.push(route.request().postDataJSON());
+    await submission.promise;
+    return route.fulfill({ json: response });
+  });
+  await openInteractivePage({ page, path: brandedActivity });
+  await page.getByRole("textbox", { name: "Idea" }).fill("More shade");
+  const submit = page.getByRole("button", {
+    name: en.participant_gather_submit,
+  });
+  await submit.click();
+  try {
+    await completeEmailLogin({ page, labels: en });
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText(en.participant_gather_submitted)).toHaveCount(
+      0,
+    );
+  } finally {
+    submission.resolve(undefined);
+  }
+  await expect(page.getByText(en.participant_gather_submitted)).toBeVisible();
+  expect(writes).toMatchObject([{ change: { action: "submit", answers } }]);
+});
+
+test("Gathering waits for a confirmed signed-out session before showing no personal response", async ({
+  page,
+  projectApi,
+}) => {
+  await provisionExistingDevice(page);
+  const discovery = Promise.withResolvers<undefined>();
+  await page.route("**/auth/session", async (route) => {
+    await discovery.promise;
+    await route.fulfill({ status: 503 });
+  });
+  await mockGatheringForm(page);
   const empty = page.getByText(en.participant_gather_no_response);
   try {
     await page.goto("/conversation/activity?tab=analysis&view=own");
