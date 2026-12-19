@@ -118031,6 +118031,9 @@
                                                         "type": "string",
                                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                                     },
+                                                    "canManageOwners": {
+                                                        "type": "boolean"
+                                                    },
                                                     "name": {
                                                         "type": "string"
                                                     },
@@ -118044,6 +118047,7 @@
                                                 },
                                                 "required": [
                                                     "organizationSlugId",
+                                                    "canManageOwners",
                                                     "name"
                                                 ],
                                                 "additionalProperties": false
@@ -118168,9 +118172,13 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "ownerOrganizationSlugId": {
-                                        "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    "ownerOrganizationSlugIds": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        }
                                     },
                                     "projectTitle": {
                                         "type": "string",
@@ -118268,7 +118276,7 @@
                                 },
                                 "required": [
                                     "projectSlugId",
-                                    "ownerOrganizationSlugId",
+                                    "ownerOrganizationSlugIds",
                                     "projectTitle",
                                     "participationMode",
                                     "emailUpdates",

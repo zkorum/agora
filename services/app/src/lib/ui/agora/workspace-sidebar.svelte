@@ -61,7 +61,7 @@
       [@media(max-height:700px)]:gap-2
     `,
     mobileClose
-      ? "w-full [--workspace-project-font-size:14px]"
+      ? "w-full"
       : `
         border-e border-sky-lighter pe-4 pt-4
         [@media(max-height:700px)]:pt-2

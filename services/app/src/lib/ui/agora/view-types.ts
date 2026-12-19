@@ -184,6 +184,7 @@ export interface WorkspaceNavigationItem {
 export interface WorkspaceProjectLink {
   value: string;
   label: string;
+  managingOrganizationNames: readonly string[];
   href: string | undefined;
 }
 

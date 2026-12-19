@@ -28,7 +28,7 @@ export const projectTitleSchema = z
 export type ProjectLanguageCode = z.infer<typeof projectLanguageSchema>;
 
 export interface CreateProjectInput {
-  owner: string;
+  owners: readonly string[];
   projectTitle: string;
   body: string;
   authentication: z.infer<typeof projectAuthenticationSchema>;

@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { organizationRoleHasCapability } from "@/shared/organizationAccess.js";
 import { projectOwnerPreferenceTable } from "@/shared-backend/schema.js";
 import { organizationsWithCapability } from "./organizationAuthorization.js";
 import {
@@ -31,6 +32,7 @@ async function readProjectOwnerOptions({
         .select({
             organizationId: owner.id,
             organizationSlugId: owner.organizationSlugId,
+            role: owner.role,
             slug: owner.slug,
             name: owner.name,
             preferredOrganizationId: projectOwnerPreferenceTable.organizationId,
@@ -70,11 +72,16 @@ export async function getManagedProjectCreationOptions(
     );
     return {
         organizations: options.map(
-            ({ organizationId, organizationSlugId, name }) =>
-                identities.get(organizationId) ?? {
+            ({ organizationId, organizationSlugId, name, role }) => ({
+                ...(identities.get(organizationId) ?? {
                     organizationSlugId,
                     name,
-                },
+                }),
+                canManageOwners: organizationRoleHasCapability({
+                    role,
+                    capability: "project_manage_owner_organizations",
+                }),
+            }),
         ),
         defaultOwnerOrganizationSlugId: (preferred ?? options.at(0))
             ?.organizationSlugId,

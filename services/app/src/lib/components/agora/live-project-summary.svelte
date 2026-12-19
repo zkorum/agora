@@ -13,7 +13,6 @@
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
-  import Button from "$ui/shared/button.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
@@ -65,6 +64,25 @@
   );
 </script>
 
+{#if client && credits.data !== null}
+  <ProjectAttributionSummary
+    {projectSlugId}
+    {userId}
+    {attributions}
+    action={{
+      openSettings,
+      loading: credits.isPending,
+      retry: showReadRetry(credits)
+        ? {
+            message: m.project_credits_read_failed(),
+            label: m.project_create_retry(),
+            loading: credits.isFetching,
+            retry: () => void credits.refetch(),
+          }
+        : undefined,
+    }}
+  />
+{/if}
 {#if body}
   <div
     class="
@@ -89,25 +107,4 @@
     m.project_create_body(),
     m.conversation_settings_add_description(),
   )}
-{/if}
-{#if client && credits.data !== null}
-  <ProjectAttributionSummary
-    {projectSlugId}
-    {userId}
-    {attributions}
-    action={{ openSettings }}
-  />
-{/if}
-{#if showReadRetry(credits)}
-  <div class="flex flex-wrap items-center gap-2 text-sm">
-    <span role="status">{m.project_credits_read_failed()}</span>
-    <Button
-      variant="quiet"
-      size="control"
-      loading={credits.isFetching}
-      onclick={() => void credits.refetch()}
-    >
-      {m.project_create_retry()}
-    </Button>
-  </div>
 {/if}

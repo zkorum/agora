@@ -16,11 +16,12 @@ import {
 
 const createOwner = {
   organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+  canManageOwners: false,
   name: "Town council",
 };
 const projectData = z.object({
   projectSlugId: z.string(),
-  ownerOrganizationSlugId: z.string(),
+  ownerOrganizationSlugIds: z.array(z.string()).min(1),
   projectTitle: z.string(),
 });
 const submittedProject = projectData.extend({
@@ -107,8 +108,8 @@ test("mobile RTL creation validates the title and opens the localized project wi
   });
   await expect(dialog).toHaveAttribute("dir", "rtl");
   await expect(submit).toBeEnabled();
-  await expect(title).toHaveValue(fa.project_create_default_name);
-  await title.clear();
+  await expect(title).toHaveValue("");
+  await expect(title).not.toBeFocused();
   await submit.click();
   await expect(title).toBeFocused();
   await expect(title).toHaveAccessibleDescription(
@@ -129,12 +130,91 @@ test("mobile RTL creation validates the title and opens the localized project wi
     {
       projectSlugId: expect.any(String),
       projectTitle: name,
-      ownerOrganizationSlugId: createOwner.organizationSlugId,
+      ownerOrganizationSlugIds: [createOwner.organizationSlugId],
     },
   ]);
   const { projectSlugId } = submittedProject.parse(attempts.at(0));
   await expect(page).toHaveURL(`/fa/manage/project/${projectSlugId}`);
   expect(navigations).toEqual([]);
+});
+
+test("only administered organizations can be added as equal co-owners", async ({
+  page,
+}) => {
+  const attempts = await fixtureProjectCreation(page);
+  const first = {
+    organizationSlugId: "senderOrganization000A",
+    name: "Library",
+    canManageOwners: true,
+  };
+  const second = {
+    organizationSlugId: "senderOrganization000B",
+    name: "Parks",
+    canManageOwners: true,
+  };
+  await page.route("**/api/v1/project/management/create-options", (route) =>
+    route.fulfill({
+      json: {
+        organizations: [createOwner, first, second],
+        defaultOwnerOrganizationSlugId: createOwner.organizationSlugId,
+      },
+    }),
+  );
+  await page.goto("/manage");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_list_create })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+  });
+  const owner = dialog.getByRole("combobox", { name: messages.org_managing });
+  const add = dialog.getByRole("button", {
+    name: messages.project_create_add_co_owner,
+  });
+  await expect(owner).toContainText(createOwner.name);
+  await expect(add).toHaveCount(0);
+  await owner.click();
+  await page.getByRole("option", { name: first.name }).click();
+  async function addOnlyEligibleOwner(name: string) {
+    await add.click();
+    await dialog
+      .getByRole("combobox", { name: messages.project_create_add_co_owner })
+      .click();
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await page.getByRole("option", { name }).click();
+  }
+  await addOnlyEligibleOwner(second.name);
+  await expect(
+    dialog
+      .getByRole("list", { name: messages.project_create_owner_heading })
+      .getByRole("listitem"),
+  ).toHaveCount(2);
+  await dialog
+    .getByRole("button", {
+      name: `${messages.project_ownership_remove} ${first.name}`,
+    })
+    .click();
+  await expect(owner).toBeFocused();
+  await expect(owner).toContainText(second.name);
+  await addOnlyEligibleOwner(first.name);
+  await dialog
+    .getByRole("textbox", { name: messages.project_create_name })
+    .fill("Shared garden");
+  await dialog
+    .getByRole("button", { name: messages.project_create_submit })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Shared garden" }),
+  ).toBeVisible();
+  expect(attempts).toMatchObject([
+    {
+      ownerOrganizationSlugIds: [
+        second.organizationSlugId,
+        first.organizationSlugId,
+      ],
+    },
+  ]);
 });
 
 test("creation sends the chosen language and email defaults only after explicit verification settings and a valid contact", async ({
@@ -167,6 +247,9 @@ test("creation sends the chosen language and email defaults only after explicit 
   const confirmation = page.getByRole("dialog", {
     name: messages.project_email_updates_switch_title,
   });
+  await dialog
+    .getByRole("textbox", { name: messages.project_create_name })
+    .fill("Town planning");
   await updates.click();
   await ask.click();
   await expect(confirmation).toBeVisible();
@@ -210,7 +293,7 @@ test("creation sends the chosen language and email defaults only after explicit 
   await expect(page).toHaveURL(/\/manage\/project\/[A-Za-z0-9_-]{7}$/u);
   expect(attempts).toMatchObject([
     {
-      ownerOrganizationSlugId: createOwner.organizationSlugId,
+      ownerOrganizationSlugIds: [createOwner.organizationSlugId],
       participationMode: "email_verification",
       emailUpdates: { enabled: true, contactEmail: "TEAM@Example.ORG" },
       languageSettings: {
@@ -311,7 +394,8 @@ test("New project cancels without writing and recovers a lost reply after reload
   const title = dialog.getByRole("textbox", {
     name: messages.project_create_name,
   });
-  await expect(title).toHaveValue("Untitled project");
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
   await dialog
     .getByRole("button", { name: messages.project_create_cancel })
     .click();
@@ -330,7 +414,7 @@ test("New project cancels without writing and recovers a lost reply after reload
   await expect(check).toBeEnabled();
   expect(attempts).toHaveLength(1);
   expect(attempts[0]).toMatchObject({
-    ownerOrganizationSlugId: createOwner.organizationSlugId,
+    ownerOrganizationSlugIds: [createOwner.organizationSlugId],
     projectTitle: "Town square",
   });
   userId = "e5364960-2bc0-4103-9c46-50df19002dd4";
@@ -360,12 +444,13 @@ test("New project cancels without writing and recovers a lost reply after reload
     exact: true,
   });
   await sidebarCreate.click();
-  await expect(title).toHaveValue("Untitled project");
+  await expect(title).toHaveValue("");
+  await title.fill("Youth consultation");
   await dialog
     .getByRole("button", { name: messages.project_create_submit })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Untitled project", exact: true }),
+    page.getByRole("heading", { name: "Youth consultation", exact: true }),
   ).toBeVisible();
   expect(attempts).toHaveLength(2);
   expect(attempts[1]?.projectSlugId).not.toBe(attempts[0]?.projectSlugId);
@@ -456,6 +541,7 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
                 {
                   organizationSlugId: org.organizationSlugId,
                   name: org.displayName,
+                  canManageOwners: true,
                 },
               ],
               defaultOwnerOrganizationSlugId: org.organizationSlugId,
@@ -551,9 +637,55 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
   expect(organizationWrites).toHaveLength(1);
   expect(projects).toHaveLength(1);
   expect(projects[0]).toMatchObject({
-    ownerOrganizationSlugId: organizationWrites[0]?.organizationSlugId,
+    ownerOrganizationSlugIds: [organizationWrites[0]?.organizationSlugId],
     projectTitle: "Town square",
   });
+});
+
+test("losing the last eligible owner keeps the project draft through organization cancellation", async ({
+  page,
+}) => {
+  await fixtureProjectCreation(page);
+  let writes = 0;
+  await page.route("**/api/v1/project/management/create", (route) => {
+    writes++;
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await page.route("**/api/v1/project/management/create-options", (route) =>
+    writes ? route.fulfill({ json: { organizations: [] } }) : route.fallback(),
+  );
+  await page.goto("/manage");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_list_create })
+    .click();
+  const project = page.getByRole("dialog", {
+    name: messages.project_create_title,
+  });
+  const title = project.getByRole("textbox", {
+    name: messages.project_create_name,
+  });
+  const submit = project.getByRole("button", {
+    name: messages.project_create_submit,
+  });
+  await title.fill("Keep this draft");
+  await submit.click();
+  const create = project.getByRole("button", { name: messages.org_create });
+  await expect(create).toBeFocused();
+  await expect(
+    project.getByText(messages.project_create_organization_error),
+  ).toHaveCount(0);
+  await create.click();
+  await expect(
+    page.getByRole("dialog", {
+      name: messages.project_create_organization_first,
+    }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+  await expect(title).toHaveValue("Keep this draft");
+  await expect(submit).toBeDisabled();
+  expect(writes).toBe(1);
 });
 
 test("a new organization that loses eligibility is not replaced by the default owner", async ({
@@ -564,6 +696,7 @@ test("a new organization that loses eligibility is not replaced by the default o
   const otherOwner = {
     organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
     name: "Other owner",
+    canManageOwners: false,
   };
   await page.route("**/api/v1/organization/handle/suggest", (route) =>
     route.fulfill({ json: { organizationHandle: "town-council" } }),
@@ -639,7 +772,7 @@ test("the default owner survives a failed refresh but not a confirmed denial", a
       json:
         status === 200
           ? {
-              organizations: [organization],
+              organizations: [{ ...organization, canManageOwners: false }],
               defaultOwnerOrganizationSlugId: organization.organizationSlugId,
             }
           : {},

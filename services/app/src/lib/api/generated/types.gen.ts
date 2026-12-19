@@ -20182,6 +20182,7 @@ export type PostApiV1ProjectManagementCreateOptionsResponses = {
     200: {
         organizations: Array<{
             organizationSlugId: string;
+            canManageOwners: boolean;
             name: string;
             organizationHandle?: string;
             imageUrl?: string;
@@ -20235,7 +20236,7 @@ export type PostApiV1ProjectManagementOwnerPreferenceSetResponse = PostApiV1Proj
 export type PostApiV1ProjectManagementCreateData = {
     body: {
         projectSlugId: string;
-        ownerOrganizationSlugId: string;
+        ownerOrganizationSlugIds: Array<string>;
         projectTitle: string;
         body?: string;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';

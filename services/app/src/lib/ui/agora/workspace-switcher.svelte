@@ -21,6 +21,7 @@
     triggerLabel,
     items,
     icon,
+    itemDescription,
   }: {
     current: Item;
     dir: "ltr" | "rtl";
@@ -29,12 +30,13 @@
     triggerLabel: string;
     items: readonly Item[];
     icon: Snippet<[Item]>;
+    itemDescription?: Snippet<[Item]>;
   } = $props();
 
   const identityClass =
     "inline-flex max-w-89.5 items-center gap-1.5 text-sm max-md:[--conversation-icon-padding:3px] md:gap-2 md:text-base/6 @max-[27em]/workspace-header:gap-0.5";
   const itemClass =
-    "flex w-full items-center gap-3 rounded-[9px] p-2.5 text-start text-sm/5 text-ink-dark no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-light [@media(max-height:360px)]:py-1";
+    "group/project flex w-full items-center gap-3 rounded-[9px] p-2.5 text-start text-sm/5 text-ink-dark no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-light [@media(max-height:360px)]:py-1";
   const searchable = $derived(shouldShowSelectionSearch(items.length));
   // Menus reserve printable keys for typeahead. Use a dialog with native
   // links instead when the list includes a search input.
@@ -63,9 +65,11 @@
 
 {#snippet row(item: Item)}
   <span aria-hidden="true">{@render icon(item)}</span>
-  <span class="grid min-w-0 flex-1 justify-items-start gap-0.5">
+  <span class="grid min-w-0 flex-1 grid-cols-1 justify-items-start gap-0.5">
     <bdi class="max-w-full truncate" title={item.label}>{item.label}</bdi>
-    {#if item.description}
+    {#if itemDescription}
+      {@render itemDescription(item)}
+    {:else if item.description}
       <span class="text-xs wrap-anywhere text-ink-light"
         >{item.description}</span
       >

@@ -56,6 +56,7 @@
     AppShellProps,
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
+  import WorkspaceProjectSubtitle from "$ui/agora/workspace-project-subtitle.svelte";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
   import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -176,13 +177,14 @@
     (projectManagement.projects ?? []).map((project, index) => ({
       value: project.projectSlugId,
       label: project.title,
+      managingOrganizationNames: project.managingOrganizationNames,
+      searchText: project.managingOrganizationNames.join(" "),
       description: workspaceSwitcherDescription({
         index,
         details: [
           project.access === "managing"
             ? m.project_list_managing()
             : m.project_list_moderating(),
-          ...project.managingOrganizationNames,
         ],
       }),
       href: managementProjectSlugHref(project.projectSlugId),
@@ -1265,6 +1267,12 @@
           items={sidebarProjects}
         >
           {#snippet icon()}<NavigationIcon name="folder" {dir} />{/snippet}
+          {#snippet itemDescription(project: (typeof sidebarProjects)[number])}
+            <WorkspaceProjectSubtitle
+              description={project.description}
+              managingOrganizationNames={project.managingOrganizationNames}
+            />
+          {/snippet}
         </WorkspaceSwitcher>
       {:else if compactPage}
         <bdi class="min-w-0 truncate">{compactPage.title}</bdi>

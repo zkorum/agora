@@ -432,7 +432,7 @@ export async function populate({
             "project/management/create",
             {
                 projectSlugId: slug(),
-                ownerOrganizationSlugId: organizationSlugId,
+                ownerOrganizationSlugIds: [organizationSlugId],
                 projectTitle: `Greenways · District ${String(i)}`,
                 participationMode: emailUpdates
                     ? "email_verification"

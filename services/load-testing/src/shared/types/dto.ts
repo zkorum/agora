@@ -5945,6 +5945,7 @@ export class Dto {
         organizations: z.array(
             z.strictObject({
                 organizationSlugId: Dto.managementSlugId,
+                canManageOwners: z.boolean(),
                 name: z.string(),
                 organizationHandle: z.string().optional(),
                 imageUrl: z.url().optional(),
@@ -5962,7 +5963,13 @@ export class Dto {
         Dto.setManagedProjectOwnerPreferenceResponse.partial();
     static createManagedProjectRequest = z.strictObject({
         projectSlugId: projectSlugIdSchema,
-        ownerOrganizationSlugId: Dto.managementSlugId,
+        ownerOrganizationSlugIds: z
+            .array(Dto.managementSlugId)
+            .min(1)
+            .refine(
+                (ids) => new Set(ids).size === ids.length,
+                "Owner organizations must be unique",
+            ),
         projectTitle: zodProjectTitle,
         body: zodConversationBodyInput,
         participationMode: zodParticipationMode,

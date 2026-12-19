@@ -175,7 +175,8 @@
     clearUnavailableProjectSettings({ cache, userId, projectSlugId });
   }
   function close() {
-    void cache.cancelQueries({ queryKey: scope });
+    // The overview still observes the credits read after the editor closes.
+    void cache.cancelQueries({ queryKey: searchKey });
     reset();
   }
   onDestroy(() => {
@@ -194,7 +195,10 @@
       queryKey: readKey,
       client: session.client,
       projectSlugId,
-      verifyScope,
+      verifyScope(signal) {
+        throwIfAborted(signal);
+        if (session.userId !== userId) throw new SessionChangedError();
+      },
       enabled: open && session.userId === userId,
       onError: (error) => readError(error, true),
     }),

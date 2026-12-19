@@ -31994,6 +31994,7 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
 export const zPostApiV1ProjectManagementCreateOptionsResponse = z.object({
     organizations: z.array(z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        canManageOwners: z.boolean(),
         name: z.string(),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional()

@@ -156,7 +156,7 @@ test("filtered memberships keep the saved default, batch, focus and scroll on Ba
   await page.route("**/api/v1/project/management/create-options", (route) =>
     route.fulfill({
       json: {
-        organizations: [owner],
+        organizations: [{ ...owner, canManageOwners: true }],
         defaultOwnerOrganizationSlugId: owner.organizationSlugId,
       },
     }),

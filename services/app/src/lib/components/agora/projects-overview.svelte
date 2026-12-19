@@ -520,8 +520,15 @@
       <ProjectCreateDialog
         api={creationApi}
         oncreated={enterCreatedProject}
-        onnoowner={(refreshOwners: () => void) => {
-          state.createOpen = false;
+        onnoowner={({
+          refreshOwners,
+          opener,
+        }: {
+          refreshOwners: () => void;
+          opener?: HTMLElement;
+        }) => {
+          if (opener) organizationReturnFocus = opener;
+          else state.createOpen = false;
           state.projectDraft.refreshOwners = refreshOwners;
           state.organizationOpen = true;
         }}

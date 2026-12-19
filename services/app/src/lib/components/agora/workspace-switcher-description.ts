@@ -1,7 +1,7 @@
 import { formatExactAmount } from "$logic/shared/format-amount.js";
 
-// Keep the number sign before the position in RTL and isolate independently
-// authored organization names from the surrounding punctuation.
+// Keep the number sign before the position in RTL and isolate each label
+// from the surrounding punctuation.
 export function workspaceSwitcherDescription({
   index,
   details,

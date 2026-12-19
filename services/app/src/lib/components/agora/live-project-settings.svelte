@@ -808,19 +808,22 @@
       cancelAnimationFrame(frame);
     };
   }
+  // A child dialog's shallow history pop can replace page.url without
+  // changing the target. Let the child restore focus to its opener.
+  const settingsHash = $derived(page.url.hash);
   function focusSettingsField(form: HTMLFormElement) {
-    const hash = page.url.hash;
     const selectors = {
       name: `#${CSS.escape(titleId)}`,
       description: `#${CSS.escape(bodyId)}`,
       contact: `#${CSS.escape(`${id}-email`)}`,
       banner: "[data-project-banner]",
+      ownership: "[data-project-ownership]",
       credits: "[data-project-credits]",
       participation: "[data-project-defaults] [role=combobox]",
       survey: "[data-project-survey] button",
     } satisfies Record<ProjectSettingsTarget, string>;
     const target = Object.entries(selectors).find(
-      ([key]) => hash === `#project-${key}`,
+      ([key]) => settingsHash === `#project-${key}`,
     );
     const frame = requestAnimationFrame(() => {
       if (!active() || !open) return;
@@ -829,7 +832,10 @@
         return;
       }
       const field = form.querySelector<HTMLElement>(target[1]);
-      if (field) revealField(field);
+      if (!field) return;
+      if (target[0] === "ownership") {
+        scroller.reveal({ section: "organizations", targetId: field.id });
+      } else revealField(field);
     });
     return () => {
       cancelAnimationFrame(frame);

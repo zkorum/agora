@@ -2,13 +2,14 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import type { Snippet } from "svelte";
 
-  import { navigation, projects, workspaceUser } from "#lib/mock-data.js";
+  import { navigation, workspaceUser } from "#lib/mock-data.js";
   import * as m from "#lib/paraglide/messages.js";
   import AppShell from "$ui/agora/app-shell.svelte";
   import type { AppShellProps, WorkspaceActive } from "$ui/agora/view-types.js";
 
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
+  import { workspaceProjects } from "./workspace-projects.js";
   import WorkspaceSettingsFixture from "./workspace-settings-fixture.svelte";
 
   type Args = Omit<AppShellProps, "header" | "children" | "onsettings">;
@@ -23,11 +24,7 @@
       dir: "ltr",
       participant: false,
       account: workspaceUser,
-      projects: projects.map((project) => ({
-        value: project.id,
-        label: project.title,
-        href: undefined,
-      })),
+      projects: workspaceProjects,
     },
   });
 </script>

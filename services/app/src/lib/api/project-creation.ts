@@ -84,7 +84,7 @@ export async function submitProjectCreation({
     client,
     body: {
       projectSlugId,
-      ownerOrganizationSlugId: form.owner,
+      ownerOrganizationSlugIds: [...form.owners],
       projectTitle: form.projectTitle,
       body: form.body,
       participationMode: form.authentication,

@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { createProject } from "./administrator/project.js";
-import { organizationsWithCapability } from "./organizationAuthorization.js";
+import { requireProjectCreation } from "./organizationAuthorization.js";
 import type { ProjectOwnershipDatabase } from "./projectOwnership.js";
 
 export async function createManagedProject({
@@ -18,14 +18,11 @@ export async function createManagedProject({
     request: z.infer<typeof Dto.createManagedProjectRequest>;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
 }) {
-    const owners = await organizationsWithCapability({
+    const owners = await requireProjectCreation({
         db,
         userId,
-        organizationSlugId: request.ownerOrganizationSlugId,
-        capability: "project_create",
+        ownerOrganizationSlugIds: request.ownerOrganizationSlugIds,
     });
-    const owner = owners.at(0);
-    if (!owner) throw httpErrors.forbidden("Project owner is unavailable");
     if (
         request.emailUpdates.enabled &&
         request.participationMode !== "email_verification"
@@ -42,7 +39,7 @@ export async function createManagedProject({
             body: request.body,
             participationMode: request.participationMode,
             directoryVisibility: "unlisted",
-            ownerOrganizationSlugs: [owner.slug],
+            ownerOrganizationSlugs: owners.map((owner) => owner.slug),
             bannerIsFullPath: false,
             attributions: [],
             languageSettings: request.languageSettings,
@@ -55,12 +52,7 @@ export async function createManagedProject({
                 : undefined,
         },
         management: {
-            organization: {
-                id: owner.id,
-                slug: owner.slug,
-                slugId: owner.organizationSlugId,
-                directoryVisibility: owner.directoryVisibility,
-            },
+            organizations: owners,
             projectSlugId: request.projectSlugId,
             enableEmailUpdates: request.emailUpdates.enabled,
         },

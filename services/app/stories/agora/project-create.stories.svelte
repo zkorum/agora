@@ -34,11 +34,21 @@
           organizationSlugId: "civic-tomorrow",
           name: "Civic Tomorrow Collective",
           organizationHandle: "civic_tomorrow",
+          canManageOwners: true,
         };
         return {
           organizations: [
             defaultOrganization,
-            { organizationSlugId: "agora", name: "Agora" },
+            {
+              organizationSlugId: "agora",
+              name: "Agora",
+              canManageOwners: true,
+            },
+            {
+              organizationSlugId: "open-civic-lab",
+              name: "Open Civic Lab",
+              canManageOwners: false,
+            },
           ],
           defaultOwner: defaultOrganization.organizationSlugId,
         };

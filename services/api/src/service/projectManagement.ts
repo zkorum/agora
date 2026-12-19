@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -20,7 +20,6 @@ import {
     conversationTable,
     mediaAssetTable,
     organizationMembershipTable,
-    organizationTable,
     projectContentTable,
     projectConversationOrderTable as order,
     projectOrganizationOwnershipTable,
@@ -40,6 +39,7 @@ import {
     projectManagementMembership,
     publishedSource,
 } from "./draftManagementAccess.js";
+import { localizedOrganizations } from "./explore/organizations.js";
 import { resolveManagementProject } from "./managementLinks.js";
 import {
     activityReference,
@@ -186,6 +186,11 @@ export async function listProjectManagement({
                 userId,
             });
 
+            const organization = localizedOrganizations({
+                db: tx,
+                displayLanguage,
+                listedOnly: false,
+            });
             const [summaries, owners] = await Promise.all([
                 readProjectReadingSummaries({
                     db: tx,
@@ -196,15 +201,15 @@ export async function listProjectManagement({
                 tx
                     .select({
                         projectId: projectOrganizationOwnershipTable.projectId,
-                        name: organizationTable.displayName,
-                        organizationSlugId: organizationTable.slugId,
+                        name: organization.displayName,
+                        organizationSlugId: organization.slugId,
                         role: organizationMembershipTable.role,
                     })
                     .from(projectOrganizationOwnershipTable)
                     .innerJoin(
-                        organizationTable,
+                        organization,
                         eq(
-                            organizationTable.id,
+                            organization.id,
                             projectOrganizationOwnershipTable.organizationId,
                         ),
                     )
@@ -214,7 +219,7 @@ export async function listProjectManagement({
                         and(
                             eq(
                                 organizationMembershipTable.organizationId,
-                                organizationTable.id,
+                                organization.id,
                             ),
                             eq(organizationMembershipTable.userId, userId),
                             isNull(organizationMembershipTable.deletedAt),
@@ -233,13 +238,9 @@ export async function listProjectManagement({
                                 projectIds,
                             ),
                             isNull(projectOrganizationOwnershipTable.deletedAt),
-                            isNull(organizationTable.deletedAt),
                         ),
                     )
-                    .orderBy(
-                        asc(organizationTable.displayName),
-                        asc(organizationTable.id),
-                    ),
+                    .orderBy(organization.displayName, organization.slugId),
             ]);
 
             const projectOwners = new Map<number, typeof owners>();

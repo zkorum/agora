@@ -108,6 +108,17 @@ async function setup(page: Page) {
   await page.route("**/api/v1/project/management/banner/read", (route) =>
     route.fulfill({ json: { revision, uploadsEnabled: false } }),
   );
+  await page.route("**/api/v1/project/management/ownership/read", (route) =>
+    route.fulfill({
+      json: {
+        owners: [
+          { organizationSlugId: "test-organization-slug", name: "Association" },
+        ],
+        senderSlugIds: [],
+        invitations: [],
+      },
+    }),
+  );
   await page.route("**/api/v1/project/management/attributions/read", (route) =>
     route.fulfill({
       json: {
@@ -562,6 +573,68 @@ test("Back from a loaded activity restores the project and its cards", async ({
   expect(errors).toEqual([]);
 });
 
+test("closing the credits editor while loading lets the overview finish its read", async ({
+  page,
+}) => {
+  await setup(page);
+  const gate = Promise.withResolvers<undefined>();
+  await page.route("**/project/management/attributions/read", async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const credits = main.getByRole("link", {
+    name: messages.project_create_credits,
+  });
+  try {
+    await credits.click();
+    const settings = page.getByRole("dialog", {
+      name: messages.project_detail_settings,
+      exact: true,
+    });
+    await settings
+      .getByRole("button", {
+        name: messages.project_workspace_edit_public_credits,
+      })
+      .click();
+    const editor = page.getByRole("dialog", {
+      name: messages.project_workspace_edit_public_credits,
+    });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+  } finally {
+    gate.resolve(undefined);
+  }
+  await expect(credits).toContainText("Local collective");
+});
+
+test("ownership retries independently of credits and returns focus to the recovered row", async ({
+  page,
+}) => {
+  await setup(page);
+  let reads = 0;
+  await page.route("**/project/management/ownership/read", (route) => {
+    reads++;
+    return reads <= 2 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await expect(main.getByText("Local collective")).toBeVisible();
+  await retry.press("Enter");
+  const owner = main.getByRole("link", {
+    name: messages.project_summary_managed_by,
+  });
+  await expect(owner).toHaveAccessibleDescription("Association");
+  await expect(owner).toBeFocused();
+  expect(reads).toBe(3);
+});
+
 test("summary targets original Settings controls and restores the opener through history", async ({
   page,
 }) => {
@@ -580,6 +653,24 @@ test("summary targets original Settings controls and restores the opener through
     name: messages.project_create_name,
     exact: true,
   });
+  const managedBy = main.getByRole("link", {
+    name: messages.project_summary_managed_by,
+    exact: true,
+  });
+  await expect(managedBy).toHaveAccessibleDescription("Association");
+  await managedBy.press("Enter");
+  await expect(
+    dialog.getByRole("heading", {
+      name: messages.project_create_owner_heading,
+    }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByRole("button", {
+      name: messages.project_ownership_invite_organization,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(managedBy).toBeFocused();
   for (const [label, field] of [
     [messages.project_create_name, name],
     [

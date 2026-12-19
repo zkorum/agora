@@ -2,7 +2,10 @@ import { httpErrors } from "@fastify/sensible";
 import { notAutoProvisioned } from "./organizationProvisioning.js";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import {
     conversationTable,
     organizationMembershipTable,
@@ -448,17 +451,40 @@ export async function getOrganizationIdsWithCapability({
     return rows.map((row) => row.id);
 }
 
-export async function requireProjectCreation({
-    db,
-    userId,
-    ownerOrganizationSlugs,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    ownerOrganizationSlugs: readonly string[];
-}): Promise<void> {
-    const rows = await getPrimaryDatabase(db)
-        .select({ slug: organizationTable.slug })
+export async function requireProjectCreation(
+    scope: { userId: string } & (
+        | { db: PostgresJsDatabase; ownerOrganizationSlugs: readonly string[] }
+        | {
+              db: PostgresJsDatabase;
+              ownerOrganizationSlugIds: readonly string[];
+          }
+        | { db: PostgresTransaction; ownerOrganizationIds: readonly number[] }
+    ),
+) {
+    const { db, userId } = scope;
+    const lockMemberships = "ownerOrganizationIds" in scope;
+    const { column, requested } = lockMemberships
+        ? {
+              column: organizationTable.id,
+              requested: scope.ownerOrganizationIds,
+          }
+        : "ownerOrganizationSlugIds" in scope
+          ? {
+                column: organizationTable.slugId,
+                requested: scope.ownerOrganizationSlugIds,
+            }
+          : {
+                column: organizationTable.slug,
+                requested: scope.ownerOrganizationSlugs,
+            };
+    if (!requested.length)
+        throw httpErrors.forbidden("Missing project creation capability");
+    const query = getPrimaryDatabase(db)
+        .select({
+            id: organizationTable.id,
+            slug: organizationTable.slug,
+            directoryVisibility: organizationTable.directoryVisibility,
+        })
         .from(organizationTable)
         .innerJoin(
             organizationMembershipTable,
@@ -473,7 +499,7 @@ export async function requireProjectCreation({
         )
         .where(
             and(
-                inArray(organizationTable.slug, [...ownerOrganizationSlugs]),
+                inArray(column, [...requested]),
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
                 isNull(organizationTable.deletedAt),
@@ -482,14 +508,22 @@ export async function requireProjectCreation({
                     organizationMembershipTable.role,
                     organizationRolesWithCapability("project_create"),
                 ),
+                requested.length > 1
+                    ? inArray(
+                          organizationMembershipTable.role,
+                          organizationRolesWithCapability(
+                              "project_manage_owner_organizations",
+                          ),
+                      )
+                    : undefined,
             ),
         );
-    const available = new Set(rows.map((row) => row.slug));
-    if (
-        ownerOrganizationSlugs.length === 0 ||
-        ownerOrganizationSlugs.some((slug) => !available.has(slug))
-    )
+    const rows = await (lockMemberships
+        ? query.for("share", { of: organizationMembershipTable })
+        : query);
+    if (rows.length !== requested.length)
         throw httpErrors.forbidden("Missing project creation capability");
+    return rows;
 }
 
 export async function requireOpinionManagement({

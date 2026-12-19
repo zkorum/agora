@@ -148,7 +148,23 @@ test("public credits preview returns to the owners after clearing custom credits
     exact: true,
   });
   await page.goto(`/manage/project/${projectSlugId}`);
-  await expect(overview).toHaveAccessibleDescription("Garden Club +3");
+  const managedBy = page.getByRole("link", {
+    name: m.project_summary_edit.replace(
+      "{field}",
+      m.project_summary_managed_by,
+    ),
+    exact: true,
+  });
+  await expect(managedBy).toHaveAccessibleDescription("River Council +1");
+  await managedBy.click({ position: { x: 5, y: 5 } });
+  const ownerHeading = page.getByRole("heading", {
+    name: m.project_create_owner_heading,
+  });
+  await expect(ownerHeading).toBeFocused();
+  await expect(ownerHeading).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(managedBy).toBeFocused();
+  await expect(overview).toHaveAccessibleDescription("Garden Club Partner +3");
   await overview.press("Enter");
   await expect(edit).toBeFocused();
   await expect(edit).toHaveAccessibleDescription("Garden Club +3");
@@ -170,9 +186,14 @@ test("public credits preview returns to the owners after clearing custom credits
   await expect(edit.locator("img")).toHaveAttribute("src", imageUrl);
   await page.keyboard.press("Escape");
   await expect(overview).toBeFocused();
-  await expect(overview).toHaveAccessibleDescription("River Council +1");
+  await expect(overview).toHaveAccessibleDescription(
+    m.project_summary_default_credits,
+  );
   await page.reload();
-  await expect(overview.locator("img")).toHaveAttribute("src", imageUrl);
+  await expect(managedBy.locator("img")).toHaveAttribute("src", imageUrl);
+  await expect(overview).toHaveAccessibleDescription(
+    m.project_summary_default_credits,
+  );
 });
 
 test("a lost email invitation checks the exact sender and recipient without resending, then can be cancelled", async ({

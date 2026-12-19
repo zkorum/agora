@@ -16974,13 +16974,14 @@ export interface ApiV1ProjectManagementCreateOptionsPost200Response {
 }
 export interface ApiV1ProjectManagementCreateOptionsPost200ResponseOrganizationsInner {
     'organizationSlugId': string;
+    'canManageOwners': boolean;
     'name': string;
     'organizationHandle'?: string;
     'imageUrl'?: string;
 }
 export interface ApiV1ProjectManagementCreatePostRequest {
     'projectSlugId': string;
-    'ownerOrganizationSlugId': string;
+    'ownerOrganizationSlugIds': Array<string>;
     'projectTitle': string;
     'body'?: string;
     'participationMode': ApiV1ProjectManagementCreatePostRequestParticipationModeEnum;

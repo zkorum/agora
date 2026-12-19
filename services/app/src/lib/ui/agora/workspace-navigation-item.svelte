@@ -10,6 +10,7 @@
     WorkspaceNavigationItem,
     WorkspaceProjectLink,
   } from "./view-types.js";
+  import WorkspaceProjectSubtitle from "./workspace-project-subtitle.svelte";
 
   let {
     item,
@@ -41,7 +42,7 @@
     !collapsed && !hasProjects && "pe-3",
   ]);
   const projectLinkClass =
-    "min-h-11 truncate rounded-xl bg-transparent px-3 py-3.25 text-start text-(length:--workspace-project-font-size,12px) leading-4.5 tracking-ui text-ink-base hover:bg-sky-lighter aria-[current=page]:bg-sky-lighter focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed";
+    "min-h-11 rounded-xl bg-transparent px-3 py-1 text-start text-sm/5 font-medium tracking-ui text-ink-base hover:bg-sky-lighter aria-[current=page]:bg-sky-lighter aria-[current=page]:font-semibold focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed";
 </script>
 
 {#snippet navigationRow()}
@@ -135,7 +136,10 @@
               <li>
                 <Button
                   variant="unstyled"
-                  class={[projectLinkClass, "block w-full"]}
+                  class={[
+                    projectLinkClass,
+                    "group/project flex w-full flex-col justify-center gap-0.5",
+                  ]}
                   href={project.href}
                   disabled={project.href === undefined}
                   title={project.label}
@@ -143,8 +147,13 @@
                   active.projectHref === project.href
                     ? "page"
                     : undefined}
-                  onclick={onfollow}>{project.label}</Button
+                  onclick={onfollow}
                 >
+                  <span class="truncate"><bdi>{project.label}</bdi></span>
+                  <WorkspaceProjectSubtitle
+                    managingOrganizationNames={project.managingOrganizationNames}
+                  />
+                </Button>
               </li>
             {/each}
           </ul>
@@ -154,7 +163,7 @@
         variant="unstyled"
         class={[
           projectLinkClass,
-          "mx-1 flex w-[calc(100%-8px)] shrink-0 items-center gap-2",
+          "mx-1 flex w-[calc(100%-8px)] shrink-0 items-center gap-2 truncate",
         ]}
         disabled={oncreateproject === undefined}
         onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
