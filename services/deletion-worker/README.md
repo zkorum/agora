@@ -1,7 +1,34 @@
 # Deletion worker
 
-See the [CLI commands](package.json), [container entrypoint](run-job.sh)
-and [Compose configuration](../../scripts/infra/docker-compose-deletion.yml).
+Run cleanup jobs manually with the [separate Compose file](../../scripts/infra/docker-compose-deletion.yml).
+The production release helper never starts these jobs.
+
+## Container jobs
+
+Set `TAG` to the release tag. Build from the repository root and publish
+the image after review:
+
+```sh
+docker buildx build --platform linux/amd64 --pull --load -t "quay.io/zkorum/agora-deletion-worker:${TAG:?}" services/deletion-worker
+```
+
+Set `DELETION_WORKER_IMAGE_TAG` and a job-specific `DELETION_WORKER_CONNECTION_STRING`
+for the primary. From the directory containing `docker-compose-deletion.yml`,
+run either inspection independently:
+
+```sh
+docker compose -f docker-compose-deletion.yml run --rm deletion-worker accounts
+docker compose -f docker-compose-deletion.yml run --rm deletion-worker survey-choices
+```
+
+The [container entrypoint](run-job.sh) limits `accounts` to inspection.
+`survey-choices` requires row-lock permissions even
+for inspection. After approval, `survey-choices --apply` starts or resumes a
+full sweep. See the exit codes below.
+
+**`managed-images --apply` has no dry run.** It applies [report retention](#private-reporting-evidence)
+before [image cleanup](#managed-images). Verify holds and authorize both
+operations first. An S3 failure can occur after retention commits.
 
 ## Account cleanup inspection
 

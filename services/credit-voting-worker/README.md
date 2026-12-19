@@ -1,9 +1,7 @@
 # Credit voting worker
 
-Python owns the current QV **participant count**, independently of calculation
-state, and processes generation-scoped closed-result work. Build the
-[image](Dockerfile) from the repository root with the
-[release tag](../../scripts/infra/CONFIGURATION.md#image-versions).
+This worker updates quadratic voting participant counts and calculates results
+for closed votes.
 
 ## Development
 
@@ -26,6 +24,18 @@ Once dependencies are provisioned, run `python -m credit_voting_worker` in the s
   generating/applying database migrations.
 - `uv run --extra dev pytest` runs tests, including disposable PostgreSQL tests.
 - `uv run --extra dev ruff check .` and `uv run --extra dev basedpyright` check code.
+
+## Deployment
+
+Build from the repository root so Docker can include the shared Python
+packages. Set `TAG` to the [API release tag](../../scripts/infra/CONFIGURATION.md#image-versions).
+
+```sh
+docker buildx build --platform linux/amd64 --pull --load -f services/credit-voting-worker/Dockerfile -t "quay.io/zkorum/agora-credit-voting-worker:${TAG:?}" .
+```
+
+Publish the image after review. In staging, verify that the count advances
+after a new participant saves a ballot and that closing the vote publishes results.
 
 ## Guarantees
 
@@ -155,9 +165,8 @@ does not check for duplicates or decide which rankings are allowed.
   reads/publication. Future physical cleanup must coordinate job locks/leases and
   retain the current result-owned graph; it is not implemented here.
 
-Processed wakeups are operational cleanup candidates, not result history. Their
-physical removal and parent-deletion cleanup belong to the separate deletion
-service. Deployment remains gated on the coordinated upgrade.
+Reserve permanent removal of processed wakeups and deleted parent records for
+the deletion worker.
 
 ## License
 
