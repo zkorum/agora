@@ -68,7 +68,7 @@ For the facilitator role, preserve Yuting's **引导者** (`f1ad4a9cc`) and
 Bestian's Traditional Chinese **引導者** (`839a1ec9a`). An event host can
 still be 主持人. Keep formal invitations distinct from everyday UI guidance.
 
-## Writing and checking messages
+## Writing messages
 
 - Keep sentences together so each locale can reorder words and links. Preserve
   placeholders, formatters, markup and destinations. Check interpolated text
@@ -81,13 +81,26 @@ still be 主持人. Keep formal invitations distinct from everyday UI guidance.
   locale-aware dates. For counts, use natural labels such as “Participants: 1”
   or Paraglide variants with numeric inputs (see `gathering_analysis_totals`).
   Check zero, one and the locale's [other plural forms](https://cldr.unicode.org/index/cldr-spec/plural-rules).
-- Once the wording is stable, give each reviewer the affected keys or passages,
-  source meaning, relevant call sites and this guide. Ask for specific problems,
-  their impact and suggested corrections. Distinguish errors from preferences.
-  Recheck fixes in the affected context.
-- From `services/app`, run `pnpm test:unit --run src/lib/server/landing/i18n.test.ts`
-  for catalog and resource checks. For landing and resource changes, run
-  `pnpm exec playwright test tests/localization.test.ts`. Run checks sequentially.
-  For app changes, exercise the affected flow on a narrow screen with long
-  labels and right-to-left text (`ar`, `fa`, `he`), including mixed-direction
-  links, numbers and names.
+
+## Reviewing changes
+
+Scope the [independent review](../../AGENTS.md#localization) to the affected
+keys or passages. A French typo needs only French review. A new message or a
+change in meaning needs every display locale, including unchanged translations.
+For example, if a button now publishes instead of saving a draft, check its
+label, confirmation and success message even if the English text stayed the same.
+
+Give each reviewer the source meaning, relevant call sites or surrounding
+passage and this guide. Compare terminology and tone with nearby messages in
+that locale. Check the complete sentence with realistic sample values.
+Report concrete errors and suggested fixes. Recheck fixes in context and
+reuse completed reviews for unchanged wording and usage.
+
+From `services/app`, run checks sequentially:
+
+- For catalogs or posts, run `pnpm test:unit --run src/lib/server/landing/i18n.test.ts`.
+- For changes to localized landing or resource navigation and rendering, run
+  `pnpm exec playwright test tests/localization.test.ts`.
+- If layout, text length or direction could affect readability, check the
+  affected screen at a narrow width with long labels or right-to-left text
+  (`ar`, `fa`, `he`) as appropriate.

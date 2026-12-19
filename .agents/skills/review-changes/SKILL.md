@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Review and improve a task's code, configuration and documentation. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code and missing or outdated instructions.
+description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code and missing or outdated instructions.
 ---
 
 # Review changes
@@ -74,6 +74,11 @@ upgrading an existing deployment must do differently. Check only affected paths.
 
 ## When the change touches these areas
 
+- **Svelte app translations:** If user-facing text or its use changes, follow
+  the [locale review rule](../../../AGENTS.md#localization) and
+  [review only the affected copy](../../../services/app/LOCALIZATION.md#reviewing-changes).
+  Trace changed behavior to labels, help and accessible names even when no
+  catalog changed. Skip translation review if the copy and its use are unchanged.
 - **SvelteKit / Tailwind:** Follow the Svelte skills and the
   [app's design-system guidance](../../../services/app/README.md#coding-guidelines).
   Look for state that could be `$derived` instead of synchronized by an effect.
