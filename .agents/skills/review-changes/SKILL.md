@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Review and improve the code changed for a task. Use when asked to analyze your changes, simplify what you just built, or do a final pass for correctness, type safety, clean code, security, performance, and dead code.
+description: Review and improve a task's code, configuration and documentation. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code and missing or outdated instructions.
 ---
 
 # Review changes
@@ -51,6 +51,26 @@ service's README.
    and tests for retired behavior. Zero text references don't prove a route,
    export, or queue handler is dead. Check registrations and supported consumers;
    edit canonical sources and regenerate their outputs.
+
+## Documentation and configuration
+
+Even when no Markdown changed, ask what someone using a fresh checkout or
+upgrading an existing deployment must do differently. Check only affected paths.
+
+- Search for old and new commands, settings and paths in READMEs, guides,
+  runbooks and examples. Apply the [documentation rules](../../../AGENTS.md#documentation):
+  fix omissions and contradictions at the source, replace duplicate explanations
+  with links and repair incoming links when moving or removing sections.
+- For changes to settings, defaults or validation, check that affected examples
+  are tracked and still valid. Trace values from the launcher or deployment
+  manifest to the consuming code.
+  Check precedence, unset versus empty values, build versus runtime, and
+  compatibility with existing deployments. Keep secrets out of examples,
+  client bundles and verification output.
+- Verify changed instructions against scripts, schemas and entry points, even
+  for text-only edits. Check relative links and anchors. Run safe examples with
+  synthetic inputs where practical; inspect production or destructive commands
+  without executing them.
 
 ## When the change touches these areas
 

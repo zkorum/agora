@@ -19,7 +19,23 @@ Agora Citizen Network is a platform for collective deliberation and decision-mak
 SvelteKit uses the generated Fetch SDK; legacy Vue uses the generated Axios client.
 The [service directory](services/README.md) lists all workers, shared packages and development commands.
 
-Read the relevant service README for setup and implementation details. For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
+For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
+
+## Documentation
+
+- Keep READMEs short and technical. State the purpose, then give the prerequisites
+  and commands to run, test, build and deploy as applicable. Specify where to run
+  them. Skip product walkthroughs, directory listings and implementation history.
+- Document each procedure once in the owning service or shared guide. Link to
+  it elsewhere. Add a page only for a distinct, recurring need. Use
+  [doc/](doc/README.md) for published user guides. Keep internal plans separate;
+  a fresh checkout must suffice to find build and deployment instructions.
+- Keep defaults and validation in code. Use tracked environment examples for
+  safe sample values. Explain only non-obvious setup constraints in prose, such
+  as settings that must agree across services. Keep warnings about costs,
+  irreversible actions and recovery next to the relevant steps.
+- Before finishing, [check documentation and configuration](.agents/skills/review-changes/SKILL.md#documentation-and-configuration).
+  Update affected instructions alongside the change. Leave accurate docs alone.
 
 ## Domain language and glossary
 
@@ -83,8 +99,8 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
 
 Use the root `make dev-*` targets: `dev-app` for SvelteKit, `dev-legacy` for Quasar and `dev-api` for Fastify. `make dev` defaults to SvelteKit. Use `FRONTEND=vue` for legacy development and [simulators](services/README.md#local-simulators). See [worker commands](services/README.md#background-workers).
 
-Use the Node.js version in [`.nvmrc`](.nvmrc). Follow each service README for
-prerequisites and environment setup. In Quasar, use the [typed environment
+Read the relevant service README before making changes. Follow its setup
+instructions and use the Node.js version in [`.nvmrc`](.nvmrc). In Quasar, use the [typed environment
 configuration](services/agora/README.md#environment-variables).
 
 ### Development logs
@@ -153,7 +169,7 @@ hash-pinned migrations. Run `make check-soft-deletes` to verify compliance.
 
 ### Database queries and routing
 
-The database supports direct connection strings and AWS Secrets Manager. See the service README for its connection and Valkey settings.
+The database supports direct connection strings and AWS Secrets Manager. Check the service's configuration schema for database and Valkey settings.
 
 - Use schema-backed Drizzle queries for application-table reads and writes. Use Drizzle helpers for schema predicates too, including partial-index predicates and check constraints. When no helper exists for a PostgreSQL expression such as `clock_timestamp()` or a filtered aggregate, keep the `sql` fragment small, use it inside a typed Drizzle query over a real schema table, map the result to its runtime type, and explain why it is needed. Do not fabricate a `VALUES` or `SELECT 1` source. Model missing rows explicitly without inventing a fallback value such as an application clock for a missing policy row.
 - Choose routing at service boundaries with the central accessors in `services/shared-backend/src/db.ts`. Drizzle v1's default handle uses the primary. Opt in to `getReplicaDatabase(db)` for ordinary display reads and accept `ReplicaDatabase` in query-only helpers that preserve the caller's reader. The accessor preserves an explicit primary or transaction. Do not recreate automatic SELECT routing.
