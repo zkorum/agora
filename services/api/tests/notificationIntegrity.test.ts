@@ -18,9 +18,13 @@ import {
     notificationNewOpinionTable,
     notificationExportTable,
 } from "../src/shared-backend/schema.js";
-import { createVoteNotifications } from "../src/service/notification.js";
+import {
+    createOpinionNotifications,
+    createVoteNotifications,
+} from "../src/service/notification.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
+import * as crypto from "../src/crypto.js";
 
 vi.mock("../src/app.js", () => ({
     log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -166,14 +170,18 @@ describe("notification persistence invariants", () => {
             db.transaction((tx) =>
                 createVoteNotifications({
                     db: tx,
-                    recipientUserIds: [userId],
-                    opinionId: 1,
                     conversationId: 1,
                     conversationSlugId: "conv",
-                    opinionSlugId: "opinion",
-                    opinionContent: "hello",
-                    numVotes: 0,
-                    isSeed: false,
+                    notices: [
+                        {
+                            recipientUserIds: [userId],
+                            opinionId: 1,
+                            opinionSlugId: "opinion",
+                            opinionContent: "hello",
+                            numVotes: 0,
+                            isSeed: false,
+                        },
+                    ],
                 }),
             ),
         ).rejects.toThrow();
@@ -187,14 +195,18 @@ describe("notification persistence invariants", () => {
         await db.transaction((tx) =>
             createVoteNotifications({
                 db: tx,
-                recipientUserIds: [userId],
-                opinionId: 1,
                 conversationId: 1,
                 conversationSlugId: "conv",
-                opinionSlugId: "opinion",
-                opinionContent: "hello",
-                numVotes: 5,
-                isSeed: true,
+                notices: [
+                    {
+                        recipientUserIds: [userId],
+                        opinionId: 1,
+                        opinionSlugId: "opinion",
+                        opinionContent: "hello",
+                        numVotes: 5,
+                        isSeed: true,
+                    },
+                ],
             }),
         );
         expect(await db.select().from(notificationTable)).toHaveLength(1);
@@ -206,6 +218,101 @@ describe("notification persistence invariants", () => {
                 })
                 .from(notificationOpinionVoteTable),
         ).toEqual([{ numVotes: 5, isSeed: true }]);
+    });
+
+    async function notifyStatement({
+        recipientUserIds,
+        failFirstBroadcast,
+    }: {
+        recipientUserIds: string[];
+        failFirstBroadcast?: boolean;
+    }) {
+        const broadcastToUser = vi.fn<(id: string) => void>();
+        if (failFirstBroadcast)
+            broadcastToUser.mockImplementationOnce(() => {
+                throw new Error("Connection closed");
+            });
+        await createOpinionNotifications({
+            db,
+            recipientUserIds,
+            realtimeSSEManager: { broadcastToUser },
+            opinionAuthorId: userId,
+            opinionId: 1,
+            conversationId: 1,
+            conversationSlugId: "conv",
+            opinionSlugId: "opinion",
+            opinionContent: "hello",
+            username: "author",
+        });
+        const rows = await db
+            .select({ userId: notificationTable.userId })
+            .from(notificationTable)
+            .innerJoin(
+                notificationNewOpinionTable,
+                eq(
+                    notificationNewOpinionTable.notificationId,
+                    notificationTable.id,
+                ),
+            )
+            .where(eq(notificationNewOpinionTable.opinionId, 1));
+        return {
+            persisted: rows.map((row) => row.userId).sort(),
+            broadcasts: broadcastToUser.mock.calls.map(([id]) => id).sort(),
+        };
+    }
+
+    it("delivers one new statement per recipient even if a live connection fails", async () => {
+        const recipients = Array.from({ length: 1001 }, () =>
+            randomUUID(),
+        ).sort();
+        expect(
+            await notifyStatement({
+                recipientUserIds: recipients,
+                failFirstBroadcast: true,
+            }),
+        ).toEqual({
+            persisted: recipients,
+            broadcasts: recipients,
+        });
+    });
+
+    it("recovers a rolled-back notification batch after a slug collision", async () => {
+        const recipients = [randomUUID(), randomUUID()].sort();
+        const slug = vi
+            .spyOn(crypto, "generateRandomSlugId")
+            .mockReturnValueOnce("collide")
+            .mockReturnValueOnce("collide");
+        try {
+            expect(
+                await notifyStatement({ recipientUserIds: recipients }),
+            ).toEqual({
+                persisted: recipients,
+                broadcasts: recipients,
+            });
+        } finally {
+            slug.mockRestore();
+        }
+    });
+
+    it("does not replay a notification batch when the commit reply is lost", async () => {
+        const recipients = [randomUUID(), randomUUID()].sort();
+        const transaction = db.transaction.bind(db);
+        const lostReply = vi
+            .spyOn(db, "transaction")
+            .mockImplementationOnce(async (callback, config) => {
+                await transaction(callback, config);
+                throw new Error("Connection closed after commit");
+            });
+        try {
+            expect(
+                await notifyStatement({ recipientUserIds: recipients }),
+            ).toEqual({
+                persisted: recipients,
+                broadcasts: [],
+            });
+        } finally {
+            lostReply.mockRestore();
+        }
     });
 
     it("marks notifications read without executing detail integrity queries", async () => {

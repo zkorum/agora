@@ -101,7 +101,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[VoteBuffer] Stage is still pending"] },
     { parts: ["[VoteBuffer] Checked existing votes"] },
     { parts: ["[VoteBuffer] Vote breakdown"] },
-    { parts: ["[VoteBuffer] Concurrent vote inserts skipped"] },
     { parts: ["[VoteBuffer] Updated opinion counters"] },
     { parts: ["[VoteBuffer] Updated conversation activity"] },
     { parts: ["[VoteBuffer] Scheduling analysis"] },

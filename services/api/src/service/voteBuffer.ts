@@ -295,10 +295,13 @@ export function createVoteBuffer({
 
     const getValkey = (): Valkey | undefined => valkeyRef.current;
 
-    const completeClosingDrains = async (): Promise<void> => {
+    const completeClosingDrains = async (
+        failed: ReadonlyMap<number, unknown>,
+    ): Promise<void> => {
         const writer = getPrimaryDatabase(db);
         const closing = await buildClosingVoteDrainQuery(writer);
         for (const conversation of closing) {
+            if (failed.has(conversation.id)) continue;
             const valkey = getValkey();
             if (valkey !== undefined) {
                 try {
@@ -555,8 +558,9 @@ export function createVoteBuffer({
      */
     const flushBatch = async (
         progress: ReturnType<typeof createVoteBufferProgress>,
-    ): Promise<void> => {
-        const processedValkeyEntries: { member: string; data: string }[] = [];
+    ): Promise<Map<number, unknown>> => {
+        const failures = new Map<number, unknown>();
+        const capturedPayloads = new Map<string, string>();
         const batch: BufferedVote[] = [];
 
         // Get votes from Valkey sorted set + hash (if configured)
@@ -579,7 +583,7 @@ export function createVoteBuffer({
 
                 if (entries.length > 0) {
                     for (const [member, voteJson] of entries) {
-                        processedValkeyEntries.push({ member, data: voteJson });
+                        capturedPayloads.set(member, voteJson);
                         const parsed = parseBufferedVote(voteJson);
                         if (
                             parsed !== undefined &&
@@ -617,7 +621,7 @@ export function createVoteBuffer({
             if (
                 cleanupValkey !== undefined &&
                 cleanupVotesScript !== undefined &&
-                processedValkeyEntries.length > 0
+                capturedPayloads.size > 0
             ) {
                 await cleanupValkey.invokeScript(cleanupVotesScript, {
                     keys: [
@@ -626,13 +630,10 @@ export function createVoteBuffer({
                         opinionBufferPrefix,
                         conversationBufferPrefix,
                     ],
-                    args: processedValkeyEntries.flatMap(({ member, data }) => [
-                        member,
-                        data,
-                    ]),
+                    args: [...capturedPayloads].flat(),
                 });
             }
-            return;
+            return failures;
         }
 
         const flushStartedAt = performance.now();
@@ -645,9 +646,6 @@ export function createVoteBuffer({
         );
 
         const batches = partitionVoteBatches(batch);
-        const capturedPayloads = new Map(
-            processedValkeyEntries.map(({ member, data }) => [member, data]),
-        );
 
         log.info(
             {
@@ -665,6 +663,11 @@ export function createVoteBuffer({
                 batchIndex,
                 { conversationId, votes: voteBatch },
             ] of batches.entries()) {
+                if (failures.has(conversationId)) {
+                    for (const vote of voteBatch)
+                        capturedPayloads.delete(getBufferedVoteKey(vote));
+                    continue;
+                }
                 const transactionStartedAt = performance.now();
                 log.info(
                     {
@@ -696,7 +699,13 @@ export function createVoteBuffer({
                 if (currentVotes.length === 0) continue;
                 const persistVoteBatch = async (
                     tx: PostgresTransaction,
-                ): Promise<VoteNotificationDelivery[]> => {
+                ): Promise<
+                    | {
+                          deliveries: VoteNotificationDelivery[];
+                          analysisSchedule: AnalysisSchedule;
+                      }
+                    | undefined
+                > => {
                     // Match account deletion/merge lock order and fence stale actions.
                     const voters = await tx
                         .select({
@@ -743,7 +752,7 @@ export function createVoteBuffer({
                         scope.finalized !== null ||
                         (scope.isClosed && scope.drained)
                     )
-                        return [];
+                        return undefined;
                     const sources = await tx
                         .select({
                             id: opinionTable.id,
@@ -792,7 +801,8 @@ export function createVoteBuffer({
                                 eq(opinionTable.conversationId, conversationId),
                             ),
                         )
-                        .for("share", { of: opinionTable });
+                        .orderBy(opinionTable.id)
+                        .for("no key update", { of: opinionTable });
                     const sourcesById = new Map(
                         sources.map((source) => [source.id, source]),
                     );
@@ -813,7 +823,7 @@ export function createVoteBuffer({
                     });
                     if (candidates.length === 0) {
                         progress.enterStage("commit_transaction");
-                        return [];
+                        return undefined;
                     }
                     type Candidate = (typeof candidates)[number];
                     const counterDeltas = new Map<
@@ -821,195 +831,110 @@ export function createVoteBuffer({
                         StatementVoteDelta
                     >();
 
-                    // OPTIMIZATION: Bulk check for existing votes (single query)
-                    // IMPORTANT: Must happen BEFORE vote INSERTs to detect new participants correctly
-                    // Build WHERE clause: (authorId = X AND opinionId = Y) OR (authorId = Z AND opinionId = W) ...
-                    const existingVotesMap = new Map<
-                        string,
+                    progress.enterStage("read_existing_votes");
+                    const conditions = candidates.map((vote) =>
+                        and(
+                            eq(voteTable.authorId, vote.userId),
+                            eq(voteTable.opinionId, vote.opinionId),
+                        ),
+                    );
+                    const rows = await tx
+                        .select({
+                            userId: voteTable.authorId,
+                            opinionId: voteTable.opinionId,
+                            voteTableId: voteTable.id,
+                            existingVote: voteContentTable.vote,
+                            bufferEpoch: voteTable.bufferEpoch,
+                            bufferSequence: voteTable.bufferSequence,
+                        })
+                        .from(voteTable)
+                        .leftJoin(
+                            voteContentTable,
+                            eq(voteContentTable.id, voteTable.currentContentId),
+                        )
+                        .where(or(...conditions));
+                    const previousVotes = new Map(
+                        rows.map((row) => [getVoteKey(row), row]),
+                    );
+                    log.info(
                         {
-                            voteTableId: number;
-                            existingVote: VotingOption | null;
-                            bufferEpoch: string | null;
-                            bufferSequence: number;
-                        }
-                    >();
-
-                    if (candidates.length > 0) {
-                        const orConditions = candidates.map((vote) =>
-                            and(
-                                eq(voteTable.authorId, vote.userId),
-                                eq(voteTable.opinionId, vote.opinionId),
-                            ),
-                        );
-
-                        progress.enterStage("read_existing_votes");
-                        const existingVotesResult = await tx
-                            .select({
-                                userId: voteTable.authorId,
-                                opinionId: voteTable.opinionId,
-                                voteTableId: voteTable.id,
-                                optionChosen: voteContentTable.vote,
-                                bufferEpoch: voteTable.bufferEpoch,
-                                bufferSequence: voteTable.bufferSequence,
-                            })
-                            .from(voteTable)
-                            .leftJoin(
-                                voteContentTable,
-                                eq(
-                                    voteContentTable.id,
-                                    voteTable.currentContentId,
-                                ),
-                            )
-                            .where(or(...orConditions));
-
-                        for (const row of existingVotesResult) {
-                            const key = getVoteKey(row);
-                            existingVotesMap.set(key, {
-                                voteTableId: row.voteTableId,
-                                existingVote: row.optionChosen,
-                                bufferEpoch: row.bufferEpoch,
-                                bufferSequence: row.bufferSequence,
-                            });
-                        }
-
-                        log.info(
-                            {
-                                event: "vote_buffer",
-                                count: existingVotesMap.size,
-                                voteCount: voteBatch.length,
-                            } satisfies LogContext,
-                            "[VoteBuffer] Checked existing votes",
-                        );
-                    }
-
-                    const applicableVotes = candidates.filter((vote) => {
-                        const previous = existingVotesMap.get(getVoteKey(vote));
-                        return (
-                            previous?.bufferEpoch !== scope.epoch ||
-                            previous.bufferSequence < vote.bufferSequence
-                        );
-                    });
-                    if (applicableVotes.length === 0) return [];
-                    progress.enterStage("persist_votes");
-                    // Step 1: Separate new votes from existing votes
-                    const newVotes: Candidate[] = [];
-                    const existingVotes: {
+                            event: "vote_buffer",
+                            count: previousVotes.size,
+                            voteCount: voteBatch.length,
+                        } satisfies LogContext,
+                        "[VoteBuffer] Checked existing votes",
+                    );
+                    const newVotes = new Map<string, Candidate>();
+                    const voteProcessingData: {
                         vote: Candidate;
                         voteTableId: number;
                         existingVote: VotingOption | null;
                     }[] = [];
-
-                    for (const vote of applicableVotes) {
+                    for (const vote of candidates) {
                         const key = getVoteKey(vote);
-                        const existingVoteData = existingVotesMap.get(key);
-
-                        if (existingVoteData) {
-                            // Vote already exists (update case)
-                            existingVotes.push({
+                        const previous = previousVotes.get(key);
+                        if (!previous) {
+                            newVotes.set(key, vote);
+                        } else if (
+                            previous.bufferEpoch !== scope.epoch ||
+                            previous.bufferSequence < vote.bufferSequence
+                        ) {
+                            voteProcessingData.push({
                                 vote,
-                                voteTableId: existingVoteData.voteTableId,
-                                existingVote: existingVoteData.existingVote,
+                                voteTableId: previous.voteTableId,
+                                existingVote: previous.existingVote,
                             });
-                        } else {
-                            // Vote doesn't exist (insert case)
-                            newVotes.push(vote);
                         }
                     }
-
+                    if (!newVotes.size && !voteProcessingData.length)
+                        return undefined;
+                    progress.enterStage("persist_votes");
                     log.info(
                         {
                             event: "vote_buffer",
-                            newVoteCount: newVotes.length,
-                            updatedVoteCount: existingVotes.length,
+                            newVoteCount: newVotes.size,
+                            updatedVoteCount: voteProcessingData.length,
                         } satisfies LogContext,
                         "[VoteBuffer] Vote breakdown",
                     );
 
-                    // Step 2: Bulk INSERT new vote_table rows with conflict handling
-                    const successfullyInsertedVotes: {
-                        vote: Candidate;
-                        voteTableId: number;
-                    }[] = [];
-
-                    if (newVotes.length > 0) {
-                        const newVoteTableResults = await tx
+                    if (newVotes.size > 0) {
+                        const inserted = await tx
                             .insert(voteTable)
                             .values(
-                                newVotes.map((vote) => ({
+                                Array.from(newVotes.values(), (vote) => ({
                                     authorId: vote.userId,
                                     opinionId: vote.opinionId,
                                     currentContentId: null,
                                 })),
                             )
-                            .onConflictDoNothing()
                             .returning({
-                                id: voteTable.id,
-                                authorId: voteTable.authorId,
+                                voteTableId: voteTable.id,
+                                userId: voteTable.authorId,
                                 opinionId: voteTable.opinionId,
                             });
-
-                        // Check if some votes were skipped due to race condition
-                        if (newVoteTableResults.length < newVotes.length) {
-                            const conflictCount =
-                                newVotes.length - newVoteTableResults.length;
-                            log.warn(
-                                {
-                                    event: "vote_buffer",
-                                    voteCount: conflictCount,
-                                } satisfies LogContext,
-                                "[VoteBuffer] Concurrent vote inserts skipped",
-                            );
-                        }
-
-                        // Build map of successfully inserted votes
-                        const voteTableIdMap = new Map<string, number>();
-                        for (const result of newVoteTableResults) {
-                            const key = getVoteKey({
-                                userId: result.authorId,
-                                opinionId: result.opinionId,
-                            });
-                            voteTableIdMap.set(key, result.id);
-                        }
-
-                        // Filter newVotes (only successfully inserted votes)
-                        for (const vote of newVotes) {
-                            const key = getVoteKey(vote);
-                            const voteTableId = voteTableIdMap.get(key);
-                            if (voteTableId !== undefined) {
-                                successfullyInsertedVotes.push({
-                                    vote,
-                                    voteTableId,
-                                });
-                            }
-                        }
-                    }
-
-                    // Step 3: Combine all vote processing data (existing + new)
-                    interface VoteProcessingData {
-                        vote: Candidate;
-                        voteTableId: number;
-                        existingVote: VotingOption | null;
-                    }
-
-                    const voteProcessingData: VoteProcessingData[] = [
-                        ...existingVotes,
-                        ...successfullyInsertedVotes.map(
-                            ({ vote, voteTableId }) => ({
+                        for (const row of inserted) {
+                            const vote = newVotes.get(getVoteKey(row));
+                            if (!vote) throw new Error("Missing buffered vote");
+                            voteProcessingData.push({
                                 vote,
-                                voteTableId,
+                                voteTableId: row.voteTableId,
                                 existingVote: null,
-                            }),
-                        ),
-                    ];
+                            });
+                        }
+                    }
 
-                    // Step 4: Calculate counter deltas
+                    const voteContentValues: {
+                        voteId: number;
+                        opinionContentId: number;
+                        vote: VotingOption;
+                    }[] = [];
                     for (const data of voteProcessingData) {
                         const delta = calculateCounterDelta({
                             existingVote: data.existingVote,
                             newVote: data.vote.vote,
                         });
 
-                        // Accumulate deltas by opinion
                         const { source } = data.vote;
                         const currentDelta = counterDeltas.get(source) ?? {
                             numAgrees: 0,
@@ -1037,24 +962,7 @@ export function createVoteBuffer({
                         currentDelta.numDisagrees += delta.numDisagrees;
                         currentDelta.numPasses += delta.numPasses;
                         counterDeltas.set(source, currentDelta);
-                    }
-
-                    // Step 5: Bulk INSERT vote contents (for non-cancel votes)
-                    const voteContentValues: {
-                        voteId: number;
-                        opinionContentId: number;
-                        vote: VotingOption;
-                    }[] = [];
-
-                    const voteContentIndexMap = new Map<number, number>(); // Maps vote index to position in voteContentValues
-
-                    for (let i = 0; i < voteProcessingData.length; i++) {
-                        const data = voteProcessingData[i];
                         if (data.vote.vote !== "cancel") {
-                            voteContentIndexMap.set(
-                                i,
-                                voteContentValues.length,
-                            );
                             voteContentValues.push({
                                 voteId: data.voteTableId,
                                 opinionContentId: data.vote.opinionContentId,
@@ -1063,58 +971,68 @@ export function createVoteBuffer({
                         }
                     }
 
-                    let voteContentResults: { id: number }[] = [];
+                    const contentByVoteId = new Map<number, number>();
                     if (voteContentValues.length > 0) {
-                        voteContentResults = await tx
+                        const contents = await tx
                             .insert(voteContentTable)
                             .values(voteContentValues)
-                            .returning({ id: voteContentTable.id });
+                            .returning({
+                                id: voteContentTable.id,
+                                voteId: voteContentTable.voteId,
+                            });
+                        for (const { id, voteId } of contents)
+                            contentByVoteId.set(voteId, id);
+                        if (contentByVoteId.size !== voteContentValues.length)
+                            throw new Error(
+                                "Expected one content row per vote",
+                            );
                     }
 
-                    // Step 6: Bulk UPDATE vote_table.current_content_id using CASE WHEN
-                    if (voteProcessingData.length === 0) return [];
-                    // Build CASE WHEN statement for current_content_id
                     const caseStatements: SQL[] = [];
                     const sequenceStatements: SQL[] = [];
                     const voteIds: number[] = [];
-
-                    for (let i = 0; i < voteProcessingData.length; i++) {
-                        const data = voteProcessingData[i];
-                        voteIds.push(data.voteTableId);
+                    const cancelledIds: number[] = [];
+                    for (const { vote, voteTableId } of voteProcessingData) {
+                        voteIds.push(voteTableId);
                         sequenceStatements.push(
-                            sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${data.vote.bufferSequence}::bigint`,
+                            sql`WHEN ${voteTableId} THEN ${vote.bufferSequence}::bigint`,
                         );
-
-                        if (data.vote.vote === "cancel") {
-                            caseStatements.push(
-                                sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN NULL`,
-                            );
-                        } else {
-                            const contentIndex = voteContentIndexMap.get(i);
-                            if (contentIndex !== undefined) {
-                                const contentId =
-                                    voteContentResults[contentIndex].id;
-                                caseStatements.push(
-                                    sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${contentId}::int`,
-                                );
-                            }
+                        if (vote.vote === "cancel") {
+                            cancelledIds.push(voteTableId);
+                            continue;
                         }
+                        const contentId = contentByVoteId.get(voteTableId);
+                        if (contentId === undefined)
+                            throw new Error("Missing vote content");
+                        caseStatements.push(
+                            sql`WHEN ${voteTableId} THEN ${contentId}::int`,
+                        );
                     }
 
-                    // Only execute UPDATE if we have case statements
-                    if (caseStatements.length > 0 && voteIds.length > 0) {
-                        await tx
-                            .update(voteTable)
-                            .set({
-                                currentContentId: sql`(CASE ${sql.join(caseStatements, sql` `)} END)::int`,
-                                withdrawnAt: sql`CASE WHEN (CASE ${sql.join(caseStatements, sql` `)} END)::int IS NULL THEN coalesce(${voteTable.withdrawnAt}, clock_timestamp()) ELSE NULL END`,
-                                bufferEpoch: scope.epoch,
-                                bufferSequence: sql`(CASE ${sql.join(sequenceStatements, sql` `)} END)::bigint`,
-                            })
-                            .where(inArray(voteTable.id, voteIds));
-                    }
+                    await tx
+                        .update(voteTable)
+                        .set({
+                            currentContentId:
+                                caseStatements.length === 0
+                                    ? null
+                                    : sql`CASE ${voteTable.id} ${sql.join(caseStatements, sql` `)} END`,
+                            withdrawnAt:
+                                cancelledIds.length === 0
+                                    ? null
+                                    : sql`CASE WHEN ${inArray(voteTable.id, cancelledIds)} THEN coalesce(${voteTable.withdrawnAt}, clock_timestamp()) END`,
+                            bufferEpoch: scope.epoch,
+                            bufferSequence: sql`CASE ${voteTable.id} ${sql.join(sequenceStatements, sql` `)} END`,
+                        })
+                        .where(inArray(voteTable.id, voteIds));
 
-                    // Batch UPDATE opinion counters (one UPDATE per opinion)
+                    const counterUpdates = new Map<
+                        string,
+                        {
+                            ids: number[];
+                            delta: VoteOptionCounts;
+                            highWaterMark: number;
+                        }
+                    >();
                     let opinionsUpdated = 0;
                     const milestones: StatementVoteMilestone[] = [];
                     for (const [source, delta] of counterDeltas) {
@@ -1156,7 +1074,28 @@ export function createVoteBuffer({
                                 });
                             }
                         }
-                        await tx
+                        const key = [
+                            delta.numAgrees,
+                            delta.numDisagrees,
+                            delta.numPasses,
+                            highWaterMark,
+                        ].join(":");
+                        const group = counterUpdates.get(key);
+                        if (group) group.ids.push(source.id);
+                        else
+                            counterUpdates.set(key, {
+                                ids: [source.id],
+                                delta,
+                                highWaterMark,
+                            });
+                    }
+
+                    for (const {
+                        ids,
+                        delta,
+                        highWaterMark,
+                    } of counterUpdates.values()) {
+                        const updated = await tx
                             .update(opinionTable)
                             .set({
                                 numAgrees: sql`${opinionTable.numAgrees} + ${delta.numAgrees}`,
@@ -1165,9 +1104,12 @@ export function createVoteBuffer({
                                 voteNotificationVoterHighWaterMark:
                                     highWaterMark,
                             })
-                            .where(eq(opinionTable.id, source.id));
-
-                        opinionsUpdated++;
+                            .where(inArray(opinionTable.id, ids));
+                        if (updated.count !== ids.length)
+                            throw new Error(
+                                "Incomplete statement counter update",
+                            );
+                        opinionsUpdated += updated.count;
                     }
 
                     log.info(
@@ -1215,7 +1157,6 @@ export function createVoteBuffer({
                         } satisfies LogContext,
                         "[VoteBuffer] Scheduled analysis",
                     );
-                    analysisSchedules.push(analysisSchedule);
                     await queueOpinionVoteCountsUpdatedEvent({
                         db: tx,
                         conversationSlugId: analysisSchedule.conversationSlugId,
@@ -1233,32 +1174,44 @@ export function createVoteBuffer({
                             milestones,
                         });
                     progress.enterStage("commit_transaction");
-                    return deliveries;
+                    return { deliveries, analysisSchedule };
                 };
-                const deliveries = await db.transaction(async (tx) => {
-                    try {
-                        return await persistVoteBatch(tx);
-                    } catch (error) {
-                        // Capture the failed operation before the driver starts
-                        // rollback, which is a separate asynchronous wait.
-                        logApiError({
-                            logger: log,
-                            level: "error",
-                            event: {
-                                event: "vote_buffer",
-                                voteBufferOperation: "flush",
-                                ...progress.context(),
-                            },
-                            error,
-                        });
-                        progress.stop();
-                        progress.enterStage("rollback_transaction");
-                        throw error;
-                    }
-                });
+                let committed;
+                try {
+                    committed = await getPrimaryDatabase(db).transaction(
+                        async (tx) => {
+                            try {
+                                return await persistVoteBatch(tx);
+                            } catch (error) {
+                                // Capture the failed operation before the driver starts
+                                // rollback, which is a separate asynchronous wait.
+                                logApiError({
+                                    logger: log,
+                                    level: "error",
+                                    event: {
+                                        event: "vote_buffer",
+                                        voteBufferOperation: "flush",
+                                        ...progress.context(),
+                                    },
+                                    error,
+                                });
+                                progress.stop();
+                                progress.enterStage("rollback_transaction");
+                                throw error;
+                            }
+                        },
+                    );
+                } catch (error) {
+                    for (const vote of voteBatch)
+                        capturedPayloads.delete(getBufferedVoteKey(vote));
+                    progress.stop();
+                    failures.set(conversationId, error);
+                    continue;
+                }
                 progress.completeStage();
-
-                for (const { userId, notification } of deliveries) {
+                if (!committed) continue;
+                analysisSchedules.push(committed.analysisSchedule);
+                for (const { userId, notification } of committed.deliveries) {
                     try {
                         realtimeSSEManager?.broadcastToUser(
                             userId,
@@ -1289,15 +1242,16 @@ export function createVoteBuffer({
                 );
             }
 
-            log.info(
-                {
-                    event: "vote_buffer",
-                    voteCount: batch.length,
-                    transactionCount: batches.length,
-                    durationMs: performance.now() - flushStartedAt,
-                } satisfies LogContext,
-                "[VoteBuffer] Successfully flushed votes",
-            );
+            if (failures.size === 0)
+                log.info(
+                    {
+                        event: "vote_buffer",
+                        voteCount: batch.length,
+                        transactionCount: batches.length,
+                        durationMs: performance.now() - flushStartedAt,
+                    } satisfies LogContext,
+                    "[VoteBuffer] Successfully flushed votes",
+                );
 
             for (const schedule of analysisSchedules) {
                 const valkey = getValkey();
@@ -1317,21 +1271,14 @@ export function createVoteBuffer({
                 });
             }
 
-            // At-least-once: Delete from Valkey only after successful processing
-            // Delete only the exact payload that was persisted.
             const cleanupValkey = getValkey();
             if (
                 cleanupValkey !== undefined &&
                 cleanupVotesScript !== undefined &&
-                processedValkeyEntries.length > 0
+                capturedPayloads.size > 0
             ) {
                 progress.enterStage("cleanup");
                 try {
-                    const cleanupArgs: string[] = [];
-                    for (const entry of processedValkeyEntries) {
-                        cleanupArgs.push(entry.member, entry.data);
-                    }
-
                     const deletedCount = z.number().parse(
                         await cleanupValkey.invokeScript(cleanupVotesScript, {
                             keys: [
@@ -1340,7 +1287,7 @@ export function createVoteBuffer({
                                 opinionBufferPrefix,
                                 conversationBufferPrefix,
                             ],
-                            args: cleanupArgs,
+                            args: [...capturedPayloads].flat(),
                         }),
                     );
                     progress.completeStage();
@@ -1349,7 +1296,7 @@ export function createVoteBuffer({
                         {
                             event: "vote_buffer",
                             count: deletedCount,
-                            voteCount: processedValkeyEntries.length,
+                            voteCount: capturedPayloads.size,
                         } satisfies LogContext,
                         "[VoteBuffer] Cleaned up Valkey entries",
                     );
@@ -1368,6 +1315,7 @@ export function createVoteBuffer({
                     progress.stop();
                 }
             }
+            return failures;
         } catch (error: unknown) {
             logApiError({
                 logger: log,
@@ -1393,8 +1341,13 @@ export function createVoteBuffer({
                 stallWarningMs,
             });
             try {
-                await flushBatch(progress);
-                await completeClosingDrains();
+                const failures = await flushBatch(progress);
+                await completeClosingDrains(failures);
+                if (failures.size > 0)
+                    throw new AggregateError(
+                        failures.values(),
+                        "Vote persistence failed",
+                    );
             } finally {
                 progress.stop();
                 flushInProgress = undefined;

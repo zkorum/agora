@@ -53,6 +53,7 @@ import { useCommonPost } from "./common.js";
 import { readDecisionTargets } from "./notificationDecision.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { generateRandomSlugId } from "@/crypto.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
 import {
@@ -123,6 +124,7 @@ export async function markAllNotificationsAsRead({
             .where(
                 and(
                     eq(notificationTable.userId, userId),
+                    eq(notificationTable.isRead, false),
                     ne(
                         notificationTable.notificationType,
                         "security_add_email",
@@ -1025,12 +1027,9 @@ export async function getProjectNotificationRecipientIds({
     return recipients.map(({ userId }) => userId);
 }
 
-interface CreateVoteNotificationsProps {
-    db: PostgresTransaction;
+interface VoteNotice {
     recipientUserIds: string[];
     opinionId: number;
-    conversationId: number;
-    conversationSlugId: string;
     opinionSlugId: string;
     opinionContent: string;
     numVotes: number;
@@ -1080,153 +1079,114 @@ export async function createStatementVoteMilestoneNotifications({
     const projectRecipients = milestones.some((milestone) => milestone.isSeed)
         ? await getProjectNotificationRecipientIds({ db, conversationId })
         : [];
-    const deliveries: VoteNotificationDelivery[] = [];
-    for (const milestone of milestones) {
+    const notices = milestones.map((milestone) => {
         const body = bodies.get(milestone.contentId);
         if (body === undefined)
             throw new Error("Missing content for statement vote milestone");
         const recipientUserIds = milestone.isSeed
             ? projectRecipients.filter((id) => !milestone.addedVoterIds.has(id))
             : [milestone.authorId];
-        const batch = await createVoteNotifications({
-            db,
+        return {
             recipientUserIds,
             opinionId: milestone.opinionId,
-            conversationId,
-            conversationSlugId,
             opinionSlugId: milestone.opinionSlugId,
             opinionContent: body,
             numVotes: milestone.numVotes,
             isSeed: milestone.isSeed,
-        });
-        for (const delivery of batch) deliveries.push(delivery);
-    }
-    return deliveries;
+        };
+    });
+    return await createVoteNotifications({
+        db,
+        conversationId,
+        conversationSlugId,
+        notices,
+    });
 }
+
+const notificationBatchSize = 1000;
+const notificationFields = {
+    id: notificationTable.id,
+    userId: notificationTable.userId,
+    slugId: notificationTable.slugId,
+    createdAt: notificationTable.createdAt,
+    isRead: notificationTable.isRead,
+};
 
 export async function createVoteNotifications({
     db,
-    recipientUserIds,
-    opinionId,
     conversationId,
     conversationSlugId,
-    opinionSlugId,
-    opinionContent,
-    numVotes,
-    isSeed,
-}: CreateVoteNotificationsProps): Promise<VoteNotificationDelivery[]> {
-    if (recipientUserIds.length === 0) return [];
-    const notification: NotificationContent = {
-        type: "opinion_vote",
-        message: useCommonPost().createCompactHtmlBody(opinionContent),
-        routeTarget: {
-            type: "opinion",
-            conversationSlugId,
-            opinionSlugId,
-        },
-        numVotes,
-        isSeed,
-    };
-
+    notices,
+}: {
+    db: PostgresTransaction;
+    conversationId: number;
+    conversationSlugId: string;
+    notices: VoteNotice[];
+}): Promise<VoteNotificationDelivery[]> {
     const deliveries: VoteNotificationDelivery[] = [];
-    // Bound SQL parameters independently of organization membership size.
-    const batchSize = 1000;
-    for (let start = 0; start < recipientUserIds.length; start += batchSize) {
+    const pending = new Map<
+        string,
+        {
+            userId: string;
+            opinionId: number;
+            content: Extract<NotificationContent, { type: "opinion_vote" }>;
+        }
+    >();
+    async function insertBatch() {
         const records = await db
             .insert(notificationTable)
             .values(
-                recipientUserIds
-                    .slice(start, start + batchSize)
-                    .map((userId) => ({
-                        userId,
-                        slugId: generateRandomSlugId(),
-                        notificationType: notification.type,
-                    })),
+                Array.from(pending, ([slugId, { userId, content }]) => ({
+                    userId,
+                    slugId,
+                    notificationType: content.type,
+                })),
             )
-            .returning({
-                id: notificationTable.id,
-                userId: notificationTable.userId,
-                slugId: notificationTable.slugId,
-                createdAt: notificationTable.createdAt,
-                isRead: notificationTable.isRead,
-            });
-        await db.insert(notificationOpinionVoteTable).values(
-            records.map(({ id }) => ({
-                notificationId: id,
-                opinionId,
-                conversationId,
-                numVotes,
-                isSeed,
-            })),
-        );
-        for (const record of records) {
+            .returning(notificationFields);
+        const details = records.map((record) => {
+            const notice = pending.get(record.slugId);
+            if (!notice) throw new Error("Missing vote notification");
+            const { opinionId, content } = notice;
             deliveries.push({
                 userId: record.userId,
-                notification: buildNotification({
-                    content: notification,
-                    record,
-                }),
+                notification: buildNotification({ content, record }),
             });
-        }
-    }
-    return deliveries;
-}
-
-interface CreateOpinionNotificationForUserProps {
-    db: PostgresJsDatabase;
-    recipientUserId: string;
-    opinionAuthorId: string;
-    opinionId: number;
-    conversationId: number;
-    notification: Extract<NotificationContent, { type: "new_opinion" }>;
-    realtimeSSEManager?: RealtimeSSEManager;
-}
-
-async function createOpinionNotificationForUser({
-    db,
-    recipientUserId,
-    opinionAuthorId,
-    opinionId,
-    conversationId,
-    notification,
-    realtimeSSEManager,
-}: CreateOpinionNotificationForUserProps): Promise<void> {
-    const notificationSlugId = generateRandomSlugId();
-    const notificationItem = await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            const notificationTableResponse = await tx
-                .insert(notificationTable)
-                .values({
-                    slugId: notificationSlugId,
-                    userId: recipientUserId,
-                    notificationType: "new_opinion",
-                })
-                .returning({
-                    notificationId: notificationTable.id,
-                    createdAt: notificationTable.createdAt,
-                    isRead: notificationTable.isRead,
-                });
-
-            const insertedNotification = notificationTableResponse[0];
-
-            await tx.insert(notificationNewOpinionTable).values({
-                notificationId: insertedNotification.notificationId,
-                authorId: opinionAuthorId,
+            return {
+                notificationId: record.id,
                 opinionId,
                 conversationId,
-            });
-
-            return buildNotification({
-                content: notification,
-                record: {
-                    slugId: notificationSlugId,
-                    createdAt: insertedNotification.createdAt,
-                    isRead: insertedNotification.isRead,
-                },
-            });
-        },
-    );
-    realtimeSSEManager?.broadcastToUser(recipientUserId, notificationItem);
+                numVotes: content.numVotes,
+                isSeed: content.isSeed,
+            };
+        });
+        await db.insert(notificationOpinionVoteTable).values(details);
+        pending.clear();
+    }
+    for (const {
+        recipientUserIds,
+        opinionId,
+        opinionSlugId,
+        opinionContent,
+        numVotes,
+        isSeed,
+    } of notices) {
+        const content: NotificationContent = {
+            type: "opinion_vote",
+            message: useCommonPost().createCompactHtmlBody(opinionContent),
+            routeTarget: { type: "opinion", conversationSlugId, opinionSlugId },
+            numVotes,
+            isSeed,
+        };
+        for (const userId of recipientUserIds) {
+            const slugId = generateRandomSlugId();
+            if (pending.has(slugId))
+                throw new Error("Duplicate notification slug");
+            pending.set(slugId, { userId, opinionId, content });
+            if (pending.size === notificationBatchSize) await insertBatch();
+        }
+    }
+    if (pending.size > 0) await insertBatch();
+    return deliveries;
 }
 
 interface CreateOpinionNotificationsProps {
@@ -1239,7 +1199,7 @@ interface CreateOpinionNotificationsProps {
     opinionSlugId: string;
     opinionContent: string;
     username: string;
-    realtimeSSEManager?: RealtimeSSEManager;
+    realtimeSSEManager?: Pick<RealtimeSSEManager, "broadcastToUser">;
 }
 
 export async function createOpinionNotifications({
@@ -1254,34 +1214,80 @@ export async function createOpinionNotifications({
     username,
     realtimeSSEManager,
 }: CreateOpinionNotificationsProps): Promise<void> {
-    const notification: CreateOpinionNotificationForUserProps["notification"] =
-        {
-            type: "new_opinion",
-            message: useCommonPost().createCompactHtmlBody(opinionContent),
-            username,
-            routeTarget: {
-                type: "opinion",
-                conversationSlugId,
-                opinionSlugId,
-            },
-        };
+    const content: NotificationContent = {
+        type: "new_opinion",
+        message: useCommonPost().createCompactHtmlBody(opinionContent),
+        username,
+        routeTarget: {
+            type: "opinion",
+            conversationSlugId,
+            opinionSlugId,
+        },
+    };
 
-    for (const recipientUserId of recipientUserIds) {
+    const writer = getPrimaryDatabase(db);
+    async function sendBatch(userIds: string[]) {
+        let records;
         try {
-            await createOpinionNotificationForUser({
-                db,
-                recipientUserId,
-                opinionAuthorId,
-                opinionId,
-                conversationId,
-                notification,
-                realtimeSSEManager,
+            records = await writer.transaction(async (tx) => {
+                const inserted = await tx
+                    .insert(notificationTable)
+                    .values(
+                        userIds.map((userId) => ({
+                            userId,
+                            slugId: generateRandomSlugId(),
+                            notificationType: content.type,
+                        })),
+                    )
+                    .returning(notificationFields);
+                await tx.insert(notificationNewOpinionTable).values(
+                    inserted.map(({ id }) => ({
+                        notificationId: id,
+                        authorId: opinionAuthorId,
+                        opinionId,
+                        conversationId,
+                    })),
+                );
+                return inserted;
             });
         } catch (error) {
-            log.error(
+            // Isolate a deleted recipient or slug collision only on confirmed rollback.
+            const cause = error instanceof Error ? error.cause : undefined;
+            if (
+                userIds.length > 1 &&
+                cause instanceof Error &&
+                "code" in cause &&
+                (cause.code === "23503" || cause.code === "23505")
+            ) {
+                const middle = Math.floor(userIds.length / 2);
+                await sendBatch(userIds.slice(0, middle));
+                await sendBatch(userIds.slice(middle));
+                return;
+            }
+            logApiError({
+                logger: log,
+                level: "error",
+                event: { event: "application_error" },
                 error,
-                `Failed to create opinion notification for user ${recipientUserId}`,
-            );
+            });
+            return;
+        }
+        for (const record of records) {
+            try {
+                realtimeSSEManager?.broadcastToUser(
+                    record.userId,
+                    buildNotification({ content, record }),
+                );
+            } catch (error) {
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: { event: "application_error" },
+                    error,
+                });
+            }
         }
     }
+    for (let i = 0; i < recipientUserIds.length; i += notificationBatchSize)
+        await sendBatch(recipientUserIds.slice(i, i + notificationBatchSize));
 }

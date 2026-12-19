@@ -452,10 +452,20 @@ describe("statement editing and seed deletion", () => {
             await add({ userId: authorId, vote: "agree" });
             await buffer.flush();
             expect(await voteNotifications(opinion.id)).toEqual([]);
-            for (const voter of voters.slice(0, 4)) {
-                await add({ userId: voter.id, vote: "pass" });
-                await buffer.flush();
-            }
+            await Promise.all(
+                voters
+                    .slice(0, 4)
+                    .map(({ id }) => add({ userId: id, vote: "pass" })),
+            );
+            await Promise.all([buffer.flush(), otherInstance.flush()]);
+            expect(await voteNotifications(opinion.id)).toEqual([
+                { userId: authorId, count: 1, isSeed: false },
+            ]);
+            expect(broadcast).toHaveBeenCalledTimes(1);
+            expect(broadcast).toHaveBeenCalledWith(
+                authorId,
+                expect.objectContaining({ numVotes: 1 }),
+            );
             await add({ userId: voters[4].id, vote: "pass" });
             // A failed milestone insert must leave the fifth vote queued for retry.
             await db.execute(
@@ -500,6 +510,7 @@ describe("statement editing and seed deletion", () => {
                 ...firstTwo,
                 { userId: authorId, count: 10, isSeed: false },
             ]);
+            expect(broadcast).toHaveBeenCalledTimes(3);
         } finally {
             await buffer.shutdown();
             await otherInstance.shutdown();
@@ -841,6 +852,59 @@ describe("statement editing and seed deletion", () => {
             .where(eq(conversationTable.id, otherConversation.id));
         return { otherConversation, otherContent };
     }
+
+    it("commits independent activities once when one milestone fails and retries", async () => {
+        const { otherConversation, otherContent } = await secondConversation();
+        const blocked = await statement();
+        const healthy = await statementForConversation({
+            isSeed: true,
+            conversationId: otherConversation.id,
+            conversationContentId: otherContent.id,
+        });
+        const broadcast = vi.fn();
+        const buffer = createVoteBuffer({
+            ...bufferOptions(),
+            realtimeSSEManager: { broadcastToUser: broadcast },
+        });
+        try {
+            for (const { opinion, content } of [blocked, healthy]) {
+                await buffer.add({
+                    vote: {
+                        conversationId: opinion.conversationId,
+                        opinionId: opinion.id,
+                        opinionContentId: content.id,
+                        userId: voterId,
+                        contributionRevision: 0,
+                        timestamp: new Date(opinion.id * 1000),
+                        vote: "agree",
+                    },
+                });
+            }
+            await db.execute(
+                sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_non_seed CHECK (is_seed) NOT VALID`,
+            );
+            try {
+                await expect(buffer.flush()).rejects.toThrow();
+                expect(await voteNotifications(blocked.opinion.id)).toEqual([]);
+                expect(await voteNotifications(healthy.opinion.id)).toEqual([
+                    { userId: editorId, count: 1, isSeed: true },
+                ]);
+                expect(broadcast).toHaveBeenCalledTimes(1);
+            } finally {
+                await db.execute(
+                    sql`ALTER TABLE notification_opinion_vote DROP CONSTRAINT fail_non_seed`,
+                );
+            }
+            await buffer.flush();
+            expect(await voteNotifications(blocked.opinion.id)).toEqual([
+                { userId: authorId, count: 1, isSeed: false },
+            ]);
+            expect(await voteNotifications(healthy.opinion.id)).toHaveLength(1);
+            expect(broadcast).toHaveBeenCalledTimes(2);
+        } finally {
+            await buffer.shutdown();
+        }
+    });
 
     it("binds votes and withdrawals to the statement's conversation at flush time", async () => {
         const { otherConversation } = await secondConversation();
