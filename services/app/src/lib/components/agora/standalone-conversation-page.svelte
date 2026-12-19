@@ -149,7 +149,7 @@
   });
   async function replaceFormerBrand() {
     try {
-      await goto(fallbackHref, { replace: true });
+      await goto(fallbackHref, { replace: true, state: page.state });
     } catch {
       // The visible link remains usable when automatic navigation fails.
     }

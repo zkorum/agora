@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flushSync, onMount, type Snippet, tick } from "svelte";
-  import { MediaQuery, SvelteMap, SvelteURL } from "svelte/reactivity";
+  import { MediaQuery, SvelteURL } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
@@ -37,6 +37,7 @@
     exploreHref,
     historyHref,
     isParticipantRoute,
+    participantHistoryTarget,
   } from "$logic/agora/participant-paths.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { provideEditorNavigation } from "$state/agora/editor-navigation.js";
@@ -99,9 +100,7 @@
     isOrganizationRoute,
     isSameTabClick,
     organizationBackLink,
-    organizationOriginFor,
     organizationParentLink,
-    organizationSource,
     previousScreenState,
     privateOrganizationEntry,
     workspaceDestinationTitle,
@@ -204,6 +203,9 @@
     scope: () => auth.historyScope(),
   });
   const participantSession = $derived(participantState.participantSession);
+  const destinations = $derived(
+    participantState.participationHistory.destinations,
+  );
   onMount(discardLegacyGatheringResponses);
 
   let editorNavigationFailed = $state(false);
@@ -259,13 +261,6 @@
       compactPage = page;
     },
   });
-  // Back/Forward may revisit a page several navigations later. Keep only a
-  // few displayed names in this layout, never in snapshots or history state.
-  const recentHeadings = $derived({
-    userId: participantOwner?.userId,
-    signedInUserId,
-    titles: new SvelteMap<string, string>(),
-  });
   onNavigate(({ from, shallow }) => {
     if (
       shallow ||
@@ -281,11 +276,10 @@
       )
     )
       return;
-    const { titles } = recentHeadings;
-    titles.delete(from.url.pathname);
-    titles.set(from.url.pathname, heading.title);
-    const oldest = titles.keys().next();
-    if (titles.size > 12 && !oldest.done) titles.delete(oldest.value);
+    destinations.rememberTitle({
+      pathname: from.url.pathname,
+      title: heading.title,
+    });
   });
   let pendingScroll: number | undefined;
   const scrollReady = $derived(
@@ -586,13 +580,24 @@
     return projectsHref;
   });
   function previousScreenLink() {
+    const token = page.state.previousInvitation;
+    const href =
+      participant && token ? destinations.get(token)?.href : undefined;
     return organizationBackLink({
-      origin: page.state.previousScreen,
+      origin: href ? { href, source: "project" } : page.state.previousScreen,
       observedPush: true,
       replace: (url) => goto(url, { replace: true }),
     });
   }
-  function workspaceBack(href: string, label: string) {
+  function workspaceBack({
+    href,
+    label,
+    state,
+  }: {
+    href: string;
+    label: string;
+    state?: () => GotoOptions["state"];
+  }) {
     const origin = previousScreenLink();
     const originPath = origin && new URL(origin.href).pathname;
     const previous =
@@ -608,7 +613,7 @@
       href,
       label,
       destination: label,
-      follow: () => goto(href, { replace: true }),
+      follow: () => goto(href, { replace: true, state: state?.() }),
     };
     return {
       ...link,
@@ -711,35 +716,22 @@
         });
         if (origin) return origin;
       }
-      return workspaceBack(exploreHref(), m.app_nav_explore());
+      return workspaceBack({ href: exploreHref(), label: m.app_nav_explore() });
     }
     if (participant) {
-      const participantOrigin = page.state.participantOrigin;
-      const origin = organizationBackLink({
-        origin:
-          participantOrigin?.source === "history" ||
-          participantOrigin?.source === "explore" ||
-          (participantConversation && participantOrigin?.source === "project")
-            ? participantOrigin
-            : undefined,
-        observedPush: !!page.state.previousScreen,
-        replace: (href) => goto(href, { replace: true }),
-      });
-      if (origin) return origin;
-      const parent = organizationParentLink({
-        origin: undefined,
-        href: historyHref(),
+      const target = participantHistoryTarget(page.params);
+      return workspaceBack({
+        href: historyHref(target?.tab),
         label: m.app_nav_history(),
-        replace: (href) => goto(href, { replace: true }),
+        state: target
+          ? () => ({
+              historyTarget: destinations.remember({
+                href: target.href,
+                title: target.tab === "projects" ? heading?.title : undefined,
+              }),
+            })
+          : undefined,
       });
-      return {
-        ...parent,
-        onclick(event: MouseEvent) {
-          if (!isSameTabClick(event)) return;
-          event.preventDefault();
-          void parent.follow();
-        },
-      };
     }
     if (!isProjectDetail) return undefined;
     if (isEmailUpdates && signedInUserId && page.params.projectSlugId) {
@@ -749,7 +741,11 @@
         searchParams: page.url.searchParams,
         view: updateSlugId ?? view,
       });
-      if (!bookmark) return workspaceBack(projectsHref, m.app_nav_projects());
+      if (!bookmark)
+        return workspaceBack({
+          href: projectsHref,
+          label: m.app_nav_projects(),
+        });
       const activity = bookmark.scope.conversationSlugId;
       const previous = previousScreenLink();
       const detailOrCompose = updateSlugId !== undefined || view === "new";
@@ -773,10 +769,16 @@
       };
     }
     if (page.params.section === "settings")
-      return workspaceBack(settingsParentHref, m.participant_activity_back());
+      return workspaceBack({
+        href: settingsParentHref,
+        label: m.participant_activity_back(),
+      });
     if ((isManagedConversation || isManagedDraft) && activeProjectHref)
-      return workspaceBack(activeProjectHref, m.collection_project());
-    return workspaceBack(projectsHref, m.app_nav_projects());
+      return workspaceBack({
+        href: activeProjectHref,
+        label: m.collection_project(),
+      });
+    return workspaceBack({ href: projectsHref, label: m.app_nav_projects() });
   });
   const back = $derived.by(() => {
     if (!backTarget) return;
@@ -790,7 +792,8 @@
           : undefined;
     const parentTitle =
       (participantConversation &&
-        page.state.participantOrigin?.source === "project") ||
+        (page.state.previousScreen?.source === "project" ||
+          page.state.previousInvitation)) ||
       (page.params.organizationSlug &&
         pathname === membershipHref(page.params.organizationSlug)) ||
       (isEmailUpdates && pathname.includes("/manage/conversation/"))
@@ -798,8 +801,7 @@
         : undefined;
     const label = workspaceDestinationTitle({
       url,
-      observed:
-        currentTitle ?? recentHeadings.titles.get(pathname) ?? parentTitle,
+      observed: currentTitle ?? destinations.title(pathname) ?? parentTitle,
       fallback: backTarget.destination,
     });
     return { ...backTarget, label, destination: label };
@@ -979,7 +981,14 @@
       ) {
         history.back();
       } else {
-        void followWorkspaceRoute({ url: to.url, options: { replace: true } });
+        void followWorkspaceRoute({
+          url: to.url,
+          options: {
+            replace: true,
+            state:
+              participantConversation && !previous ? page.state : undefined,
+          },
+        });
       }
       return;
     }
@@ -1036,27 +1045,9 @@
     )
       return;
     const dialogEditor = navigationGuard(!staysInPreviewVisit);
-    const workspaceOrigin =
+    const originState =
       privateOrganizationEntry(navigation) ??
       exploreEntryState({ navigation, top: contentRef?.scrollTop ?? 0 });
-    const originState =
-      navigation.type === "link" &&
-      !navigation.willUnload &&
-      from?.route.id &&
-      to &&
-      isParticipantRoute(to.route.id) &&
-      from.url.pathname !== to.url.pathname
-        ? {
-            ...workspaceOrigin,
-            participantOrigin: organizationOriginFor({
-              url: location,
-              source:
-                from.route.id === "/(agora)/project/[projectAddress]"
-                  ? "project"
-                  : organizationSource(from.route.id),
-            }),
-          }
-        : workspaceOrigin;
     const analysisLink =
       navigation.type === "link" &&
       !navigation.willUnload &&
@@ -1088,10 +1079,18 @@
       : originState || observedPush
         ? { ...originState, ...observedPush }
         : undefined;
-    // The browser already has the previous entry. Never copy a project
-    // invitation into another screen's persisted Back-link state.
-    const options =
-      state && !fromProjectInvitation
+    // Only an opaque in-memory reference may follow a private project link.
+    const previousInvitation =
+      observedPush?.previousScreen &&
+      fromProjectInvitation &&
+      to &&
+      isParticipantRoute(to.route.id) &&
+      from.url.pathname !== to.url.pathname
+        ? destinations.remember({ href: observedPush.previousScreen.href })
+        : undefined;
+    const options = previousInvitation
+      ? { state: { previousInvitation } }
+      : state && !fromProjectInvitation
         ? { state, persistState: !analysisLink }
         : undefined;
     if (!dialogEditor) {

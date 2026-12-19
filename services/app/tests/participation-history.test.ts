@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type {
   PostApiV1AuthSessionResponse,
+  PostApiV1ConversationPageBrandedResponse,
   PostApiV1ConversationPageFetchResponse,
   PostApiV1OrganizationProfileResponse,
   PostApiV1ParticipantHistoryListResponse,
@@ -39,9 +40,20 @@ const project = {
     sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
     title: projectTitle,
     attributions: [],
-    conversationCount: 0,
+    conversationCount: 1,
   },
-  conversations: [],
+  conversations: [
+    {
+      contentVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0001",
+      title: activityTitle,
+      bodyPlainText: "Share what you noticed.",
+      createdAt: "2026-10-01T12:00:00.000Z",
+      method: "gathering",
+      isClosed: false,
+      isIndexed: true,
+      conversationSlugId,
+    },
+  ],
 } satisfies PostApiV1ProjectParticipantPageFetchResponse;
 
 const activity = {
@@ -85,6 +97,7 @@ const organization = {
 
 const publicRead = z.object({
   projectAddress: z.string().optional(),
+  publicSlug: z.string().optional(),
   conversationSlugId: z.string().optional(),
   organizationHandle: z.string().optional(),
 });
@@ -149,6 +162,17 @@ const test = base.extend<{ historyApi: undefined }>({
         ) {
           res.end(JSON.stringify(project));
         } else if (
+          req.url === "/api/v1/conversation/page/branded" &&
+          body.data.publicSlug === publicSlug &&
+          body.data.conversationSlugId === conversationSlugId
+        ) {
+          res.end(
+            JSON.stringify({
+              kind: "branded",
+              conversation: activity,
+            } satisfies PostApiV1ConversationPageBrandedResponse),
+          );
+        } else if (
           req.url === "/api/v1/conversation/page/fetch" &&
           body.data.conversationSlugId === conversationSlugId
         ) {
@@ -182,7 +206,11 @@ test("guest History resolves a public visit by the content version that was open
   await page.route("**/participant/history/resolve", (route) =>
     route.fulfill({ json: { visits: [] } }),
   );
-  await openLink({ page, href: "/history?tab=projects" });
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: messages.app_nav_history })
+    .click();
+  await expect(page).toHaveURL("/history?tab=projects");
   expect((await request).postDataJSON()).toMatchObject({
     visits: [
       {
@@ -229,10 +257,86 @@ test("the Back link from an organization restores History's exact fragment and p
   await expect(profile).toBeVisible();
 });
 
-test("a History activity row opens the activity while its project link opens the project", async ({
+test("mobile Back retraces project and activity links before filtering History for the direct visit", async ({
   page,
 }) => {
-  await openInteractivePage({ page, path: activityUrl });
+  await page.setViewportSize({ width: 375, height: 667 });
+  const entry = `/project/${invitation}#overview`;
+  await openInteractivePage({ page, path: entry });
+  const main = page.getByRole("main");
+  const banner = page.getByRole("banner");
+  const activityLink = main.getByRole("link", { name: activityTitle });
+  const projectLink = main.getByRole("link", { name: projectTitle });
+  await activityLink.click();
+  await expect(page).toHaveURL(activityUrl);
+  expect(
+    await page.evaluate(() => JSON.stringify(history.state)),
+  ).not.toContain(invitation);
+  await projectLink.click();
+  await expect(page).toHaveURL(projectUrl);
+  await banner.getByRole("link", { name: activityTitle }).click();
+  await expect(page).toHaveURL(activityUrl);
+  await expect(projectLink).toBeFocused();
+  await page.goForward();
+  await expect(page).toHaveURL(projectUrl);
+  await banner.getByRole("link", { name: activityTitle }).click();
+  await banner.getByRole("link", { name: projectTitle }).click();
+  await expect(page).toHaveURL(entry);
+  await expect(activityLink).toBeFocused();
+  await banner.getByRole("link", { name: messages.app_nav_history }).click();
+  await expect(page).toHaveURL("/history?tab=projects");
+  const search = main.getByRole("searchbox", { name: messages.history_search });
+  await expect(search).toHaveValue(projectTitle);
+  // Two visits share this title. Only the opening invitation should match.
+  await expect(projectLink).toHaveAttribute("href", `/project/${invitation}`);
+  expect(
+    await page.evaluate(() => JSON.stringify(history.state)),
+  ).not.toContain(invitation);
+  await search.clear();
+  await expect(projectLink).toHaveCount(2);
+});
+
+test("History keeps a project selected when an invitation resolves to its public link", async ({
+  page,
+}) => {
+  await signedIn({ page, owner: () => firstUser });
+  await page.route("**/participant/history/list", (route) =>
+    route.fulfill({
+      json: {
+        visits: [publicSlug, "another-project"].map((projectAddress) => ({
+          kind: "project",
+          projectAddress,
+          title: projectAddress === publicSlug ? projectTitle : "Other project",
+          visitedAt: Date.now(),
+          conversationCount: 1,
+          participated: false,
+        })),
+      } satisfies PostApiV1ParticipantHistoryListResponse,
+    }),
+  );
+  await openInteractivePage({ page, path: `/project/${invitation}` });
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: messages.app_nav_history })
+    .click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("searchbox")).toHaveValue(projectTitle);
+  await expect(main.getByRole("link", { name: projectTitle })).toHaveAttribute(
+    "href",
+    projectUrl,
+  );
+  await expect(main.getByRole("link", { name: "Other project" })).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(() => JSON.stringify(history.state)),
+  ).not.toContain(projectTitle);
+});
+
+test("a branded visit selects its History activity with separate activity and project links", async ({
+  page,
+}) => {
+  await openInteractivePage({ page, path: projectUrl + activityUrl });
   const main = page.getByRole("main");
   const activityHeading = main.getByRole("heading", { name: activityTitle });
   await expect(activityHeading).toBeVisible();
@@ -248,6 +352,9 @@ test("a History activity row opens the activity while its project link opens the
   });
   await backToHistory.click();
   await expect(page).toHaveURL("/history");
+  await expect(
+    main.getByRole("searchbox", { name: messages.history_search }),
+  ).toHaveValue(activityTitle);
   await expect(
     main.getByRole("link", { name: activityTitle, exact: true }),
   ).toBeVisible();

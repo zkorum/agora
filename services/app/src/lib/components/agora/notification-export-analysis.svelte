@@ -90,11 +90,7 @@
         : `${participantConversationHref({ conversationSlugId })}?tab=analysis`;
       await goto(href, {
         replace: true,
-        state: {
-          ...state,
-          participantOrigin: state.previousScreen,
-          notificationExport: token,
-        },
+        state: { ...state, notificationExport: token },
       });
     } catch {
       failed = true;

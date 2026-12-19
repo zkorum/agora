@@ -37,8 +37,9 @@ declare global {
       /** Previous same-tab entry when following a link into an activity's analysis. */
       activityAnalysisPrevious?: string;
       organizationOrigin?: OrganizationOrigin;
-      /** The actual entry that opened this participant page in this tab. */
-      participantOrigin?: OrganizationOrigin;
+      /** Opaque keys into the current account's in-memory destinations. */
+      previousInvitation?: string;
+      historyTarget?: string;
       exploreOrigin?: ExploreOrigin;
       exploreShelf?: ExploreShelfVisit;
       exploreLandingTop?: number;
