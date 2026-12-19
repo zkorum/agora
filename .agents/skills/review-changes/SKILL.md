@@ -106,6 +106,14 @@ worker back to what the user sees. Check only the cases the change can affect:
   cached refresh. Watch for flashes, layout shifts, premature empty or sign-in
   states and lost input. Check [local feedback](../../../services/app/src/lib/ui/README.md#loading-and-notifications),
   including paging, accessible announcements and reduced motion.
+- **SvelteKit responsiveness:** Compare a click after hover, a quick tap and
+  Enter without hovering, each from a cold cache. Delay the API
+  response. Does the UI respond immediately and stay usable? If feedback
+  lags, check for main-thread work blocking the next paint. Inspect the
+  network trace for full reloads, duplicate reads and independent requests
+  running in series. Verify that preloading triggers no writes. Revisit the
+  destination with a warm cache to check TanStack Query reuse separately
+  from route preloading.
 - **Navigation:** Try [Back and Forward](../../../services/app/src/routes/README.md#back-and-forward)
   from an in-app visit and a direct link. Check focus, scroll, filters and
   unsaved edits when leaving or dismissing a dialog mid-request.

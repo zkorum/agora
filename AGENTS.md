@@ -23,6 +23,10 @@ For external library or repository research, check the gitignored `external/<rep
 
 ## Documentation
 
+- Before adding README content, identify what a developer could not do or
+  understand without it. Keep coding expectations in `AGENTS.md` and review
+  checks in the relevant skill. Explain framework practices only when a
+  project-specific constraint or convention makes them necessary.
 - Keep READMEs short and technical. State the purpose, then give the prerequisites
   and commands to run, test, build and deploy as applicable. Specify where to run
   them. Skip product walkthroughs, directory listings and implementation history.
@@ -298,6 +302,7 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Use Svelte 5 runes and keep routes thin with the Routes → Components → UI hierarchy. Use `$ui`, `$components`, `$logic`, and `$state` aliases. Use explicit module extensions with native `#lib/*` package imports. Avoid barrel re-exports and keep imports within the app or its approved shared code. Never keep user data in module-level `$state()`.
 - Use generated Fetch SDK operations and response validators directly. Fix contract mismatches at the source; add a wrapper only when it owns behavior such as caching or recovery.
 - Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
+- Aim for native-app responsiveness. Give immediate feedback on clicks, taps and keyboard actions. Prefer `<a href>` for internal navigation to use [SvelteKit’s built-in preloading](services/app/src/app.html). Show authorized cached data while refreshing in the background.
 - Follow the [loading and feedback conventions](services/app/src/lib/ui/README.md#loading-and-notifications) and [Back and Forward rules](services/app/src/routes/README.md#back-and-forward). Preserve authorized content and drafts during refresh.
 - Treat read-only POSTs as queries. Use [safeReadRetry](services/app/src/lib/api/safe-read-retry.ts) for at most one transient retry, then offer Retry in the affected section.
 - [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): never automatically replay a submission. Keep a reference known before sending and check the exact outcome with an authorized primary read. For immutable content, generate `newSourceVersion` and confirm that UUID.
