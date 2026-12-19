@@ -71,6 +71,17 @@ deploying the updated math updater. The query explicitly matches the descending
 index's `NULLS LAST` ordering; PostgreSQL can otherwise prefer a backward scan of
 an unrelated candidate index even though the candidate ID is non-null.
 
+Both retry workers check for pending work before reading analysis history.
+Completed lineage work keeps its queue row, so the check uses the lineage's
+`system_description_id`. Discovery resolves the latest analysis per conversation
+and opinion-group specification for pending conversations only. A result shared
+by a checkpoint and the current view counts once and keeps current priority.
+
+On the primary, periodic reconciliation still finds requests that have no work
+row yet. It resolves eligible views once per query, including published closing
+checkpoints. A newer analysis supersedes older ordinary views even before it
+activates. First-pass generation, polling intervals and lease expiry are unchanged.
+
 Requested translation materialization selects missing `(description_id, locale)`
 pairs in SQL instead of issuing lineage and translation queries per request.
 It waits for all required base descriptions, preserves the earliest eligible
@@ -97,7 +108,7 @@ fairness, leases, retry state, checkpoints, and idle-query counts. Without that
 environment variable, the functional tests use SQLite and PostgreSQL-specific
 concurrency cases are skipped.
 
-Local synthetic measurements during this change found:
+Local synthetic measurements:
 
 - With 150,000 group rows across 1,000 scopes, selecting five scopes took about
   8 ms with the original query/indexes, 0.24 ms with the new index alone, and
@@ -107,6 +118,12 @@ Local synthetic measurements during this change found:
   time dropped from about 152 ms to 9.4 ms.
 - Idle description lease recovery kept two statements but reduced five-run median
   time from about 8.7 ms to 1.2 ms by using simple expiry probes.
+- With 5,000 historical snapshots in one conversation, outstanding work only on
+  obsolete views and a batch limit of 20, five-run median elapsed time fell from
+  1,418 ms to 8 ms for lineage discovery, 1,935 ms to 14 ms for primary lineage
+  reconciliation and 1,428 ms to 12 ms for primary translation reconciliation.
+  When checking plans, also include many checkpoints: look for nested loops
+  pairing every pending item with every eligible view in the conversation.
 
 These are synthetic local PostgreSQL 16 measurements, not production capacity
 estimates or evidence of the cause of a historical RDS failover. Compare plans,

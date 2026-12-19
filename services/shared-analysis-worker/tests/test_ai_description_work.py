@@ -692,11 +692,11 @@ def _add_unrelated_leased_french_translation_work(session: Session) -> None:
     session.commit()
 
 
-def _seed_other_translation_conversation(
+def _seed_other_description_conversation(
     session: Session,
     *,
     key: int,
-    state: Literal["pending", "leased", "translated", "undemanded"],
+    state: Literal["pending", "leased", "translated", "undemanded", "pending_lineage"],
 ) -> None:
     session.add(
         PolisConversationConfig(
@@ -807,19 +807,10 @@ def _seed_other_translation_conversation(
         )
     )
     session.add(
-        OpinionGroupDescription(
-            id=key,
-            locale=DisplayLanguageCode.en,
-            label="Other group",
-            summary="Other summary",
-            created_at=NOW,
-        )
-    )
-    session.add(
         OpinionGroupLineage(
             id=key,
             scope_id=key,
-            system_description_id=key,
+            system_description_id=None if state == "pending_lineage" else key,
             created_at=NOW,
         )
     )
@@ -832,6 +823,27 @@ def _seed_other_translation_conversation(
             key="0",
             external_id=0,
             num_users=2,
+            created_at=NOW,
+        )
+    )
+    if state == "pending_lineage":
+        session.add(
+            OpinionGroupLineageDescriptionWork(
+                id=key,
+                conversation_id=key,
+                lineage_id=key,
+                source_candidate_id=key,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        return
+    session.add(
+        OpinionGroupDescription(
+            id=key,
+            locale=DisplayLanguageCode.en,
+            label="Other group",
+            summary="Other summary",
             created_at=NOW,
         )
     )
@@ -1112,6 +1124,104 @@ def test_staging_does_not_replace_live_or_published_checkpoint_demand(
                 assert events[0].payload["closingCheckpointIds"] == [15]
 
 
+def _scan_lineage_work(engine: Engine, *, limit: int = 8) -> list[int]:
+    return fetch_claimable_ai_description_work_conversation_ids(
+        engine,
+        limit=limit,
+        ai_description_epoch=1,
+        translation_enabled=False,
+        require_activated_view_snapshot=True,
+        retry_cooldown_seconds=300,
+    )
+
+
+def test_idle_lineage_poll_skips_history_and_picks_up_recovered_work(
+    lineage_scan_engine: Engine,
+) -> None:
+    engine = lineage_scan_engine
+    with Session(engine) as session:
+        _insert_non_processable_ai_work_state(session)
+        session.get_one(ConversationViewSnapshot, 20).activated_at = NOW
+        session.commit()
+
+    with _capture_statements(engine) as statements:
+        assert _scan_lineage_work(engine) == []
+    assert len(statements) == 1
+    assert "conversation_view_snapshot" not in statements[0]
+    assert "opinion_group_candidate" not in statements[0]
+
+    with Session(engine) as session:
+        session.get_one(OpinionGroupLineage, 301).system_description_id = None
+        work = session.get_one(OpinionGroupLineageDescriptionWork, 201)
+        work.lease_owner = "stopped-worker"
+        work.lease_token = "expired"
+        work.lease_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        session.commit()
+    assert _scan_lineage_work(engine) == []
+    assert recover_expired_ai_description_work(
+        engine, translation_enabled=False, require_activated_view_snapshot=True
+    ) == [10]
+    assert _scan_lineage_work(engine) == [10]
+
+
+def test_deleted_conversation_cannot_block_the_next_lineage_retry(
+    lineage_scan_engine: Engine,
+) -> None:
+    with Session(lineage_scan_engine) as session:
+        _insert_non_processable_ai_work_state(session)
+        session.get_one(ConversationViewSnapshot, 20).activated_at = NOW
+        session.get_one(OpinionGroupLineage, 301).system_description_id = None
+        session.get_one(Conversation, 10).current_content_id = None
+        _seed_other_description_conversation(session, key=1000, state="pending_lineage")
+        session.commit()
+
+    assert _scan_lineage_work(lineage_scan_engine, limit=1) == [1000]
+
+
+def test_lineage_in_current_and_checkpoint_views_keeps_one_current_slot(
+    lineage_scan_engine: Engine,
+) -> None:
+    with Session(lineage_scan_engine) as session:
+        _insert_non_processable_ai_work_state(session)
+        session.get_one(OpinionGroupLineage, 301).system_description_id = None
+        session.get_one(ConversationViewSnapshot, 20).activated_at = NOW
+        for key in (1000, 1001):
+            _seed_other_description_conversation(session, key=key, state="pending_lineage")
+        for conversation_id, view_id in ((10, 20), (1000, 1000)):
+            session.add(
+                ConversationViewSnapshotCheckpointReason(
+                    conversation_view_snapshot_id=view_id,
+                    conversation_id=conversation_id,
+                    opinion_group_spec_id=1,
+                    reason=ConversationViewSnapshotCheckpointReasonEnum.first_displayable_analysis,
+                    created_at=NOW,
+                )
+            )
+        session.add(
+            ConversationViewSnapshot(
+                id=1002,
+                conversation_id=1000,
+                opinion_group_spec_id=1,
+                analysis_snapshot_id=1000,
+                conversation_content_id=1000,
+                view_reason=ConversationViewSnapshotReasonEnum.conversation_content_updated,
+                is_closed=False,
+                opinion_count=2,
+                vote_count=2,
+                participant_count=2,
+                total_opinion_count=2,
+                total_vote_count=2,
+                total_participant_count=2,
+                moderated_opinion_count=0,
+                hidden_opinion_count=0,
+                activated_at=NOW + timedelta(seconds=1),
+                created_at=NOW + timedelta(seconds=1),
+            )
+        )
+        session.commit()
+    assert _scan_lineage_work(lineage_scan_engine, limit=3) == [1000, 1001, 10]
+
+
 @pytest.mark.parametrize("state", ["leased", "translated"])
 def test_idle_translation_discovery_skips_candidate_history(
     lineage_scan_engine: Engine,
@@ -1151,12 +1261,12 @@ def test_translation_discovery_scopes_intermediate_work_to_pending_conversations
         session.execute(
             select(OpinionGroupDescriptionTranslationWork)
         ).scalar_one().locale = DisplayLanguageCode.fr
-        _seed_other_translation_conversation(session, key=1000, state="translated")
-        _seed_other_translation_conversation(session, key=1001, state="leased")
-        _seed_other_translation_conversation(session, key=1002, state="pending")
-        _seed_other_translation_conversation(session, key=1003, state="undemanded")
-        _seed_other_translation_conversation(session, key=1004, state="pending")
-        _seed_other_translation_conversation(session, key=1005, state="pending")
+        _seed_other_description_conversation(session, key=1000, state="translated")
+        _seed_other_description_conversation(session, key=1001, state="leased")
+        _seed_other_description_conversation(session, key=1002, state="pending")
+        _seed_other_description_conversation(session, key=1003, state="undemanded")
+        _seed_other_description_conversation(session, key=1004, state="pending")
+        _seed_other_description_conversation(session, key=1005, state="pending")
         disabled = session.get(PolisConversationConfig, 1004)
         assert disabled is not None
         disabled.ai_labeling_enabled = False

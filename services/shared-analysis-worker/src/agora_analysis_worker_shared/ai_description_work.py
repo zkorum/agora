@@ -29,6 +29,7 @@ from sqlalchemy import insert as sqlalchemy_insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, aliased
+from sqlalchemy.sql.selectable import CTE
 
 from agora_analysis_worker_shared.analysis_events import (
     fetch_analysis_updates,
@@ -129,7 +130,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine, Select
     from sqlalchemy.orm.attributes import InstrumentedAttribute
     from sqlalchemy.sql.elements import ColumnElement, UnaryExpression
-    from sqlalchemy.sql.selectable import CTE
+    from sqlalchemy.sql.selectable import Subquery
 
     from agora_analysis_worker_shared.description_generation import (
         DescriptionFailure,
@@ -141,6 +142,8 @@ if TYPE_CHECKING:
         DescriptionTranslator,
     )
 
+    type _DescriptionWorkKind = Literal["lineage", "translation"]
+    type _SnapshotScope = Literal["latest", "checkpoint", "latest_or_checkpoint"]
     type _OrderByExpression = (
         ColumnElement[bool]
         | ColumnElement[datetime | None]
@@ -391,6 +394,8 @@ def _description_view_filter(
 ) -> ColumnElement[bool]:
     # Closing replacements never activate. They become requestable checkpoints
     # only at publication and must never participate in first-pass or eager work.
+    if require_activated and require_unactivated:
+        return false()
     view = ConversationViewSnapshot
     ordinary = and_(view.close_replacement_generation.is_(None), ordinary_scope)
     if require_unactivated:
@@ -413,11 +418,8 @@ def _latest_or_checkpoint_view_snapshot_filter(
     conversation_view_snapshot_ids: list[int] | None = None,
     require_activated_view_snapshot: bool = False,
     require_unactivated_view_snapshot: bool = False,
-    scope: str = "latest_or_checkpoint",
+    scope: _SnapshotScope = "latest_or_checkpoint",
 ) -> ColumnElement[bool]:
-    if require_activated_view_snapshot and require_unactivated_view_snapshot:
-        return false()
-
     if conversation_view_snapshot_ids is not None:
         if not conversation_view_snapshot_ids:
             return false()
@@ -677,42 +679,38 @@ def finalize_first_pass_ai_description_work_batch(
     )
 
 
-def _pending_translation_work_filter(
-    *,
-    ai_description_epoch: int,
-    retry_cooldown_seconds: int,
-) -> ColumnElement[bool]:
-    return and_(
-        OpinionGroupDescriptionTranslationWork.lease_token.is_(None),
+def _pending_translation_work(
+    *, ai_description_epoch: int, retry_cooldown_seconds: int
+) -> Select[tuple[int, int, int, DisplayLanguageCode, datetime]]:
+    work = OpinionGroupDescriptionTranslationWork
+    return select(
+        work.id, work.conversation_id, work.description_id, work.locale, work.updated_at
+    ).where(
+        work.lease_token.is_(None),
         select(Conversation.id)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
         .where(
-            Conversation.id == OpinionGroupDescriptionTranslationWork.conversation_id,
-            Conversation.current_content_id.is_not(None),
+            Conversation.id == work.conversation_id,
+            _processable_conversation_condition(),
             PolisConversationConfig.ai_labeling_enabled.is_(True),
         )
-        .correlate(OpinionGroupDescriptionTranslationWork)
+        .correlate(work)
         .exists(),
         _retry_cooldown_filter(
-            last_error_code=OpinionGroupDescriptionTranslationWork.last_error_code,
-            last_error_at=OpinionGroupDescriptionTranslationWork.last_error_at,
+            last_error_code=work.last_error_code,
+            last_error_at=work.last_error_at,
             retry_cooldown_seconds=retry_cooldown_seconds,
         ),
         ~select(OpinionGroupDescriptionTranslation.id)
         .where(
-            OpinionGroupDescriptionTranslation.description_id
-            == OpinionGroupDescriptionTranslationWork.description_id,
-            OpinionGroupDescriptionTranslation.locale
-            == OpinionGroupDescriptionTranslationWork.locale,
+            OpinionGroupDescriptionTranslation.description_id == work.description_id,
+            OpinionGroupDescriptionTranslation.locale == work.locale,
         )
-        .correlate(OpinionGroupDescriptionTranslationWork)
+        .correlate(work)
         .exists(),
         or_(
-            OpinionGroupDescriptionTranslationWork.non_retryable_ai_description_epoch.is_(None),
-            ai_description_epoch
-            > func.coalesce(
-                OpinionGroupDescriptionTranslationWork.non_retryable_ai_description_epoch, 0
-            ),
+            work.non_retryable_ai_description_epoch.is_(None),
+            ai_description_epoch > work.non_retryable_ai_description_epoch,
         ),
     )
 
@@ -765,15 +763,15 @@ def _latest_analysis_views_query(
     ).where(ranked_views.c.latest_rank == 1)
 
 
-def _translation_discovery_eligible_views(
+def _eligible_description_views(
     *,
     dialect_name: str,
-    pending_work: CTE,
+    conversation_filter: ColumnElement[bool],
     require_activated_view_snapshot: bool,
+    name: str,
+    include_checkpoints: bool = True,
 ) -> CTE:
-    pending_conversation_ids = select(pending_work.c.conversation_id).distinct()
-    conversation_filter = ConversationViewSnapshot.conversation_id.in_(pending_conversation_ids)
-    # Rank all views of each pending conversation before checking activation:
+    # Rank all views of each conversation before checking activation:
     # an unpublished newer analysis must still supersede old non-checkpoint work.
     latest_analysis_views = _latest_analysis_views_query(
         dialect_name=dialect_name,
@@ -796,14 +794,18 @@ def _translation_discovery_eligible_views(
         tuple_(ConversationViewSnapshot.created_at, ConversationViewSnapshot.id)
         >= tuple_(latest_analysis_views.c.created_at, latest_analysis_views.c.id),
     )
+    is_latest = and_(
+        ConversationViewSnapshot.close_replacement_generation.is_(None),
+        ~is_checkpoint,
+        no_newer_analysis_view,
+    )
     return (
         select(
             ConversationViewSnapshot.id,
-            and_(
-                ConversationViewSnapshot.close_replacement_generation.is_(None),
-                ~is_checkpoint,
-                no_newer_analysis_view,
-            ).label("is_latest"),
+            ConversationViewSnapshot.conversation_id,
+            ConversationViewSnapshot.analysis_snapshot_id,
+            ConversationViewSnapshot.opinion_group_spec_id,
+            is_latest.label("is_latest"),
         )
         .outerjoin(
             latest_analysis_views,
@@ -820,24 +822,32 @@ def _translation_discovery_eligible_views(
         .where(
             conversation_filter,
             _description_view_filter(
-                ordinary_scope=or_(is_checkpoint, no_newer_analysis_view),
+                ordinary_scope=or_(is_checkpoint, no_newer_analysis_view)
+                if include_checkpoints
+                else is_latest,
                 require_activated=require_activated_view_snapshot,
+                include_checkpoints=include_checkpoints,
             ),
         )
-        .cte("translation_discovery_eligible_views")
+        .cte(name)
         .prefix_with("MATERIALIZED", dialect="postgresql")
     )
 
 
-def _translation_discovery_candidates(*, eligible_views: CTE, pending_work: CTE) -> CTE:
-    pending_descriptions = (
-        select(
-            pending_work.c.conversation_id,
-            pending_work.c.description_id,
-        )
-        .distinct()
-        .subquery()
+def _matches_analysis_result(views: CTE | Subquery) -> ColumnElement[bool]:
+    return and_(
+        views.c.conversation_id == AnalysisSnapshotResult.conversation_id,
+        views.c.analysis_snapshot_id == AnalysisSnapshotResult.analysis_snapshot_id,
+        views.c.opinion_group_spec_id == AnalysisSnapshotResult.opinion_group_spec_id,
     )
+
+
+def _translation_discovery_candidates(*, eligible_views: CTE, pending_work: CTE) -> CTE:
+    pending_descriptions = select(pending_work.c.conversation_id, pending_work.c.description_id)
+    has_pending_translation = tuple_(
+        AnalysisSnapshotResult.conversation_id,
+        OpinionGroupLineage.system_description_id,
+    ).in_(pending_descriptions)
     return (
         select(
             AnalysisSnapshotResult.conversation_id,
@@ -847,39 +857,19 @@ def _translation_discovery_candidates(*, eligible_views: CTE, pending_work: CTE)
             _effective_preferred_candidate_filter().label("is_preferred"),
         )
         .select_from(eligible_views)
-        .join(ConversationViewSnapshot, ConversationViewSnapshot.id == eligible_views.c.id)
-        .join(
-            AnalysisSnapshotResult,
-            and_(
-                ConversationViewSnapshot.conversation_id == AnalysisSnapshotResult.conversation_id,
-                ConversationViewSnapshot.analysis_snapshot_id
-                == AnalysisSnapshotResult.analysis_snapshot_id,
-                ConversationViewSnapshot.opinion_group_spec_id
-                == AnalysisSnapshotResult.opinion_group_spec_id,
-            ),
-        )
+        .join(AnalysisSnapshotResult, _matches_analysis_result(eligible_views))
         .join(
             OpinionGroupCandidate,
             OpinionGroupCandidate.snapshot_result_id == AnalysisSnapshotResult.id,
         )
+        .join(OpinionGroup, OpinionGroup.candidate_id == OpinionGroupCandidate.id)
+        .join(OpinionGroupLineage, OpinionGroupLineage.id == OpinionGroup.lineage_id)
         .join(Conversation, Conversation.id == AnalysisSnapshotResult.conversation_id)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
         .join(ConversationContent, ConversationContent.id == Conversation.current_content_id)
         .join(
             OpinionGroupVariant,
             OpinionGroupVariant.id == OpinionGroupCandidate.opinion_group_variant_id,
-        )
-        .join(OpinionGroup, OpinionGroup.candidate_id == OpinionGroupCandidate.id)
-        .join(
-            OpinionGroupLineage,
-            OpinionGroupLineage.id == OpinionGroup.lineage_id,
-        )
-        .join(
-            pending_descriptions,
-            and_(
-                pending_descriptions.c.conversation_id == AnalysisSnapshotResult.conversation_id,
-                pending_descriptions.c.description_id == OpinionGroupLineage.system_description_id,
-            ),
         )
         .outerjoin(
             OpinionGroupCandidateAssessment,
@@ -890,11 +880,17 @@ def _translation_discovery_candidates(*, eligible_views: CTE, pending_work: CTE)
             AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
             OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
             OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-            OpinionGroupLineage.system_description_id.is_not(None),
+            # Keep this a membership test. PostgreSQL 16 can turn a bare IN
+            # into a nested loop over all pending descriptions per checkpoint.
+            has_pending_translation.is_(True),
         )
         .cte("translation_discovery_candidates")
         .prefix_with("MATERIALIZED", dialect="postgresql")
     )
+
+
+def _has_latest_view(is_latest: ColumnElement[bool]) -> ColumnElement[bool]:
+    return (func.max(case((is_latest, 1), else_=0)) > 0).label("has_latest_candidate")
 
 
 def _translation_discovery_demands(candidates: CTE) -> CTE:
@@ -933,7 +929,7 @@ def _translation_discovery_demands(candidates: CTE) -> CTE:
             demands.c.conversation_id,
             demands.c.description_id,
             demands.c.locale,
-            (func.max(case((demands.c.is_latest, 1), else_=0)) > 0).label("has_latest_candidate"),
+            _has_latest_view(demands.c.is_latest),
         )
         .group_by(demands.c.conversation_id, demands.c.description_id, demands.c.locale)
         .cte("translation_discovery_demands")
@@ -941,37 +937,8 @@ def _translation_discovery_demands(candidates: CTE) -> CTE:
 
 
 def _translation_work_discovery_statement(
-    *,
-    dialect_name: str,
-    limit: int,
-    ai_description_epoch: int,
-    require_activated_view_snapshot: bool,
-    retry_cooldown_seconds: int,
+    *, pending_work: CTE, eligible_views: CTE
 ) -> Select[tuple[int, datetime, bool]]:
-    # Scope every materialized stage to runnable work without limiting first:
-    # obsolete rows must not starve later live demands in the same queue.
-    pending_work = (
-        select(
-            OpinionGroupDescriptionTranslationWork.id,
-            OpinionGroupDescriptionTranslationWork.conversation_id,
-            OpinionGroupDescriptionTranslationWork.description_id,
-            OpinionGroupDescriptionTranslationWork.locale,
-            OpinionGroupDescriptionTranslationWork.updated_at,
-        )
-        .where(
-            _pending_translation_work_filter(
-                ai_description_epoch=ai_description_epoch,
-                retry_cooldown_seconds=retry_cooldown_seconds,
-            )
-        )
-        .cte("translation_discovery_pending_work")
-        .prefix_with("MATERIALIZED", dialect="postgresql")
-    )
-    eligible_views = _translation_discovery_eligible_views(
-        dialect_name=dialect_name,
-        pending_work=pending_work,
-        require_activated_view_snapshot=require_activated_view_snapshot,
-    )
     candidates = _translation_discovery_candidates(
         eligible_views=eligible_views,
         pending_work=pending_work,
@@ -998,8 +965,133 @@ def _translation_work_discovery_statement(
             pending_work.c.updated_at.asc(),
             pending_work.c.id,
         )
-        .limit(limit)
     )
+
+
+def _pending_lineage_work(
+    *, ai_description_epoch: int, retry_cooldown_seconds: int
+) -> Select[tuple[int, int, datetime, int, int, bool]]:
+    work = OpinionGroupLineageDescriptionWork
+    return (
+        select(
+            work.id,
+            work.conversation_id,
+            work.updated_at,
+            work.lineage_id,
+            work.source_candidate_id,
+            work.sources_blocked,
+        )
+        .join(Conversation, Conversation.id == work.conversation_id)
+        .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
+        .join(OpinionGroupLineage, OpinionGroupLineage.id == work.lineage_id)
+        .where(
+            PolisConversationConfig.ai_labeling_enabled.is_(True),
+            _processable_conversation_condition(),
+            OpinionGroupLineage.system_description_id.is_(None),
+            work.lease_token.is_(None),
+            _retry_cooldown_filter(
+                last_error_code=work.last_error_code,
+                last_error_at=work.last_error_at,
+                retry_cooldown_seconds=retry_cooldown_seconds,
+            ),
+            or_(
+                work.non_retryable_ai_description_epoch.is_(None),
+                ai_description_epoch > work.non_retryable_ai_description_epoch,
+            ),
+        )
+    )
+
+
+def _lineage_work_with_eligible_source(
+    *, work: type[OpinionGroupLineageDescriptionWork], eligible_views: CTE
+) -> Subquery:
+    # Join by result ID so PostgreSQL cannot pair every queued item with
+    # every checkpoint of its conversation before matching the source.
+    results = (
+        select(
+            AnalysisSnapshotResult.id,
+            AnalysisSnapshotResult.conversation_id,
+            _has_latest_view(eligible_views.c.is_latest),
+        )
+        .join(eligible_views, _matches_analysis_result(eligible_views))
+        .where(AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success)
+        .group_by(AnalysisSnapshotResult.id, AnalysisSnapshotResult.conversation_id)
+        .cte("eligible_lineage_results")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+    return (
+        select(
+            work.id,
+            work.conversation_id,
+            work.updated_at,
+            results.c.has_latest_candidate,
+        )
+        .select_from(work)
+        .join(OpinionGroupCandidate, OpinionGroupCandidate.id == work.source_candidate_id)
+        .join(results, results.c.id == OpinionGroupCandidate.snapshot_result_id)
+        .outerjoin(
+            OpinionGroupCandidateAssessment,
+            OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
+        )
+        .where(results.c.conversation_id == work.conversation_id, _eligible_lineage_source(work))
+        .subquery()
+    )
+
+
+def _lineage_work_discovery_statement(
+    *, pending_work: CTE, eligible_views: CTE
+) -> Select[tuple[int, datetime, bool]]:
+    work = aliased(OpinionGroupLineageDescriptionWork, pending_work)
+    eligible = _lineage_work_with_eligible_source(work=work, eligible_views=eligible_views)
+    return select(
+        type_coerce(eligible.c.conversation_id, Integer),
+        type_coerce(eligible.c.updated_at, DateTime),
+        type_coerce(eligible.c.has_latest_candidate, Boolean),
+    ).order_by(eligible.c.updated_at, eligible.c.id)
+
+
+def _discover_description_work(
+    session: Session,
+    *,
+    kind: _DescriptionWorkKind,
+    limit: int,
+    ai_description_epoch: int,
+    require_activated_view_snapshot: bool,
+    retry_cooldown_seconds: int,
+) -> list[ClaimableAiDescriptionWorkConversationRow]:
+    if kind == "lineage":
+        pending_query = _pending_lineage_work
+        discover = _lineage_work_discovery_statement
+    else:
+        pending_query = _pending_translation_work
+        discover = _translation_work_discovery_statement
+    pending = pending_query(
+        ai_description_epoch=ai_description_epoch,
+        retry_cooldown_seconds=retry_cooldown_seconds,
+    )
+    if not session.scalar(select(pending.exists())):
+        return []
+
+    queue = pending.cte(f"{kind}_discovery_pending_work").prefix_with(
+        "MATERIALIZED", dialect="postgresql"
+    )
+    views = _eligible_description_views(
+        dialect_name=session.get_bind().dialect.name,
+        conversation_filter=ConversationViewSnapshot.conversation_id.in_(
+            select(queue.c.conversation_id).distinct()
+        ),
+        require_activated_view_snapshot=require_activated_view_snapshot,
+        name=f"{kind}_discovery_eligible_views",
+    )
+    statement = discover(pending_work=queue, eligible_views=views).limit(limit)
+    return [
+        ClaimableAiDescriptionWorkConversationRow(
+            conversation_id=conversation_id,
+            updated_at=updated_at,
+            priority=0 if has_latest_candidate else 1,
+        )
+        for conversation_id, updated_at, has_latest_candidate in session.execute(statement)
+    ]
 
 
 def fetch_claimable_ai_description_work_conversation_ids(
@@ -1013,104 +1105,24 @@ def fetch_claimable_ai_description_work_conversation_ids(
     require_activated_view_snapshot: bool = False,
     retry_cooldown_seconds: int = 0,
 ) -> list[int]:
+    kinds: list[_DescriptionWorkKind] = []
+    if include_lineage_descriptions:
+        kinds.append("lineage")
+    if translation_enabled and include_translations:
+        kinds.append("translation")
+
     with Session(engine) as session:
         rows: list[ClaimableAiDescriptionWorkConversationRow] = []
-        if include_lineage_descriptions:
-            lineage_latest_candidate_exists = _lineage_work_relevant_candidate_filter(
-                conversation_view_snapshot_ids=None,
-                require_activated_view_snapshot=require_activated_view_snapshot,
-                snapshot_scope="latest",
-            )
-            lineage_rows = session.execute(
-                select(
-                    OpinionGroupLineageDescriptionWork.conversation_id,
-                    OpinionGroupLineageDescriptionWork.updated_at,
-                    lineage_latest_candidate_exists.label("has_latest_candidate"),
-                )
-                .join(
-                    Conversation,
-                    Conversation.id == OpinionGroupLineageDescriptionWork.conversation_id,
-                )
-                .join(
-                    PolisConversationConfig,
-                    PolisConversationConfig.id == Conversation.polis_config_id,
-                )
-                .join(
-                    OpinionGroupLineage,
-                    OpinionGroupLineage.id == OpinionGroupLineageDescriptionWork.lineage_id,
-                )
-                .where(
-                    and_(
-                        PolisConversationConfig.ai_labeling_enabled.is_(True),
-                        OpinionGroupLineage.system_description_id.is_(None),
-                        OpinionGroupLineageDescriptionWork.lease_token.is_(None),
-                        _retry_cooldown_filter(
-                            last_error_code=OpinionGroupLineageDescriptionWork.last_error_code,
-                            last_error_at=OpinionGroupLineageDescriptionWork.last_error_at,
-                            retry_cooldown_seconds=retry_cooldown_seconds,
-                        ),
-                        _lineage_work_relevant_candidate_filter(
-                            conversation_view_snapshot_ids=None,
-                            require_activated_view_snapshot=require_activated_view_snapshot,
-                        ),
-                        or_(
-                            OpinionGroupLineageDescriptionWork.non_retryable_ai_description_epoch.is_(
-                                None
-                            ),
-                            ai_description_epoch
-                            > func.coalesce(
-                                OpinionGroupLineageDescriptionWork.non_retryable_ai_description_epoch,
-                                0,
-                            ),
-                        ),
-                    )
-                )
-                .order_by(
-                    OpinionGroupLineageDescriptionWork.updated_at.asc(),
-                    OpinionGroupLineageDescriptionWork.id,
-                )
-                .limit(limit)
-            )
+        for kind in kinds:
             rows.extend(
-                ClaimableAiDescriptionWorkConversationRow(
-                    conversation_id=row.conversation_id,
-                    updated_at=row.updated_at,
-                    priority=0 if row.has_latest_candidate else 1,
-                )
-                for row in lineage_rows
-            )
-        if translation_enabled and include_translations:
-            # Completed or leased queues are common between polls. Avoid planning
-            # and evaluating the historical candidate graph when no work is ready.
-            pending_work = session.execute(
-                select(OpinionGroupDescriptionTranslationWork.id)
-                .where(
-                    _pending_translation_work_filter(
-                        ai_description_epoch=ai_description_epoch,
-                        retry_cooldown_seconds=retry_cooldown_seconds,
-                    )
-                )
-                .limit(1)
-            ).first()
-        else:
-            pending_work = None
-        if pending_work is not None:
-            translation_rows = session.execute(
-                _translation_work_discovery_statement(
-                    dialect_name=engine.dialect.name,
+                _discover_description_work(
+                    session,
+                    kind=kind,
                     limit=limit,
                     ai_description_epoch=ai_description_epoch,
                     require_activated_view_snapshot=require_activated_view_snapshot,
                     retry_cooldown_seconds=retry_cooldown_seconds,
                 )
-            )
-            rows.extend(
-                ClaimableAiDescriptionWorkConversationRow(
-                    conversation_id=row.conversation_id,
-                    updated_at=row.updated_at,
-                    priority=0 if row.has_latest_candidate else 1,
-                )
-                for row in translation_rows
             )
     claimable_conversation_ids: list[int] = []
     seen_conversation_ids: set[int] = set()
@@ -1342,18 +1354,66 @@ def fetch_ai_description_view_snapshot_ids_for_analysis_snapshots(
     return [row.id for row in rows]
 
 
-def _candidate_locale_requests_query(
+def _scoped_description_views(
+    *,
+    conversation_view_snapshot_ids: list[int] | None,
+    require_activated_view_snapshot: bool,
+    require_unactivated_view_snapshot: bool = False,
+    scope: _SnapshotScope,
+) -> Subquery:
+    return (
+        select(
+            ConversationViewSnapshot.conversation_id,
+            ConversationViewSnapshot.analysis_snapshot_id,
+            ConversationViewSnapshot.opinion_group_spec_id,
+        )
+        .where(
+            _latest_or_checkpoint_view_snapshot_filter(
+                conversation_view_snapshot_ids=conversation_view_snapshot_ids,
+                require_activated_view_snapshot=require_activated_view_snapshot,
+                require_unactivated_view_snapshot=require_unactivated_view_snapshot,
+                scope=scope,
+            )
+        )
+        .subquery()
+    )
+
+
+def _requested_views(
+    session: Session,
     *,
     conversation_ids: list[int] | None,
-    conversation_view_snapshot_ids: list[int] | None = None,
-    non_english_only: bool = False,
-    require_activated_view_snapshot: bool = False,
-    require_processable_conversation: bool = True,
-    include_checkpoints: bool = True,
-) -> Select[tuple[int, int, int, DisplayLanguageCode, datetime]]:
+    conversation_view_snapshot_ids: list[int] | None,
+    require_activated_view_snapshot: bool,
+    include_checkpoints: bool,
+) -> CTE | Subquery:
+    if conversation_ids is not None or conversation_view_snapshot_ids is not None:
+        return _scoped_description_views(
+            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
+            require_activated_view_snapshot=require_activated_view_snapshot,
+            scope="latest_or_checkpoint" if include_checkpoints else "latest",
+        )
+    # A global poll can visit thousands of historical snapshots of the same
+    # conversation. Resolve current views once, including for stale-source checks.
+    return _eligible_description_views(
+        dialect_name=session.get_bind().dialect.name,
+        conversation_filter=true(),
+        require_activated_view_snapshot=require_activated_view_snapshot,
+        name="requested_description_views",
+        include_checkpoints=include_checkpoints,
+    )
+
+
+def _requested_candidates(
+    *,
+    kind: _DescriptionWorkKind,
+    conversation_ids: list[int] | None,
+    views: CTE | Subquery,
+    require_processable_conversation: bool,
+) -> CTE:
     locale_filter = (
         OpinionGroupCandidateDescriptionLocaleRequest.locale != DisplayLanguageCode.en
-        if non_english_only
+        if kind == "translation"
         else true()
     )
     conversation_filter: ColumnElement[bool] = (
@@ -1364,8 +1424,6 @@ def _candidate_locale_requests_query(
     processable_filter = (
         _processable_conversation_condition() if require_processable_conversation else true()
     )
-    scope = "latest_or_checkpoint" if include_checkpoints else "latest"
-
     return (
         select(
             OpinionGroupCandidateDescriptionLocaleRequest.id,
@@ -1388,16 +1446,7 @@ def _candidate_locale_requests_query(
         )
         .join(Conversation, Conversation.id == AnalysisSnapshotResult.conversation_id)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
-        .join(
-            ConversationViewSnapshot,
-            and_(
-                ConversationViewSnapshot.conversation_id == AnalysisSnapshotResult.conversation_id,
-                ConversationViewSnapshot.analysis_snapshot_id
-                == AnalysisSnapshotResult.analysis_snapshot_id,
-                ConversationViewSnapshot.opinion_group_spec_id
-                == AnalysisSnapshotResult.opinion_group_spec_id,
-            ),
-        )
+        .join(views, _matches_analysis_result(views))
         .where(
             and_(
                 conversation_filter,
@@ -1407,18 +1456,11 @@ def _candidate_locale_requests_query(
                 AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
                 OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
                 OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                _latest_or_checkpoint_view_snapshot_filter(
-                    conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
-                    scope=scope,
-                ),
             )
         )
         .distinct()
-        .order_by(
-            OpinionGroupCandidateDescriptionLocaleRequest.updated_at.asc(),
-            OpinionGroupCandidateDescriptionLocaleRequest.id,
-        )
+        .cte(f"requested_{kind}_candidates")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
     )
 
 
@@ -2096,29 +2138,9 @@ def _insert_or_reactivate_translation_work(
     return sorted(changed_conversation_ids)
 
 
-def _materialize_lineage_description_work_for_candidate_locale_requests(
-    session: Session,
-    *,
-    conversation_ids: list[int] | None,
-    conversation_view_snapshot_ids: list[int] | None = None,
-    limit: int | None = None,
-    require_activated_view_snapshot: bool = False,
-    require_processable_conversation: bool = True,
-    include_checkpoints: bool = True,
-) -> list[int]:
-    requests = (
-        _candidate_locale_requests_query(
-            conversation_ids=conversation_ids,
-            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-            require_activated_view_snapshot=require_activated_view_snapshot,
-            require_processable_conversation=require_processable_conversation,
-            include_checkpoints=include_checkpoints,
-        )
-        .order_by(None)
-        .subquery()
-    )
-    # Select one source per lineage before limiting. Limiting locale requests
-    # first lets completed/duplicate requests starve later unmaterialized work.
+def _first_request_per_missing_lineage(
+    *, requests: CTE, views: CTE | Subquery
+) -> Select[tuple[int, int, int]]:
     ranked_demands = (
         select(
             OpinionGroupLineage.id.label("lineage_id"),
@@ -2146,17 +2168,13 @@ def _materialize_lineage_description_work_for_candidate_locale_requests(
                 OpinionGroupLineageDescriptionWork.id.is_(None),
                 and_(
                     _lineage_work_lease_available(),
-                    ~_lineage_work_relevant_candidate_filter(
-                        conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-                        require_activated_view_snapshot=require_activated_view_snapshot,
-                        snapshot_scope="latest_or_checkpoint" if include_checkpoints else "latest",
-                    ),
+                    ~_lineage_source_exists(views),
                 ),
             ),
         )
         .subquery()
     )
-    query = (
+    return (
         select(
             type_coerce(ranked_demands.c.lineage_id, Integer),
             type_coerce(ranked_demands.c.conversation_id, Integer),
@@ -2169,8 +2187,32 @@ def _materialize_lineage_description_work_for_candidate_locale_requests(
             ranked_demands.c.lineage_id,
         )
     )
-    if limit is not None:
-        query = query.limit(limit)
+
+
+def _materialize_lineage_description_work_for_candidate_locale_requests(
+    session: Session,
+    *,
+    conversation_ids: list[int] | None,
+    conversation_view_snapshot_ids: list[int] | None = None,
+    limit: int | None = None,
+    require_activated_view_snapshot: bool = False,
+    require_processable_conversation: bool = True,
+    include_checkpoints: bool = True,
+) -> list[int]:
+    views = _requested_views(
+        session,
+        conversation_ids=conversation_ids,
+        conversation_view_snapshot_ids=conversation_view_snapshot_ids,
+        require_activated_view_snapshot=require_activated_view_snapshot,
+        include_checkpoints=include_checkpoints,
+    )
+    requests = _requested_candidates(
+        kind="lineage",
+        conversation_ids=conversation_ids,
+        views=views,
+        require_processable_conversation=require_processable_conversation,
+    )
+    query = _first_request_per_missing_lineage(requests=requests, views=views).limit(limit)
     demands = [
         LineageDescriptionWorkDemand(
             lineage_id=lineage_id,
@@ -2280,7 +2322,7 @@ def _fetch_eager_description_candidates(
     conversation_view_snapshot_ids: list[int] | None = None,
     require_activated_view_snapshot: bool = False,
     require_unactivated_view_snapshot: bool = False,
-    missing_work: Literal["lineage", "translation"] | None = None,
+    missing_work: _DescriptionWorkKind | None = None,
     limit: int | None = None,
 ) -> list[EagerDescriptionCandidateRow]:
     if conversation_ids is not None and not conversation_ids:
@@ -2293,9 +2335,6 @@ def _fetch_eager_description_candidates(
         if conversation_ids is not None
         else true()
     )
-    # Prune historical views before preferred-candidate and missing-translation
-    # checks. Otherwise a poll can walk every historical candidate to return none.
-    view_ids_filter: ColumnElement[bool] = true()
     if conversation_view_snapshot_ids is None:
         latest_views = _latest_analysis_views_query(
             dialect_name=session.get_bind().dialect.name,
@@ -2305,21 +2344,25 @@ def _fetch_eager_description_candidates(
                 else true()
             ),
         ).subquery()
-        view_ids_filter = ConversationViewSnapshot.id.in_(select(latest_views.c.id))
+        view_filter = and_(
+            ConversationViewSnapshot.id.in_(select(latest_views.c.id)),
+            ~view_snapshot_is_checkpoint(),
+        )
+    else:
+        view_filter = ConversationViewSnapshot.id.in_(sorted(set(conversation_view_snapshot_ids)))
     eligible_views = (
         select(ConversationViewSnapshot.id)
         .where(
-            view_ids_filter,
             ConversationViewSnapshot.conversation_id.in_(sorted(set(conversation_ids)))
             if conversation_ids is not None
             else true(),
             ConversationViewSnapshot.view_reason
             == ConversationViewSnapshotReasonEnum.analysis_completed,
-            _latest_or_checkpoint_view_snapshot_filter(
-                conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-                require_activated_view_snapshot=require_activated_view_snapshot,
-                require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-                scope="latest",
+            _description_view_filter(
+                ordinary_scope=view_filter,
+                require_activated=require_activated_view_snapshot,
+                require_unactivated=require_unactivated_view_snapshot,
+                include_checkpoints=False,
             ),
         )
         .cte("eager_description_eligible_views")
@@ -2521,29 +2564,7 @@ def _materialize_eager_translation_work(
     return _insert_or_reactivate_translation_work(session, demands=demands, limit=limit)
 
 
-def _materialize_translation_work_for_candidate_locale_requests(
-    session: Session,
-    *,
-    conversation_ids: list[int] | None,
-    conversation_view_snapshot_ids: list[int] | None = None,
-    limit: int | None = None,
-    require_activated_view_snapshot: bool = False,
-    require_processable_conversation: bool = True,
-    include_checkpoints: bool = True,
-) -> list[int]:
-    requests = (
-        _candidate_locale_requests_query(
-            conversation_ids=conversation_ids,
-            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-            non_english_only=True,
-            require_activated_view_snapshot=require_activated_view_snapshot,
-            require_processable_conversation=require_processable_conversation,
-            include_checkpoints=include_checkpoints,
-        )
-        .order_by(None)
-        .cte("requested_translation_candidates")
-        .prefix_with("MATERIALIZED", dialect="postgresql")
-    )
+def _rank_missing_translation_requests(requests: CTE) -> Subquery:
     undescribed_group = aliased(OpinionGroup)
     undescribed_lineage = aliased(OpinionGroupLineage)
     missing_description = (
@@ -2566,7 +2587,7 @@ def _materialize_translation_work_for_candidate_locale_requests(
         .correlate(OpinionGroupLineage, requests)
         .exists()
     )
-    ranked_demands = (
+    return (
         select(
             OpinionGroupLineage.system_description_id.label("description_id"),
             requests.c.locale,
@@ -2590,8 +2611,10 @@ def _materialize_translation_work_for_candidate_locale_requests(
         )
         .subquery()
     )
-    # Pick the original request owner before filtering existing work. Otherwise
-    # later requests for a shared description can repeatedly reassign its work.
+
+
+def _first_request_per_missing_translation(requests: CTE) -> Select[tuple[int, str, int]]:
+    ranked_demands = _rank_missing_translation_requests(requests)
     existing_work = (
         select(OpinionGroupDescriptionTranslationWork.id)
         .where(
@@ -2607,7 +2630,7 @@ def _materialize_translation_work_for_candidate_locale_requests(
         .correlate(ranked_demands)
         .exists()
     )
-    query = (
+    return (
         select(
             type_coerce(ranked_demands.c.description_id, Integer),
             type_coerce(ranked_demands.c.locale, String),
@@ -2620,8 +2643,32 @@ def _materialize_translation_work_for_candidate_locale_requests(
             ranked_demands.c.description_id,
         )
     )
-    if limit is not None:
-        query = query.limit(limit)
+
+
+def _materialize_translation_work_for_candidate_locale_requests(
+    session: Session,
+    *,
+    conversation_ids: list[int] | None,
+    conversation_view_snapshot_ids: list[int] | None = None,
+    limit: int | None = None,
+    require_activated_view_snapshot: bool = False,
+    require_processable_conversation: bool = True,
+    include_checkpoints: bool = True,
+) -> list[int]:
+    views = _requested_views(
+        session,
+        conversation_ids=conversation_ids,
+        conversation_view_snapshot_ids=conversation_view_snapshot_ids,
+        require_activated_view_snapshot=require_activated_view_snapshot,
+        include_checkpoints=include_checkpoints,
+    )
+    requests = _requested_candidates(
+        kind="translation",
+        conversation_ids=conversation_ids,
+        views=views,
+        require_processable_conversation=require_processable_conversation,
+    )
+    query = _first_request_per_missing_translation(requests).limit(limit)
     demands = [
         TranslationWorkDemand(
             description_id=description_id,
@@ -2638,67 +2685,58 @@ def _lineage_work_relevant_candidate_filter(
     *,
     require_activated_view_snapshot: bool = False,
     require_unactivated_view_snapshot: bool = False,
-    snapshot_scope: str = "latest_or_checkpoint",
+    snapshot_scope: _SnapshotScope = "latest_or_checkpoint",
 ) -> ColumnElement[bool]:
+    return _lineage_source_exists(
+        _scoped_description_views(
+            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
+            require_activated_view_snapshot=require_activated_view_snapshot,
+            require_unactivated_view_snapshot=require_unactivated_view_snapshot,
+            scope=snapshot_scope,
+        )
+    )
+
+
+def _eligible_lineage_source(work: type[OpinionGroupLineageDescriptionWork]) -> ColumnElement[bool]:
+    return and_(
+        OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
+        OpinionGroupCandidateAssessment.hidden_reason.is_(None),
+        select(OpinionGroup.id)
+        .where(
+            OpinionGroup.candidate_id == work.source_candidate_id,
+            OpinionGroup.lineage_id == work.lineage_id,
+        )
+        .correlate(work)
+        .exists(),
+        or_(work.sources_blocked.is_(False), _candidate_has_permitted_representatives()),
+    )
+
+
+def _lineage_source_exists(views: CTE | Subquery) -> ColumnElement[bool]:
+    work = OpinionGroupLineageDescriptionWork
+    if isinstance(views, CTE):
+        eligible = _lineage_work_with_eligible_source(work=work, eligible_views=views)
+        return work.id.in_(select(eligible.c.id))
+
     return (
         select(OpinionGroupCandidate.id)
         .join(
             AnalysisSnapshotResult,
             AnalysisSnapshotResult.id == OpinionGroupCandidate.snapshot_result_id,
         )
-        .join(
-            ConversationViewSnapshot,
-            and_(
-                ConversationViewSnapshot.conversation_id == AnalysisSnapshotResult.conversation_id,
-                ConversationViewSnapshot.analysis_snapshot_id
-                == AnalysisSnapshotResult.analysis_snapshot_id,
-                ConversationViewSnapshot.opinion_group_spec_id
-                == AnalysisSnapshotResult.opinion_group_spec_id,
-            ),
-        )
-        .join(OpinionGroup, OpinionGroup.candidate_id == OpinionGroupCandidate.id)
+        .join(views, _matches_analysis_result(views))
         .outerjoin(
             OpinionGroupCandidateAssessment,
             OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
         )
         .where(
-            and_(
-                AnalysisSnapshotResult.conversation_id
-                == OpinionGroupLineageDescriptionWork.conversation_id,
-                AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidate.id == OpinionGroupLineageDescriptionWork.source_candidate_id,
-                or_(
-                    OpinionGroupLineageDescriptionWork.sources_blocked.is_(False),
-                    _candidate_has_permitted_representatives(),
-                ),
-                OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                OpinionGroup.lineage_id == OpinionGroupLineageDescriptionWork.lineage_id,
-                _latest_or_checkpoint_view_snapshot_filter(
-                    conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
-                    require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-                    scope=snapshot_scope,
-                ),
-            )
+            AnalysisSnapshotResult.conversation_id == work.conversation_id,
+            AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
+            OpinionGroupCandidate.id == work.source_candidate_id,
+            _eligible_lineage_source(work),
         )
         .correlate(OpinionGroupLineageDescriptionWork)
         .exists()
-    )
-
-
-def _lineage_work_view_snapshot_filter(
-    conversation_view_snapshot_ids: list[int] | None,
-    *,
-    require_activated_view_snapshot: bool = False,
-    require_unactivated_view_snapshot: bool = False,
-    snapshot_scope: str = "latest_or_checkpoint",
-) -> ColumnElement[bool]:
-    return _lineage_work_relevant_candidate_filter(
-        conversation_view_snapshot_ids,
-        require_activated_view_snapshot=require_activated_view_snapshot,
-        require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-        snapshot_scope=snapshot_scope,
     )
 
 
@@ -2707,7 +2745,7 @@ def _translation_work_candidate_relevance_conditions(
     *,
     require_activated_view_snapshot: bool = False,
     require_unactivated_view_snapshot: bool = False,
-    snapshot_scope: str = "latest_or_checkpoint",
+    snapshot_scope: _SnapshotScope = "latest_or_checkpoint",
 ) -> _TranslationWorkCandidateRelevance:
     explicit_locale_request_exists = (
         select(OpinionGroupCandidateDescriptionLocaleRequest.id)
@@ -2883,7 +2921,7 @@ def _translation_work_relevant_candidate_filter(
     *,
     require_activated_view_snapshot: bool = False,
     require_unactivated_view_snapshot: bool = False,
-    snapshot_scope: str = "latest_or_checkpoint",
+    snapshot_scope: _SnapshotScope = "latest_or_checkpoint",
 ) -> ColumnElement[bool]:
     relevance = _translation_work_candidate_relevance_conditions(
         conversation_view_snapshot_ids,
@@ -3082,7 +3120,7 @@ def _claim_ai_description_locale_work_items_batch(
                                 retry_cooldown_seconds=retry_cooldown_seconds,
                             ),
                             lineage_attempt_filter,
-                            _lineage_work_view_snapshot_filter(
+                            _lineage_work_relevant_candidate_filter(
                                 conversation_view_snapshot_ids,
                                 require_activated_view_snapshot=require_activated_view_snapshot,
                                 require_unactivated_view_snapshot=(
@@ -3130,7 +3168,7 @@ def _claim_ai_description_locale_work_items_batch(
                                         retry_cooldown_seconds=retry_cooldown_seconds,
                                     ),
                                     lineage_attempt_filter,
-                                    _lineage_work_view_snapshot_filter(
+                                    _lineage_work_relevant_candidate_filter(
                                         conversation_view_snapshot_ids,
                                         require_activated_view_snapshot=(
                                             require_activated_view_snapshot
