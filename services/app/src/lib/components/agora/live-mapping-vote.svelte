@@ -14,7 +14,10 @@
   } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import { refreshActiveSession } from "#lib/api/active-session.js";
+  import {
+    readSessionForLogin,
+    refreshActiveSession,
+  } from "#lib/api/active-session.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
   import {
@@ -80,6 +83,7 @@
     participantOpinionFilters,
   } from "./participant-opinion-filter.js";
   import ParticipantStatementLayout from "./participant-statement-layout.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import StatementRemovalButton from "./statement-removal-button.svelte";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
@@ -128,6 +132,7 @@
   } = $props();
 
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const translations = getTranslationRequests();
   const liveRefresh = getLiveRefresh();
   const cache = useQueryClient();
@@ -190,12 +195,17 @@
   const add = $derived<ParticipantStatementControls["add"]>(
     allowStatements
       ? {
-          disabled: !enabled || isClosed || !entry || !session.client,
+          disabled:
+            !enabled ||
+            isClosed ||
+            !access.canContribute ||
+            !entry ||
+            !session.client,
           open: (trigger: HTMLButtonElement) => void composer?.begin(trigger),
         }
       : undefined,
   );
-  const canVote = () => enabled && !isClosed && readable && !destroyed;
+  const ballotActive = () => enabled && !isClosed && readable && !destroyed;
   const isAlive = () => !destroyed;
   const pages = createInfiniteQuery(() => ({
     ...mappingOpinionPageOptions({
@@ -297,7 +307,7 @@
   let histories = $state({ discover: emptyHistory(), new: emptyHistory() });
   const history = $derived(histories[order]);
   const current = $derived(history.cards.at(history.position));
-  const changes = new SvelteMap<string, BallotUpdate>();
+  const changes = new SvelteMap<string, BallotUpdate & { sent: boolean }>();
   // The signed page and vote history can finish in either order. Keep the
   // accepted choice visible but read-only through both parts of the handoff.
   let guestCard = $state<string>();
@@ -912,7 +922,12 @@
       changes.delete(slug);
       return;
     }
-    changes.set(slug, value);
+    const previous = changes.get(slug);
+    const sent =
+      value.phase === "admitting"
+        ? previous?.sourceVersion === value.sourceVersion && previous.sent
+        : !!value.choice;
+    changes.set(slug, { ...value, sent });
     if (value.phase === "confirmed") {
       // Re-read personal lists at the next visit, without reordering a list
       // while the voter is moving through its controls.
@@ -941,7 +956,7 @@
           current.slot.displayContent.sourceVersion ===
             request.item.displayContent.sourceVersion &&
           request.opener.isConnected &&
-          canVote() &&
+          ballotActive() &&
           !voteLocked(guestCard) &&
           selected(request.item) === request.choice
         )
@@ -1104,12 +1119,13 @@
     )
       return;
     const before = selected(item);
+    const clearing = before === choice;
     if (isClosed) {
-      if (before === choice && withdrawal?.canWithdraw())
+      if (clearing && withdrawal?.canWithdraw())
         withdrawal.request({ kind: "mapping", opinionSlugId: slug });
       return;
     }
-    if (!entry) return;
+    if (!entry || (!clearing && !access.canVote)) return;
     const opener =
       card.querySelector<HTMLElement>(`[data-value="${choice}"]`) ?? card;
     // Admission can still be pending before the countdown starts. Only the
@@ -1127,16 +1143,16 @@
     const tab = filter;
     const sourceVersion = item.displayContent.sourceVersion;
     confirmationTrigger = opener;
-    confirmationTitle =
-      before === choice
-        ? m.participant_mapping_withdraw_title()
-        : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
+    confirmationTitle = clearing
+      ? m.participant_mapping_withdraw_title()
+      : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
     proposal = {
       slug,
       currentRequest() {
         const offered = displayed(slug);
         if (
-          canVote() &&
+          ballotActive() &&
+          (clearing || access.canVote) &&
           !voteLocked(slug) &&
           conversationSlugId === activity &&
           viewerId === reader &&
@@ -1183,7 +1199,7 @@
       onboarding?.request === request &&
       scope === votesOptions &&
       admission.viewerId === viewerId &&
-      canVote() &&
+      ballotActive() &&
       votes.isSuccess &&
       (oneAtATime || (pages.isSuccess && !pages.isPlaceholderData)) &&
       !changes.has(slug);
@@ -1284,15 +1300,18 @@
     const slug = item.opinionSlugId;
     const before = selected(item);
     const clearing = before === choice;
+    if (!clearing && !access.canVote) return;
     const reader = viewerId;
     const source = revision;
     const pageCount = pages.data?.pages.length ?? 0;
     const sourceVersion = item.displayContent.sourceVersion;
     const visible = () =>
-      canVote() &&
+      ballotActive() &&
       source === revision &&
       displayed(slug)?.opinionSlugId === slug &&
       displayed(slug)?.displayContent.sourceVersion === sourceVersion;
+    const canAdmit = () =>
+      reader === viewerId && (clearing || access.canVote) && visible();
     failures.delete(slug);
     onboarding = undefined;
     returnTo = undefined;
@@ -1322,7 +1341,20 @@
       sourceVersion,
       choice: clearing ? undefined : choice,
       async admit(onpresent) {
-        if (!visible() || reader !== viewerId) return false;
+        if (!canAdmit()) return false;
+        if (clearing) {
+          if (!reader || (!savedVote(item) && !changes.get(slug)?.sent))
+            return false;
+          const identity = await readSessionForLogin({
+            client: signed,
+            queryClient: cache,
+          });
+          return (
+            (identity.kind === "guest" || identity.kind === "signed-in") &&
+            identity.userId === reader &&
+            canAdmit()
+          );
+        }
         const admission =
           request.admission ??
           (await participation.requestParticipation({
@@ -1375,7 +1407,7 @@
         } finally {
           if (onboarding?.request === request) onboarding = undefined;
         }
-        if (!visible() || reader !== viewerId) return false;
+        if (!canAdmit()) return false;
         if (!reader) guestCard = slug;
         else if (pendingAdvance === request && opener.isConnected)
           advance?.(!clearing);
@@ -1395,9 +1427,13 @@
           returnTo = { viewerId, item, choice, pageCount };
         return true;
       },
-      reject(denial) {
+      reject(denial, error?: unknown) {
         if (reader !== viewerId || destroyed) return;
         if (!reader) guestCard = undefined;
+        if (access.reportRestriction(error)) {
+          if (visible()) advance?.(false);
+          return;
+        }
         const changed = denial?.reason === "statement_changed";
         failures.set(
           slug,
@@ -1640,7 +1676,6 @@
                   opinionSlugId: slug,
                   sourceVersion: item.displayContent.sourceVersion,
                 }}
-                username={item.isSeed ? undefined : item.username}
                 displayedText={html}
               />
             {/snippet}
@@ -1672,14 +1707,17 @@
               <OpinionVoteControls
                 label={m.authoring_statement()}
                 labelledby={contentId}
-                activation={isClosed ? "withdraw" : "toggle"}
+                activation={isClosed || !access.canVote ? "withdraw" : "toggle"}
                 selected={vote}
                 onvote={(choice: OpinionVoteChoice) => {
                   choose({ item, choice, advance, isAdvancing });
                 }}
                 disabled={isClosed
                   ? !vote || !withdrawal?.canWithdraw()
-                  : !session.client || !entry || (!readable && !handingOff)}
+                  : !session.client ||
+                    !entry ||
+                    (!access.canVote && !vote) ||
+                    (!readable && !handingOff)}
                 locked={voteLocked(slug)}
               />
               {@const voteBreakdown = breakdown({ item, choice: vote })}
@@ -1690,7 +1728,7 @@
                 <Button
                   size="control"
                   variant="neutral"
-                  disabled={isClosed}
+                  disabled={isClosed || !access.canContribute}
                   onclick={(
                     event: MouseEvent & { currentTarget: HTMLButtonElement },
                   ) => void composer?.begin(event.currentTarget, item)}

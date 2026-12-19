@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+    applyModeration,
+    previewModeration,
+} from "../src/service/participantModeration.js";
 import { Script } from "@valkey/valkey-glide";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api-postgres";
@@ -1702,6 +1706,62 @@ describe("Gathering backend", () => {
         });
         expect((await list({ f })).responses).toHaveLength(2);
     });
+    it("keeps a bulk-moved facilitator-only response private and blocks further edits", async () => {
+        const f = await fixture({ visibility: "facilitators" });
+        const actor = await identity();
+        const saved = await save({
+            f,
+            actor,
+            change: { action: "submit", answers: f.answer("Private") },
+        });
+        const target = {
+            conversationSlugId: f.conversationSlugId,
+            contributionSlugId: saved.responseSlugId,
+            scope: "activity" as const,
+        };
+        const viewer = { db, userId: f.actor.userId };
+        const { revision, contributions } = await previewModeration({
+            ...viewer,
+            target,
+        });
+        expect(contributions).toMatchObject([{ text: "Private" }]);
+        const publicEvents = () => db.$count(schema.realtimeEventOutboxTable);
+        const before = await publicEvents();
+        await applyModeration({
+            ...viewer,
+            valkey: undefined,
+            request: {
+                ...target,
+                decisionSlugId: randomUUID(),
+                revision,
+                moveAll: true,
+                restriction: "contributions",
+                reason: "spam",
+                explanation: "",
+            },
+        });
+        expect(await publicEvents()).toBe(before);
+        expect(
+            (await list({ f, actor: f.actor, view: "moderation" })).responses,
+        ).toHaveLength(1);
+        expect(
+            (await list({ f, actor: await identity(), view: "moderation" }))
+                .responses,
+        ).toHaveLength(0);
+        await expect(
+            save({
+                f,
+                actor,
+                change: {
+                    action: "edit",
+                    responseSlugId: saved.responseSlugId,
+                    sourceVersion: saved.sourceVersion,
+                    answers: f.answer("Changed"),
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
     it("protects private lists and history and hides counts when a facilitator is restricted", async () => {
         const f = await fixture({ visibility: "facilitators" });
         const actor = await identity();
@@ -2582,17 +2642,30 @@ describe("Gathering backend", () => {
             request: { ...request, action: "restore", reason: "Restored" },
         });
         expect((await list({ f })).responses).toHaveLength(1);
+        const hide = { ...request, action: "hide" as const, reason: "Safety" };
+        await expect(
+            gathering.moderateGatheringResponse({
+                db,
+                didWrite: f.actor.didWrite,
+                request: hide,
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        const staff = await identity();
+        await db
+            .update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, staff.userId));
         await gathering.moderateGatheringResponse({
             db,
-            didWrite: f.actor.didWrite,
-            request: { ...request, action: "hide", reason: "Safety" },
+            didWrite: staff.didWrite,
+            request: hide,
         });
         expect((await list({ f, actor, view: "own" })).responses).toHaveLength(
             0,
         );
         await gathering.moderateGatheringResponse({
             db,
-            didWrite: f.actor.didWrite,
+            didWrite: staff.didWrite,
             request: {
                 ...request,
                 action: "restore",

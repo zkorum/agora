@@ -46,7 +46,7 @@ type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
   admit: (onpresent: () => boolean) => Promise<boolean>;
-  reject: (denial?: Denial) => void;
+  reject: (denial?: Denial, error?: unknown) => void;
   identify: () => Promise<boolean>;
 }
 
@@ -176,7 +176,7 @@ export function createMappingBallot({
       if (signal.aborted || retired.has(opinionSlugId)) return;
       reportError(error);
       if (!isUncertainWrite(error)) {
-        if (!pending.has(opinionSlugId)) intent.reject();
+        if (!pending.has(opinionSlugId)) intent.reject(undefined, error);
         return;
       }
     }

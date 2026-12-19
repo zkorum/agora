@@ -40,6 +40,7 @@
   import ContributionTranslation from "./contribution-translation.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import ParticipantQv from "./participant-qv.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedQvResults from "./published-qv-results.svelte";
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
@@ -70,6 +71,7 @@
 
   const workspace = getWorkspaceProjects();
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const cache = useQueryClient();
   const liveRefresh = getLiveRefresh();
   const lifetime = new AbortController();
@@ -163,7 +165,7 @@
         })),
   );
   const rows = $derived(
-    ballot && draft && !locked && !changed
+    ballot && draft && !locked && !changed && access.restriction !== "all"
       ? qvRows({ ballot, allocations: draft.allocations })
       : confirmed,
   );
@@ -267,9 +269,12 @@
   let busy = $state(false);
   let slow = $state(false);
   let checking = $state(false);
-  let notice = $state<string>();
+  let notice = $state.raw<{ owner: string | undefined; message: string }>();
+  function ballotNotice(message: string) {
+    return { owner: viewerId, message };
+  }
   function change(next: readonly QvAllocationRow[] | undefined) {
-    if (!ballot || busy || pending || locked) return;
+    if (!ballot || busy || pending || locked || !access.canVote) return;
     notice = undefined;
     if (next?.some((row, index) => row.votes !== confirmed[index]?.votes))
       workspace.participantSession.qvEdits.set(conversationSlugId, {
@@ -282,7 +287,7 @@
     change(qvRows({ ballot, allocations: draft.allocations }));
   }
   function ballotForSave() {
-    if (!admitted || analysis || !draft || pending) return;
+    if (!admitted || !access.canVote || analysis || !draft || pending) return;
     if (!locked && !changed && !unavailable) return ballot;
   }
   async function submit(
@@ -340,7 +345,7 @@
         if (transfer) {
           if (submittedBallot.viewerId || !input || edits) {
             if (admission.kind === "ready")
-              notice = m.authoring_action_failed();
+              notice = ballotNotice(m.authoring_action_failed());
             return;
           }
           activeStore = store;
@@ -434,7 +439,7 @@
         // A close can beat the settings event. Reconcile it in place instead
         // of holding the write open behind another onboarding dialog.
         if (reply.reason === "conversation_closed") return;
-        if ("participationStatus" in reply) {
+        if (action === "save" && "participationStatus" in reply) {
           // Resolve the current step without exposing legacy project links.
           const admission = await entry.requestParticipation({
             action: "vote",
@@ -443,7 +448,7 @@
           if (admission.kind !== "ready" || admission.viewerId !== viewerId)
             return;
         }
-        notice = m.authoring_action_failed();
+        notice = ballotNotice(m.authoring_action_failed());
         return;
       }
       if (!checking && !submittedBallot.viewerId && !(await identify())) return;
@@ -475,7 +480,7 @@
       if ((superseded || command.action === "withdraw") && input)
         activeStore.set(conversationSlugId, { draft: input });
       else activeStore.delete(conversationSlugId);
-      if (superseded) notice = m.participant_qv_changed();
+      if (superseded) notice = ballotNotice(m.participant_qv_changed());
       else
         showSuccessToast({
           id: `qv-${conversationSlugId}`,
@@ -492,7 +497,8 @@
       session.reportSessionError(error);
       if (!checkOnly && !outcome) {
         activeStore.set(conversationSlugId, { draft: input });
-        notice = m.authoring_action_failed();
+        if (access.reportRestriction(error)) return;
+        notice = ballotNotice(m.authoring_action_failed());
       }
       refresh();
       void query.refetch();
@@ -555,7 +561,7 @@
         : undefined}
     />
   {:else if ballot}
-    {#if changed && !locked && !pending}
+    {#if changed && !locked && !pending && access.canVote}
       <div
         class="
           mb-4 flex min-w-0 flex-wrap items-center gap-2 text-ink-dark
@@ -616,13 +622,13 @@
             void submit(event.currentTarget, "check")}
           >{m.org_check_again()}</Button
         >
-      {:else if locked && draft}
+      {:else if (locked || access.restriction === "all") && draft}
         <p role="status" class="mb-1 text-sm wrap-anywhere text-ink-light"
           >{m.participant_qv_draft()}</p
         >
-      {:else if notice}
+      {:else if notice && notice.owner === viewerId}
         <p role="status" class="mb-1 text-sm wrap-anywhere text-ink-light"
-          >{notice}</p
+          >{notice.message}</p
         >
       {/if}
     {/snippet}
@@ -670,7 +676,7 @@
         submitted={!!saved}
         allowParticipation={() => admitted}
         live={{
-          dirty: !!draft,
+          dirty: !!draft && access.canVote,
           change,
           feedback,
           itemReading,
@@ -679,6 +685,7 @@
           confirmed,
           withdrawalBlocked: busy || !!pending || !admitted,
           blocked:
+            !access.canVote ||
             busy ||
             !!pending ||
             (changed && !locked) ||

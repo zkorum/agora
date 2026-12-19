@@ -12,6 +12,7 @@
     scope,
     itemSlugId,
     displayContent,
+    redactionReason,
     sourceVersion,
     id,
     rank,
@@ -25,6 +26,7 @@
     itemSlugId: string;
     displayContent:
       ComparisonBallot["items"][number]["displayContent"] | null | undefined;
+    redactionReason?: "hidden_by_moderation";
     sourceVersion?: string;
     id: string;
     rank: number | undefined;
@@ -53,5 +55,12 @@
     {/snippet}
   </ContributionTranslation>
 {:else}
-  <PrioritizationRankingRow {id} {rank} {content} {compact} {children} />
+  <PrioritizationRankingRow
+    {id}
+    {rank}
+    {content}
+    {redactionReason}
+    {compact}
+    {children}
+  />
 {/if}

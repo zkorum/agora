@@ -1,6 +1,14 @@
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Dto } from "@/shared/types/dto.js";
+import * as participant from "@/shared/types/participant-moderation.js";
+import {
+    applyModeration,
+    liftRestriction,
+    listRestrictions,
+    moderationOutcome,
+    previewModeration,
+} from "@/service/participantModeration.js";
 import {
     getRequestDisplayLanguage,
     type RequestAuthentication,
@@ -48,6 +56,93 @@ export const moderationRoutes: FastifyPluginCallbackZod<ModerationOptions> = (
     { db, auth, voteBuffer, queueValkeyRef, realtimeSSEManager },
     done,
 ) => {
+    const path = "/conversation/management/moderation/participant";
+    api.post(
+        `${path}/preview`,
+        {
+            schema: {
+                body: participant.moderationTarget,
+                response: { 200: participant.moderationPreview },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await previewModeration({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                target: request.body,
+            });
+        },
+    );
+    api.post(
+        `${path}/apply`,
+        {
+            schema: {
+                body: participant.moderationDecision,
+                response: { 200: participant.moderationOutcome },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await applyModeration({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                request: request.body,
+                valkey: queueValkeyRef.current,
+            });
+        },
+    );
+    api.post(
+        `${path}/list`,
+        {
+            schema: {
+                body: participant.moderationContext,
+                response: { 200: participant.participantRestrictions },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await listRestrictions({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                ...request.body,
+            });
+        },
+    );
+    api.post(
+        `${path}/lift`,
+        {
+            schema: {
+                body: participant.moderationLift,
+                response: { 200: participant.moderationOutcome },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await liftRestriction({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                request: request.body,
+            });
+        },
+    );
+    api.post(
+        `${path}/outcome`,
+        {
+            schema: {
+                body: participant.moderationReference,
+                response: { 200: participant.moderationOutcome },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await moderationOutcome({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                ...request.body,
+            });
+        },
+    );
     api.route({
         method: "POST",
         url: "/moderation/conversation/create",

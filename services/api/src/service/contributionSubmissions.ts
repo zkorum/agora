@@ -46,6 +46,7 @@ import {
     resolveConversationParticipation,
 } from "./participationGate.js";
 import { fetchParticipantStatementPolicy } from "./participantStatementAdmission.js";
+import { requireParticipationAllowed } from "./participationRestriction.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 import { requiresContributionApproval } from "./preModerationPolicy.js";
 import { postNewOpinion } from "./comment.js";
@@ -172,6 +173,7 @@ export async function saveContributionSubmission({
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         if (admission && expectedRevision === 0) {
             const result = await checkConversationParticipation({
+                action: "contribution",
                 db: tx,
                 conversationSlugId,
                 didWrite,
@@ -188,6 +190,7 @@ export async function saveContributionSubmission({
             write: true,
         });
         const eligibility = await resolveConversationParticipation({
+            action: "contribution",
             db: tx,
             conversationSlugId,
             deviceStatus: identity,
@@ -788,6 +791,12 @@ export async function approveContributionSubmission({
         ).at(0);
         if (!pending) throw httpErrors.conflict("Submission changed");
         const { authorId, id } = pending;
+        await requireParticipationAllowed({
+            db: tx,
+            conversationId,
+            userId: authorId,
+            action: "contribution",
+        });
         await notifyContributionDecision({
             tx,
             authorId,

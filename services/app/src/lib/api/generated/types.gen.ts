@@ -2069,6 +2069,16 @@ export type PostApiV1NotificationInboxResponses = {
             };
             failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'invalid_data_format';
         } | {
+            type: 'participant_moderation';
+            slugId: string;
+            createdAt: string;
+            isRead: boolean;
+            scope: 'activity' | 'project';
+            title: string;
+            restriction: 'contributions' | 'all' | 'lifted';
+            reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+            explanation: string;
+        } | {
             type: 'contribution_decision';
             slugId: string;
             createdAt: string;
@@ -3648,6 +3658,7 @@ export type PostApiV1ConversationPageBrandedResponses = {
     200: {
         kind: 'branded';
         conversation: {
+            participationRestriction?: 'contributions' | 'all';
             preModerationEnabled: boolean;
             participantStatements: {
                 supported: true;
@@ -3748,6 +3759,7 @@ export type PostApiV1ConversationPageFetchResponses = {
      * Default Response
      */
     200: {
+        participationRestriction?: 'contributions' | 'all';
         preModerationEnabled: boolean;
         participantStatements: {
             supported: true;
@@ -6461,6 +6473,135 @@ export type PostApiV1VoteWithdrawResponses = {
 };
 
 export type PostApiV1VoteWithdrawResponse = PostApiV1VoteWithdrawResponses[keyof PostApiV1VoteWithdrawResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantPreviewData = {
+    body: {
+        conversationSlugId: string;
+        contributionSlugId: string;
+        scope: 'activity' | 'project';
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/preview';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantPreviewResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        username: string;
+        revision: string;
+        contributions: Array<{
+            conversationTitle: string;
+            contributionSlugId: string;
+            text: string;
+        }>;
+        activeRestriction?: 'contributions' | 'all';
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantPreviewResponse = PostApiV1ConversationManagementModerationParticipantPreviewResponses[keyof PostApiV1ConversationManagementModerationParticipantPreviewResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantApplyData = {
+    body: {
+        conversationSlugId: string;
+        contributionSlugId: string;
+        scope: 'activity' | 'project';
+        decisionSlugId: string;
+        revision: string;
+        moveAll: boolean;
+        restriction: 'none' | 'contributions' | 'all';
+        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+        explanation: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/apply';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantApplyResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantApplyResponse = PostApiV1ConversationManagementModerationParticipantApplyResponses[keyof PostApiV1ConversationManagementModerationParticipantApplyResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantListData = {
+    body: {
+        conversationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/list';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantListResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        restrictions: Array<{
+            restrictionSlugId: string;
+            username: string;
+            moderator?: string;
+            scope: 'activity' | 'project';
+            restriction: 'contributions' | 'all';
+            reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+            explanation: string;
+            createdAt: string;
+        }>;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantListResponse = PostApiV1ConversationManagementModerationParticipantListResponses[keyof PostApiV1ConversationManagementModerationParticipantListResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantLiftData = {
+    body: {
+        conversationSlugId: string;
+        decisionSlugId: string;
+        restrictionSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/lift';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantLiftResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantLiftResponse = PostApiV1ConversationManagementModerationParticipantLiftResponses[keyof PostApiV1ConversationManagementModerationParticipantLiftResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeData = {
+    body: {
+        conversationSlugId: string;
+        decisionSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/outcome';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeResponse = PostApiV1ConversationManagementModerationParticipantOutcomeResponses[keyof PostApiV1ConversationManagementModerationParticipantOutcomeResponses];
 
 export type PostApiV1ModerationConversationCreateData = {
     body: {
@@ -9977,6 +10118,7 @@ export type PostApiV1RankingBwsResultsResponses = {
             participantCount: number;
             lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
             isDeleted: true;
+            redactionReason?: 'hidden_by_moderation';
             displayContent: null;
             externalUrl: null;
         }>;
@@ -10079,6 +10221,7 @@ export type PostApiV1PrioritizationComparisonsResultsResponses = {
             participantCount: number;
             lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
             isDeleted: true;
+            redactionReason?: 'hidden_by_moderation';
             displayContent: null;
             externalUrl: null;
         }>;
@@ -10284,6 +10427,7 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
                 participantCount: number;
                 lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
                 isDeleted: true;
+                redactionReason?: 'hidden_by_moderation';
                 displayContent: null;
                 externalUrl: null;
             }>;
@@ -10393,6 +10537,7 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
                 participantCount: number;
                 lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
                 isDeleted: true;
+                redactionReason?: 'hidden_by_moderation';
                 displayContent: null;
                 externalUrl: null;
             }>;

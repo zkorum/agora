@@ -30,9 +30,8 @@ export function readableRankingItemSourceCondition() {
 /** Retained results may display account-hidden text, never explicitly erased text.
  * This is not a live participation, export or provider-source permission.
  */
-export function historicalRankingItemSourceCondition() {
-    return and(
-        isNull(rankingItemTable.moderation),
+export function rankingItemResultConditions(visibility: "current" | "historical") {
+    const source = visibility === "current" ? readableRankingItemSourceCondition() : and(
         isNotNull(rankingItemTable.currentContentId),
         isNull(rankingItemTable.deletedAt),
         or(
@@ -46,4 +45,8 @@ export function historicalRankingItemSourceCondition() {
             ),
         ),
     );
+    return {
+        readable: and(source, or(isNull(rankingItemTable.moderation), eq(rankingItemTable.moderation, "move"))),
+        hidden: and(source, eq(rankingItemTable.moderation, "hide")),
+    };
 }

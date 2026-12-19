@@ -16,9 +16,19 @@
     isExportNotification,
     presentNotification,
   } from "./notification-presentation.js";
+  import { moderationReasons } from "./opinion-moderation.js";
 
   let { inbox }: { inbox: Notifications } = $props();
   const instance = $props.id();
+
+  function plainTextExcerpt(item: Notifications["items"][number]) {
+    if (item.type === "participant_moderation") {
+      const reason = moderationReasons[item.reason]();
+      return item.explanation ? `${reason}\n${item.explanation}` : reason;
+    }
+    return "conversationTitle" in item ? item.conversationTitle : undefined;
+  }
+
   let opening = false;
   async function openExport({
     row,
@@ -161,9 +171,7 @@
         {@const excerpt =
           message !== undefined
             ? getProjectBodyExcerpt(message)
-            : "conversationTitle" in item
-              ? item.conversationTitle
-              : undefined}
+            : plainTextExcerpt(item)}
         {@const dialog = isExportNotification(item)
           ? {
               row: item.slugId,

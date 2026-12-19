@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { requiresContributionApproval } from "./preModerationPolicy.js";
+import { conversationParticipationPolicy } from "./preModerationPolicy.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -106,6 +106,7 @@ async function readConversationPage({
         translation,
         project,
         spokenLanguages,
+        policy,
         bannerImageUrl,
     ] = await Promise.all([
         fetchCurrentConversationTypeSettings({
@@ -127,6 +128,11 @@ async function readConversationPage({
             currentDisplayLanguage: displayLanguage,
         }),
         readerId ? readSpokenLanguages({ db: tx, userId: readerId }) : [],
+        conversationParticipationPolicy({
+            tx,
+            conversationId: conversation.conversationId,
+            readerId,
+        }),
         // Unlisted projects can share opaque uploads, but a legacy path
         // or localized filename could reveal the private project address.
         conversation.publicSlug
@@ -164,14 +170,12 @@ async function readConversationPage({
         conversationSlugId,
         presentation: settings.presentation,
         participantStatements: settings.participantStatements,
+        participationRestriction: policy.participationRestriction,
         preModerationEnabled:
             settings.presentation.conversationType === "prioritizing" &&
             settings.presentation.prioritizationType === "qv"
                 ? false
-                : await requiresContributionApproval({
-                      tx,
-                      conversationId: conversation.conversationId,
-                  }),
+                : policy.approvalRequired,
         isClosed: conversation.isClosed,
         projectTitle:
             project?.translatedProjectTitle ?? project?.originalProjectTitle,

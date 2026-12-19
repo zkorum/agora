@@ -413,6 +413,7 @@
                   id={`${uid}-community-${row.id}`}
                   rank={row.avgRank ?? undefined}
                   content={row.content}
+                  redactionReason={row.redactionReason}
                   {compact}
                 >
                   <ComparisonRankingScore

@@ -31,6 +31,7 @@
   import LiveParticipationSurvey from "./live-participation-survey.svelte";
   import ParticipantReportSurveyActions from "./participant-report-survey-actions.svelte";
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getSurveyEntry } from "./survey-entry.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
@@ -50,6 +51,7 @@
     resultsHeadingId: string;
   } = $props();
   const entry = getSurveyEntry();
+  const access = getParticipationAccess();
   const session = getProjectManagementSession();
   const id = $derived(`${resultsHeadingId}-my-answers`);
   const cache = useQueryClient();
@@ -168,6 +170,7 @@
     if (action && !busy) history.back();
   }
   function begin(next: Action, trigger: HTMLElement) {
+    if (next.kind === "edit" && !access.canAnswerSurvey) return;
     notice = "";
     uncertain = false;
     child = { visit: crypto.randomUUID(), action: next, focus: trigger.id };
@@ -300,6 +303,7 @@
     );
   }
   async function start({ trigger }: { trigger: HTMLElement }) {
+    if (!access.canAnswerSurvey) return;
     await entry()?.requestParticipation({
       action: "survey",
       opener: trigger,
@@ -342,14 +346,16 @@
 {#if !open && readFailed && !hasHttpStatus(query.error, 404)}
   {@render retry()}
 {/if}
-{#if sections.length && (started || (incomplete && !form?.isClosed))}
+{#if sections.length && (started || (incomplete && !form?.isClosed && access.canAnswerSurvey))}
   <ParticipantReportSurveyActions
     headingId={id}
     id={`${id}-actions`}
     required={!!incomplete}
     saved={started}
     {review}
-    begin={form?.isClosed || readFailed ? undefined : start}
+    begin={form?.isClosed || readFailed || !access.canAnswerSurvey
+      ? undefined
+      : start}
   />
 {/if}
 {#if open}
@@ -446,7 +452,10 @@
             {id}
             {reading}
             {sections}
-            activityOpen={!!form?.canEdit && !readFailed && !busy}
+            activityOpen={access.canAnswerSurvey &&
+              !!form?.canEdit &&
+              !readFailed &&
+              !busy}
             onedit={({
               questionId,
               trigger,

@@ -16,6 +16,7 @@ import { MAX_CSV_FILE_SIZE } from "@/shared-app-api/csvUpload.js";
 import { MAX_PROJECT_DOCUMENT_FILE_SIZE } from "@/shared/projectDocument.js";
 import { getGovernanceConstraint } from "@/service/organizationIntegrity.js";
 import { UcanReplayStoreUnavailable } from "@/service/ucanReplayGuard.js";
+import { ParticipantRestricted } from "@/service/participationRestriction.js";
 
 export async function configureHttp(server: FastifyInstance) {
     // The invitation sender also loads app.ts, but needs no HTTP credentials.
@@ -114,6 +115,15 @@ export async function configureHttp(server: FastifyInstance) {
 
     // Custom error handler
     server.setErrorHandler((error: FastifyError, _request, reply) => {
+        if (error instanceof ParticipantRestricted) {
+            reply
+                .code(403)
+                .send({
+                    code: "participant_restricted",
+                    restriction: error.restriction,
+                });
+            return;
+        }
         if (error instanceof UcanReplayStoreUnavailable) {
             reply.send(server.httpErrors.serviceUnavailable());
             return;

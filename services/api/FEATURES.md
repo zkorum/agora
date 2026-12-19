@@ -49,8 +49,22 @@ is required.
 
 Svelte moderation requires the project's `conversation_moderate` capability.
 `/conversation/management/moderation/feed` includes published contributions,
-pre-publication decisions and the overlapping Reported filter. QV only offers
-review and dismissal. Site roles do not confer project access.
+pre-publication decisions and the overlapping Reported filter. QV supports
+report review, dismissal and lifting inherited project restrictions. Site
+roles do not confer project access.
+
+Apply V0136 before deploying the API and account deletion worker. Under
+`/conversation/management/moderation/participant`, `preview` resolves the
+author from a published contribution. `apply` rechecks the preview revision
+and can move previous contributions, restrict future participation, or both.
+Confirm uncertain `apply` and `lift` writes with `outcome` and the original
+decision UUID. A lift leaves previous moderation decisions in place.
+
+Signed activity reads return the viewer's effective `participationRestriction`.
+The API checks it again on submission, including edits and submissions for
+approval. A blocked attempt creates no review or history entry. Facilitator
+moves appear in Moderation History subject to the activity's visibility
+rules. Only Agora site moderators can hide contributions.
 
 ### Abuse reporting
 

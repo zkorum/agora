@@ -23,6 +23,7 @@ import {
     requirePolisConversation,
 } from "./comment.js";
 import { prepareParticipantStatement } from "./participantStatementAdmission.js";
+import { requireParticipationAllowed } from "./participationRestriction.js";
 import {
     type ContentLanguageMetadata,
     contentLanguageMetadataUpdateValues,
@@ -135,6 +136,14 @@ async function decideEdit({
     participant?: ParticipantEdit;
 }): Promise<EditOpinionFailure | { success: true; opinion: EditableOpinion }> {
     if (!opinion) return { success: false, reason: "not_found" };
+    if (!participant && !opinion.isSeed && opinion.authorId) {
+        await requireParticipationAllowed({
+            db,
+            conversationId: opinion.conversationId,
+            userId: opinion.authorId,
+            action: "contribution",
+        });
+    }
     if (participant) {
         if (
             opinion.isSeed ||

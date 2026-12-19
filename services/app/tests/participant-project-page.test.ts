@@ -84,6 +84,7 @@ interface ProjectApi {
   activityIndexed?: boolean | "stalled";
   overviewFails: boolean;
   allowSignedRead: boolean;
+  participationRestriction?: PostApiV1ConversationPageFetchResponse["participationRestriction"];
   streams: Map<ServerResponse, string[]>;
   streamConnections: number;
   onStreamConnected?: () => void;
@@ -317,7 +318,10 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           return;
         }
         const conversation: PostApiV1ConversationPageFetchResponse = {
-          preModerationEnabled: false,
+          preModerationEnabled: !!api.participationRestriction,
+          participationRestriction: req.headers.authorization
+            ? api.participationRestriction
+            : undefined,
           participantStatements:
             api.conversationType === "polis"
               ? { supported: true, enabled: true }
@@ -1484,6 +1488,7 @@ for (const closed of [false, true]) {
     projectApi.conversationType = "polis";
     projectApi.conversationClosed = closed;
     projectApi.allowSignedRead = true;
+    if (!closed) projectApi.participationRestriction = "all";
     await provisionSignedInDevice(page);
     const items = [
       mappingStatement({ opinionSlugId: "trees", text: "Plant more trees" }),
@@ -1493,7 +1498,7 @@ for (const closed of [false, true]) {
       route.fulfill({ json: { items, nextCursor: null } }),
     );
     await page.route("**/participant/onboarding/status", (route) =>
-      route.fulfill({ json: { status: "ready" } }),
+      route.fulfill({ status: 403 }),
     );
     const writes: unknown[] = [];
     await page.route("**/participant/mapping/votes", (route) =>
@@ -1547,7 +1552,7 @@ for (const closed of [false, true]) {
     expect(writes).toHaveLength(0);
     await agree.click();
     await dialog.getByRole("button", { name: en.auth_confirm }).click();
-    if (closed) await expect(agree).toBeDisabled();
+    await expect(agree).toBeDisabled();
     await expect(agree).not.toBeChecked();
     await expect(disagree).toBeChecked();
     await expect.poll(() => writes.length).toBe(1);
@@ -3079,6 +3084,68 @@ test("participant onboarding keeps survey history through a lost save reply and 
   await expect(page).toHaveURL(`/project/${listedAddress}`);
 });
 
+test("a posting restriction disables submission before approval and leaves Mapping votes available", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  projectApi.participationRestriction = "contributions";
+  await provisionSignedInDevice(page);
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          mappingStatement({
+            opinionSlugId: "trees",
+            text: "Plant more trees",
+          }),
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await openInteractivePage({ page, path: brandedActivity });
+  await expect(
+    page.getByText(en.participant_moderation_notice_posts),
+  ).toBeVisible();
+  const add = page.getByRole("button", {
+    name: en.participant_statement_add,
+    exact: true,
+  });
+  await expect(add).toBeDisabled();
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  await expect(agree).toBeEnabled();
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await page.route("**/vote/cast", (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: "participant_restricted", restriction: "all" },
+    }),
+  );
+  await agree.click();
+  await expect(
+    page.getByText(en.participant_moderation_notice_all),
+  ).toBeVisible();
+  await expect(agree).not.toBeChecked();
+  await expect(agree).toBeDisabled();
+  projectApi.participationRestriction = "all";
+  await page.reload();
+  await expect(
+    page.getByText(en.participant_moderation_notice_all),
+  ).toBeVisible();
+  await expect(add).toBeDisabled();
+  await expect(agree).toBeDisabled();
+});
+
 test("publishing a Mapping statement reveals it even outside the first Discover page", async ({
   page,
   projectApi,
@@ -3983,6 +4050,40 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     expect(writes).toHaveLength(2);
   });
 
+  test(`a restricted ${comparisonMethod} voter can only withdraw a saved answer`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.participationRestriction = "all";
+    const writes = await prepareOpenComparisons({
+      page,
+      projectApi,
+      initial: comparisonBallot([earlier, later]),
+    });
+    await page.route("**/participant/onboarding/status", (route) =>
+      route.fulfill({ status: 403 }),
+    );
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await expect(
+      page.getByText(en.participant_moderation_notice_all),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: en.authoring_previous, exact: true })
+      .click();
+    await expect(
+      page.getByRole("radio", { checked: false }).first(),
+    ).toBeDisabled();
+    await page.getByRole("radio", { checked: true }).first().press("Space");
+    const dialog = page.getByRole("dialog", {
+      name: en.participant_comparison_withdraw_title,
+    });
+    await dialog.getByRole("button", { name: en.auth_confirm }).click();
+    await expect
+      .poll(() => writes)
+      .toMatchObject([{ position: 1, answer: null }]);
+    await expect(dialog).toBeHidden();
+  });
+
   test(`open ${comparisonMethod} asks before changing or withdrawing a saved answer`, async ({
     page,
     projectApi,
@@ -4508,12 +4609,23 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
                     displayContent: null,
                     externalUrl: null,
                   },
+                  {
+                    itemSlugId: "hidden",
+                    avgRank: 2,
+                    score: 0.25,
+                    participantCount: participants,
+                    lifecycleStatus: "active",
+                    isDeleted: true,
+                    redactionReason: "hidden_by_moderation",
+                    displayContent: null,
+                    externalUrl: null,
+                  },
                 ]
               : [],
             counts: {
               participantCount: participants,
               totalParticipantCount: participants,
-              itemCount: historical ? 1 : 0,
+              itemCount: historical ? 2 : 0,
               comparisonCount: 0,
               totalComparisonCount: 0,
             },
@@ -4537,6 +4649,12 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
     .filter({ hasText: en.statement_deleted });
   await expect(deleted).toContainText("75 / 100");
   await expect(deleted.getByText(en.statement_deleted_account)).toHaveCount(0);
+  const moderated = page
+    .getByRole("listitem")
+    .filter({ hasText: en.statement_moderated });
+  await expect(moderated).toHaveAttribute("value", "2");
+  await expect(moderated).toContainText("25 / 100");
+  await expect(moderated.locator("a, button")).toHaveCount(0);
   await expect(
     page.getByText(en.polis_controls_start, { exact: true }),
   ).toBeVisible();
@@ -4560,6 +4678,78 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await expect(retry).toHaveCount(0);
   await expect(count).toBeVisible();
   await expect(page).toHaveURL(path);
+});
+
+test("Mapping preserves votes for hidden checkpoint statements and deleted Closing inputs", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.conversationClosed = true;
+  const checkpointSlugId = "checkpt1";
+  const counters = {
+    opinionCount: 1,
+    totalOpinionCount: 1,
+    voteCount: 2,
+    totalVoteCount: 2,
+    participantCount: 2,
+    totalParticipantCount: 2,
+    moderatedOpinionCount: 0,
+    hiddenOpinionCount: 0,
+    isClosed: false,
+  };
+  await page.route(`**${mappingReportPath}`, (route) => {
+    const historical = route.request().postData()?.includes(checkpointSlugId);
+    return route.fulfill({
+      json: {
+        kind: "report",
+        isClosed: true,
+        servedInputMode: historical ? undefined : "closing",
+        hasSurvey: false,
+        checkpoints: [
+          {
+            ...counters,
+            checkpointSlugId,
+            createdAt: "2026-01-08T12:00:00Z",
+            activatedAt: "2026-01-08T12:00:00Z",
+            reasons: [],
+          },
+        ],
+        analysisView: {
+          requestedView: "facilitator_preference",
+          canonicalView: "facilitator_preference",
+          resolvedGroupCount: null,
+          options: [],
+        },
+        counters: { ...counters, isClosed: !historical },
+        opinions: [
+          {
+            opinionSlugId: historical ? "hidden" : "deleted",
+            isSeed: false,
+            votes: { numAgrees: 2, numDisagrees: 0, numPasses: 0 },
+            content: {
+              status: "redacted",
+              reason: historical ? "hidden_by_moderation" : "statement_deleted",
+            },
+          },
+        ],
+      } satisfies PostApiV1ConversationParticipantMappingReportResponse,
+    });
+  });
+  await page.goto(
+    `/conversation/activity?tab=analysis&view=statements&checkpoint=${checkpointSlugId}`,
+  );
+  const hidden = page.getByRole("button", { name: en.statement_moderated });
+  await expect(hidden).toContainText(`${en.authoring_agree}: 2 (100%)`);
+  await hidden.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(en.statement_moderated)).toBeVisible();
+  await expect(dialog.getByText(en.statement_deleted_account)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: en.polis_controls_next }).click();
+  await expect(
+    page.getByRole("button", { name: en.statement_deleted }),
+  ).toContainText(`${en.authoring_agree}: 2 (100%)`);
 });
 
 test("Mapping shows overall votes and unvoted statements before groups form", async ({

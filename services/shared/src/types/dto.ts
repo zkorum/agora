@@ -2,6 +2,7 @@ import { z } from "zod";
 import { shortSlugIdSchema } from "./zod-slug-id.js";
 import { readingTranslation } from "./reading-translation.js";
 import { contributionReview } from "./abuse-report.js";
+import { participantModerationNotice } from "./participant-moderation.js";
 import {
     organizationHandle,
     readOrganizationHandleRequest,
@@ -2893,6 +2894,7 @@ export class Dto {
         conversationSlugId: conversationLinkSlugIdSchema,
     });
     static fetchConversationPageResponse = z.strictObject({
+        participationRestriction: z.enum(["contributions", "all"]).optional(),
         preModerationEnabled: z.boolean(),
         participantStatements: zodParticipantStatements,
         translation: readingTranslation.optional(),
@@ -4330,6 +4332,7 @@ export class Dto {
             notificationList: z.array(
                 z.union([
                     zodRegularNotificationItem,
+                    participantModerationNotice,
                     z.strictObject({
                         type: z.literal("contribution_decision"),
                         slugId: zodSlugId,
@@ -6817,6 +6820,7 @@ export class Dto {
         }),
         comparisonResultMetadata.extend({
             isDeleted: z.literal(true),
+            redactionReason: z.literal("hidden_by_moderation").optional(),
             displayContent: z.null(),
             externalUrl: z.null(),
         }),

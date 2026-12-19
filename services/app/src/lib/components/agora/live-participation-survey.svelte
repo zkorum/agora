@@ -37,6 +37,7 @@
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ParticipantSurveyActions from "./participant-survey-actions.svelte";
   import { participantSurveyHeading } from "./participant-survey-heading.js";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
   import ProjectSurveyProgress from "./project-survey-progress.svelte";
@@ -77,6 +78,7 @@
   } = $props();
   const cache = useQueryClient();
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const fieldId = $props.id();
   const query = createQuery(() =>
     participationSurveyOptions({
@@ -125,7 +127,9 @@
   });
   const state = $derived(visit.state);
   const working = $derived(state.operation !== undefined);
-  const pending = $derived(working || disabled || !form?.canEdit);
+  const pending = $derived(
+    working || disabled || !form?.canEdit || !access.canAnswerSurvey,
+  );
   const readFailed = $derived(
     showReadRetry(query) || query.data?.success === false,
   );
@@ -178,7 +182,13 @@
       surveyAnswerIssue({ question: field, answer }) === undefined,
   );
   export function screen() {
-    if (!question || !form?.canEdit || state.uncertain) return;
+    if (
+      !question ||
+      !form?.canEdit ||
+      state.uncertain ||
+      access.restriction === "all"
+    )
+      return;
     return {
       ...participantSurveyHeading({
         number: page + 1,
@@ -324,7 +334,7 @@
       if (signal.aborted || current !== visit) return;
       session.reportSessionError(error);
       if (hasHttpStatus(error, [400, 409])) await reconcile();
-      else state.failed = true;
+      else if (!access.reportRestriction(error)) state.failed = true;
     } finally {
       state.operation = undefined;
     }
@@ -421,6 +431,8 @@
     loading={working}
     onclick={() => void submit({ submission })}>{m.org_check_again()}</Button
   >
+{:else if access.restriction === "all"}
+  <p role="status">{access.notice}</p>
 {:else}
   {#if state.changed || (!working && state.draft && form && state.draft.reviewToken !== form.reviewToken)}
     <p role="status">{m.participant_survey_changed()}</p>

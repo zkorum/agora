@@ -80,10 +80,11 @@ function visibleStatementIdentity({
 export function mappingFramePresentation({
   frame,
   opinions,
+  servedInputMode,
   liveOpinions,
   checkpoint,
   selectedText,
-}: Pick<MappingReport, "frame" | "opinions"> & {
+}: Pick<MappingReport, "frame" | "opinions" | "servedInputMode"> & {
   liveOpinions?: MappingReport["opinions"];
   checkpoint: boolean;
   selectedText?: (display: ContributionDisplay) => string | undefined;
@@ -132,9 +133,15 @@ export function mappingFramePresentation({
         edited: row.isEdited,
         identity: visibleStatementIdentity({ row, checkpoint }),
       };
-    } else if (checkpoint && content.reason === "statement_deleted") {
+    } else if (
+      checkpoint ||
+      (servedInputMode === "closing" && content.reason === "statement_deleted")
+    ) {
       display = {
-        text: m.statement_deleted(),
+        text:
+          content.reason === "hidden_by_moderation"
+            ? m.statement_moderated()
+            : m.statement_deleted(),
         identity: { kind: "redacted" },
       };
     } else continue;

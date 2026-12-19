@@ -162,6 +162,7 @@ export async function prepareParticipantStatement({
         throw httpErrors.unauthorized("Account unavailable");
     const eligibility = await resolveConversationParticipation({
         db: primaryDb,
+        action: "contribution",
         conversationSlugId,
         deviceStatus,
     });
@@ -209,6 +210,7 @@ export async function withParticipantStatementAdmission<T>({
     try {
         return await getPrimaryDatabase(db).transaction(async (tx) => {
             const admissionContext = {
+                action: "contribution" as const,
                 db: tx,
                 conversationSlugId,
                 didWrite,

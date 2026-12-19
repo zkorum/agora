@@ -5272,6 +5272,30 @@ export const zPostApiV1NotificationInboxResponse = z.object({
             })
         ]),
         z.object({
+            type: z.enum(['participant_moderation']),
+            slugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            isRead: z.boolean(),
+            scope: z.enum(['activity', 'project']),
+            title: z.string(),
+            restriction: z.enum([
+                'contributions',
+                'all',
+                'lifted'
+            ]),
+            reason: z.enum([
+                'misleading',
+                'antisocial',
+                'illegal',
+                'doxing',
+                'sexual',
+                'spam',
+                'off_topic',
+                'other'
+            ]),
+            explanation: z.string()
+        }),
+        z.object({
             type: z.enum(['contribution_decision']),
             slugId: z.string().max(10),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
@@ -10895,6 +10919,7 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
     z.object({
         kind: z.enum(['branded']),
         conversation: z.object({
+            participationRestriction: z.enum(['contributions', 'all']).optional(),
             preModerationEnabled: z.boolean(),
             participantStatements: z.union([
                 z.object({
@@ -11035,6 +11060,7 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationPageFetchResponse = z.object({
+    participationRestriction: z.enum(['contributions', 'all']).optional(),
     preModerationEnabled: z.boolean(),
     participantStatements: z.union([
         z.object({
@@ -18285,6 +18311,66 @@ export const zPostApiV1VoteWithdrawResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1ConversationManagementModerationParticipantPreviewResponse = z.object({
+    username: z.string(),
+    revision: z.string(),
+    contributions: z.array(z.object({
+        conversationTitle: z.string(),
+        contributionSlugId: z.string().max(10),
+        text: z.string()
+    })),
+    activeRestriction: z.enum(['contributions', 'all']).optional()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantApplyResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantListResponse = z.object({
+    restrictions: z.array(z.object({
+        restrictionSlugId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        username: z.string(),
+        moderator: z.string().optional(),
+        scope: z.enum(['activity', 'project']),
+        restriction: z.enum(['contributions', 'all']),
+        reason: z.enum([
+            'misleading',
+            'antisocial',
+            'illegal',
+            'doxing',
+            'sexual',
+            'spam',
+            'off_topic',
+            'other'
+        ]),
+        explanation: z.string(),
+        createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/)
+    }))
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantLiftResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantOutcomeResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ModerationConversationGetResponse = z.union([
     z.object({
         status: z.enum(['moderated']),
@@ -22395,6 +22481,7 @@ export const zPostApiV1RankingBwsResultsResponse = z.object({
                 'canceled'
             ]),
             isDeleted: z.literal(true),
+            redactionReason: z.enum(['hidden_by_moderation']).optional(),
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
@@ -22521,6 +22608,7 @@ export const zPostApiV1PrioritizationComparisonsResultsResponse = z.object({
                 'canceled'
             ]),
             isDeleted: z.literal(true),
+            redactionReason: z.enum(['hidden_by_moderation']).optional(),
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
@@ -22738,6 +22826,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
                         'canceled'
                     ]),
                     isDeleted: z.literal(true),
+                    redactionReason: z.enum(['hidden_by_moderation']).optional(),
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),
@@ -22877,6 +22966,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
                         'canceled'
                     ]),
                     isDeleted: z.literal(true),
+                    redactionReason: z.enum(['hidden_by_moderation']).optional(),
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),

@@ -10418,6 +10418,124 @@ export const ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2Kin
 
 export type ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum = typeof ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum[keyof typeof ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum];
 
+export interface ApiV1ConversationManagementModerationParticipantApplyPostRequest {
+    'conversationSlugId': string;
+    'contributionSlugId': string;
+    'scope': ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum;
+    'decisionSlugId': string;
+    'revision': string;
+    'moveAll': boolean;
+    'restriction': ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum;
+    'reason': ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum;
+    'explanation': string;
+}
+
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum];
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum = {
+    None: 'none',
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum];
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantLiftPostRequest {
+    'conversationSlugId': string;
+    'decisionSlugId': string;
+    'restrictionSlugId': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantListPost200Response {
+    'restrictions': Array<ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInner>;
+}
+export interface ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInner {
+    'restrictionSlugId': string;
+    'username': string;
+    'moderator'?: string;
+    'scope': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum;
+    'restriction': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum;
+    'reason': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum;
+    'explanation': string;
+    'createdAt': string;
+}
+
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum];
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum];
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantOutcomePostRequest {
+    'conversationSlugId': string;
+    'decisionSlugId': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantPreviewPost200Response {
+    'username': string;
+    'revision': string;
+    'contributions': Array<ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseContributionsInner>;
+    'activeRestriction'?: ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum;
+}
+
+export const ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseContributionsInner {
+    'conversationTitle': string;
+    'contributionSlugId': string;
+    'text': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantPreviewPostRequest {
+    'conversationSlugId': string;
+    'contributionSlugId': string;
+    'scope': ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum;
+}
+
+export const ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum = typeof ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum];
+
 export interface ApiV1ConversationManagementModerationReportsDismissPostRequest {
     'conversationSlugId': string;
     'contributionSlugId': string;
@@ -11070,6 +11188,7 @@ export const ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = {
 export type ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum];
 
 export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
+    'participationRestriction'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum;
     'preModerationEnabled': boolean;
     'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
@@ -11083,6 +11202,12 @@ export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
     'displayContent': ApiV1ConversationContentFetchPost200Response;
 }
 
+export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum];
 export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = {
     Sky: 'sky',
     Mint: 'mint',
@@ -14144,11 +14269,17 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInner {
     'conversationTitle': string;
     'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum;
     'cancellationReason': string;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget;
+    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum;
+    'title': string;
+    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum;
+    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum;
+    'explanation': string;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum = {
     ImportFailed: 'import_failed',
+    ParticipantModeration: 'participant_moderation',
     ContributionDecision: 'contribution_decision',
     OpinionUnavailable: 'opinion_unavailable',
 } as const;
@@ -14162,48 +14293,116 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureRe
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Lifted: 'lifted',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget;
+    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum;
+    'title': string;
+    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum;
+    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum;
+    'explanation': string;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = {
-    ContributionDecision: 'contribution_decision',
+    ParticipantModeration: 'participant_moderation',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Lifted: 'lifted',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1 {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = {
-    OpinionUnavailable: 'opinion_unavailable',
+    ContributionDecision: 'contribution_decision',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum];
 
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget {
-    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum;
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target {
+    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum;
     'conversationSlugId': string;
     'conversationTitle': string;
 }
 
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum = {
     Approved: 'approved',
     Rejected: 'rejected',
     Moved: 'moved',
     Restored: 'restored',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum];
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = {
+    OpinionUnavailable: 'opinion_unavailable',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum];
 
 /**
  * @type ApiV1OpinionCreatePost200Response
@@ -18643,6 +18842,7 @@ export interface ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1 {
     'participantCount': number;
     'lifecycleStatus': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum;
     'isDeleted': boolean;
+    'redactionReason'?: ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum;
     'displayContent': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1DisplayContentEnum | null;
     'externalUrl': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1ExternalUrlEnum | null;
 }
@@ -18655,6 +18855,11 @@ export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleSt
 } as const;
 
 export type ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum = typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum[keyof typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum];
+export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum = {
+    HiddenByModeration: 'hidden_by_moderation',
+} as const;
+
+export type ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum = typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum[keyof typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum];
 export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1DisplayContentEnum = {
 } as const;
 
@@ -28560,6 +28765,196 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantApplyPost: async (apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantApplyPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantApplyPost', 'apiV1ConversationManagementModerationParticipantApplyPostRequest', apiV1ConversationManagementModerationParticipantApplyPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/apply`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantApplyPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantLiftPost: async (apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantLiftPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantLiftPost', 'apiV1ConversationManagementModerationParticipantLiftPostRequest', apiV1ConversationManagementModerationParticipantLiftPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/lift`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantLiftPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantListPost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantListPost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/list`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantOutcomePost: async (apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantOutcomePostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantOutcomePost', 'apiV1ConversationManagementModerationParticipantOutcomePostRequest', apiV1ConversationManagementModerationParticipantOutcomePostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/outcome`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantOutcomePostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantPreviewPost: async (apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantPreviewPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantPreviewPost', 'apiV1ConversationManagementModerationParticipantPreviewPostRequest', apiV1ConversationManagementModerationParticipantPreviewPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/preview`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantPreviewPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -36963,6 +37358,66 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantApplyPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantLiftPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementModerationParticipantListPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantListPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantOutcomePost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementModerationParticipantPreviewPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantPreviewPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -40603,6 +41058,51 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementModerationParticipantListPost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementModerationParticipantPreviewPost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -43927,6 +44427,56 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationManagementModerationFeedPost(apiV1ConversationManagementModerationFeedPostRequest: ApiV1ConversationManagementModerationFeedPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationFeedPost(apiV1ConversationManagementModerationFeedPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

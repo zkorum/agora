@@ -78,7 +78,9 @@
     {#if excerpt}
       <ExpandableText class="text-sm text-ink-dark" text={excerpt} lines={3} />
     {/if}
-    {#if detail}<p class="text-sm text-ink-light">{detail}</p>{/if}
+    {#if detail}
+      <p class="text-sm wrap-anywhere text-ink-light">{detail}</p>
+    {/if}
     <time
       class="text-xs text-ink-light"
       datetime={createdAt}

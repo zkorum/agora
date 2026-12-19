@@ -68,6 +68,7 @@
     isPostgresText,
   } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
 
   type State = PostApiV1ConversationParticipantGatheringReadResponse;
@@ -105,6 +106,7 @@
     refresh: (withdrawn?: boolean) => Promise<void>;
   } = $props();
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const cache = useQueryClient();
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -288,10 +290,11 @@
   let admitting = $state(false);
   const busy = $derived(admitting || form.busy);
   const blocked = $derived(busy || !!form.uncertain || closed);
+  const canEdit = $derived(!blocked && access.canContribute);
   const staleReview = $derived(
     form.editing && form.pendingRevision !== pending?.revision,
   );
-  const canSubmit = $derived(!blocked && !staleReview && !!changed);
+  const canSubmit = $derived(canEdit && !staleReview && !!changed);
   let footerHeight = $state(0);
 
   // Login or the first survey answer can replace the opener with a skeleton
@@ -312,6 +315,7 @@
 
   async function edit(revise = false) {
     menu = false;
+    if (!canEdit) return;
     form.editing = true;
     form.submissionSlugId = review?.submissionSlugId;
     form.pendingRevision = pending?.revision;
@@ -508,6 +512,7 @@
         form.uncertain = undefined;
         editor.remember();
         session.reportSessionError(error);
+        if (access.reportRestriction(error)) return;
         form.failed = true;
         await Promise.all([refresh(), reviews.refetch()]);
       }
@@ -572,7 +577,8 @@
       if (
         !isActive() ||
         editor !== destination ||
-        session.identityStatus !== "ready"
+        session.identityStatus !== "ready" ||
+        !access.canContribute
       )
         return;
       if (
@@ -709,7 +715,7 @@
   >
     {#snippet trigger()}<Icon name="more" size={18} />{/snippet}
     <div class="grid gap-1 p-1">
-      {#if !closed && !writing}
+      {#if canEdit && !writing}
         <Button variant="quiet" onclick={() => edit()}
           >{pending ? m.submission_edit() : m.authoring_edit_response()}</Button
         >
@@ -803,7 +809,7 @@
             }}
             <Field
               label={field.label}
-              readonly={blocked}
+              readonly={!canEdit}
               multiline={field.characterLimit > gatheringAnswerLimits.short ||
                 /[\r\n]/u.test(baseline[field.fieldId] ?? "")}
               inputProps={props}
@@ -835,8 +841,8 @@
             </p>
           {/if}
         </div>
-        {#if approvalRequired || pending}<p class="mt-3 text-sm text-ink-light"
-            >{m.submission_hint()}</p
+        {#if access.canContribute && (approvalRequired || pending)}<p
+            class="mt-3 text-sm text-ink-light">{m.submission_hint()}</p
           >{/if}
         {#if !closed}
           <ParticipationSubmitFooter
@@ -909,7 +915,7 @@
         </Disclosure>
       {/if}
       <div class="mt-6 flex flex-wrap justify-end gap-3">
-        {#if rejected && !closed}<Button
+        {#if rejected && canEdit}<Button
             variant="neutral"
             size="control"
             class="max-w-full wrap-anywhere whitespace-normal"

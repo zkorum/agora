@@ -919,6 +919,7 @@ function mapApiResultItemsToListItems({
       ? {
           slugId: item.itemSlugId,
           displayContent: undefined,
+          redactionReason: item.redactionReason,
           score: item.score,
           externalUrl: null,
         }

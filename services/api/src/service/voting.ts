@@ -143,6 +143,7 @@ export async function castVoteForOpinionSlugId({
             const { conversationSlugId, id: conversationId } = conversation;
             const participationCheck = await checkConversationParticipation({
                 db: tx,
+                action: votingAction === "cancel" ? "withdraw" : "vote",
                 conversationSlugId,
                 didWrite,
                 userAgent,

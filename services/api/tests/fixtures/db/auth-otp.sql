@@ -21,7 +21,9 @@ CREATE TYPE "event_slug" AS ENUM('devconnect-2025');
 
 CREATE TYPE "language_detection_provider" AS ENUM('lingua', 'google_translate');
 
-CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision');
+CREATE TYPE "moderation_reason_enum" AS ENUM('misleading', 'antisocial', 'illegal', 'doxing', 'sexual', 'spam', 'off_topic', 'other');
+
+CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation');
 
 CREATE TYPE "organization_role" AS ENUM('admin', 'manager', 'moderator');
 
@@ -477,6 +479,27 @@ CREATE TABLE "otp_phone_destination_state" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "otp_phone_wrong_guess_attempt_amount_nonnegative_check" CHECK ("wrong_guess_attempt_amount" >= 0)
+);
+
+CREATE TABLE "participant_moderation" (
+	"decision_slug_id" uuid PRIMARY KEY,
+	"project_id" integer NOT NULL,
+	"conversation_id" integer NOT NULL,
+	"project_wide" boolean NOT NULL,
+	"user_id" uuid,
+	"moderator_id" uuid,
+	"restriction" text,
+	"moved_count" integer NOT NULL,
+	"reason" "moderation_reason_enum" NOT NULL,
+	"explanation" text NOT NULL,
+	"created_at" timestamp(3) DEFAULT now() NOT NULL,
+	"notification_id" integer UNIQUE,
+	"lifted_at" timestamp(3),
+	"lifted_by" uuid,
+	"lift_slug_id" uuid UNIQUE,
+	"lift_notification_id" integer UNIQUE,
+	CONSTRAINT "participant_moderation_action" CHECK (((((("restriction" is null)) and ("moved_count" > 0) and (("lifted_at" is null)))) or (((("restriction" is not null)) and ("restriction" in ('all', 'contributions')))))),
+	CONSTRAINT "participant_moderation_lift" CHECK (((((("lifted_at" is null)) and (("lift_slug_id" is null)))) or (((("lifted_at" is not null)) and (("lift_slug_id" is not null))))))
 );
 
 CREATE TABLE "phone_sms_budget_alert" (
@@ -990,6 +1013,18 @@ CREATE INDEX "organization_membership_active_admin_idx" ON "organization_members
 CREATE INDEX "otp_email_destination_updated_idx" ON "otp_email_destination_state" ("updated_at");
 
 CREATE INDEX "otp_phone_destination_updated_idx" ON "otp_phone_destination_state" ("updated_at");
+
+CREATE UNIQUE INDEX "participant_moderation_active_activity" ON "participant_moderation" ("user_id","conversation_id") WHERE (("project_wide" = false) and (("lifted_at" is null)) and (("restriction" is not null)));
+
+CREATE UNIQUE INDEX "participant_moderation_active_project" ON "participant_moderation" ("user_id","project_id") WHERE (("project_wide" = true) and (("lifted_at" is null)) and (("restriction" is not null)));
+
+CREATE INDEX "participant_moderation_project" ON "participant_moderation" ("project_id","created_at");
+
+CREATE INDEX "participant_moderation_user" ON "participant_moderation" ("user_id");
+
+CREATE INDEX "participant_moderation_moderator" ON "participant_moderation" ("moderator_id");
+
+CREATE INDEX "participant_moderation_lifted_by" ON "participant_moderation" ("lifted_by");
 
 CREATE INDEX "phone_sms_budget_alert_due_idx" ON "phone_sms_budget_alert" ("sent_at","next_attempt_at");
 

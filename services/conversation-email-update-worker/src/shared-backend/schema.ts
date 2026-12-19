@@ -6921,6 +6921,7 @@ export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "import_failed",
     "security_add_email",
     "contribution_decision",
+    "participant_moderation",
 ]);
 
 // Submissions identify a single review. Move/restore may recur on the same
@@ -7102,6 +7103,48 @@ export const notificationTable = pgTable(
             t.userId,
             t.securityKey,
         ),
+    ],
+);
+
+// The originating activity scopes the receipt even for a project-wide decision.
+// A bulk-only decision is an audit record, never a participation restriction.
+export const participantModerationTable = pgTable(
+    "participant_moderation",
+    {
+        decisionSlugId: uuid("decision_slug_id").primaryKey(),
+        projectId: integer("project_id").notNull().references(() => projectTable.id),
+        conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+        projectWide: boolean("project_wide").notNull(),
+        userId: uuid("user_id").references(() => userTable.id),
+        moderatorId: uuid("moderator_id").references(() => userTable.id),
+        restriction: text("restriction", { enum: ["contributions", "all"] }),
+        movedCount: integer("moved_count").notNull(),
+        reason: moderationReasonsEnum("reason").notNull(),
+        explanation: text("explanation").notNull(),
+        createdAt: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
+        notificationId: integer("notification_id").unique().references(() => notificationTable.id, { onDelete: "set null" }),
+        liftedAt: timestamp("lifted_at", { precision: 3 }),
+        liftedBy: uuid("lifted_by").references(() => userTable.id),
+        liftSlugId: uuid("lift_slug_id").unique(),
+        liftNotificationId: integer("lift_notification_id").unique().references(() => notificationTable.id, { onDelete: "set null" }),
+    },
+    (t) => [
+        check("participant_moderation_action", sqlOr(
+            sqlAnd(isNull(t.restriction), sql`${t.movedCount} > 0`, isNull(t.liftedAt)),
+            sqlAnd(isNotNull(t.restriction), inArray(t.restriction, ["all", "contributions"]).inlineParams()),
+        )),
+        check("participant_moderation_lift", sqlOr(
+            sqlAnd(isNull(t.liftedAt), isNull(t.liftSlugId)),
+            sqlAnd(isNotNull(t.liftedAt), isNotNull(t.liftSlugId)),
+        )),
+        uniqueIndex("participant_moderation_active_activity").on(t.userId, t.conversationId)
+            .where(sqlAnd(eq(t.projectWide, false), isNull(t.liftedAt), isNotNull(t.restriction))),
+        uniqueIndex("participant_moderation_active_project").on(t.userId, t.projectId)
+            .where(sqlAnd(eq(t.projectWide, true), isNull(t.liftedAt), isNotNull(t.restriction))),
+        index("participant_moderation_project").on(t.projectId, t.createdAt),
+        index("participant_moderation_user").on(t.userId),
+        index("participant_moderation_moderator").on(t.moderatorId),
+        index("participant_moderation_lifted_by").on(t.liftedBy),
     ],
 );
 

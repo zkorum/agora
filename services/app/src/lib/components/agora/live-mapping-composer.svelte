@@ -22,7 +22,9 @@
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
+  import { participantRestrictionNotice } from "./participant-moderation.js";
   import ParticipantStatementComposer from "./participant-statement-composer.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import type {
     StatementAdmission,
@@ -57,6 +59,7 @@
   } = $props();
 
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const drafts = getStatementDraftSession();
   const cache = useQueryClient();
   const lifetime = new AbortController();
@@ -72,7 +75,8 @@
   let gateOpen = $state(false);
   let registeringGuest = $state(false);
   const isCurrent = () => !lifetime.signal.aborted && writer === viewerId;
-  const canPublish = () => isCurrent() && !closed && enabled;
+  const canPublish = () =>
+    isCurrent() && !closed && enabled && access.canContribute;
   const currentViewer = () => viewerId;
   const ownEditor = $derived(
     writer === viewerId || gateOpen || registeringGuest,
@@ -86,7 +90,8 @@
     return opening || !!composer?.isOpen();
   }
   export async function begin(opener: HTMLElement, opinion?: MappingOpinion) {
-    if (closed || !enabled || !entry || isOpen()) return;
+    if (closed || !enabled || !access.canContribute || !entry || isOpen())
+      return;
     opening = true;
     try {
       if (!opinion) {
@@ -156,9 +161,10 @@
   async function check(receipt: Receipt) {
     const client = session.client;
     if (!client || !isCurrent()) return false;
+    const active = composer;
     try {
       await identifyGuest();
-      if (!writer || writer !== viewerId) return false;
+      if (!writer || active !== composer || !isCurrent()) return false;
       if (receipt.kind === "submission") {
         const { data } = await readUncachedOutcome({
           signal: lifetime.signal,
@@ -175,6 +181,7 @@
             }),
         });
         if (
+          active !== composer ||
           !isCurrent() ||
           !data.submissions.some(
             (row) => row.submissionSlugId === receipt.submissionSlugId,
@@ -199,7 +206,11 @@
               throwOnError: true,
             }),
         });
-        return data.statementConfirmed && published(receipt.newSourceVersion);
+        return (
+          active === composer &&
+          data.statementConfirmed &&
+          published(receipt.newSourceVersion)
+        );
       }
       const { data } = await readUncachedOutcome({
         signal: lifetime.signal,
@@ -215,9 +226,11 @@
             cache: "no-store",
           }),
       });
-      return data.published && published(data.opinionSlugId);
+      return (
+        active === composer && data.published && published(data.opinionSlugId)
+      );
     } catch (error) {
-      session.reportSessionError(error);
+      if (active === composer && isCurrent()) session.reportSessionError(error);
       return false;
     }
   }
@@ -250,6 +263,8 @@
       gateOpen = false;
     }
     admission.onadmitted();
+    const active = composer;
+    const current = () => active === composer && isCurrent();
     const receipt: Receipt = requiresReview
       ? { kind: "submission", submissionSlugId: generateRandomSlugId(16) }
       : { kind: "publication", newSourceVersion: crypto.randomUUID() };
@@ -274,8 +289,9 @@
                   },
           },
         });
+        if (!current()) return;
         await identifyAfterSave();
-        if (!isCurrent()) return false;
+        if (!current()) return;
         submitted(receipt.submissionSlugId);
         return true;
       }
@@ -292,13 +308,14 @@
               statementBody: content.html,
             },
           });
+        if (!current()) return;
         if (!data.success) {
           refresh();
           notice = m.participant_statement_failed();
           return false;
         }
         await identifyAfterSave();
-        return published(data.itemSlugId);
+        return current() && published(data.itemSlugId);
       }
       const { data } =
         await postApiV1ConversationParticipantMappingOpinionPublish({
@@ -319,6 +336,7 @@
               : { kind: "create" },
           },
         });
+      if (!current()) return;
       if (!data.success) {
         refresh();
         notice =
@@ -332,12 +350,14 @@
         return false;
       }
       await identifyAfterSave();
-      return published(data.opinionSlugId);
+      return current() && published(data.opinionSlugId);
     } catch (error) {
-      if (!isCurrent()) return false;
+      if (!current()) return;
       session.reportSessionError(error);
       if (!isUncertainWrite(error)) {
-        refresh();
+        if (access.reportRestriction(error)) return;
+        notice = participantRestrictionNotice(error);
+        if (!notice) refresh();
         return false;
       }
       if (await check(receipt)) return true;
@@ -372,9 +392,9 @@
         ? trigger
         : (focusFallback() ?? undefined)}
     {closed}
-    {notice}
+    notice={access.notice ?? notice}
     {approvalRequired}
-    canSubmit={enabled && !!entry && !!session.client}
+    canSubmit={access.canContribute && enabled && !!entry && !!session.client}
     onsubmit={submit}
   />
 {/if}

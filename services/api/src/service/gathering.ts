@@ -1326,6 +1326,7 @@ export async function saveGatheringResponse({
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const now = new Date();
         const admission = {
+            action: "contribution" as const,
             db: tx,
             didWrite,
             conversationSlugId: request.conversationSlugId,
@@ -1722,6 +1723,8 @@ async function recordGatheringModeration({
         "action" | "reason"
     >;
 }) {
+    if (!siteDecision && request.action === "hide")
+        throw httpErrors.forbidden();
     if (
         !siteDecision &&
         current !== null &&

@@ -368,7 +368,7 @@
           draft = value;
           if (failure === "submit") failure = undefined;
         }}
-        disabled={busy || !!oncheck}
+        disabled={busy || !!oncheck || !canSubmit}
         placeholder={method === "polis"
           ? m.opinion_placeholder()
           : m.participant_statement_placeholder()}
@@ -385,7 +385,7 @@
           role="alert"
           class="text-red-darkest">{m.participant_statement_failed()}</p
         >{/if}
-      {#if approvalRequired && !oncheck}<p role="status"
+      {#if approvalRequired && canSubmit && !oncheck}<p role="status"
           >{m.submission_hint()}</p
         >{/if}
     {/if}
@@ -424,7 +424,7 @@
         : m.project_create_cancel()}</Button
     >
     {#if !cleanupPending}
-      {#if closed && dirty}
+      {#if (closed || !canSubmit) && dirty}
         <Button
           variant="neutral"
           size="control"

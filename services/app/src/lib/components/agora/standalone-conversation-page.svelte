@@ -41,7 +41,12 @@
     ParticipantCounts,
     ParticipantReportHandle,
   } from "./participant-count-details.js";
+  import { restrictionNotice } from "./participant-moderation.js";
   import ParticipantStatementRemoval from "./participant-statement-removal.svelte";
+  import {
+    applyRestriction,
+    setParticipationAccess,
+  } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedMappingReport from "./published-mapping-report.svelte";
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
@@ -134,7 +139,8 @@
     initialDataUpdatedAt: "updatedAt" in initial ? initial.updatedAt : 0,
     // SSR already attempted the read. Keep its failure stale so focus or
     // reconnect can recover, but don't immediately repeat it on hydration.
-    refetchOnMount: (cached) => cached.state.data?.kind !== "initial-failure",
+    refetchOnMount: (cached) =>
+      userId ? "always" : cached.state.data?.kind !== "initial-failure",
   }));
   const unavailable = $derived(query.data?.kind === "unavailable");
   const analysis = $derived(
@@ -155,13 +161,19 @@
       // The visible link remains usable when automatic navigation fails.
     }
   }
-  const conversation = $derived(
-    query.data?.kind === "available"
-      ? query.data.conversation
-      : query.isPending && initial.kind === "loaded"
-        ? initial.conversation
-        : undefined,
-  );
+  const conversation = $derived.by(() => {
+    if (query.data?.kind === "available") return query.data.conversation;
+    // TanStack drops the public placeholder on a failed first signed read.
+    // Keep drafts mounted during an outage without admitting a private write.
+    if (userId && query.isError && isTransientReadFailure(query.error)) {
+      const cached = cache.getQueryData<ConversationPageRead>(
+        publicOptions.queryKey,
+      );
+      if (cached?.kind === "available") return cached.conversation;
+    }
+    if (query.isPending && initial.kind === "loaded")
+      return initial.conversation;
+  });
   let lastStatus: { slug: string; closed: boolean } | undefined;
   function announceStatus() {
     if (query.isPlaceholderData || query.data?.kind !== "available") return;
@@ -226,7 +238,36 @@
       query.data.conversation.conversationSlugId === conversationSlugId,
   );
   // The public document can supply the heading, but not the reader's ballot.
-  const ballotReady = $derived(admitted && session.identityStatus === "ready");
+  const ballotReady = $derived(
+    admitted &&
+      session.identityStatus === "ready" &&
+      query.data === cache.getQueryData(options.queryKey),
+  );
+  const restriction = $derived(
+    ballotReady && userId && query.data?.kind === "available"
+      ? query.data.conversation.participationRestriction
+      : undefined,
+  );
+  const access = setParticipationAccess({
+    get restriction() {
+      return restriction;
+    },
+    get canContribute() {
+      return ballotReady && !restriction;
+    },
+    get canVote() {
+      return ballotReady && restriction !== "all";
+    },
+    get canAnswerSurvey() {
+      return ballotReady && restriction !== "all";
+    },
+    get notice() {
+      return restriction && restrictionNotice(restriction);
+    },
+    reportRestriction(error) {
+      return applyRestriction({ cache, userId, conversationSlugId, error });
+    },
+  });
   async function confirmActivity() {
     // Login can finish before the signed page replaces the public placeholder.
     if (query.isPlaceholderData) {
@@ -414,9 +455,12 @@
         {conversation}
         {publicSlug}
         {locale}
-        confirmed={!query.isPlaceholderData}
+        confirmed={admitted}
         refresh={() => query.refetch({ cancelRefetch: false })}
       />
+      {#if access.notice}
+        <p role="status" class="text-ink-dark">{access.notice}</p>
+      {/if}
       <LiveParticipationEntry
         continuationHref={embedded
           ? participantConversationHref({ conversationSlugId })

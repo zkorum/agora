@@ -111,7 +111,7 @@ export interface OpinionReviewAction {
 export type ParticipantOpinionMenuItem =
   | { kind: "copy"; link: string }
   | {
-      kind: "report" | "reportAccount" | "edit" | "delete" | "withdraw";
+      kind: "report" | "edit" | "delete" | "withdraw";
       label?: string;
       open: (opener: HTMLElement) => void;
     };

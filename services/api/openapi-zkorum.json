@@ -12521,6 +12521,75 @@
                                                             "type": {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                    "participant_moderation"
+                                                                ]
+                                                            },
+                                                            "slugId": {
+                                                                "type": "string",
+                                                                "maxLength": 10
+                                                            },
+                                                            "createdAt": {
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                                                            },
+                                                            "isRead": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "scope": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "activity",
+                                                                    "project"
+                                                                ]
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "restriction": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "contributions",
+                                                                    "all",
+                                                                    "lifted"
+                                                                ]
+                                                            },
+                                                            "reason": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "misleading",
+                                                                    "antisocial",
+                                                                    "illegal",
+                                                                    "doxing",
+                                                                    "sexual",
+                                                                    "spam",
+                                                                    "off_topic",
+                                                                    "other"
+                                                                ]
+                                                            },
+                                                            "explanation": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "type",
+                                                            "slugId",
+                                                            "createdAt",
+                                                            "isRead",
+                                                            "scope",
+                                                            "title",
+                                                            "restriction",
+                                                            "reason",
+                                                            "explanation"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "type": {
+                                                                "type": "string",
+                                                                "enum": [
                                                                     "contribution_decision"
                                                                 ]
                                                             },
@@ -24414,6 +24483,13 @@
                                                 "conversation": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "participationRestriction": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "contributions",
+                                                                "all"
+                                                            ]
+                                                        },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
                                                         },
@@ -24969,6 +25045,13 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
+                                        "participationRestriction": {
+                                            "type": "string",
+                                            "enum": [
+                                                "contributions",
+                                                "all"
+                                            ]
+                                        },
                                         "preModerationEnabled": {
                                             "type": "boolean"
                                         },
@@ -43189,6 +43272,416 @@
                                     },
                                     "required": [
                                         "success"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/management/moderation/participant/preview": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "contributionSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "scope": {
+                                        "type": "string",
+                                        "enum": [
+                                            "activity",
+                                            "project"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "contributionSlugId",
+                                    "scope"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "username": {
+                                            "type": "string"
+                                        },
+                                        "revision": {
+                                            "type": "string"
+                                        },
+                                        "contributions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "conversationTitle": {
+                                                        "type": "string"
+                                                    },
+                                                    "contributionSlugId": {
+                                                        "type": "string",
+                                                        "maxLength": 10
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "conversationTitle",
+                                                    "contributionSlugId",
+                                                    "text"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "activeRestriction": {
+                                            "type": "string",
+                                            "enum": [
+                                                "contributions",
+                                                "all"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "username",
+                                        "revision",
+                                        "contributions"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/management/moderation/participant/apply": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "contributionSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "scope": {
+                                        "type": "string",
+                                        "enum": [
+                                            "activity",
+                                            "project"
+                                        ]
+                                    },
+                                    "decisionSlugId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "revision": {
+                                        "type": "string",
+                                        "minLength": 64,
+                                        "maxLength": 64
+                                    },
+                                    "moveAll": {
+                                        "type": "boolean"
+                                    },
+                                    "restriction": {
+                                        "type": "string",
+                                        "enum": [
+                                            "none",
+                                            "contributions",
+                                            "all"
+                                        ]
+                                    },
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "misleading",
+                                            "antisocial",
+                                            "illegal",
+                                            "doxing",
+                                            "sexual",
+                                            "spam",
+                                            "off_topic",
+                                            "other"
+                                        ]
+                                    },
+                                    "explanation": {
+                                        "type": "string",
+                                        "maxLength": 900
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "contributionSlugId",
+                                    "scope",
+                                    "decisionSlugId",
+                                    "revision",
+                                    "moveAll",
+                                    "restriction",
+                                    "reason",
+                                    "explanation"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "confirmed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "confirmed"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/management/moderation/participant/list": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "restrictions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "restrictionSlugId": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                    },
+                                                    "username": {
+                                                        "type": "string"
+                                                    },
+                                                    "moderator": {
+                                                        "type": "string"
+                                                    },
+                                                    "scope": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "activity",
+                                                            "project"
+                                                        ]
+                                                    },
+                                                    "restriction": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "contributions",
+                                                            "all"
+                                                        ]
+                                                    },
+                                                    "reason": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "misleading",
+                                                            "antisocial",
+                                                            "illegal",
+                                                            "doxing",
+                                                            "sexual",
+                                                            "spam",
+                                                            "off_topic",
+                                                            "other"
+                                                        ]
+                                                    },
+                                                    "explanation": {
+                                                        "type": "string"
+                                                    },
+                                                    "createdAt": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "restrictionSlugId",
+                                                    "username",
+                                                    "scope",
+                                                    "restriction",
+                                                    "reason",
+                                                    "explanation",
+                                                    "createdAt"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "restrictions"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/management/moderation/participant/lift": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "decisionSlugId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "restrictionSlugId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "decisionSlugId",
+                                    "restrictionSlugId"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "confirmed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "confirmed"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/management/moderation/participant/outcome": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "decisionSlugId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "decisionSlugId"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "confirmed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "confirmed"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -62103,6 +62596,12 @@
                                                                     true
                                                                 ]
                                                             },
+                                                            "redactionReason": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "hidden_by_moderation"
+                                                                ]
+                                                            },
                                                             "displayContent": {
                                                                 "type": "string",
                                                                 "nullable": true,
@@ -62663,6 +63162,12 @@
                                                                 "type": "boolean",
                                                                 "enum": [
                                                                     true
+                                                                ]
+                                                            },
+                                                            "redactionReason": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "hidden_by_moderation"
                                                                 ]
                                                             },
                                                             "displayContent": {
@@ -63709,6 +64214,12 @@
                                                                                     true
                                                                                 ]
                                                                             },
+                                                                            "redactionReason": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "hidden_by_moderation"
+                                                                                ]
+                                                                            },
                                                                             "displayContent": {
                                                                                 "type": "string",
                                                                                 "nullable": true,
@@ -64301,6 +64812,12 @@
                                                                                 "type": "boolean",
                                                                                 "enum": [
                                                                                     true
+                                                                                ]
+                                                                            },
+                                                                            "redactionReason": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "hidden_by_moderation"
                                                                                 ]
                                                                             },
                                                                             "displayContent": {

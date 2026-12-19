@@ -402,7 +402,9 @@
         predicate: ({ meta, queryKey }) =>
           (queryKey[0] === "participation-survey" && queryKey[2] === viewer) ||
           (meta?.privateResultsUserId === viewer &&
-            (meta.participantMethodReportSlugId !== undefined ||
+            (queryKey[0] === "conversation-page" ||
+              queryKey[0] === "branded-conversation-page" ||
+              meta.participantMethodReportSlugId !== undefined ||
               (queryKey[0] === activitySurveyReportKey &&
                 queryKey[2] === "participant"))),
       });

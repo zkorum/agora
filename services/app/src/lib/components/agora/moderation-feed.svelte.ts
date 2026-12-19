@@ -5,7 +5,7 @@ import {
   skipToken,
   useQueryClient,
 } from "@tanstack/svelte-query";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteURL } from "svelte/reactivity";
 
 import { hasHttpStatus } from "#lib/api/api-request-error.js";
 import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
@@ -18,10 +18,17 @@ import type {
   PostApiV1ConversationManagementModerationFeedData,
   PostApiV1ConversationManagementModerationFeedResponse,
 } from "#lib/api/generated/types.gen.js";
+import { retireActivityRead } from "#lib/api/management-activity-cache.js";
+import { participantRestrictionsKey } from "#lib/api/participant-moderation.js";
 import { projectManagementOverviewKey } from "#lib/api/project-management-overview.js";
 import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
 import { SessionChangedError } from "#lib/api/session-changed-error.js";
+import { page } from "$app/state";
 import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+import {
+  participantConversationHref,
+  participantOpinionHref,
+} from "$logic/agora/participant-paths.js";
 
 import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
 import { getProjectManagementSession } from "./project-management-session.js";
@@ -104,11 +111,16 @@ export function createModerationFeed(getSlug: () => string | undefined) {
   }
   function report(error: unknown) {
     session.reportSessionError(error);
-    if (!accessDenied(error)) return;
-    // A denied update check must also retire an authorized append that is
-    // still in flight, plus previously loaded filters and workspace badges.
+    if (!owner || !slug || !accessDenied(error)) return;
     deniedResource = resource;
-    cache.removeQueries({ queryKey: resource });
+    participant = undefined;
+    for (const query of cache.getQueryCache().findAll({
+      predicate: ({ meta }) =>
+        meta?.privateResultsUserId === owner &&
+        meta.moderatedConversationSlugId === slug,
+    })) {
+      retireActivityRead({ cache, query });
+    }
     cache.removeQueries({
       queryKey: [projectManagementOverviewKey, owner],
       type: "inactive",
@@ -130,7 +142,12 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       queryFn: async ({ pageParam, signal }) => {
-        if (!client || !userId || !conversationSlugId)
+        if (
+          !client ||
+          !userId ||
+          !conversationSlugId ||
+          userId !== session.userId
+        )
           throw new SessionChangedError();
         try {
           const { data } = await postApiV1ConversationManagementModerationFeed({
@@ -185,7 +202,12 @@ export function createModerationFeed(getSlug: () => string | undefined) {
             entry.state.status === "error" ? false : 15_000,
           ...safeReadRetry,
           queryFn: async ({ signal }) => {
-            if (!client || !userId || !conversationSlugId)
+            if (
+              !client ||
+              !userId ||
+              !conversationSlugId ||
+              userId !== session.userId
+            )
               throw new SessionChangedError();
             try {
               const { data } =
@@ -242,6 +264,40 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       ),
     ),
   );
+  interface ParticipantTarget {
+    contributionSlugId: string;
+    opener: HTMLElement;
+  }
+  let participant = $state.raw<
+    ParticipantTarget & { resource: typeof resource }
+  >();
+  let restrictionsToggle = $state.raw<HTMLButtonElement | null>(null);
+  function contributionActions(contributionSlugId: string) {
+    const review = reviews.get(contributionSlugId);
+    if (!slug || !result || head?.isQv || !review || review.isSeed) return {};
+    const source = resource;
+    const href =
+      result.kind === "mapping"
+        ? participantOpinionHref({
+            conversationSlugId: slug,
+            opinionSlugId: contributionSlugId,
+          })
+        : participantConversationHref({ conversationSlugId: slug });
+    return {
+      link: new SvelteURL(href, page.url.origin).href,
+      onModerateParticipant: review.canModerate
+        ? (opener: HTMLElement) => {
+            if (
+              source !== resource ||
+              denied ||
+              !reviews.get(contributionSlugId)?.canModerate
+            )
+              return;
+            participant = { contributionSlugId, opener, resource: source };
+          }
+        : undefined,
+    };
+  }
   // A concurrent rejection may move an already seen receipt to a later section.
   const receipts = $derived([
     ...new SvelteMap(
@@ -276,6 +332,9 @@ export function createModerationFeed(getSlug: () => string | undefined) {
       void cache.invalidateQueries({
         queryKey: [...resource, "pending-count"],
       });
+      void cache.invalidateQueries({
+        queryKey: [...resource, participantRestrictionsKey],
+      });
       const previous = head?.changes;
       // Replace the old collection only once the new first page succeeds.
       await cache.infiniteQuery({ ...current, pages: 1, staleTime: 0 });
@@ -291,6 +350,26 @@ export function createModerationFeed(getSlug: () => string | undefined) {
   }
   return {
     query,
+    contributionActions,
+    get restrictionsToggle() {
+      return restrictionsToggle;
+    },
+    set restrictionsToggle(button: HTMLButtonElement | null) {
+      restrictionsToggle = button;
+    },
+    restoreFocus(opener: HTMLElement | undefined) {
+      if (opener?.isConnected && !opener.matches(":disabled"))
+        opener.focus({ preventScroll: true });
+      if (document.activeElement !== opener) restrictionsToggle?.focus();
+    },
+    get participant() {
+      return participant?.resource === resource && !denied
+        ? participant
+        : undefined;
+    },
+    closeParticipantModeration() {
+      participant = undefined;
+    },
     reportError: report,
     refresh,
     showNew,

@@ -17,10 +17,7 @@ import {
     comparisonUserEntityScoreTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import {
-    currentRankingItemSourceCondition,
-    historicalRankingItemSourceCondition,
-} from "@/shared-backend/opinionEligibility.js";
+import { rankingItemResultConditions } from "@/shared-backend/opinionEligibility.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
 import { httpErrors } from "@fastify/sensible";
@@ -222,6 +219,13 @@ export async function saveComparisonResponse({
                 const checkParticipation = () =>
                     checkConversationParticipation({
                         db: tx,
+                        action: (
+                            "operationId" in request
+                                ? request.answer === null
+                                : request.comparisons.length === 0
+                        )
+                            ? "withdraw"
+                            : "vote",
                         conversationSlugId,
                         didWrite,
                         userAgent,
@@ -603,9 +607,11 @@ async function readComparisonResultSnapshot({
     displayPreferences: RankingItemDisplayPreferences;
     contentVisibility: "current" | "historical";
 }): Promise<ComparisonResultsResponse> {
+    const visibility = rankingItemResultConditions(contentVisibility);
     const itemRows = await db
         .select({
             itemSlugId: rankingItemTable.slugId,
+            hidden: sql<boolean | null>`${visibility.hidden}`,
             content: {
                 id: rankingItemContentTable.id,
                 publicId: rankingItemContentTable.publicId,
@@ -652,9 +658,7 @@ async function readComparisonResultSnapshot({
                     rankingItemContentTable.id,
                     rankingConversationStatsItemTable.rankingItemContentId,
                 ),
-                contentVisibility === "historical"
-                    ? historicalRankingItemSourceCondition()
-                    : currentRankingItemSourceCondition(),
+                visibility.readable,
             ),
         )
         .innerJoin(
@@ -719,6 +723,9 @@ async function readComparisonResultSnapshot({
                 return {
                     ...metadata,
                     isDeleted: true,
+                    redactionReason: row.hidden
+                        ? "hidden_by_moderation"
+                        : undefined,
                     displayContent: null,
                     externalUrl: null,
                 };

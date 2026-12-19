@@ -65,13 +65,18 @@ function mappingFrame({
   frame,
   opinions,
   counters,
+  servedInputMode,
   checkpoint,
-}: Pick<MappingReport, "frame" | "opinions" | "counters"> & {
+}: Pick<
+  MappingReport,
+  "frame" | "opinions" | "counters" | "servedInputMode"
+> & {
   checkpoint: boolean;
 }) {
   const presentation = mappingFramePresentation({
     frame,
     opinions,
+    servedInputMode,
     checkpoint,
   });
   return {
@@ -87,14 +92,13 @@ function comparisonFrame(report: Pick<ComparisonReport, "frame">) {
   return (
     frame && {
       counts: frame.counts,
-      ranking: frame.ranking.map(
-        ({ avgRank, score, displayContent }, index) => ({
-          id: String(index),
-          avgRank,
-          score,
-          content: rankingContent(displayContent),
-        }),
-      ),
+      ranking: frame.ranking.map((row, index) => ({
+        id: String(index),
+        avgRank: row.avgRank,
+        score: row.score,
+        content: rankingContent(row.displayContent),
+        redactionReason: row.isDeleted ? row.redactionReason : undefined,
+      })),
     }
   );
 }

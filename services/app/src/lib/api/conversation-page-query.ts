@@ -151,6 +151,7 @@ export function conversationPageQueryOptions({
     : [...addressKey, locale];
   return {
     queryKey,
+    meta: { privateResultsUserId: userId },
     staleTime: 30_000,
     refetchOnReconnect: true,
     ...safeReadRetry,

@@ -11,6 +11,7 @@ import {
     opinionModerationTable,
     opinionTable,
     notificationTable,
+    participantModerationTable as moderation,
     organizationMembershipTable,
     organizationTable,
     projectContentTable,
@@ -42,6 +43,7 @@ import {
     lt,
     ne,
     notExists,
+    notInArray,
     or,
     sql,
     type SQL,
@@ -241,7 +243,89 @@ export async function getInbox({
                     .filter((row) => row.type === "contribution_decision")
                     .map((row) => row.slugId),
             });
+            const noticeIds = pageRows
+                .filter((row) => row.type === "participant_moderation")
+                .map((row) => row.id);
+            const notices = noticeIds.length
+                ? await tx
+                      .select({
+                          id: notificationTable.id,
+                          lifted: moderation.liftNotificationId,
+                          restriction: moderation.restriction,
+                          projectWide: moderation.projectWide,
+                          projectTitle: projectContentTable.title,
+                          activityTitle: conversationContentTable.title,
+                          reason: moderation.reason,
+                          explanation: moderation.explanation,
+                      })
+                      .from(notificationTable)
+                      .innerJoin(
+                          moderation,
+                          or(
+                              eq(
+                                  moderation.notificationId,
+                                  notificationTable.id,
+                              ),
+                              eq(
+                                  moderation.liftNotificationId,
+                                  notificationTable.id,
+                              ),
+                          ),
+                      )
+                      .innerJoin(
+                          projectTable,
+                          eq(projectTable.id, moderation.projectId),
+                      )
+                      .innerJoin(
+                          conversationTable,
+                          eq(conversationTable.id, moderation.conversationId),
+                      )
+                      .leftJoin(
+                          projectContentTable,
+                          eq(
+                              projectContentTable.id,
+                              projectTable.currentContentId,
+                          ),
+                      )
+                      .leftJoin(
+                          conversationContentTable,
+                          eq(
+                              conversationContentTable.id,
+                              conversationTable.currentContentId,
+                          ),
+                      )
+                      .where(
+                          and(
+                              inArray(notificationTable.id, noticeIds),
+                              eq(moderation.userId, userId),
+                          ),
+                      )
+                : [];
+            const byId = new Map(notices.map((row) => [row.id, row]));
             const notificationList = pageRows.flatMap((row): InboxRow[] => {
+                if (row.type === "participant_moderation") {
+                    const notice = byId.get(row.id);
+                    if (!notice?.restriction) return [];
+                    return [
+                        {
+                            type: row.type,
+                            slugId: row.slugId,
+                            createdAt: row.createdAt.toISOString(),
+                            isRead: row.isRead,
+                            scope: notice.projectWide ? "project" : "activity",
+                            title:
+                                (notice.projectWide
+                                    ? notice.projectTitle
+                                    : notice.activityTitle) ?? "",
+                            restriction:
+                                notice.lifted === row.id
+                                    ? "lifted"
+                                    : notice.restriction,
+                            reason: notice.reason,
+                            explanation: notice.explanation,
+                        },
+                    ];
+                }
                 if (row.type === "contribution_decision")
                     return [
                         {
@@ -366,9 +450,9 @@ async function readNotificationPage({
                 // legacy reader also works before the enum migration.
                 requireReadableOpinion
                     ? undefined
-                    : ne(
+                    : notInArray(
                           sql`${notificationTable.notificationType}::text`,
-                          "contribution_decision",
+                          ["contribution_decision", "participant_moderation"],
                       ),
                 cursorFilter,
             ),

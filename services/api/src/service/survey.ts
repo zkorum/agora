@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { surveyWriteIns } from "./surveyWriteIns.js";
+import { requireParticipationAllowed } from "./participationRestriction.js";
 import { isDeepStrictEqual } from "node:util";
 import { lockGatheringIdentity } from "./gatheringAccess.js";
 import { matchLegacySurveyGroups } from "./legacySurveyGroups.js";
@@ -2120,7 +2121,7 @@ export async function saveSurveyAnswer({
         userAgent,
         now,
         currentDisplayLanguage,
-        requireCompletedSurvey: false,
+        action: "survey",
     });
     if (!participationCheck.success) {
         return participationCheck;
@@ -2142,6 +2143,12 @@ export async function saveSurveyAnswer({
             participantId,
             expectedParticipationMode: participationCheck.participationMode,
             allowClosed: false,
+        });
+        await requireParticipationAllowed({
+            db: tx,
+            conversationId: conversation.conversationId,
+            userId: participantId,
+            action: "survey",
         });
         const walkthrough = await loadWalkthrough({
             db: tx,

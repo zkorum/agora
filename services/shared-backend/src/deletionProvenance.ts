@@ -11,6 +11,7 @@ import {
     opinionReportTable,
     conversationModerationTable,
     opinionModerationTable,
+    participantModerationTable as moderation,
     conversationEmailUpdateTable,
     conversationEmailUpdateDeliveryTable,
     conversationEmailUpdateTestAttemptTable,
@@ -99,6 +100,15 @@ export async function unlinkAccountSharedProvenance({
         return { status: "blocked", reason: "unpublished_imports_remaining" };
 
     const updates = [
+        ...(["userId", "moderatorId", "liftedBy"] as const).map(field =>
+            db.update(moderation)
+                .set({ [field]: null, explanation: field === "liftedBy" ? undefined : "" })
+                .where(inArray(moderation.decisionSlugId,
+                    db.select({ id: moderation.decisionSlugId }).from(moderation)
+                        .where(eq(moderation[field], userId))
+                        .orderBy(moderation.decisionSlugId).limit(limit),
+                )),
+        ),
         db
             .update(conversationImportTable)
             .set({ userId: null, requesterPurgedAt: account.startedAt })

@@ -22,7 +22,6 @@
       label: m.participant_statement_report,
       icon: "icon-[lucide--flag]",
     },
-    reportAccount: { label: m.abuse_user, icon: "icon-[lucide--flag]" },
     edit: { label: m.authoring_edit_statement, icon: "icon-[lucide--pencil]" },
     withdraw: { label: m.submission_withdraw, icon: "icon-[lucide--undo-2]" },
     delete: {

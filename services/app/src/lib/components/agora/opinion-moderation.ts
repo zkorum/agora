@@ -1,6 +1,7 @@
 import * as m from "#lib/paraglide/messages.js";
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { OpinionVoteBreakdown } from "$ui/agora/view-types.js";
+import type { SelectItem } from "$ui/shared/view-types.js";
 
 import type {
   ModerationReason,
@@ -19,6 +20,14 @@ export const moderationReasons = {
   other: m.opinion_reason_other,
 } satisfies Record<ModerationReason, () => string>;
 
+export function localizedOptions<Value extends string>(
+  labels: Record<Value, () => string>,
+): SelectItem<Value>[] {
+  const items: SelectItem<Value>[] = [];
+  for (const value in labels) items.push({ value, label: labels[value]() });
+  return items;
+}
+
 type MoveDetails = Readonly<
   Pick<
     Extract<OpinionModerationProperties, { status: "moderated" }>,
@@ -33,4 +42,6 @@ export interface ModerationOpinion {
   readonly text: string;
   readonly voteBreakdown?: readonly OpinionVoteBreakdown[];
   readonly move?: MoveDetails;
+  readonly link?: string;
+  readonly onModerateParticipant?: (opener: HTMLElement) => void;
 }

@@ -28,6 +28,7 @@ import type {
 } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { useCommonPost } from "./common.js";
+import type { ParticipationAction } from "./participationRestriction.js";
 import * as authUtilService from "./authUtil.js";
 import { getOrRegisterGuestUserId } from "./auth.js";
 import { getSurveyParticipationStatus } from "./surveyParticipation.js";
@@ -336,44 +337,46 @@ type ParticipationEligibility =
 
 export async function resolveConversationParticipation({
     db,
+    action,
     conversationSlugId,
     deviceStatus,
-    requireCompletedSurvey = true,
-    skipLockCheck = false,
-    skipClosedCheck = false,
+    requireCompletedSurvey = action !== "survey" && action !== "withdraw",
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     deviceStatus: DeviceLoginStatusExtended;
     requireCompletedSurvey?: boolean;
-    skipLockCheck?: boolean;
-    skipClosedCheck?: boolean;
+    action?: ParticipationAction;
 }): Promise<ParticipationEligibility> {
     const { getPostParticipationMetadataFromSlugId, isConversationIdLocked } =
         useCommonPost();
     const metadata = await getPostParticipationMetadataFromSlugId({
         db,
         conversationSlugId,
+        admission:
+            action &&
+            deviceStatus.isKnown &&
+            (!deviceStatus.isRegistered || deviceStatus.isLoggedIn)
+                ? { userId: deviceStatus.userId, action }
+                : undefined,
     });
 
     if (metadata.contentId === null) {
         throw httpErrors.gone("Cannot participate in a deleted conversation");
     }
 
-    if (!skipLockCheck) {
-        const isLocked = await isConversationIdLocked({
-            db,
-            conversationId: metadata.id,
+    const isLocked = await isConversationIdLocked({
+        db,
+        conversationId: metadata.id,
+    });
+    if (isLocked) {
+        return rejectParticipation({
+            reason: "conversation_locked",
+            deviceStatus,
         });
-        if (isLocked) {
-            return rejectParticipation({
-                reason: "conversation_locked",
-                deviceStatus,
-            });
-        }
     }
 
-    if (!skipClosedCheck && metadata.isClosed) {
+    if (metadata.isClosed) {
         return rejectParticipation({
             reason: "conversation_closed",
             deviceStatus,
@@ -482,14 +485,12 @@ export async function getConversationParticipationStatus({
 
 export async function checkConversationParticipation({
     db,
+    action,
     conversationSlugId,
     didWrite,
     userAgent,
     now,
     currentDisplayLanguage,
-    requireCompletedSurvey = true,
-    skipLockCheck = false,
-    skipClosedCheck = false,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
@@ -497,9 +498,7 @@ export async function checkConversationParticipation({
     userAgent: string;
     now: Date;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
-    requireCompletedSurvey?: boolean;
-    skipLockCheck?: boolean;
-    skipClosedCheck?: boolean;
+    action: ParticipationAction;
 }): Promise<CheckConversationParticipationResult> {
     const deviceStatus = await authUtilService.getDeviceStatus({
         db,
@@ -508,14 +507,12 @@ export async function checkConversationParticipation({
     });
     return await checkConversationParticipationWithDeviceStatus({
         db,
+        action,
         conversationSlugId,
         didWrite,
         userAgent,
         now,
         currentDisplayLanguage,
-        requireCompletedSurvey,
-        skipLockCheck,
-        skipClosedCheck,
         deviceStatus,
     });
 }
@@ -523,14 +520,12 @@ export async function checkConversationParticipation({
 /** Reuse a device snapshot resolved at the caller's lifecycle/identity boundary. */
 export async function checkConversationParticipationWithDeviceStatus({
     db,
+    action,
     conversationSlugId,
     didWrite,
     userAgent,
     now,
     currentDisplayLanguage,
-    requireCompletedSurvey = true,
-    skipLockCheck = false,
-    skipClosedCheck = false,
     deviceStatus,
 }: Parameters<typeof checkConversationParticipation>[0] & {
     deviceStatus: DeviceLoginStatusExtended;
@@ -539,17 +534,14 @@ export async function checkConversationParticipationWithDeviceStatus({
         db,
         conversationSlugId,
         deviceStatus,
-        requireCompletedSurvey,
-        skipLockCheck,
-        skipClosedCheck,
+        action,
     });
     if (!eligibility.success) return eligibility;
     // Admission must also work without a preceding status read. Survey
     // onboarding and withdrawals are not new contributions.
     if (
-        requireCompletedSurvey &&
-        !skipClosedCheck &&
-        !skipLockCheck &&
+        action !== "survey" &&
+        action !== "withdraw" &&
         deviceStatus.isKnown &&
         deviceStatus.isRegistered &&
         deviceStatus.isLoggedIn &&
@@ -575,7 +567,7 @@ export async function checkConversationParticipationWithDeviceStatus({
     }
     let participantId = eligibility.participantId;
     if (participantId === undefined) {
-        if (eligibility.participationMode !== "guest") {
+        if (action === "withdraw" || eligibility.participationMode !== "guest") {
             throw httpErrors.unauthorized(
                 "Device is not authorized to participate",
             );

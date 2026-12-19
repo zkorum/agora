@@ -237,6 +237,27 @@ CREATE TABLE "opinion" (
 	CONSTRAINT "opinion_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null))))
 );
 
+CREATE TABLE "participant_moderation" (
+	"decision_slug_id" uuid PRIMARY KEY,
+	"project_id" integer NOT NULL,
+	"conversation_id" integer NOT NULL,
+	"project_wide" boolean NOT NULL,
+	"user_id" uuid,
+	"moderator_id" uuid,
+	"restriction" text,
+	"moved_count" integer NOT NULL,
+	"reason" "moderation_reason_enum" NOT NULL,
+	"explanation" text NOT NULL,
+	"created_at" timestamp(3) DEFAULT now() NOT NULL,
+	"notification_id" integer UNIQUE,
+	"lifted_at" timestamp(3),
+	"lifted_by" uuid,
+	"lift_slug_id" uuid UNIQUE,
+	"lift_notification_id" integer UNIQUE,
+	CONSTRAINT "participant_moderation_action" CHECK (((((("restriction" is null)) and ("moved_count" > 0) and (("lifted_at" is null)))) or (((("restriction" is not null)) and ("restriction" in ('all', 'contributions')))))),
+	CONSTRAINT "participant_moderation_lift" CHECK (((((("lifted_at" is null)) and (("lift_slug_id" is null)))) or (((("lifted_at" is not null)) and (("lift_slug_id" is not null))))))
+);
+
 CREATE TABLE "polis_conversation_config" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "polis_conversation_config_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"voting_presentation" "polis_voting_presentation" DEFAULT 'list'::"polis_voting_presentation" NOT NULL,
@@ -716,6 +737,18 @@ CREATE INDEX "opinion_author_active_created_id_idx" ON "opinion" ("author_id","c
 CREATE INDEX "opinion_conversation_active_idx" ON "opinion" ("conversation_id","current_content_id");
 
 CREATE INDEX "opinion_conversation_active_created_id_idx" ON "opinion" ("conversation_id","created_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);
+
+CREATE UNIQUE INDEX "participant_moderation_active_activity" ON "participant_moderation" ("user_id","conversation_id") WHERE (("project_wide" = false) and (("lifted_at" is null)) and (("restriction" is not null)));
+
+CREATE UNIQUE INDEX "participant_moderation_active_project" ON "participant_moderation" ("user_id","project_id") WHERE (("project_wide" = true) and (("lifted_at" is null)) and (("restriction" is not null)));
+
+CREATE INDEX "participant_moderation_project" ON "participant_moderation" ("project_id","created_at");
+
+CREATE INDEX "participant_moderation_user" ON "participant_moderation" ("user_id");
+
+CREATE INDEX "participant_moderation_moderator" ON "participant_moderation" ("moderator_id");
+
+CREATE INDEX "participant_moderation_lifted_by" ON "participant_moderation" ("lifted_by");
 
 CREATE INDEX "project_survey_answer_user_idx" ON "project_survey_answer" ("user_id");
 

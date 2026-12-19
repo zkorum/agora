@@ -1,5 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import {
+  moderationDecision,
+  moderationTarget,
+} from "../../shared/src/types/participant-moderation.js";
 import messages from "../messages/en.json" with { type: "json" };
 import type {
   PostApiV1ConversationManagementModerationFeedResponse,
@@ -17,7 +21,7 @@ const sourceVersion = "e6a558a1-656f-4352-bcff-7d37e9d68002";
 const reason = "Duplicate suggestion";
 const content = "More trees near schools";
 
-async function reviewContribution({
+async function openFeed({
   page,
   published,
 }: {
@@ -51,12 +55,194 @@ async function reviewContribution({
     }),
   );
   await page.goto(`/manage/conversation/${conversationSlugId}/moderation`);
-  const move = { name: messages.moderation_moderate, exact: true };
-  await page.getByRole("article").getByRole("button", move).click();
+}
+
+async function reviewContribution({
+  page,
+  published,
+}: Parameters<typeof openFeed>[0]) {
+  await openFeed({ page, published });
+  const name =
+    published.kind === "gathering"
+      ? messages.moderation_moderate_response
+      : messages.moderation_moderate_statement;
+  await page
+    .getByRole("article")
+    .getByRole("button", { name, exact: true })
+    .click();
+  const move = {
+    name: published.kind === "gathering" ? name : messages.moderation_moderate,
+    exact: true,
+  };
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill(reason);
   return { dialog, submit: dialog.getByRole("button", move) };
 }
+
+test("a moderator can review a project, restrict future participation without moving content and recover a lost confirmation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.route("**/api/v1/**", (route) => route.abort());
+  let writes = 0;
+  let decisionSlugId = "";
+  let checks = 0;
+  let lifted = false;
+  const base = "**/management/moderation/participant";
+  await page.route(`${base}/preview`, (route) => {
+    expectBearerToken(route.request());
+    const project =
+      moderationTarget.parse(route.request().postDataJSON()).scope ===
+      "project";
+    return route.fulfill({
+      json: {
+        username: "river",
+        revision: (project ? (writes ? "c" : "b") : "a").repeat(64),
+        contributions: [
+          {
+            contributionSlugId,
+            conversationTitle: "School grounds",
+            text: content,
+          },
+          ...(project
+            ? [
+                {
+                  contributionSlugId: "roads",
+                  conversationTitle: "Roads",
+                  text: "Reduce speed",
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+  });
+  await page.route(`${base}/apply`, (route) => {
+    expectBearerToken(route.request());
+    writes++;
+    const body = moderationDecision.parse(route.request().postDataJSON());
+    expect(body).toMatchObject({
+      conversationSlugId,
+      contributionSlugId,
+      scope: "project",
+      restriction: "all",
+      moveAll: false,
+      reason: "spam",
+      revision: (writes === 1 ? "b" : "c").repeat(64),
+    });
+    if (writes === 1) return route.fulfill({ status: 409 });
+    decisionSlugId = body.decisionSlugId;
+    return route.abort("connectionreset");
+  });
+  await page.route(`${base}/outcome`, (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({
+      conversationSlugId,
+      decisionSlugId,
+    });
+    return route.fulfill({ json: { confirmed: ++checks > 1 } });
+  });
+  await page.route(`${base}/list`, (route) =>
+    route.fulfill({
+      json: {
+        restrictions: lifted
+          ? []
+          : [
+              {
+                restrictionSlugId: decisionSlugId,
+                username: "river",
+                scope: "project",
+                restriction: "all",
+                reason: "spam",
+                explanation: "",
+                moderator: "moderator",
+                createdAt: "2026-05-12T12:00:00.000Z",
+              },
+            ],
+      },
+    }),
+  );
+  await page.route(`${base}/lift`, (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toMatchObject({
+      conversationSlugId,
+      restrictionSlugId: decisionSlugId,
+    });
+    lifted = true;
+    return route.fulfill({ json: { confirmed: true } });
+  });
+  await openFeed({
+    page,
+    published: {
+      kind: "comparisons",
+      title: "School grounds",
+      canEditConversation: false,
+      items: [
+        { itemSlugId: contributionSlugId, content, state: { kind: "visible" } },
+      ],
+    },
+  });
+  await page
+    .getByRole("button", { name: messages.participant_moderation_title })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", {
+    name: messages.auth_confirm,
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("radio", { name: messages.participant_moderation_none }),
+  ).toBeChecked();
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await dialog
+    .getByText(messages.participant_moderation_project, { exact: true })
+    .click();
+  await dialog.getByText(messages.participant_moderation_review).click();
+  await expect(dialog.getByText("Reduce speed")).toBeVisible();
+  await dialog.getByRole("combobox").click();
+  await page
+    .getByRole("option", { name: messages.opinion_reason_spam })
+    .click();
+  await expect(confirm).toBeDisabled();
+  await dialog
+    .getByText(messages.participant_moderation_all, { exact: true })
+    .click();
+  await confirm.click();
+  await expect(
+    dialog.getByText(messages.participant_moderation_changed),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: messages.refresh, exact: true })
+    .click();
+  await expect(confirm).toBeDisabled();
+  await expect(
+    dialog.getByRole("radio", { name: messages.participant_moderation_none }),
+  ).toBeChecked();
+  expect(writes).toBe(1);
+  await dialog
+    .getByText(messages.participant_moderation_all, { exact: true })
+    .click();
+  await confirm.click();
+  await expect(
+    dialog.getByText(messages.settings_change_unconfirmed),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: messages.project_create_check_again })
+    .click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toBe(2);
+  expect(checks).toBe(2);
+  await page
+    .getByRole("button", { name: messages.participant_moderation_restricted })
+    .click();
+  const lift = { name: messages.participant_moderation_lift };
+  await page.getByRole("button", lift).click();
+  await dialog.getByRole("button", lift).click();
+  await expect(
+    page.getByText(messages.participant_moderation_empty),
+  ).toBeVisible();
+  await expect(page.getByText(content)).toBeVisible();
+});
 
 test("a denied comparison confirmation retires the dialog and private feed", async ({
   page,

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
@@ -5,10 +7,15 @@ import { organizationInvitationEmailRejected } from "../../../../shared/src/type
 import {
   ApiRequestError,
   InvitationEmailRejectedError,
+  ParticipantRestrictedError,
 } from "./api-request-error.js";
 import { createClient } from "./generated/client/index.js";
 
 const acceptLanguage = "Accept-Language";
+const restrictionError = z.strictObject({
+  code: z.literal("participant_restricted"),
+  restriction: z.enum(["all", "contributions"]),
+});
 
 export function apiLanguageHeaders(locale: Locale) {
   return { [acceptLanguage]: displayLanguageCode(locale) };
@@ -98,6 +105,11 @@ export function createApiClient({
 
   client.interceptors.error.use((cause, response, request) => {
     if (!response || request?.signal.aborted) return cause;
+    if (response.status === 403) {
+      const rejection = restrictionError.safeParse(cause);
+      if (rejection.success)
+        return new ParticipantRestrictedError(rejection.data.restriction);
+    }
     if (
       response.status === 422 &&
       request &&

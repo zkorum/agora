@@ -4,6 +4,7 @@ import {
     emailTable,
     notificationTable,
     notificationContributionDecisionTable as decision,
+    participantModerationTable as moderation,
     gatheringResponseContentTable,
     rankingItemTable,
     opinionTable,
@@ -142,6 +143,62 @@ export async function lockMergeAccounts({
         .limit(1);
     if (memberships.length)
         return "Cannot merge a guest with organization access";
+}
+
+async function mergeRestrictions({
+    db,
+    verifiedUserId,
+    guestUserId,
+    now,
+}: Pick<
+    MergeGuestIntoVerifiedUserProps,
+    "db" | "verifiedUserId" | "guestUserId" | "now"
+>) {
+    const existing = alias(moderation, "existing");
+    const collisions = await db
+        .select({
+            guestId: moderation.decisionSlugId,
+            existingId: existing.decisionSlugId,
+            guestRestriction: moderation.restriction,
+            existingRestriction: existing.restriction,
+        })
+        .from(moderation)
+        .innerJoin(
+            existing,
+            and(
+                eq(existing.userId, verifiedUserId),
+                isNotNull(existing.restriction),
+                isNull(existing.liftedAt),
+                eq(existing.projectWide, moderation.projectWide),
+                eq(existing.projectId, moderation.projectId),
+                or(
+                    eq(moderation.projectWide, true),
+                    eq(existing.conversationId, moderation.conversationId),
+                ),
+            ),
+        )
+        .where(
+            and(
+                eq(moderation.userId, guestUserId),
+                isNotNull(moderation.restriction),
+                isNull(moderation.liftedAt),
+            ),
+        );
+    if (collisions.length) {
+        const superseded = collisions.map((row) =>
+            row.guestRestriction === "all" && row.existingRestriction !== "all"
+                ? row.existingId
+                : row.guestId,
+        );
+        await db
+            .update(moderation)
+            .set({ liftedAt: now, liftSlugId: sql`gen_random_uuid()` })
+            .where(inArray(moderation.decisionSlugId, superseded));
+    }
+    await db
+        .update(moderation)
+        .set({ userId: verifiedUserId })
+        .where(eq(moderation.userId, guestUserId));
 }
 
 export async function mergeGuestIntoVerifiedUser({
@@ -603,6 +660,8 @@ export async function mergeGuestIntoVerifiedUser({
             ),
         );
 
+    await mergeRestrictions({ db, verifiedUserId, guestUserId, now });
+
     // Gathering can lose its single slot. Never transfer its notice without
     // the corresponding submission/response, or inherit privileged inbox events.
     const ownedDecisions = db
@@ -647,6 +706,10 @@ export async function mergeGuestIntoVerifiedUser({
                 eq(notificationTable.userId, guestUserId),
                 or(
                     eq(notificationTable.notificationType, "opinion_vote"),
+                    eq(
+                        notificationTable.notificationType,
+                        "participant_moderation",
+                    ),
                     and(
                         eq(
                             notificationTable.notificationType,
