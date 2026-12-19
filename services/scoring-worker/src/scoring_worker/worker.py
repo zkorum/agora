@@ -26,7 +26,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
-import valkey as valkey_lib
 from pydantic import ValidationError
 from sqlalchemy import make_url, text
 
@@ -53,12 +52,14 @@ from scoring_worker.scoring import (
 from scoring_worker.telemetry import emit_performance_event
 from scoring_worker.valkey_client import (
     DirtyConversation,
+    create_queue_client,
     mark_dirty,
     queue_depth,
     zpopmin_batch,
 )
 
 if TYPE_CHECKING:
+    import valkey as valkey_lib
     from sqlalchemy import Engine
 
     from scoring_worker.prepared_inputs import PreparedConversationInputs
@@ -184,7 +185,7 @@ def _connect_to_valkey_with_retry(settings: Settings) -> valkey_lib.Valkey | Non
 
     while _running:
         try:
-            vk = valkey_lib.from_url(valkey_url, decode_responses=True)
+            vk = create_queue_client(valkey_url)
             vk.ping()
             log.info("[Worker] Valkey connected")
             return vk

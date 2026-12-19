@@ -6,10 +6,12 @@
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
     type BallotChange,
+    type BallotRecoveryScope,
     type ComparisonBallot,
     comparisonStatementIdentity,
     readBallot,
-    reconcileBallot,
+    recheckBallot,
+    submitBallotChange,
   } from "#lib/api/comparison-ballot.js";
   import { comparisonReportOptions } from "#lib/api/comparison-report.js";
   import type { Client } from "#lib/api/generated/client/index.js";
@@ -663,13 +665,11 @@
         }
       }
       const version = catalogVersion;
-      let result = await reconcileBallot({
+      const scope: BallotRecoveryScope = {
         client: signed,
         conversationSlugId,
         locale,
         signal: lifetime.signal,
-        change,
-        checkOnly,
         identify: async () => {
           if (local.owner) return current();
           if (!current()) return false;
@@ -686,7 +686,10 @@
           local.phase = "checking";
         },
         onError: session.reportSessionError,
-      });
+      };
+      let result = checkOnly
+        ? await recheckBallot({ ...scope, operationId: change.operationId })
+        : await submitBallotChange({ ...scope, change });
       if (!current()) return;
       if (result && version !== catalogVersion) {
         // A pre-reset outcome must not overwrite the refreshed catalog.

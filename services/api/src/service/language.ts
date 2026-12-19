@@ -1,30 +1,29 @@
+import { and, eq, notInArray } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { eq, and } from "drizzle-orm";
 import {
-    userSpokenLanguagesTable,
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
+import {
     userDisplayLanguageTable,
+    userSpokenLanguagesTable,
+    userTable,
 } from "@/shared-backend/schema.js";
-import {
-    ZodSupportedSpokenLanguageCodes,
-    ZodSupportedDisplayLanguageCodes,
-} from "@/shared/languages.js";
 import type {
     GetLanguagePreferencesRequest,
     GetLanguagePreferencesResponse,
     UpdateLanguagePreferencesRequest,
 } from "@/shared/types/dto.js";
-import { httpErrors } from "@fastify/sensible";
 
-interface GetLanguagePreferencesOptions {
+interface LanguagePreferencesScope {
     db: PostgresDatabase;
     userId: string;
-    request: GetLanguagePreferencesRequest;
 }
 
 export async function readSpokenLanguages({
     db,
     userId,
-}: Pick<GetLanguagePreferencesOptions, "db" | "userId">) {
+}: LanguagePreferencesScope) {
     const rows = await db
         .select({ languageCode: userSpokenLanguagesTable.languageCode })
         .from(userSpokenLanguagesTable)
@@ -37,257 +36,123 @@ export async function readSpokenLanguages({
     return rows.map(({ languageCode }) => languageCode);
 }
 
+// A first read and a replacement can both start with no language rows to lock.
+async function lockPreferences({
+    tx,
+    userId,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+}) {
+    await tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .for("no key update");
+}
+
+async function activateSpokenLanguages({
+    tx,
+    userId,
+    languages,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    languages: GetLanguagePreferencesResponse["spokenLanguages"];
+}) {
+    await tx
+        .insert(userSpokenLanguagesTable)
+        .values(languages.map((languageCode) => ({ userId, languageCode })))
+        .onConflictDoUpdate({
+            target: [
+                userSpokenLanguagesTable.userId,
+                userSpokenLanguagesTable.languageCode,
+            ],
+            set: { isDeleted: false, deletedAt: null, createdAt: new Date() },
+            setWhere: eq(userSpokenLanguagesTable.isDeleted, true),
+        });
+}
+
 export async function getLanguagePreferences({
     db,
     userId,
-    request,
-}: GetLanguagePreferencesOptions): Promise<GetLanguagePreferencesResponse> {
-    // Use a transaction to ensure consistency between read and potential write
-    return await db.transaction(async (tx) => {
-        const spokenLanguages = await readSpokenLanguages({ db: tx, userId });
+    request: { currentDisplayLanguage },
+}: LanguagePreferencesScope & {
+    request: GetLanguagePreferencesRequest;
+}): Promise<GetLanguagePreferencesResponse> {
+    return await getPrimaryDatabase(db).transaction(async (tx) => {
+        let spokenLanguages = await readSpokenLanguages({ db: tx, userId });
         if (spokenLanguages.length === 0) {
-            // No preferences exist, save the display language as default and use it
-            const defaultLanguageCode = request.currentDisplayLanguage;
-
-            // Validate the display language is a valid spoken language using zod
-            const spokenLanguageValidation =
-                ZodSupportedSpokenLanguageCodes.safeParse(defaultLanguageCode);
-            if (!spokenLanguageValidation.success) {
-                throw httpErrors.internalServerError(
-                    `Invalid display language: ${defaultLanguageCode}`,
-                );
-            }
-
-            // Validate length constraint to match database varchar(35)
-            if (defaultLanguageCode.length > 35) {
-                throw httpErrors.internalServerError(
-                    `Language code too long: ${defaultLanguageCode} (max 35 characters)`,
-                );
-            }
-
-            // Save the display language as the user's spoken language preference
-            await tx.insert(userSpokenLanguagesTable).values({
-                userId,
-                languageCode: defaultLanguageCode,
-                createdAt: new Date(),
-            });
-
-            spokenLanguages.push(defaultLanguageCode);
-        }
-
-        // Get display language (excluding soft-deleted ones)
-        const displayLanguageResult = await tx
-            .select({
-                languageCode: userDisplayLanguageTable.languageCode,
-            })
-            .from(userDisplayLanguageTable)
-            .where(eq(userDisplayLanguageTable.userId, userId))
-            .limit(1);
-
-        let displayLanguage: string;
-
-        if (displayLanguageResult.length > 0) {
-            // User has existing display language preference, use it
-            displayLanguage = displayLanguageResult[0].languageCode;
-        } else {
-            // No display language preference exists, save the current display language as default
-            const defaultDisplayLanguage = request.currentDisplayLanguage;
-
-            // Validate the display language using zod
-            const displayLanguageValidation =
-                ZodSupportedDisplayLanguageCodes.safeParse(
-                    defaultDisplayLanguage,
-                );
-            if (!displayLanguageValidation.success) {
-                throw httpErrors.internalServerError(
-                    `Invalid display language: ${defaultDisplayLanguage}`,
-                );
-            }
-
-            // Validate length constraint to match database varchar(35)
-            if (defaultDisplayLanguage.length > 35) {
-                throw httpErrors.internalServerError(
-                    `Language code too long: ${defaultDisplayLanguage} (max 35 characters)`,
-                );
-            }
-
-            // Save the display language preference
-            await tx
-                .insert(userDisplayLanguageTable)
-                .values({
+            await lockPreferences({ tx, userId });
+            spokenLanguages = await readSpokenLanguages({ db: tx, userId });
+            if (spokenLanguages.length === 0) {
+                spokenLanguages = [currentDisplayLanguage];
+                await activateSpokenLanguages({
+                    tx,
                     userId,
-                    languageCode: defaultDisplayLanguage,
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                })
-                .onConflictDoNothing({
-                    target: userDisplayLanguageTable.userId,
+                    languages: spokenLanguages,
                 });
-
-            const insertedOrConcurrentDisplayLanguage = await tx
-                .select({
-                    languageCode: userDisplayLanguageTable.languageCode,
-                })
-                .from(userDisplayLanguageTable)
-                .where(eq(userDisplayLanguageTable.userId, userId))
-                .limit(1);
-
-            displayLanguage =
-                insertedOrConcurrentDisplayLanguage.at(0)?.languageCode ??
-                defaultDisplayLanguage;
-        }
-
-        // Validate all spoken language values from DB using zod
-        const validSpokenLanguageList = spokenLanguages.map((value) => {
-            const validation = ZodSupportedSpokenLanguageCodes.safeParse(value);
-            if (!validation.success) {
-                throw httpErrors.internalServerError(
-                    `Invalid spoken language in database: ${value}`,
-                );
             }
-            return validation.data;
-        });
-
-        // Validate display language from DB using zod
-        const displayLanguageValidation =
-            ZodSupportedDisplayLanguageCodes.safeParse(displayLanguage);
-        if (!displayLanguageValidation.success) {
-            throw httpErrors.internalServerError(
-                `Invalid display language in database: ${displayLanguage}`,
-            );
         }
 
-        return {
-            spokenLanguages: validSpokenLanguageList,
-            displayLanguage: displayLanguageValidation.data,
-        };
-    });
-}
+        const displayRows = await tx
+            .select({ languageCode: userDisplayLanguageTable.languageCode })
+            .from(userDisplayLanguageTable)
+            .where(eq(userDisplayLanguageTable.userId, userId));
+        const display = displayRows.at(0);
+        if (display)
+            return { spokenLanguages, displayLanguage: display.languageCode };
 
-interface UpdateLanguagePreferencesOptions {
-    db: PostgresDatabase;
-    userId: string;
-    preferences: UpdateLanguagePreferencesRequest;
+        const [saved] = await tx
+            .insert(userDisplayLanguageTable)
+            .values({ userId, languageCode: currentDisplayLanguage })
+            .onConflictDoUpdate({
+                target: userDisplayLanguageTable.userId,
+                set: { languageCode: userDisplayLanguageTable.languageCode },
+            })
+            .returning({ languageCode: userDisplayLanguageTable.languageCode });
+        return { spokenLanguages, displayLanguage: saved.languageCode };
+    });
 }
 
 export async function updateLanguagePreferences({
     db,
     userId,
-    preferences,
-}: UpdateLanguagePreferencesOptions): Promise<void> {
-    // Start a transaction to ensure atomicity
-    await db.transaction(async (tx) => {
-        // Update spoken languages if provided
-        if (preferences.spokenLanguages !== undefined) {
-            // Validate all language codes using zod
-            for (const langCode of preferences.spokenLanguages) {
-                const validation =
-                    ZodSupportedSpokenLanguageCodes.safeParse(langCode);
-                if (!validation.success) {
-                    throw httpErrors.internalServerError(
-                        `Invalid spoken language code: ${langCode}`,
-                    );
-                }
-
-                // Validate length constraint to match database varchar(35)
-                if (langCode.length > 35) {
-                    throw httpErrors.internalServerError(
-                        `Language code too long: ${langCode} (max 35 characters)`,
-                    );
-                }
-            }
-
-            // Soft delete existing active spoken languages
+    preferences: { spokenLanguages, displayLanguage },
+}: LanguagePreferencesScope & {
+    preferences: UpdateLanguagePreferencesRequest;
+}): Promise<void> {
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        if (spokenLanguages !== undefined) {
+            await lockPreferences({ tx, userId });
             await tx
                 .update(userSpokenLanguagesTable)
-                .set({
-                    isDeleted: true,
-                    deletedAt: new Date(),
-                })
+                .set({ isDeleted: true, deletedAt: new Date() })
                 .where(
                     and(
                         eq(userSpokenLanguagesTable.userId, userId),
                         eq(userSpokenLanguagesTable.isDeleted, false),
+                        notInArray(
+                            userSpokenLanguagesTable.languageCode,
+                            spokenLanguages,
+                        ),
                     ),
                 );
-
-            // For each new spoken language, check if a soft-deleted record exists
-            for (const languageCode of preferences.spokenLanguages) {
-                // Check if a soft-deleted record exists for this language
-                const existingDeletedRecord = await tx
-                    .select({ id: userSpokenLanguagesTable.id })
-                    .from(userSpokenLanguagesTable)
-                    .where(
-                        and(
-                            eq(userSpokenLanguagesTable.userId, userId),
-                            eq(
-                                userSpokenLanguagesTable.languageCode,
-                                languageCode,
-                            ),
-                            eq(userSpokenLanguagesTable.isDeleted, true),
-                        ),
-                    )
-                    .limit(1);
-
-                if (existingDeletedRecord.length > 0) {
-                    // Reactivate the soft-deleted record
-                    await tx
-                        .update(userSpokenLanguagesTable)
-                        .set({
-                            isDeleted: false,
-                            deletedAt: null,
-                            createdAt: new Date(),
-                        })
-                        .where(
-                            eq(
-                                userSpokenLanguagesTable.id,
-                                existingDeletedRecord[0].id,
-                            ),
-                        );
-                } else {
-                    // Insert new record
-                    await tx.insert(userSpokenLanguagesTable).values({
-                        userId,
-                        languageCode,
-                        createdAt: new Date(),
-                    });
-                }
-            }
+            await activateSpokenLanguages({
+                tx,
+                userId,
+                languages: spokenLanguages,
+            });
         }
-
-        // Update display language if provided
-        if (preferences.displayLanguage !== undefined) {
-            // Validate display language code using zod
-            const validation = ZodSupportedDisplayLanguageCodes.safeParse(
-                preferences.displayLanguage,
-            );
-            if (!validation.success) {
-                throw httpErrors.internalServerError(
-                    `Invalid display language code: ${preferences.displayLanguage}`,
-                );
-            }
-
-            // Validate length constraint to match database varchar(35)
-            if (preferences.displayLanguage.length > 35) {
-                throw httpErrors.internalServerError(
-                    `Language code too long: ${preferences.displayLanguage} (max 35 characters)`,
-                );
-            }
-
-            const now = new Date();
+        if (displayLanguage !== undefined) {
             await tx
                 .insert(userDisplayLanguageTable)
-                .values({
-                    userId,
-                    languageCode: preferences.displayLanguage,
-                    createdAt: now,
-                    updatedAt: now,
-                })
+                .values({ userId, languageCode: displayLanguage })
                 .onConflictDoUpdate({
                     target: userDisplayLanguageTable.userId,
                     set: {
-                        languageCode: preferences.displayLanguage,
-                        updatedAt: now,
+                        languageCode: displayLanguage,
+                        updatedAt: new Date(),
                     },
                 });
         }

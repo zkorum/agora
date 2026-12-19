@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { GenericContainer } from "testcontainers";
 import { expect, vi } from "vitest";
 import { z } from "zod";
-import type { createVoteBuffer } from "../src/service/voteBuffer.js";
+import type { createTestVoteBuffer } from "./testVoteBuffer.js";
 import {
     conversationTable,
     opinionTable,
@@ -113,7 +113,7 @@ export async function assertPostgresVoteFlushRecovery({
     opinionContentId: number;
     conversationId: number;
     authorId: string;
-    createBuffer: typeof createVoteBuffer;
+    createBuffer: typeof createTestVoteBuffer;
 }): Promise<void> {
     const proxy = await createResetProxy({ host, port });
     const writer = postgres({

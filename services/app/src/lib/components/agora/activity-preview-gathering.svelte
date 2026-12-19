@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import type {
-    GatheringAnalysisResponse,
-    GatheringParticipantResponse,
-  } from "#lib/api/gathering-analysis.js";
+  import type { GatheringParticipantResponse } from "#lib/api/gathering-analysis.js";
   import * as m from "#lib/paraglide/messages.js";
 
   import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
+  import type {
+    ActivityPreviewInput,
+    PreviewGatheringCollection,
+  } from "./activity-preview-input.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
-  import type { ParticipationSettings } from "./conversation-settings.js";
   import GatheringParticipation from "./gathering-participation.svelte";
   import type { PreviewSurveyInput } from "./preview-report-input.js";
   import PreviewSurveyReport from "./preview-survey-report.svelte";
@@ -18,19 +18,20 @@
     participation,
     preModerationEnabled,
     format,
-    publicResponses,
-    collectionRestriction,
+    collection,
     closed,
     allowParticipation,
     hasConfiguredSurvey,
     surveyActions,
     surveyReport,
   }: {
-    participation: Extract<ParticipationSettings, { kind: "gathering" }>;
+    participation: Extract<
+      ActivityPreviewInput["activity"],
+      { kind: "gathering" }
+    >["participation"];
     preModerationEnabled: boolean;
     format: AuthoringContent["format"];
-    publicResponses: readonly GatheringAnalysisResponse[] | undefined;
-    collectionRestriction?: "while_closed";
+    collection: PreviewGatheringCollection;
     closed: boolean;
     allowParticipation: (trigger?: HTMLElement | null) => boolean;
     hasConfiguredSurvey: boolean;
@@ -40,6 +41,11 @@
 
   // A new preview participant has no response in a linked source to amend.
   let saved = $state.raw<GatheringParticipantResponse>();
+  const practiceCollection = $derived<PreviewGatheringCollection>(
+    collection.visibility === "everyone" && saved && !preModerationEnabled
+      ? { ...collection, responses: [...collection.responses, saved] }
+      : collection,
+  );
   const parsedFormat = $derived(gatheringResponseFormat.safeParse(format));
 </script>
 
@@ -47,8 +53,7 @@
   <GatheringParticipation
     approvalRequired={preModerationEnabled}
     format={parsedFormat.data}
-    {publicResponses}
-    {collectionRestriction}
+    collection={practiceCollection}
     {saved}
     hasConfiguredSurvey={hasConfiguredSurvey ||
       (surveyReport?.kind === "report" && surveyReport.hasSurvey)}

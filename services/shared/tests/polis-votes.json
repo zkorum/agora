@@ -1,0 +1,15 @@
+[
+    { "row": "123,today,9,3,1", "valid": true },
+    { "row": "123,today,9,0,0", "valid": true },
+    { "row": "+123.0,today,9.00,3,-1.0", "valid": true },
+    { "row": "123,today,9,3,1,0", "important": true, "valid": true },
+    { "row": "123,today,9,3,1,", "important": true, "valid": false },
+    { "row": "123,today,9,3,", "valid": false },
+    { "row": "123,today,9,,1", "valid": false },
+    { "row": "123,today,,3,1", "valid": false },
+    { "row": "123,today,9,3,1e0", "valid": false },
+    { "row": "123,today,9,3,0x1", "valid": false },
+    { "row": "123,today,9,3,2", "valid": false },
+    { "row": "123,today,9,1_000,1", "valid": false },
+    { "row": "123,today,9,9007199254740992,1", "valid": false }
+]

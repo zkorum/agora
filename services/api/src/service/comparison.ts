@@ -1,4 +1,5 @@
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
+import { getComparisonCandidateSetSize } from "@/shared/utils/comparisonPresentation.js";
 import {
     comparisonAnalysisCloseTable,
     conversationAnalysisCloseTable,
@@ -51,8 +52,7 @@ import {
     type RankingMode,
 } from "@/shared/types/zod.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
-import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
-import { log } from "@/app.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import {
     buildRankingItemDisplayContentByContentId,
     type RankingItemDisplaySource,
@@ -70,13 +70,12 @@ import {
 } from "@/shared-backend/db.js";
 import type { RankingPerformance } from "@/utils/rankingPerformance.js";
 import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
-import { syncComparisonAnswers } from "./comparisonHistory.js";
+import { saveComparisonHistory } from "./comparisonHistory.js";
 import {
     applyComparisonChange,
     comparisonCatalog,
 } from "./comparisonBallot.js";
 import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
-import { logApiError } from "@/logging/privacy.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
 import {
     checkConversationParticipation,
@@ -183,6 +182,56 @@ interface SavedComparisonResponse {
     comparisonMethod: RankingMode;
 }
 
+function prepareComparisonSave({
+    request,
+    previous,
+    catalog,
+}: {
+    request: SaveComparisonResponseProps["request"];
+    previous: ComparisonAnswer[];
+    catalog: Awaited<ReturnType<typeof comparisonCatalog>>;
+}) {
+    if (catalog.revision !== request.revision)
+        throw httpErrors.conflict("Comparison ballot changed");
+    if ("operationId" in request) {
+        return {
+            ...applyComparisonChange({
+                items: catalog.items,
+                request,
+                previous,
+            }),
+            operation: {
+                position: request.position,
+                operationId: request.operationId,
+                cancel: request.answer === null,
+            },
+            result: catalog,
+        };
+    }
+
+    // A full history can retain unchanged answers about retired statements.
+    const eligible = new Set(catalog.items);
+    const maxSize = getComparisonCandidateSetSize(request.comparisonMethod);
+    for (const [index, comparison] of request.comparisons.entries()) {
+        const old = previous.at(index);
+        if (
+            old?.best === comparison.best &&
+            old.worst === comparison.worst &&
+            old.set.length === comparison.set.length &&
+            old.set.every((id, position) => comparison.set[position] === id)
+        )
+            continue;
+        if (
+            comparison.set.length > maxSize ||
+            comparison.set.some((id) => !eligible.has(id))
+        )
+            throw httpErrors.conflict(
+                "Comparison statements changed; refresh before voting",
+            );
+    }
+    return { ...request, result: catalog };
+}
+
 export async function saveComparisonResponse({
     db,
     request,
@@ -251,96 +300,28 @@ export async function saveComparisonResponse({
                 )
                     throw httpErrors.conflict("Participant changed");
 
-                // Claim/lock the response before reading its history. Validation and the
-                // normalized diff must see the same predecessor under concurrent saves.
-                const [response] = await tx
-                    .insert(comparisonResponseTable)
-                    .values({
-                        participantId: participation.participantId,
+                const { result: catalog, answerCount } =
+                    await saveComparisonHistory({
+                        tx,
                         conversationId,
-                        ranking: null,
-                        comparisons: [],
-                        isComplete: false,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .onConflictDoUpdate({
-                        target: [
-                            comparisonResponseTable.participantId,
-                            comparisonResponseTable.conversationId,
-                        ],
-                        set: { updatedAt: now },
-                    })
-                    .returning({
-                        id: comparisonResponseTable.id,
-                        comparisons: comparisonResponseTable.comparisons,
+                        participantId: participation.participantId,
+                        now,
+                        prepare: async ({ responseId, previous }) => {
+                            const catalog = await comparisonCatalog({
+                                tx,
+                                conversationSlugId,
+                                conversationId,
+                                userId: participation.participantId,
+                                responseId,
+                                method: comparisonMethod,
+                            });
+                            return prepareComparisonSave({
+                                request,
+                                previous,
+                                catalog,
+                            });
+                        },
                     });
-                const previous = z
-                    .array(zodComparisonAnswer)
-                    .parse(response.comparisons);
-                const catalog = await comparisonCatalog({
-                    tx,
-                    conversationSlugId,
-                    conversationId,
-                    userId: participation.participantId,
-                    responseId: response.id,
-                    method: comparisonMethod,
-                });
-                if (catalog.revision !== request.revision)
-                    throw httpErrors.conflict("Comparison ballot changed");
-                const { comparisons, ranking, isComplete } =
-                    "operationId" in request
-                        ? applyComparisonChange({
-                              items: catalog.items,
-                              request,
-                              previous,
-                          })
-                        : request;
-                const eligible = new Set(catalog.items);
-                for (const [index, comparison] of comparisons.entries()) {
-                    const old = previous.at(index);
-                    const unchanged =
-                        old?.best === comparison.best &&
-                        old.worst === comparison.worst &&
-                        old.set.length === comparison.set.length &&
-                        old.set.every(
-                            (id, position) => comparison.set[position] === id,
-                        );
-                    if (
-                        !unchanged &&
-                        (comparison.set.some((id) => !eligible.has(id)) ||
-                            (comparisonMethod === "pairwise"
-                                ? comparison.set.length !== 2
-                                : comparison.set.length > 4))
-                    )
-                        throw httpErrors.conflict(
-                            "Comparison statements changed; refresh before voting",
-                        );
-                }
-                await tx
-                    .update(comparisonResponseTable)
-                    .set({
-                        ranking,
-                        comparisons,
-                        isComplete,
-                        updatedAt: now,
-                    })
-                    .where(eq(comparisonResponseTable.id, response.id));
-
-                await syncComparisonAnswers({
-                    operation:
-                        "operationId" in request
-                            ? {
-                                  position: request.position,
-                                  operationId: request.operationId,
-                                  cancel: request.answer === null,
-                              }
-                            : undefined,
-                    tx,
-                    responseId: response.id,
-                    comparisons,
-                    now,
-                });
 
                 const fetchUncertainty = () =>
                     computeGlobalUncertainty({
@@ -358,7 +339,7 @@ export async function saveComparisonResponse({
                     success: true,
                     ...routed,
                     revision: await catalog.readRevision(),
-                    answerCount: comparisons.length,
+                    answerCount,
                     conversationId,
                     comparisonMethod,
                 };
@@ -370,24 +351,12 @@ export async function saveComparisonResponse({
             : await performance.measure({ phase: "transaction", run: save });
     if (!result.success) return result;
 
-    // Mark conversation as dirty for the scoring worker to pick up.
-    // Member = "convId:slugId" (slugId for worker logging without extra DB query).
-    // Score = comparison count (proxy for Solidago runtime).
-    if (valkey !== undefined) {
-        const member = `${String(result.conversationId)}:${conversationSlugId}`;
-        try {
-            await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-                [member]: result.answerCount,
-            });
-        } catch (error) {
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
-            });
-        }
-    }
+    await scheduleRankingStatsRefresh({
+        valkey,
+        conversationId: result.conversationId,
+        conversationSlugId,
+        weight: result.answerCount,
+    });
 
     return result;
 }
@@ -1123,19 +1092,12 @@ export async function getComparisonResults({
                     ),
                 ),
             );
-        const member = `${String(conversationId)}:${conversationSlugId}`;
-        try {
-            if (participation.count > 0) {
-                await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-                    [member]: participation.count,
-                });
-            }
-        } catch (error) {
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
+        if (participation.count > 0) {
+            await scheduleRankingStatsRefresh({
+                valkey,
+                conversationId,
+                conversationSlugId,
+                weight: participation.count,
             });
         }
     }

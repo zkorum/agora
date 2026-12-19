@@ -633,7 +633,7 @@
   "authoring_back_to_methods": "投票方法の一覧に戻る",
   "participant_gather_amend": "自分の回答を修正",
   "participant_gather_private": "ほかの参加者の回答を閲覧できるのはファシリテーターだけです。",
-  "gathering_response_visibility_waiting": "回答の募集を締め切ると、ほかの人の回答を閲覧できます。",
+  "gathering_response_visibility_waiting": "回答の募集が締め切られると、ほかの人の回答を閲覧できます。",
   "gathering_response_visibility_question": "リンクを知っている人が、ほかの人の回答を閲覧できるのはいつですか？",
   "gathering_visibility_from_start": "募集開始時から",
   "gathering_visibility_while_closed": "募集を締め切っている間だけ",

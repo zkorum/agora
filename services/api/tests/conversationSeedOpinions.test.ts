@@ -79,7 +79,7 @@ import {
     loadComparisonSession,
     saveComparisonResponse,
 } from "../src/service/comparison.js";
-import { syncComparisonAnswers } from "../src/service/comparisonHistory.js";
+import { saveComparisonHistory } from "../src/service/comparisonHistory.js";
 import { buildComparisonAppearanceCountQuery } from "../src/service/comparisonQueries.js";
 import { castVoteForOpinionSlugId } from "../src/service/voting.js";
 
@@ -1578,19 +1578,18 @@ describe("conversation seed statements", () => {
                 .for("share");
             locked.resolve();
             await release.promise;
-            const [result] = await tx
-                .insert(comparisonResponseTable)
-                .values({
-                    participantId: STRANGER,
-                    conversationId: fixture.conversation.id,
-                    comparisons: [comparison(fixture)],
-                })
-                .returning({ id: comparisonResponseTable.id });
-            await syncComparisonAnswers({
+            await saveComparisonHistory({
                 tx,
-                responseId: result.id,
+                participantId: STRANGER,
+                conversationId: fixture.conversation.id,
                 now: new Date(),
-                comparisons: [comparison(fixture)],
+                prepare: () =>
+                    Promise.resolve({
+                        comparisons: [comparison(fixture)],
+                        ranking: null,
+                        isComplete: false,
+                        result: undefined,
+                    }),
             });
         });
         await locked.promise;

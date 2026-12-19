@@ -334,11 +334,9 @@ def _fetch_survey_eligible_participants_batch(
             )
         )
 
-    # Missing keys mean no gate. An empty set means a survey exists but nobody
-    # qualified. Activity responses must pass both scopes when both are present.
     candidate_filters: list[ColumnElement[bool]] = []
     for cid in questions_by_conversation_id:
-        users = eligible.get(cid, candidate_participant_ids_by_conv[cid])
+        users = eligible[cid]
         eligible[cid] = set()
         if users:
             user_ids = literal(list(users), type_=ARRAY(Uuid()))
@@ -575,11 +573,7 @@ def fetch_comparisons_batch(
 
         for row in raw_rows:
             cid = row.conversation_id
-            eligible_participant_ids = eligible_participant_ids_by_conv.get(cid)
-            if (
-                eligible_participant_ids is not None
-                and row.participant_id not in eligible_participant_ids
-            ):
+            if row.participant_id not in eligible_participant_ids_by_conv[cid]:
                 continue
             rid = row.comparison_response_id
             if cid not in user_idx_maps:

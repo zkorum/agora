@@ -17,6 +17,8 @@ import {
     LEGACY_MAX_LENGTH_CONVERSATION_BODY_HTML_OUTPUT,
     MAX_LENGTH_USER_REPORT_EXPLANATION,
     countUtf8Bytes,
+    exportFailureReasons,
+    importFailureReasons,
     richTextSizeValidationFailureReasons,
     richTextValidationFailureReasons,
 } from "../shared.js";
@@ -299,21 +301,8 @@ export const zodExportStatus = z.enum([
     "cancelled",
     "expired",
 ]);
-// Export failure reasons - keep in sync with schema.ts exportFailureReasonEnum
-export const zodExportFailureReason = z.enum([
-    "processing_error", // Export generation or upload failed
-    "timeout", // Export timed out during processing
-    "server_restart", // Server restarted while processing (stuck exports)
-    "snapshot_deleted",
-    "snapshot_incomplete",
-]);
-// Import failure reasons - keep in sync with schema.ts importFailureReasonEnum
-export const zodImportFailureReason = z.enum([
-    "processing_error", // Generic error during import processing
-    "timeout", // Import timed out during processing
-    "server_restart", // Server restarted while processing (stuck imports)
-    "invalid_data_format", // Invalid data format in queue
-]);
+export const zodExportFailureReason = z.enum(exportFailureReasons);
+export const zodImportFailureReason = z.enum(importFailureReasons);
 export { zodHttpsUrl } from "./zod-url.js";
 export const zodExportBundleInfo = z
     .object({
@@ -1920,15 +1909,24 @@ const zodNullCredentials = z.object({
     rarimo: z.null(),
 });
 
+type RegistrationStatus =
+    | { isRegistered: false; isLoggedIn: false }
+    | { isRegistered: true; isLoggedIn: boolean };
+
 export const zodKnownDeviceLoginStatus = z
     .object({
         isKnown: z.literal(true),
         isRegistered: z.boolean(),
         isLoggedIn: z.boolean(),
-        userId: z.string(), // User ID for tracking identity changes (account merges)
+        userId: z.string(),
         credentials: zodCredentials,
     })
-    .strict();
+    .strict()
+    .refine(
+        (status): status is typeof status & RegistrationStatus =>
+            status.isRegistered || !status.isLoggedIn,
+        "Only registered devices can have an active login",
+    );
 
 const zodIsKnownFalseLoginStatus = z.object({
     isKnown: z.literal(false),
@@ -1942,10 +1940,7 @@ export const zodGetDeviceStatusResponse = z.discriminatedUnion("isKnown", [
     zodKnownDeviceLoginStatus,
 ]);
 
-export const zodDeviceLoginStatus = z.discriminatedUnion("isKnown", [
-    zodIsKnownFalseLoginStatus,
-    zodKnownDeviceLoginStatus, // Include userId so frontend can watch for user identity changes
-]);
+export const zodDeviceLoginStatus = zodGetDeviceStatusResponse;
 
 export const zodLanguagePreferences = z
     .object({

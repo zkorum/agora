@@ -4,6 +4,7 @@ import {
     mapGitHubStateToLifecycle,
     buildExternalId,
     parseWebhookPayload,
+    issueUpdate,
     convertMarkdownToHtml,
     createGitHubClient,
 } from "./github.js";
@@ -270,12 +271,31 @@ describe("parseWebhookPayload", () => {
         };
 
         const result = parseWebhookPayload({ rawPayload: raw });
-        expect(result.action).toBe("labeled");
+        if (result?.action !== "labeled")
+            throw new Error("Expected label change");
         expect(result.issue.number).toBe(99);
         expect(result.issue.title).toBe("Test feature");
         expect(result.issue.labels).toHaveLength(1);
-        expect(result.label?.name).toBe("roadmap");
+        expect(result.label.name).toBe("roadmap");
         expect(result.repository.full_name).toBe("owner/repo");
+        expect(issueUpdate({ payload: result, targetLabel: "roadmap" })).toBe(
+            "upsert",
+        );
+        expect(issueUpdate({ payload: result, targetLabel: "other" })).toBe(
+            "ignore",
+        );
+        expect(
+            issueUpdate({
+                payload: { ...result, action: "unlabeled" },
+                targetLabel: "roadmap",
+            }),
+        ).toBe("deactivate");
+        expect(() =>
+            parseWebhookPayload({ rawPayload: { ...raw, label: undefined } }),
+        ).toThrow();
+        expect(
+            parseWebhookPayload({ rawPayload: { action: "pinned" } }),
+        ).toBeUndefined();
     });
 
     it("parses a closed payload with not_planned reason", () => {
@@ -296,7 +316,10 @@ describe("parseWebhookPayload", () => {
         };
 
         const result = parseWebhookPayload({ rawPayload: raw });
-        expect(result.action).toBe("closed");
+        if (result?.action !== "closed") throw new Error("Expected closure");
+        expect(issueUpdate({ payload: result, targetLabel: "roadmap" })).toBe(
+            "upsert",
+        );
         expect(result.issue.state).toBe("closed");
         expect(result.issue.state_reason).toBe("not_planned");
     });
@@ -317,9 +340,12 @@ describe("parseWebhookPayload", () => {
         };
 
         const result = parseWebhookPayload({ rawPayload: raw });
+        if (!result) throw new Error("Expected issue");
         expect(result.issue.state_reason).toBeNull();
         expect(result.issue.milestone).toBeNull();
-        expect(result.label).toBeUndefined();
+        expect(issueUpdate({ payload: result, targetLabel: "roadmap" })).toBe(
+            "ignore",
+        );
     });
 
     it("throws on invalid payload", () => {

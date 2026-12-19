@@ -47,10 +47,10 @@ import { editOpinion } from "../src/service/opinionEdit.js";
 import { deleteOpinionBySlugId } from "../src/service/comment.js";
 import { requireOpinionManagement } from "../src/service/organizationAuthorization.js";
 import {
-    createVoteBuffer,
     CLEANUP_VOTES_SCRIPT,
     type VoteBuffer,
 } from "../src/service/voteBuffer.js";
+import { createTestVoteBuffer as createVoteBuffer } from "./testVoteBuffer.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
 import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";

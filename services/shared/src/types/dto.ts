@@ -191,6 +191,17 @@ function hasDisjointDraftSettings({
     );
 }
 
+type CsvFileResult =
+    | { isValid: true; error?: undefined }
+    | { isValid: false; error: string };
+
+const csvFileResult = z
+    .object({ isValid: z.boolean(), error: z.string().optional() })
+    .refine(
+        (result): result is CsvFileResult =>
+            result.isValid === (result.error === undefined),
+    );
+
 const zodConversationEditPermissions = z
     .object({
         canEditNormalSettings: z.boolean(),
@@ -2866,24 +2877,9 @@ export class Dto {
     );
     static validateCsvResponse = z
         .object({
-            summaryFile: z
-                .object({
-                    isValid: z.boolean(),
-                    error: z.string().optional(),
-                })
-                .optional(),
-            commentsFile: z
-                .object({
-                    isValid: z.boolean(),
-                    error: z.string().optional(),
-                })
-                .optional(),
-            votesFile: z
-                .object({
-                    isValid: z.boolean(),
-                    error: z.string().optional(),
-                })
-                .optional(),
+            summaryFile: csvFileResult.optional(),
+            commentsFile: csvFileResult.optional(),
+            votesFile: csvFileResult.optional(),
         })
         .strict();
     static getConversationRequest = z
@@ -6426,32 +6422,12 @@ export class Dto {
             entitlementId: z.number().int().positive(),
         })
         .strict();
-    // this generates enum with openapigenerator without the verified state...
-    // static verifyUserStatusAndAuthenticate200 = z.discriminatedUnion(
-    //     "rarimoStatus",
-    //     [
-    //         z
-    //             .object({
-    //                 rarimoStatus: z.literal("verified"),
-    //                 nullifier: z.string(),
-    //             })
-    //             .strict(),
-    //         z
-    //             .object({
-    //                 rarimoStatus: zodRarimoStatusAttributes.exclude([
-    //                     "verified",
-    //                 ]),
-    //             })
-    //             .strict(),
-    //     ],
-    // );
     static verifyUserStatusAndAuthenticate200 = z.union([
         z.strictObject({
             success: z.literal(false),
             reason: z.literal("guest_review"),
             attemptId: z.uuid(),
         }),
-        // Success case: verified - includes userId and accountMerged
         z
             .object({
                 success: z.literal(true),
@@ -6460,7 +6436,6 @@ export class Dto {
                 userId: z.string(), // User ID (for tracking account merges in frontend)
             })
             .strict(),
-        // Success case: not verified - no userId or accountMerged needed
         z
             .object({
                 success: z.literal(true),
@@ -6495,6 +6470,8 @@ export class Dto {
             spokenLanguages: z
                 .array(ZodSupportedSpokenLanguageCodes)
                 .min(1)
+                .overwrite((codes) => [...new Set(codes)])
+                .brand<"DistinctSpokenLanguages">()
                 .optional(),
             displayLanguage: ZodSupportedDisplayLanguageCodes.optional(),
         })

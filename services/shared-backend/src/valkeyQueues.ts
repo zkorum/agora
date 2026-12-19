@@ -9,14 +9,14 @@ export const VALKEY_QUEUE_KEYS = {
     /**
      * Vote buffer index - sorted set for ordering votes by timestamp
      * Used by: voteBuffer.ts
-     * Pattern: Member = userId:opinionId, Score = timestamp
+     * Members use getBufferedVoteKey; score is the timestamp.
      */
     VOTE_BUFFER_INDEX: "queue:votes:index",
 
     /**
      * Vote buffer data - hash storing full vote JSON data
      * Used by: voteBuffer.ts
-     * Pattern: Field = userId:opinionId, Value = JSON vote data
+     * Fields match the vote buffer index members.
      */
     VOTE_BUFFER_DATA: "queue:votes:data",
 
@@ -36,8 +36,8 @@ export const VALKEY_QUEUE_KEYS = {
 
     /**
      * Scoring dirty set: conversations needing Solidago rescoring.
-     * Used by: comparison.ts (API writes ZADD), scoring-worker (ZPOPMIN to process)
-     * Pattern: SET of conversationId strings. SADD deduplicates, SPOP is atomic.
+     * comparisonQueue.ts writes with ZADD; scoring-worker consumes with ZPOPMIN.
+     * Sorted set of conversationId:slugId members, lightest work first.
      */
     SCORING_DIRTY_SOLIDAGO: "scoring:dirty:solidago",
 
@@ -64,9 +64,5 @@ export const VALKEY_QUEUE_KEYS = {
     UCAN_USED_PREFIX: "ucan:used:",
 } as const;
 
-/**
- * Type-safe queue key access
- * Usage: const key = VALKEY_QUEUE_KEYS.VOTE_BUFFER
- */
 export type ValkeyQueueKey =
     (typeof VALKEY_QUEUE_KEYS)[keyof typeof VALKEY_QUEUE_KEYS];

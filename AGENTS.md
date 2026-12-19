@@ -113,7 +113,7 @@ verify relevant changes to the Vue app.
 
 - Follow [Conventional Commits](https://www.conventionalcommits.org/). Aim for under 50 characters in the subject, with a hard limit of 72. Use a lowercase imperative description and omit the final period.
 - Explain the changes, motivation, important implementation details, and relevant issue or PR references in the body. Always include `Deploy: <service1>, <service2>, ...` or `Deploy: none` as applicable. Keep references to AI assistants and tools out of commit messages.
-- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, and debug code. Remove redundant or stale comments and unnecessary commented-out code. Use comments to explain why a choice was made. Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
+- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, and debug code. Remove redundant or stale comments and unnecessary commented-out code. Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
 
 ## Database and generated code
 
@@ -187,6 +187,27 @@ recoverable if a queue message is lost. Do not use pg-boss.
 ## Code quality
 
 Explain any intentional exception to this guidance.
+
+### Inline comments and design
+
+Before adding a comment to explain how a block works, step back. Does the
+code mix responsibilities, hide a rule, or make the reader track too much
+state? Refactor at the level where the complexity originates. That may mean
+naming a decision, simplifying branches, moving responsibilities between
+modules, or redesigning a contract across its callers. Avoid narrating the
+steps or adding abstractions just to eliminate a comment.
+
+If the comment says a case is impossible or a caller must check something,
+ask whether the design can make invalid states unrepresentable. **Parse, don't
+validate:** at the boundary where a fact becomes known, return a value whose
+type preserves it and require that type downstream. For example, a successful
+result should carry its required data instead of pairing a boolean with an
+optional field. Recheck facts that can change, such as current permissions.
+
+Keep concise explanations of what the code alone cannot convey, such as why
+an operation must happen first, an external constraint, or the reasoning
+behind a non-obvious algorithm. Preserve useful API documentation and required
+tooling directives.
 
 ### TypeScript
 

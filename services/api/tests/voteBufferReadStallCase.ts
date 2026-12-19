@@ -4,7 +4,7 @@ import { Decoder, GlideClient } from "@valkey/valkey-glide";
 import { GenericContainer } from "testcontainers";
 import { expect, vi } from "vitest";
 import { z } from "zod";
-import type { createVoteBuffer } from "../src/service/voteBuffer.js";
+import type { createTestVoteBuffer } from "./testVoteBuffer.js";
 import {
     conversationTable,
     opinionTable,
@@ -19,7 +19,7 @@ interface VoteReadCaseParams {
     opinionContentId: number;
     conversationId: number;
     authorId: string;
-    createBuffer: typeof createVoteBuffer;
+    createBuffer: typeof createTestVoteBuffer;
 }
 
 export async function assertVoteReadSerialization({

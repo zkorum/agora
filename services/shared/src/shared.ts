@@ -29,6 +29,20 @@ export const MIN_CONVERSATION_LANGUAGE_DETECTION_CHARS = 2;
 // Includes queueing and data ingestion; analysis runs after publication.
 export const MAX_CONVERSATION_IMPORT_DURATION_MS = 3600000;
 
+export const exportFailureReasons = [
+    "processing_error",
+    "timeout",
+    "server_restart",
+    "snapshot_deleted",
+    "snapshot_incomplete",
+] as const;
+export const importFailureReasons = [
+    "processing_error",
+    "timeout",
+    "server_restart",
+    "invalid_data_format",
+] as const;
+
 export function toUnionUndefined<T>(
     value: T | null | undefined,
 ): T | undefined {

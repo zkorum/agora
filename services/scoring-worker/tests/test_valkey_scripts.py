@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scoring_worker.valkey_client import DirtyConversation, mark_dirty, queue_depth, zpopmin_batch
+from scoring_worker.valkey_client import (
+    DIRTY_KEY,
+    DirtyConversation,
+    mark_dirty,
+    queue_depth,
+    zpopmin_batch,
+)
 
 if TYPE_CHECKING:
     import valkey as valkey_lib
@@ -34,3 +40,19 @@ def test_popping_a_bounded_batch_leaves_heavier_work_queued(vk: valkey_lib.Valke
     assert queue_depth(vk) == 1
     assert [item.slug_id for item in zpopmin_batch(vk, count=2)] == ["heavier"]
     assert zpopmin_batch(vk, count=2) == []
+
+
+def test_malformed_wakeup_does_not_discard_other_popped_work(vk: valkey_lib.Valkey) -> None:
+    for weight, member in enumerate(("1:first", "bad", "2:bad:slug", "3", "2147483648:overflow")):
+        mark_dirty(vk, member=member, weight=weight)
+
+    vk.zadd(DIRTY_KEY, {b"4:\xff": 5})
+    *batch, retry = zpopmin_batch(vk, count=6)
+    assert batch == [
+        DirtyConversation(1, "first", 0, "1:first"),
+        DirtyConversation(2, "unknown", 2, "2:bad:slug"),
+        DirtyConversation(3, "unknown", 3, "3"),
+    ]
+    assert (retry.conversation_id, retry.slug_id) == (4, "unknown")
+    mark_dirty(vk, member=retry.member, weight=retry.weight)
+    assert vk.zscore(DIRTY_KEY, b"4:\xff") == 5

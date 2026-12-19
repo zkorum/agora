@@ -50,7 +50,7 @@ class ProjectSurvey(BaseModel):
 def project_survey_eligible_users(
     session: Session, *, candidates: dict[int, set[UUID]]
 ) -> dict[int, set[UUID]]:
-    """Return a set only for activities with a current project survey."""
+    """Resolve project eligibility for every requested activity."""
     revision = ProjectSurveyRevision
     # Resolve removal (a null definition) before interpreting the latest revision.
     latest = (
@@ -71,10 +71,13 @@ def project_survey_eligible_users(
     )
     questions: dict[int, dict[UUID, ProjectQuestion]] = {}
     project_by_activity: dict[int, int] = {}
+    eligible: dict[int, set[UUID]] = {}
     answer = ProjectSurveyAnswer
     filters: list[ColumnElement[bool]] = []
     for project_id, activities, definition in projects:
         if definition is None:
+            for cid in activities:
+                eligible[cid] = candidates[cid]
             continue
         survey = ProjectSurvey.model_validate(definition)
         questions[project_id] = {q.id: q for q in survey.questions}
@@ -105,7 +108,8 @@ def project_survey_eligible_users(
             question = questions[pid].get(question_id)
             if question and question.accepts(version=version, choices=choices):
                 completed[pid, user_id] += 1
-    return {
-        cid: {user for user in candidates[cid] if completed[pid, user] == len(questions[pid])}
-        for cid, pid in project_by_activity.items()
-    }
+    for cid, pid in project_by_activity.items():
+        eligible[cid] = {
+            user for user in candidates[cid] if completed[pid, user] == len(questions[pid])
+        }
+    return eligible

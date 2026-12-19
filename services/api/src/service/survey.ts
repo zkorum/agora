@@ -3,7 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 import { lockGatheringIdentity } from "./gatheringAccess.js";
 import { matchLegacySurveyGroups } from "./legacySurveyGroups.js";
 import { readCapturedProjectSurveyWording } from "./projectSurveyTranslation.js";
-import { wakeRankingStatsRefreshes } from "./comparisonQueue.js";
+import {
+    enqueueRankingRefreshes,
+    wakeRankingStatsRefreshes,
+} from "./comparisonQueue.js";
 import { httpErrors } from "@fastify/sensible";
 import type { z } from "zod";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
@@ -90,7 +93,6 @@ import {
     type SurveyGateStatus as InternalSurveyGateStatus,
 } from "@/shared-backend/surveyAnalysis.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
-import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
 import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
 import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import {
@@ -294,10 +296,11 @@ async function markRankingConversationDirty({
         return;
     }
 
-    const member = `${String(conversationId)}:${conversationSlugId}`;
     try {
-        await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-            [member]: 0,
+        await enqueueRankingRefreshes({
+            valkey,
+            targets: [{ conversationId, conversationSlugId }],
+            weight: 0,
         });
     } catch (error: unknown) {
         logApiError({

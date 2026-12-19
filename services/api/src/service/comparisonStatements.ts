@@ -15,12 +15,9 @@ import {
     prepareParticipantStatement,
     withParticipantStatementAdmission,
 } from "./participantStatementAdmission.js";
-import {
-    createRankingItem,
-    markRankingScoringDirty,
-    nativeRankingItemContent,
-} from "./rankingItem.js";
+import { createRankingItem, nativeRankingItemContent } from "./rankingItem.js";
 import { lockRankingScoringConfig } from "./comparison.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import { queueComparisonItemsUpdatedEvent } from "./realtimeEventOutbox.js";
 
 export async function createComparisonStatement({
@@ -86,7 +83,7 @@ export async function createComparisonStatement({
             }),
     });
     if (!result.success) return result;
-    markRankingScoringDirty({
+    void scheduleRankingStatsRefresh({
         valkey,
         conversationId: result.value.conversationId,
         conversationSlugId: request.conversationSlugId,

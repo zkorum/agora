@@ -928,11 +928,7 @@
       settings: {
         title,
         description,
-        participation: {
-          ...participation,
-          responseVisibility:
-            restriction === "everyone" ? "everyone" : "facilitators",
-        },
+        participation,
         settings: preview.settings,
       },
       project: practiceProject({
@@ -940,12 +936,15 @@
         authentication: result.project.participationMode,
       }),
       content: { ...content, format: format.data, responses: validatedSeeds },
-      publicSourceResponses:
-        source?.kind === "public" ? source.responses : undefined,
+      draftCollection:
+        restriction === "everyone"
+          ? {
+              visibility: "everyone",
+              responses: source?.kind === "public" ? source.responses : [],
+            }
+          : { visibility: restriction },
       preModerationEnabled:
         preview.approval ?? result.project.preModerationEnabled,
-      collectionRestriction:
-        restriction === "while_closed" ? "while_closed" : undefined,
       linkedSource: undefined,
       manualStatementCount: undefined,
       closed: false,

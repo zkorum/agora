@@ -47,6 +47,7 @@ import {
 import { httpErrors } from "@fastify/sensible";
 import {
     getBufferedVoteKey,
+    voteBufferScope,
     parseBufferedVote,
     type BufferedVote,
     type VoteBufferInput,
@@ -216,6 +217,33 @@ export interface VoteBuffer {
     }) => Promise<boolean>;
     flush: () => Promise<void>;
     shutdown: () => Promise<void>;
+}
+
+export async function readVoteBufferScope({
+    db,
+    vote,
+}: {
+    db: PostgresJsDatabase;
+    vote: Pick<VoteBufferInput, "userId" | "conversationId" | "opinionId">;
+}) {
+    const rows = await getPrimaryDatabase(db)
+        .select({
+            epoch: conversationTable.voteBufferEpoch,
+            isClosed: conversationTable.isClosed,
+            sequence: voteTable.bufferSequence,
+            previousEpoch: voteTable.bufferEpoch,
+        })
+        .from(conversationTable)
+        .leftJoin(
+            voteTable,
+            and(
+                eq(voteTable.opinionId, vote.opinionId),
+                eq(voteTable.authorId, vote.userId),
+            ),
+        )
+        .where(eq(conversationTable.id, vote.conversationId));
+    const current = rows.at(0);
+    return current && !current.isClosed ? voteBufferScope(current) : undefined;
 }
 
 interface CreateVoteBufferParams {
@@ -388,35 +416,10 @@ export function createVoteBuffer({
         }
 
         const valkey = getValkey();
-        const { scope: validatedScope, ...action } = vote;
-        let voteBufferEpoch = validatedScope?.epoch;
-        let minimumSequence = validatedScope?.minimumSequence ?? 0;
-        // Normal voting supplies these from its existing source-validation read.
-        // Internal statement/seed callers resolve the scope here instead.
-        if (voteBufferEpoch === undefined) {
-            const rows = await getPrimaryDatabase(db)
-                .select({
-                    epoch: conversationTable.voteBufferEpoch,
-                    isClosed: conversationTable.isClosed,
-                    sequence: voteTable.bufferSequence,
-                    previousEpoch: voteTable.bufferEpoch,
-                })
-                .from(conversationTable)
-                .leftJoin(
-                    voteTable,
-                    and(
-                        eq(voteTable.opinionId, vote.opinionId),
-                        eq(voteTable.authorId, vote.userId),
-                    ),
-                )
-                .where(eq(conversationTable.id, vote.conversationId));
-            const scope = rows.at(0);
-            if (scope === undefined || scope.isClosed)
-                return "conversation_closed";
-            voteBufferEpoch = scope.epoch;
-            minimumSequence =
-                scope.previousEpoch === scope.epoch ? (scope.sequence ?? 0) : 0;
-        }
+        const {
+            scope: { epoch: voteBufferEpoch, minimumSequence },
+            ...action
+        } = vote;
         if (valkey !== undefined && addVoteScript !== undefined) {
             const score = vote.timestamp.getTime();
             const data = JSON.stringify({ ...action, voteBufferEpoch });

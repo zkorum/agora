@@ -810,7 +810,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
             backendDid: BACKEND_DID,
         });
 
-        if (opinionResult.success && opinionResult.opinionSlugId) {
+        if (opinionResult.success) {
             initialCreatedOpinionSlug = opinionResult.opinionSlugId;
             opinionsCreated.add(1);
             opinionSuccessRate.add(1);
@@ -830,7 +830,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
         } else {
             opinionsFailed.add(1);
             opinionSuccessRate.add(0);
-            const reason = opinionResult.reason ?? "Unknown error";
+            const reason = opinionResult.reason;
             console.error(
                 `[${userId}] OPINION CREATION FAILED - Reason: ${reason} - Response time: ${String(opinionResult.responseTime)}ms`,
             );
@@ -1030,7 +1030,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
                 userId?: string;
             },
         ) => {
-            if (opinionResult.success && opinionResult.opinionSlugId) {
+            if (opinionResult.success) {
                 opinionsCreated.add(1);
                 opinionSuccessRate.add(1);
                 console.log(
@@ -1049,7 +1049,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
             } else {
                 opinionsFailed.add(1);
                 opinionSuccessRate.add(0);
-                const reason = opinionResult.reason ?? "Unknown error";
+                const reason = opinionResult.reason;
                 console.error(
                     `[${userId}] OPINION CREATION FAILED - Reason: ${reason} - Response time: ${String(opinionResult.responseTime)}ms`,
                 );

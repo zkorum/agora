@@ -2218,73 +2218,93 @@ describe("E2E: full fetch flow", () => {
         expect(quotes.length).toBeGreaterThan(0);
     });
 
-    it("resume skips already-explored quote threads", async () => {
-        // Pre-write data with quotes — quote_1 already has thread,
-        // quote_2 is below threshold (3 < 23) so should not be explored
-        const existingData = {
-            originalTweet: {
-                id: TWEET_ID,
-                text: "Test tweet",
-                authorId: AUTHOR_ID,
-                authorUsername: AUTHOR_USERNAME,
-                createdAt: "2024-01-01T00:00:00.000Z",
-                likeCount: 100,
-                replyCount: 25,
-                retweetCount: 10,
-                quoteCount: 5,
-            },
-            replies: [makeReply({ id: "r1" })],
-            quotes: [
-                {
-                    id: "quote_1",
-                    text: "Quote 1",
-                    authorId: "quoter_1",
-                    authorUsername: "quoter1",
-                    createdAt: "2024-06-16T11:00:00.000Z",
-                    likeCount: 500,
-                    replyCount: 1,
-                    retweetCount: 0,
-                    quoteCount: 0,
-                    quotedTweetId: TWEET_ID,
-                    thread: { replies: [], quotes: [] },
+    it.each([false, true])(
+        "resume skips explored threads and honors saved priority: %s",
+        async (priority) => {
+            const existingData = {
+                _scout: priority
+                    ? {
+                          topic: "Example",
+                          camps: [],
+                          faultLines: [],
+                          qualityScore: 5,
+                          estimatedBotPrevalence: 0,
+                          priorityAuthors: [],
+                          priorityReplyIds: [],
+                          priorityQuoteTweetIds: ["quote_2"],
+                          suggestedBudget: 5,
+                          suggestedAutoPct: 10,
+                      }
+                    : undefined,
+                originalTweet: {
+                    id: TWEET_ID,
+                    text: "Test tweet",
+                    authorId: AUTHOR_ID,
+                    authorUsername: AUTHOR_USERNAME,
+                    createdAt: "2024-01-01T00:00:00.000Z",
+                    likeCount: 100,
+                    replyCount: 25,
+                    retweetCount: 10,
+                    quoteCount: 5,
                 },
-                {
-                    id: "quote_2",
-                    text: "Quote 2",
-                    authorId: "quoter_2",
-                    authorUsername: "quoter2",
-                    createdAt: "2024-06-16T12:00:00.000Z",
-                    likeCount: 3,
-                    replyCount: 2,
-                    retweetCount: 0,
-                    quoteCount: 0,
-                    quotedTweetId: TWEET_ID,
-                },
-            ],
-            fetchedAt: "2024-01-01T00:00:00.000Z",
-            tweetUrl: `https://x.com/${AUTHOR_USERNAME}/status/${TWEET_ID}`,
-        };
-        saveProgress({ data: existingData, tweetId: TWEET_ID });
+                replies: [makeReply({ id: "r1" })],
+                quotes: [
+                    {
+                        id: "quote_1",
+                        text: "Quote 1",
+                        authorId: "quoter_1",
+                        authorUsername: "quoter1",
+                        createdAt: "2024-06-16T11:00:00.000Z",
+                        likeCount: 500,
+                        replyCount: 1,
+                        retweetCount: 0,
+                        quoteCount: 0,
+                        quotedTweetId: TWEET_ID,
+                        thread: { replies: [], quotes: [] },
+                    },
+                    {
+                        id: "quote_2",
+                        text: "Quote 2",
+                        authorId: "quoter_2",
+                        authorUsername: "quoter2",
+                        createdAt: "2024-06-16T12:00:00.000Z",
+                        likeCount: 3,
+                        replyCount: 2,
+                        retweetCount: 0,
+                        quoteCount: 0,
+                        quotedTweetId: TWEET_ID,
+                    },
+                ],
+                fetchedAt: "2024-01-01T00:00:00.000Z",
+                tweetUrl: `https://x.com/${AUTHOR_USERNAME}/status/${TWEET_ID}`,
+            };
+            saveProgress({ data: existingData, tweetId: TWEET_ID });
 
-        const originalArgv = process.argv;
-        process.argv = [
-            "node",
-            "fetch.ts",
-            "--resume",
-            "--include-quotes",
-            `https://x.com/${AUTHOR_USERNAME}/status/${TWEET_ID}`,
-        ];
+            const originalArgv = process.argv;
+            process.argv = [
+                "node",
+                "fetch.ts",
+                "--resume",
+                "--include-quotes",
+                `https://x.com/${AUTHOR_USERNAME}/status/${TWEET_ID}`,
+            ];
 
-        try {
-            await main();
-        } finally {
-            process.argv = originalArgv;
-        }
+            try {
+                await main();
+            } finally {
+                process.argv = originalArgv;
+            }
 
-        // No new API calls — quote_1 already explored, quote_2 below threshold
-        expect(searchCallCount).toBe(0);
-        expect(quotesCallCount).toBe(0);
-    });
+            const quotes = loadExisting(TWEET_ID)?.quotes;
+            expect(quotes?.[0]?.thread).toEqual({ replies: [], quotes: [] });
+            if (priority) {
+                expect(quotes?.[1]?.thread).toBeDefined();
+            } else {
+                expect(searchCallCount).toBe(0);
+                expect(quotesCallCount).toBe(0);
+            }
+        },
+    );
 
     it("saves quotes incrementally during exploration", async () => {
         // Run a fetch that includes quotes. After completion, verify the

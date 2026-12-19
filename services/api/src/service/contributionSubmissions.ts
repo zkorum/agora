@@ -51,10 +51,8 @@ import { requiresContributionApproval } from "./preModerationPolicy.js";
 import { postNewOpinion } from "./comment.js";
 import { useCommonPost } from "./common.js";
 import { publishComparisonStatement } from "./comparisonStatements.js";
-import {
-    markRankingScoringDirty,
-    nativeRankingItemContent,
-} from "./rankingItem.js";
+import { nativeRankingItemContent } from "./rankingItem.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import { resolveContentLanguageMetadata } from "./contentLanguageMetadata.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
 import {
@@ -62,7 +60,7 @@ import {
     saveGatheringVersion,
 } from "./gatheringPersistence.js";
 import {
-    publishOpinionRevision,
+    publishReviewedOpinionRevision,
     reviewedOpinionTarget,
 } from "./opinionEdit.js";
 import { queuePublicGatheringResponseChange } from "./gathering.js";
@@ -905,22 +903,16 @@ export async function approveContributionSubmission({
                         )
                 ).at(0);
                 if (!base) throw httpErrors.conflict();
-                const target = await reviewedOpinionTarget({
-                    db: tx,
+                const updated = await publishReviewedOpinionRevision({
+                    tx,
                     userId: authorId,
                     conversationId,
                     sourceVersion: base.sourceVersion,
                     voteBuffer,
-                });
-                if (!target || target.content === pending.content)
-                    throw httpErrors.conflict("Statement changed");
-                const updated = await publishOpinionRevision({
-                    tx,
-                    opinion: target,
-                    userId: authorId,
                     content: normalized.content,
                     language: sourceLanguageMetadata,
                 });
+                if (!updated) throw httpErrors.conflict("Statement changed");
                 await tx
                     .update(opinionSubmissionTable)
                     .set({ ...approved, publishedContentId: updated.id })
@@ -991,14 +983,13 @@ export async function approveContributionSubmission({
                     publishedContentId: item.contentSource.contentId,
                 })
                 .where(eq(prioritizationItemSubmissionTable.id, id));
-            effects.push(() => {
-                markRankingScoringDirty({
+            effects.push(() =>
+                scheduleRankingStatsRefresh({
                     valkey,
                     conversationId,
                     conversationSlugId,
-                });
-                return Promise.resolve();
-            });
+                }),
+            );
         }
     });
     for (const effect of effects) await effect();

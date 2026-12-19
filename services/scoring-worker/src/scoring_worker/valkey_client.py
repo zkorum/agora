@@ -7,15 +7,19 @@ ZADD deduplicates by member and always updates the score.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from valkey import Valkey
+from valkey import Valkey, from_url
 
-# Valkey key name (must match valkeyQueues.ts SCORING_DIRTY_SOLIDAGO)
+log = logging.getLogger(__name__)
 DIRTY_KEY = "scoring:dirty:solidago"
+
+
+def create_queue_client(url: str) -> Valkey:
+    # A decode failure would lose the entire popped batch. Preserve invalid bytes for retries.
+    return from_url(url, decode_responses=True, encoding_errors="surrogateescape")
 
 
 def mark_dirty(vk: Valkey, *, member: str, weight: int) -> None:
@@ -33,7 +37,23 @@ class DirtyConversation:
     conversation_id: int
     slug_id: str
     weight: int
-    member: str  # original member string for re-adding on failure
+    member: str
+
+
+def _parse_wakeup(member: str, score: float) -> DirtyConversation | None:
+    raw_id, _, slug = member.partition(":")
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", raw_id):
+        return None
+    conversation_id = int(raw_id)
+    if conversation_id > 2_147_483_647 or not score.is_integer() or score < 0:
+        return None
+    # Retrying needs the exact member. Only the slug may reach diagnostics.
+    return DirtyConversation(
+        conversation_id=conversation_id,
+        slug_id=slug if re.fullmatch(r"[a-zA-Z0-9_-]{1,22}", slug) else "unknown",
+        weight=int(score),
+        member=member,
+    )
 
 
 def zpopmin_batch(vk: Valkey, *, count: int) -> list[DirtyConversation]:
@@ -45,26 +65,13 @@ def zpopmin_batch(vk: Valkey, *, count: int) -> list[DirtyConversation]:
     Member format: "convId:slugId" (set by API's ZADD).
     """
     results = vk.zpopmin(DIRTY_KEY, count)
-    if not results:
-        return []
     batch: list[DirtyConversation] = []
-    for member_str, score in results:
-        parts = str(member_str).split(":", 1)
-        conv_id = int(parts[0])
-        # This value reaches batch logs and optional performance markers.
-        slug_id = (
-            parts[1]
-            if len(parts) > 1 and re.fullmatch(r"[a-zA-Z0-9_-]{1,22}", parts[1])
-            else "unknown"
-        )
-        batch.append(
-            DirtyConversation(
-                conversation_id=conv_id,
-                slug_id=slug_id,
-                weight=int(score),
-                member=str(member_str),
-            )
-        )
+    for member, score in results:
+        item = _parse_wakeup(member, score)
+        if item is not None:
+            batch.append(item)
+    if rejected := len(results) - len(batch):
+        log.warning("Skipped %d malformed scoring wakeups", rejected)
     return batch
 
 

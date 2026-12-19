@@ -30,6 +30,29 @@ const settings: ConversationEditorSettings = {
   },
 };
 
+const gathering = {
+  settings,
+  project,
+  content: {
+    format: [],
+    statements: [],
+    responses: [
+      {
+        id: "seed",
+        answers: [{ fieldId: "prompt", value: "Seed answer" }],
+      },
+    ],
+  },
+  linkedSource: {
+    id: "source",
+    responseVisibility: "everyone",
+    conversationType: "gathering",
+  },
+  manualStatementCount: undefined,
+  closed: false,
+  dir: "ltr",
+} satisfies Parameters<typeof activityPreviewInput>[0];
+
 test.each([
   { id: "source", responseVisibility: "facilitators", visible: false },
   { id: "different-source", responseVisibility: "everyone", visible: false },
@@ -39,38 +62,66 @@ test.each([
   "projects response data only for its public source ($id, $responseVisibility)",
   ({ id, responseVisibility, visible }) => {
     const input = activityPreviewInput({
-      settings,
-      content: {
-        format: [],
-        statements: [],
+      ...gathering,
+      draftCollection: {
+        visibility: "everyone",
         responses: [
           {
-            id: "seed",
-            answers: [{ fieldId: "prompt", value: "Seed answer" }],
+            isSeed: false,
+            responseSlugId: "accepted",
+            savedAt: "2026-12-11T00:00:00Z",
+            answers: [{ fieldId: "prompt", value: "Public source copy" }],
           },
         ],
       },
-      project,
-      publicSourceResponses: [
-        {
-          isSeed: false,
-          responseSlugId: "accepted",
-          savedAt: "2026-12-11T00:00:00Z",
-          answers: [{ fieldId: "prompt", value: "Public source copy" }],
-        },
-      ],
-      closed: false,
-      dir: "ltr",
-      manualStatementCount: undefined,
-      linkedSource: { id, responseVisibility, conversationType: "gathering" },
+      linkedSource: { ...gathering.linkedSource, id, responseVisibility },
     });
     // Assert what is actually handed to the iframe, including any nested editor data.
     const snapshot = JSON.stringify(input);
     expect(snapshot).not.toContain("Rejected wording");
+    expect(input.activity.collection?.visibility).toBe(
+      visible ? "everyone" : "facilitators_only",
+    );
     expect(snapshot.includes("Seed answer")).toBe(visible);
     expect(snapshot.includes("Public source copy")).toBe(visible);
   },
 );
+
+test.each([
+  {
+    source: "draft",
+    draftCollection: { visibility: "while_closed" },
+    publishedAnalysis: undefined,
+  },
+  {
+    source: "published",
+    draftCollection: undefined,
+    publishedAnalysis: { kind: "restricted", reason: "while_closed" },
+  },
+] as const)(
+  "$source Gathering withholds staged answers until close without reporting them as private",
+  ({ draftCollection, publishedAnalysis }) => {
+    const input = activityPreviewInput({
+      ...gathering,
+      draftCollection,
+      publishedAnalysis,
+    });
+    expect(input.activity.collection).toEqual({ visibility: "while_closed" });
+    expect(JSON.stringify(input)).not.toContain("Seed answer");
+  },
+);
+
+test("an empty public Gathering is still visible", () => {
+  const input = activityPreviewInput({
+    ...gathering,
+    content: { ...gathering.content, responses: [] },
+    draftCollection: { visibility: "everyone", responses: [] },
+  });
+  expect(input.activity.collection).toEqual({
+    visibility: "everyone",
+    responses: [],
+  });
+});
 
 test("voting previews receive report choices, not the editor's source pins", () => {
   const conversationId = crypto.randomUUID();

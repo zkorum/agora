@@ -6,57 +6,55 @@ import {
     type ParserRow,
 } from "fast-csv";
 import { z } from "zod";
+import { MAX_LENGTH_CONVERSATION_TITLE } from "@/shared/shared.js";
+
+// CSV integers may have a zero fractional part. JavaScript's Number also
+// accepts blanks, hex and exponents that the import worker rejects.
+const csvInteger = z
+    .string()
+    .regex(/^[+-]?\d+(?:\.0+)?$/u, "Expected a decimal integer")
+    .pipe(z.coerce.number<string>().int());
+const csvCount = csvInteger.pipe(z.number().nonnegative());
+const csvVote = csvInteger.pipe(z.literal([-1, 0, 1]));
 
 export const PolisSummaryCsvSchema = z
     .object({
-        topic: z.string().min(1).max(140),
-        url: z.url().optional().or(z.literal("")),
-        views: z.coerce.number().int().min(0).optional(),
-        voters: z.coerce.number().int().min(0),
-        "voters-in-conv": z.coerce.number().int().min(0),
-        commenters: z.coerce.number().int().min(0),
-        comments: z.coerce.number().int().min(0),
-        groups: z.coerce.number().int().min(0),
+        topic: z.string().min(1).max(MAX_LENGTH_CONVERSATION_TITLE),
+        url: z.httpUrl().max(2083).optional().or(z.literal("")),
+        views: csvCount.optional(),
+        voters: csvCount,
+        "voters-in-conv": csvCount,
+        commenters: csvCount,
+        comments: csvCount,
+        groups: csvCount,
         "conversation-description": z.string().optional().or(z.literal("")),
     })
     .strict();
 
-// Unlike Number(), the worker's integer parser rejects blank cells, hex and exponents.
-const commentInteger = z
-    .string()
-    .regex(/^[+-]?\d+(?:\.0+)?$/u, "Expected a decimal integer")
-    .pipe(z.coerce.number<string>().int());
-const commentCount = commentInteger.pipe(z.number().nonnegative());
-
 const commentCsvSchema = z.strictObject({
-    timestamp: commentInteger,
+    timestamp: csvInteger,
     datetime: z.string(),
-    "comment-id": commentInteger,
+    "comment-id": csvInteger,
     // A retained seed statement may have no author. Zero is a real ID.
-    "author-id": z.union([z.literal(""), commentInteger]),
+    "author-id": z.union([z.literal(""), csvInteger]),
     "author-name": z.string().optional(),
-    agrees: commentCount,
-    disagrees: commentCount,
-    passes: commentCount.optional(),
-    votes: commentCount.optional(),
-    moderated: commentInteger.pipe(z.number().min(-1).max(1)),
-    importance: commentCount.optional(),
+    agrees: csvCount,
+    disagrees: csvCount,
+    passes: csvCount.optional(),
+    votes: csvCount.optional(),
+    moderated: csvVote,
+    importance: csvCount.optional(),
     "comment-body": z.string(),
 });
 
 export const PolisVoteCsvSchema = z
     .object({
-        timestamp: z.coerce.number().int(),
+        timestamp: csvInteger,
         datetime: z.string(),
-        "comment-id": z.coerce.number().int(),
-        "voter-id": z.coerce.number().int(),
-        vote: z.coerce
-            .number()
-            .int()
-            .refine((val) => val === -1 || val === 0 || val === 1, {
-                message: "vote must be -1, 0, or 1",
-            }),
-        important: z.coerce.number().int().min(0).max(1).optional(),
+        "comment-id": csvInteger,
+        "voter-id": csvInteger,
+        vote: csvVote,
+        important: csvInteger.pipe(z.literal([0, 1])).optional(),
     })
     .strict();
 

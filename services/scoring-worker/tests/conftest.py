@@ -10,12 +10,17 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Generator
+from typing import TYPE_CHECKING
 
 import pytest
-import valkey as valkey_lib
 from testcontainers.core.config import testcontainers_config
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
+
+from scoring_worker.valkey_client import create_queue_client
+
+if TYPE_CHECKING:
+    import valkey as valkey_lib
 
 
 def _configure_docker_host() -> None:
@@ -70,13 +75,9 @@ def valkey_url(valkey_container: DockerContainer) -> str:
 
 
 @pytest.fixture()
-def vk(
-    valkey_container: DockerContainer,
-) -> Generator[valkey_lib.Valkey]:
+def vk(valkey_url: str) -> Generator[valkey_lib.Valkey]:
     """Per-test Valkey client with clean state."""
-    host = valkey_container.get_container_host_ip()
-    port = int(valkey_container.get_exposed_port(6379))
-    client = valkey_lib.Valkey(host=host, port=port, decode_responses=True)
+    client = create_queue_client(valkey_url)
     client.flushall()
     yield client
     client.flushall()

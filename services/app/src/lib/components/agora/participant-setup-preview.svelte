@@ -126,8 +126,7 @@
         {preModerationEnabled}
         participation={activity.participation}
         format={activity.format}
-        publicResponses={activity.publicResponses}
-        collectionRestriction={activity.collectionRestriction}
+        collection={activity.collection}
         surveyReport={activity.surveyReport}
         {closed}
         {allowParticipation}

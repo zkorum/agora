@@ -16,9 +16,16 @@ import { log } from "@/app.js";
 import type { ImportRequest } from "./importQueueContract.js";
 import { zodImportRequest } from "./importQueueContract.js";
 import type { ValkeyRef } from "./valkeyRef.js";
+import type { ImportCsvFiles } from "./csvImport.js";
+
+export type ImportSource =
+    | { type: "csv"; files: ImportCsvFiles }
+    | { type: "url"; polisUrl: string };
+
+type AdmittedImport = ImportRequest & ImportSource;
 
 export interface ImportBuffer {
-    addImport: (request: ImportRequest) => Promise<void>;
+    addImport: (request: AdmittedImport) => Promise<void>;
     flush: () => Promise<void>;
     shutdown: () => Promise<void>;
 }
@@ -33,7 +40,7 @@ export function createImportBuffer({
     const getValkey = (): Valkey | undefined => valkeyRef.current;
     let isShuttingDown = false;
 
-    async function addImport(request: ImportRequest): Promise<void> {
+    async function addImport(request: AdmittedImport): Promise<void> {
         if (isShuttingDown) {
             throw new Error("[ImportQueue] Cannot add imports during shutdown");
         }

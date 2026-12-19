@@ -1,7 +1,14 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
-import { comparisonAnswerTable } from "@/shared-backend/schema.js";
-import type { ComparisonAnswer } from "@/shared/types/zod.js";
+import {
+    comparisonAnswerTable,
+    comparisonResponseTable,
+} from "@/shared-backend/schema.js";
+import {
+    zodComparisonAnswer,
+    type ComparisonAnswer,
+    type ComparisonSessionState,
+} from "@/shared/types/zod.js";
 
 type StoredComparison = typeof comparisonAnswerTable.$inferSelect;
 // Keep bulk restores/edits below the driver's 65,534-parameter limit.
@@ -40,9 +47,76 @@ function diffComparisonAnswers({
     };
 }
 
-// The caller must hold the participant's comparison_response row lock throughout
-// this transaction, so concurrent saves cannot diff against the same old history.
-export async function syncComparisonAnswers({
+interface ComparisonOperation {
+    position: number;
+    operationId: string;
+    cancel: boolean;
+}
+
+export async function saveComparisonHistory<T>({
+    tx,
+    conversationId,
+    participantId,
+    now,
+    prepare,
+}: {
+    tx: PostgresTransaction;
+    conversationId: number;
+    participantId: string;
+    now: Date;
+    prepare: (current: {
+        responseId: number;
+        previous: ComparisonAnswer[];
+    }) => Promise<
+        ComparisonSessionState & {
+            operation?: ComparisonOperation;
+            result: T;
+        }
+    >;
+}) {
+    // Claim first: concurrent saves must validate and diff against the same predecessor.
+    const [response] = await tx
+        .insert(comparisonResponseTable)
+        .values({
+            participantId,
+            conversationId,
+            ranking: null,
+            comparisons: [],
+            isComplete: false,
+            createdAt: now,
+            updatedAt: now,
+        })
+        .onConflictDoUpdate({
+            target: [
+                comparisonResponseTable.participantId,
+                comparisonResponseTable.conversationId,
+            ],
+            set: { updatedAt: now },
+        })
+        .returning({
+            id: comparisonResponseTable.id,
+            comparisons: comparisonResponseTable.comparisons,
+        });
+    const { comparisons, ranking, isComplete, operation, result } =
+        await prepare({
+            responseId: response.id,
+            previous: zodComparisonAnswer.array().parse(response.comparisons),
+        });
+    await tx
+        .update(comparisonResponseTable)
+        .set({ ranking, comparisons, isComplete, updatedAt: now })
+        .where(eq(comparisonResponseTable.id, response.id));
+    await syncComparisonAnswers({
+        tx,
+        responseId: response.id,
+        comparisons,
+        now,
+        operation,
+    });
+    return { result, answerCount: comparisons.length };
+}
+
+async function syncComparisonAnswers({
     tx,
     responseId,
     comparisons,
@@ -53,7 +127,7 @@ export async function syncComparisonAnswers({
     responseId: number;
     comparisons: ComparisonAnswer[];
     now: Date;
-    operation?: { position: number; operationId: string; cancel: boolean };
+    operation?: ComparisonOperation;
 }): Promise<void> {
     const stored = await tx
         .select({

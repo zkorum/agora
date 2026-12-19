@@ -1382,7 +1382,7 @@ for (const scenario of [
       await expect(previewButton).toBeDisabled();
       releaseLinkedReview.resolve(undefined);
     }
-    if (scenario.endpoint === "gathering") {
+    async function stageGatheringVisibility(label: string) {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
       });
@@ -1394,7 +1394,7 @@ for (const scenario of [
         .click();
       await page
         .getByRole("option", {
-          name: messages.conversation_settings_facilitators,
+          name: label,
           exact: true,
         })
         .click();
@@ -1402,6 +1402,11 @@ for (const scenario of [
         .getByRole("button", { name: messages.authoring_done, exact: true })
         .click();
       await expect(gear).toBeFocused();
+    }
+    if (scenario.endpoint === "gathering") {
+      await stageGatheringVisibility(
+        messages.conversation_settings_facilitators,
+      );
     } else if (scenario.endpoint === "qv") {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
@@ -1516,6 +1521,11 @@ for (const scenario of [
         break;
       }
       case "Gathering":
+        await expect(
+          practice.getByText(messages.participant_gather_private, {
+            exact: true,
+          }),
+        ).toBeVisible();
         await practice
           .getByRole("textbox", { name: "Where is shade needed?" })
           .fill("A practice response for the library.");
@@ -1621,10 +1631,25 @@ for (const scenario of [
         messages.pre_moderation_on_hint,
       );
     } else if (scenario.method === "Gathering") {
+      await stageGatheringVisibility(
+        messages.gathering_visibility_while_closed,
+      );
       await previewButton.click();
       await expect(
         practice.getByRole("textbox", { name: "Where is shade needed?" }),
       ).toHaveValue("");
+      const waiting = practice.getByText(
+        messages.gathering_response_visibility_waiting,
+        { exact: true },
+      );
+      await expect(waiting).toBeVisible();
+      await practice
+        .getByRole("tab", {
+          name: messages.draft_preview_analysis,
+          exact: true,
+        })
+        .click();
+      await expect(waiting).toBeVisible();
     }
     expect(unexpectedOperations).toEqual([]);
   });

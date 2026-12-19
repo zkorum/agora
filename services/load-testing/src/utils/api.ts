@@ -33,12 +33,9 @@ export interface CreateOpinionParams {
     backendDid: string;
 }
 
-export interface CreateOpinionResponse {
-    success: boolean;
-    opinionSlugId?: string;
-    reason?: string;
-    responseTime: number;
-}
+export type CreateOpinionResponse =
+    | { success: true; opinionSlugId: string; responseTime: number }
+    | { success: false; reason: string; responseTime: number };
 
 export interface VoteParams {
     commentSlugId: string;
@@ -546,11 +543,14 @@ export async function createOpinion(
         const responseTime = Date.now() - startTime;
 
         if (response.status === 200 || response.status === 201) {
-            const responseData = JSON.parse(response.body as string) as {
-                success: boolean;
-                opinionSlugId?: string;
-                reason?: string;
-            };
+            const parsed = Dto.createOpinionResponse.safeParse(response.json());
+            if (!parsed.success)
+                return {
+                    success: false,
+                    reason: "Invalid opinion response",
+                    responseTime,
+                };
+            const responseData = parsed.data;
             if (responseData.success) {
                 return {
                     success: true,

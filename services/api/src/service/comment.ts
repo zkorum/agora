@@ -108,7 +108,7 @@ import {
     withParticipantStatementAdmission,
 } from "./participantStatementAdmission.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
-import type { VoteBuffer } from "./voteBuffer.js";
+import { readVoteBufferScope, type VoteBuffer } from "./voteBuffer.js";
 import { queueOpinionRedactedEvent } from "./realtimeEventOutbox.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
@@ -4015,17 +4015,22 @@ export async function postNewOpinion(
     const publishEffects = async () => {
         if (!isSeed) {
             try {
-                await voteBuffer.add({
-                    vote: {
-                        userId: participationContext.participantId,
-                        contributionRevision,
-                        opinionId,
-                        opinionContentId,
-                        conversationId: participationContext.conversationId,
-                        vote: "agree",
-                        timestamp: now,
-                    },
+                const authorVote = {
+                    userId: participationContext.participantId,
+                    contributionRevision,
+                    opinionId,
+                    opinionContentId,
+                    conversationId: participationContext.conversationId,
+                    timestamp: now,
+                };
+                const scope = await readVoteBufferScope({
+                    db,
+                    vote: authorVote,
                 });
+                if (scope)
+                    await voteBuffer.add({
+                        vote: { ...authorVote, scope, vote: "agree" },
+                    });
             } catch (error) {
                 // Statement creation has committed. An optional automatic agreement
                 // must not turn success into an error that prompts duplicate creation.

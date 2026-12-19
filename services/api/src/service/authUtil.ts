@@ -205,22 +205,7 @@ interface GetDeviceStatusParams {
     now: Date;
 }
 
-/**
- * Get device authentication status
- *
- * AUTHENTICATION TAXONOMY:
- * - Unknown device: No record in database (isKnown: false)
- * - Guest (soft login): Device exists, user has NO strong credentials
- *   - Can be "logged in" with sessionExpiry, but isLoggedIn returns false for guests
- * - Registered (hard verification): User has phone, Rarimo, or email credentials (isRegistered: true)
- *   - Only registered users can be "logged in" (isLoggedIn: true)
- *
- * CREDENTIAL HIERARCHY:
- * - Strong credentials (phone/Rarimo/email): Checked by this function, grant isRegistered: true
- *
- * DELETED USER HANDLING:
- * - Deleted or retired keys cannot authenticate or create another guest.
- */
+// Retired keys cannot authenticate or create another guest.
 export async function getDeviceStatus(
     params: GetDeviceStatusParams,
 ): Promise<DeviceLoginStatusInternal> {
@@ -312,7 +297,6 @@ async function readDeviceStatus({
 
     const sessionExpiry = device.sessionExpiry;
     const isLoggedIn = sessionExpiry.getTime() > now.getTime();
-    // isRegistered: true if user has phone, Rarimo, or email (strong credentials)
     const isRegistered =
         device.phoneTableId !== null ||
         device.zkPassportTableId !== null ||
@@ -341,15 +325,15 @@ async function readDeviceStatus({
                 : null,
     };
 
-    // Device is known (not deleted)
-    return {
+    const identity = {
         isKnown: true,
-        isLoggedIn: isRegistered && isLoggedIn,
-        isRegistered: isRegistered,
         userId: device.userId,
         credentials,
         sessionExpiry,
-    };
+    } as const;
+    return isRegistered
+        ? { ...identity, isRegistered: true, isLoggedIn }
+        : { ...identity, isRegistered: false, isLoggedIn: false };
 }
 
 export async function readActiveSession({
@@ -394,13 +378,8 @@ export function getReaderLoginStatus(
 export function projectKnownDeviceLoginStatus(
     status: DeviceStatusKnownWithSession,
 ) {
-    return {
-        isKnown: true as const,
-        userId: status.userId,
-        isRegistered: status.isRegistered,
-        isLoggedIn: status.isLoggedIn,
-        credentials: status.credentials,
-    };
+    const { sessionExpiry: _expiry, ...identity } = status;
+    return identity;
 }
 
 interface HasStrongVerificationParams {

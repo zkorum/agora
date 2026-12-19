@@ -31,32 +31,54 @@ export async function boundedBallotRequest<T>({
   }
 }
 
-/** Capture the receipt before calling this. Only the read can be retried,
- * including on a later explicit Check again (omit write). */
-export async function confirmWrite({
+export async function sendWrite({
   write,
+  signal,
+}: {
+  write: () => Promise<unknown>;
+  signal: AbortSignal;
+}): Promise<"acknowledged" | "uncertain"> {
+  throwIfAborted(signal);
+  try {
+    await write();
+    return "acknowledged";
+  } catch (error) {
+    if (signal.aborted || !isUncertainWrite(error)) throw error;
+    return "uncertain";
+  }
+}
+
+interface OutcomeRead<T> {
+  read: () => Promise<T>;
+  signal: AbortSignal;
+  onReadError: (error: unknown) => void;
+}
+
+export async function recheckWrite<T>({
   read,
   signal,
   onReadError,
-}: {
-  write?: () => Promise<unknown>;
-  read: () => Promise<boolean>;
-  signal: AbortSignal;
-  onReadError: (error: unknown) => void;
-}): Promise<boolean> {
+}: OutcomeRead<T>): Promise<T | undefined> {
   throwIfAborted(signal);
-  if (write) {
-    try {
-      await write();
-      return true;
-    } catch (error) {
-      if (signal.aborted || !isUncertainWrite(error)) throw error;
-    }
-  }
   try {
     return await readUncachedOutcome({ signal, read });
   } catch (error) {
     if (!signal.aborted) onReadError(error);
-    return false;
+    return undefined;
   }
+}
+
+/** For submissions where acknowledgment alone is sufficient. */
+export async function confirmWrite({
+  write,
+  ...outcome
+}: OutcomeRead<boolean> & {
+  write?: () => Promise<unknown>;
+}): Promise<boolean> {
+  if (
+    write &&
+    (await sendWrite({ write, signal: outcome.signal })) === "acknowledged"
+  )
+    return true;
+  return (await recheckWrite(outcome)) ?? false;
 }

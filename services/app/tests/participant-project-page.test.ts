@@ -2794,6 +2794,60 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     return writes;
   }
 
+  test(`${comparisonMethod} checks the same receipt after a lost reply without repeating the vote`, async ({
+    page,
+    projectApi,
+  }) => {
+    const initial = { ...comparisonBallot([]), next: earlier.set };
+    await prepareOpenComparisons({ page, projectApi, initial });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    const first = page.getByRole("radio", {
+      name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
+    });
+    await expect(first).toBeEnabled();
+    const writes: string[] = [];
+    const checks: string[] = [];
+    const receipt = z.object({ operationId: z.uuid() });
+    let confirmed = false;
+    await page.route("**/participant/comparisons/change", (route) => {
+      writes.push(receipt.parse(route.request().postDataJSON()).operationId);
+      return route.abort();
+    });
+    await page.route("**/participant/comparisons/read", (route) => {
+      const { operationId } = receipt
+        .partial()
+        .parse(route.request().postDataJSON());
+      if (operationId) {
+        checks.push(operationId);
+        if (!confirmed) return route.fulfill({ status: 503 });
+      }
+      if (!confirmed) return route.fulfill({ json: initial });
+      return route.fulfill({
+        json: {
+          ...comparisonBallot([earlier]),
+          revision: "d".repeat(64),
+          operationConfirmed: operationId === writes[0],
+          next: later.set,
+        },
+      });
+    });
+    await first.click();
+    if (comparisonMethod === "bws")
+      await page.getByRole("radio", { name: /Least: Buses/ }).click();
+    const retry = page.getByRole("button", {
+      name: en.org_check_again,
+      exact: true,
+    });
+    await retry.click();
+    await expect(retry).toBeEnabled();
+    confirmed = true;
+    await retry.click();
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(checks.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(checks)).toEqual(new Set(writes));
+  });
+
   test(`${comparisonMethod} keeps a choice removed during vote confirmation disabled until Next`, async ({
     page,
     projectApi,

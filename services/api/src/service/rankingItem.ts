@@ -23,7 +23,7 @@ import type {
 import type { RankingItemLifecycleStatus } from "@/shared/types/zod.js";
 import { log } from "@/app.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
-import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import {
     contentLanguageMetadataUpdateValues,
     type ContentLanguageMetadata,
@@ -68,27 +68,6 @@ export function rankingItemVersionValues(input: NormalizedRankingItemContent) {
         bodyPlainText: input.bodyPlainText,
         ...contentLanguageMetadataUpdateValues(input.sourceLanguageMetadata),
     };
-}
-
-export function markRankingScoringDirty({
-    valkey,
-    conversationId,
-    conversationSlugId,
-}: {
-    valkey: Valkey | undefined;
-    conversationId: number;
-    conversationSlugId: string;
-}): void {
-    if (valkey === undefined) return;
-    const member = `${String(conversationId)}:${conversationSlugId}`;
-    valkey
-        .zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, { [member]: 0 })
-        .catch((error: unknown) => {
-            log.error(
-                error,
-                `[RankingItem] Failed to ZADD scoring:dirty:solidago for ${member}`,
-            );
-        });
 }
 
 interface CreateRankingItemProps {
@@ -415,5 +394,9 @@ export async function updateRankingItemLifecycle({
         );
     }
 
-    markRankingScoringDirty({ valkey, conversationId, conversationSlugId });
+    void scheduleRankingStatsRefresh({
+        valkey,
+        conversationId,
+        conversationSlugId,
+    });
 }

@@ -1,6 +1,28 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from import_worker.csv_import import build_import_from_csv
+
+CASES = Path(__file__).parents[2] / "shared/tests/polis-votes.json"
+
+
+@pytest.mark.parametrize("case", json.loads(CASES.read_text()))
+def test_vote_admission_matches_api(case: dict[str, str | bool]) -> None:
+    suffix = ",important" if case.get("important") else ""
+    files = {
+        "summaryFile": "topic,Topic\nvoters,1\nvoters-in-conv,1\n"
+        "commenters,1\ncomments,1\ngroups,0",
+        "commentsFile": "timestamp,datetime,comment-id,author-id,agrees,disagrees,moderated,"
+        "comment-body\n1,today,9,0,1,0,0,'=text",
+        "votesFile": f"timestamp,datetime,comment-id,voter-id,vote{suffix}\n{case['row']}\n",
+    }
+    if case["valid"]:
+        assert len(build_import_from_csv(files).votes_data) == 1
+    else:
+        with pytest.raises(ValueError, match="Votes CSV validation failed at row 2"):
+            build_import_from_csv(files)
 
 
 @pytest.mark.parametrize(
@@ -15,7 +37,7 @@ from import_worker.csv_import import build_import_from_csv
         (
             "agrees,disagrees,passes,votes,moderated,comment_text\n"
             "1,2024-01-01,10,0,1,0,2,3,0,'=Hello\n"
-            "2,2024-01-02,11,,0,0,0,0,0,'Second\n",
+            '2,2024-01-02,11,"  ",0,0,0,0,0,\'Second\n',
             "'=Hello",
             2,
         ),

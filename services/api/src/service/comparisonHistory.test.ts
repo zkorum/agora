@@ -31,7 +31,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import type { ComparisonAnswer } from "@/shared/types/zod.js";
-import { syncComparisonAnswers } from "./comparisonHistory.js";
+import { saveComparisonHistory } from "./comparisonHistory.js";
 import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
 import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
 import {
@@ -211,16 +211,26 @@ describe("incremental comparison history with revision triggers", () => {
         comparisons: ComparisonAnswer[];
     }) {
         await db.transaction(async (tx) => {
-            // Lock the response before diffing normalized answers.
-            await tx
-                .update(comparisonResponseTable)
-                .set({ comparisons })
+            const [response] = await tx
+                .select({
+                    conversationId: comparisonResponseTable.conversationId,
+                    participantId: comparisonResponseTable.participantId,
+                })
+                .from(comparisonResponseTable)
                 .where(eq(comparisonResponseTable.id, resultId));
-            await syncComparisonAnswers({
+            if (!response.participantId) throw new Error("Missing participant");
+            await saveComparisonHistory({
                 tx,
-                responseId: resultId,
-                comparisons,
+                conversationId: response.conversationId,
+                participantId: response.participantId,
                 now: new Date(),
+                prepare: () =>
+                    Promise.resolve({
+                        comparisons,
+                        ranking: null,
+                        isComplete: false,
+                        result: undefined,
+                    }),
             });
         });
     }
