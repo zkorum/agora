@@ -5182,6 +5182,44 @@ export interface ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf1Select
     'responseSlugId': string;
     'sourceVersion': string;
 }
+/**
+ * @type ApiV1ConversationDraftLinkedMappingCataloguePost200Response
+ */
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200Response = ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf | ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1;
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf {
+    'kind': ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum;
+    'opinions': Array<ApiV1ConversationDraftLinkedContributionsPost200ResponseOneOf1OpinionsInner>;
+}
+
+export const ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum = {
+    Unranked: 'unranked',
+} as const;
+
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum = typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum[keyof typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum];
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1 {
+    'kind': ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum;
+    'opinions': Array<ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1OpinionsInner>;
+    'outcomes': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomes;
+}
+
+export const ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum = {
+    Ranked: 'ranked',
+} as const;
+
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum = typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum];
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1OpinionsInner {
+    'opinionSlugId': string;
+    'sourceVersion': string;
+    'content': string;
+    'voteCount': number | null;
+}
+export interface ApiV1ConversationDraftLinkedMappingCataloguePostRequest {
+    'projectSlugId': string;
+    'sourceConversationSlugId': string;
+}
 export interface ApiV1ConversationDraftLinkedRetryMappingGenerationPost200Response {
     'id': string;
     'status': ApiV1ConversationDraftLinkedRetryMappingGenerationPost200ResponseStatusEnum;
@@ -24420,6 +24458,45 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationDraftLinkedMappingCataloguePost: async (apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationDraftLinkedMappingCataloguePostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationDraftLinkedMappingCataloguePost', 'apiV1ConversationDraftLinkedMappingCataloguePostRequest', apiV1ConversationDraftLinkedMappingCataloguePostRequest)
+            const localVarPath = `/api/v1/conversation/draft/linked/mapping-catalogue`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationDraftLinkedMappingCataloguePostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -35321,6 +35398,19 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationDraftLinkedMappingCataloguePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationDraftLinkedMappingCataloguePost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -39227,6 +39317,16 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationDraftLinkedMappingCataloguePost200Response> {
+            return localVarFp.apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -42422,6 +42522,17 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationDraftLinkedCreatePost(apiV1ConversationDraftLinkedCreatePostRequest: ApiV1ConversationDraftLinkedCreatePostRequest, xTurnstileToken?: string, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationDraftLinkedCreatePost(apiV1ConversationDraftLinkedCreatePostRequest, xTurnstileToken, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List copyable Mapping statements and their current rankings
+     * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -23,7 +23,10 @@ import {
 import { readGatheringFormat } from "./gatheringAccess.js";
 import { eligibleGatheringResponseVersions } from "./gatheringEligibility.js";
 import { readGatheringAnswersByContentId } from "./gatheringPersistence.js";
-import { readLinkedMappingOpinions } from "./linkedMappingOpinions.js";
+import {
+    readLinkedMappingCatalogue,
+    readLinkedMappingOpinions,
+} from "./linkedMappingOpinions.js";
 import { resolveManagementProject } from "./managementLinks.js";
 import { readProjectOrderMembers } from "./projectConversationOrder.js";
 import { readManagedProjectPresentation } from "./projectPage.js";
@@ -202,6 +205,63 @@ export async function readGatheringSourcePage({
     };
 }
 
+async function requireWorkshopSource({
+    tx,
+    userId,
+    request,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    request: z.infer<typeof Dto.linkedSourceRequest>;
+}) {
+    const sources = await tx
+        .select({
+            id: conversation.id,
+            type: conversation.conversationType,
+            configId: conversation.gatheringConfigId,
+        })
+        .from(projectTable)
+        .innerJoin(conversation, eq(conversation.projectId, projectTable.id))
+        .where(
+            and(
+                eq(projectTable.slugId, request.projectSlugId),
+                eq(conversation.slugId, request.sourceConversationSlugId),
+                publishedSource,
+                inArray(conversation.conversationType, ["gathering", "polis"]),
+                canAccessProject({
+                    db: tx,
+                    userId,
+                    roles: draftSourceManagementRoles,
+                }),
+            ),
+        );
+    const source = sources.at(0);
+    if (!source) throw httpErrors.notFound();
+    return source;
+}
+
+export async function readWorkshopMappingCatalogue({
+    db,
+    userId,
+    request,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    request: z.infer<typeof Dto.linkedSourceRequest>;
+}) {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const source = await requireWorkshopSource({ tx, userId, request });
+            if (source.type !== "polis") throw httpErrors.notFound();
+            return await readLinkedMappingCatalogue({
+                tx,
+                conversationId: source.id,
+            });
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+}
+
 export async function readWorkshopSourcePage({
     db,
     userId,
@@ -213,40 +273,7 @@ export async function readWorkshopSourcePage({
 }): Promise<z.infer<typeof Dto.linkedSourcePageResponse>> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
-            const source = (await tx
-                .select({
-                    id: conversation.id,
-                    type: conversation.conversationType,
-                    configId: conversation.gatheringConfigId,
-                })
-                .from(projectTable)
-                .innerJoin(
-                    conversation,
-                    eq(conversation.projectId, projectTable.id),
-                )
-                .where(
-                    and(
-                        eq(
-                            projectTable.slugId,
-                            request.projectSlugId,
-                        ),
-                        eq(
-                            conversation.slugId,
-                            request.sourceConversationSlugId,
-                        ),
-                        publishedSource,
-                        inArray(conversation.conversationType, [
-                            "gathering",
-                            "polis",
-                        ]),
-                        canAccessProject({
-                            db: tx,
-                            userId,
-                            roles: draftSourceManagementRoles,
-                        }),
-                    ),
-                )).at(0);
-            if (!source) throw httpErrors.notFound();
+            const source = await requireWorkshopSource({ tx, userId, request });
             let cursor: unknown;
             if (request.cursor) {
                 try {

@@ -10,7 +10,7 @@
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import Select from "$ui/shared/select.svelte";
 
-  import { mappingOpinionList } from "./analysis-list.js";
+  import { mappingOpinionList, mappingSortOptions } from "./analysis-list.js";
   import AnalysisList from "./analysis-list.svelte";
   import { analysisListReading } from "./analysis-navigation.js";
 
@@ -49,12 +49,7 @@
     Number(votes !== "all") + Number(origin !== "all"),
   );
   const rows = $derived(mappingOpinionList({ opinions, sort, votes, origin }));
-  const sortOptions = $derived([
-    { value: "most", label: m.mapping_list_most(), disabled: !hasSnapshot },
-    { value: "least", label: m.mapping_list_least(), disabled: !hasSnapshot },
-    { value: "newest", label: m.gathering_analysis_newest() },
-    { value: "oldest", label: m.gathering_analysis_oldest() },
-  ] as const);
+  const sortOptions = $derived(mappingSortOptions(hasSnapshot));
 </script>
 
 <AnalysisList

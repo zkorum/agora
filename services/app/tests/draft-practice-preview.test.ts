@@ -893,6 +893,77 @@ function comparison(comparisonMethod?: "pairwise" | "bws") {
   } satisfies PostApiV1ConversationDraftComparisonsResolveResponse;
 }
 
+test("a Mapping import keeps saved and unsaved choices through a failed draft refresh", async ({
+  page,
+}) => {
+  const saved = { opinionSlugId: "saved", sourceVersion: crypto.randomUUID() };
+  const other = { opinionSlugId: "other", sourceVersion: crypto.randomUUID() };
+  await page.route("**/conversation/draft/**/resolve", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/qv/resolve")
+        ? qv
+        : { kind: "unavailable" },
+    }),
+  );
+  const reviewPath = "**/conversation/draft/linked/review";
+  await page.route(reviewPath, (route) =>
+    route.fulfill({
+      json: {
+        draftSlugId,
+        revision: draft.revision,
+        review: {
+          kind: "selected",
+          sourceTitle: "Garden ideas",
+          needsRefresh: false,
+          selection: {
+            sourceType: "polis",
+            sourceConversationSlugId: "garden01",
+            closeSourceOnPublish: false,
+            selectedOpinions: [saved],
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/conversation/draft/linked/mapping-catalogue", (route) =>
+    route.fulfill({
+      json: {
+        kind: "unranked",
+        opinions: [
+          { ...other, content: "New benches" },
+          { ...saved, content: "More shade" },
+        ],
+      },
+    }),
+  );
+  await openDraft({ page, conversationType: "prioritizing" });
+  await page
+    .getByRole("button", { name: messages.linked_picker_change })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: messages.linked_picker_choose,
+  });
+  await expect(
+    picker.getByRole("checkbox", { name: "More shade" }),
+  ).toBeChecked();
+  await picker.getByRole("checkbox", { name: "New benches" }).click();
+  await expect(picker.getByText("2 selected")).toBeVisible();
+  await page.route(reviewPath, (route) => route.fulfill(retryLater), {
+    times: 1,
+  });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  const apply = picker.getByRole("button", {
+    name: messages.linked_picker_apply,
+  });
+  await expect(apply).toBeDisabled();
+  await picker.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(apply).toBeEnabled();
+  await expect(picker.getByText("2 selected")).toBeVisible();
+});
+
 test("Prioritizing switches only on Save and recovers a lost reply on the same draft", async ({
   page,
 }) => {

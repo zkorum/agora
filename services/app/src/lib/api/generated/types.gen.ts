@@ -14073,6 +14073,54 @@ export type PostApiV1ConversationDraftLinkedContributionsResponses = {
 
 export type PostApiV1ConversationDraftLinkedContributionsResponse = PostApiV1ConversationDraftLinkedContributionsResponses[keyof PostApiV1ConversationDraftLinkedContributionsResponses];
 
+export type PostApiV1ConversationDraftLinkedMappingCatalogueData = {
+    body: {
+        projectSlugId: string;
+        sourceConversationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/draft/linked/mapping-catalogue';
+};
+
+export type PostApiV1ConversationDraftLinkedMappingCatalogueResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        kind: 'unranked';
+        opinions: Array<{
+            opinionSlugId: string;
+            sourceVersion: string;
+            content: string;
+        }>;
+    } | {
+        kind: 'ranked';
+        opinions: Array<{
+            opinionSlugId: string;
+            sourceVersion: string;
+            content: string;
+            voteCount: number | null;
+        }>;
+        outcomes: {
+            approved: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+            rejected: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+            divisive: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+        };
+    };
+};
+
+export type PostApiV1ConversationDraftLinkedMappingCatalogueResponse = PostApiV1ConversationDraftLinkedMappingCatalogueResponses[keyof PostApiV1ConversationDraftLinkedMappingCatalogueResponses];
+
 export type PostApiV1ConversationDraftLinkedReviewData = {
     body: {
         draftSlugId: string;

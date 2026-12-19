@@ -46,7 +46,9 @@
     selection?: PublishedSelection;
     requireChange?: boolean;
     pending: boolean;
-    onconfirm: (selection: PublishedSelection) => Promise<boolean | undefined>;
+    onconfirm:
+      | ((selection: PublishedSelection) => Promise<boolean | undefined>)
+      | undefined;
     oncancel: () => void;
     children: Snippet;
   } = $props();
@@ -60,6 +62,7 @@
       locale: getDisplayLocale(),
       projectSlugId,
       sourceConversationSlugId: source.id,
+      sourceType: source.conversationType,
     }),
   );
   const unavailable = $derived(hasHttpStatus(query.error, [401, 403, 404]));
@@ -88,15 +91,32 @@
         }
       : undefined,
   );
+
+  async function confirmSelection(choice: LinkedSourceSelection) {
+    const saved = await onconfirm?.(
+      pinLinkedSelection({
+        source,
+        pages,
+        selectedIds: choice.selectedIds ?? [],
+        closeSourceOnPublish: selection?.closeSourceOnPublish ?? false,
+        previous: selection,
+        targetType,
+        hasMore: query.hasNextPage,
+      }),
+    );
+    if (saved === false) await query.refetch();
+    return saved;
+  }
 </script>
 
 {#if pages.length && (!query.isError || isTransientReadFailure(query.error))}
   <LinkedConversationPicker
-    sources={[activity]}
+    sources={[activity.source]}
     {targetType}
     {link}
     {pending}
     live={{
+      analysis: activity.analysis,
       generationCheck: children,
       unloadedResponseIds,
       requireChange,
@@ -112,21 +132,7 @@
     mode={{
       kind: "follow-up",
       sourceId: source.id,
-      onconfirm: async (choice: LinkedSourceSelection) => {
-        const saved = await onconfirm(
-          pinLinkedSelection({
-            source,
-            pages,
-            selectedIds: choice.selectedIds ?? [],
-            closeSourceOnPublish: selection?.closeSourceOnPublish ?? false,
-            previous: selection,
-            targetType,
-            hasMore: query.hasNextPage,
-          }),
-        );
-        if (saved === false) await query.refetch();
-        return saved;
-      },
+      onconfirm: onconfirm && confirmSelection,
       oncancel,
     }}
   />

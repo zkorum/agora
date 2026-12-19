@@ -245,6 +245,140 @@ test("New activity stays dismissible while sources load and only reports creatio
   }
 });
 
+test("a Mapping follow-up recommends only approved statements and keeps choices across views", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  const source = {
+    slugId: "garden01",
+    title: "Garden ideas",
+    conversationType: "polis",
+    status: "closed",
+  };
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [source] } }),
+  );
+  const opinions = Array.from({ length: 102 }, (_, index) => ({
+    opinionSlugId: `idea${String(index)}`,
+    sourceVersion: crypto.randomUUID(),
+    content: `<p>Proposal ${String(index)}</p>`,
+    voteCount: index,
+  }));
+  await page.route(
+    "**/conversation/draft/linked/mapping-catalogue",
+    (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        projectSlugId,
+        sourceConversationSlugId: source.slugId,
+      });
+      return route.fulfill({
+        json: {
+          kind: "ranked",
+          opinions,
+          outcomes: {
+            approved: {
+              qualifiedOpinionIds: ["idea101", "idea1"],
+              lowerRankedOpinionIds: ["idea2"],
+            },
+            rejected: {
+              qualifiedOpinionIds: ["idea2"],
+              lowerRankedOpinionIds: [],
+            },
+            divisive: {
+              qualifiedOpinionIds: [],
+              lowerRankedOpinionIds: ["idea1"],
+            },
+          },
+        },
+      });
+    },
+  );
+  await page.route("**/conversation/draft/linked/create", (route) =>
+    route.fulfill({ status: 400 }),
+  );
+  await page.goto(projectPath);
+  const activity = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  await activity.getByRole("combobox").click();
+  await page.getByRole("option", { name: source.title }).click();
+  await activity
+    .getByRole("radio", { name: messages.project_detail_prioritization })
+    .click();
+  await activity
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: messages.linked_picker_choose,
+  });
+  await expect(picker.getByText("2 selected")).toBeVisible();
+  const rows = picker.getByRole("checkbox");
+  await expect(rows.first()).toHaveAccessibleName(/Proposal 101/);
+  await expect(rows.first()).toBeChecked();
+  await expect(rows.last()).not.toBeChecked();
+  await expect(
+    picker.getByText(messages.polis_analysis_lower_ranked),
+  ).toBeVisible();
+  const search = picker.getByRole("searchbox");
+  await search.fill("Proposal 2");
+  await expect(rows).toHaveCount(1);
+  await expect(
+    picker.getByText(messages.polis_analysis_lower_ranked),
+  ).toBeVisible();
+  await search.clear();
+  await picker
+    .getByRole("button", { name: messages.linked_picker_deselect_all })
+    .click();
+  await expect(picker.getByText("0 selected")).toBeVisible();
+  await picker
+    .getByRole("button", { name: messages.linked_picker_select_recommended })
+    .click();
+  await picker
+    .getByRole("combobox", { name: messages.polis_filter_title })
+    .click();
+  await page
+    .getByRole("option", { name: messages.polis_analysis_rejected })
+    .click();
+  await rows.first().click();
+  await expect(picker.getByText("3 selected")).toBeVisible();
+  const help = picker.getByRole("button", { name: /Learn more/ });
+  await help.click();
+  await expect(
+    page.getByText(messages.linked_picker_recommended_help),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: messages.linked_picker_choose, exact: true })
+    .click();
+  await expect(help).toBeFocused();
+  await picker
+    .getByRole("combobox", { name: messages.polis_filter_title })
+    .click();
+  await page.getByRole("option", { name: messages.submission_all }).click();
+  await search.fill("Proposal 37");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).not.toBeChecked();
+  await expect(picker.getByText("3 selected")).toBeVisible();
+  const submission = page.waitForRequest("**/conversation/draft/linked/create");
+  await picker
+    .getByRole("button", { name: messages.linked_picker_apply })
+    .click();
+  expect((await submission).postDataJSON()).toMatchObject({
+    source: {
+      selection: {
+        selectedOpinions: [101, 1, 2].map((index) => ({
+          opinionSlugId: opinions[index].opinionSlugId,
+          sourceVersion: opinions[index].sourceVersion,
+        })),
+      },
+    },
+  });
+});
+
 test("a pending shortcut keeps keyboard focus and submits only once", async ({
   page,
 }) => {

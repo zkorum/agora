@@ -2,6 +2,7 @@
   import { onMount, type Snippet, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
+  import type { LinkedMappingAnalysis } from "#lib/api/linked-draft.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import {
@@ -36,6 +37,7 @@
   } from "../../../../../shared/src/languages.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LinkedContributionList from "./linked-contribution-list.svelte";
+  import LinkedMappingStatements from "./linked-mapping-statements.svelte";
   import type { LinkedContributionPager } from "./view-types.js";
 
   let {
@@ -57,9 +59,11 @@
       | {
           kind: "follow-up";
           sourceId: string;
-          onconfirm: (
-            selection: LinkedSourceSelection,
-          ) => boolean | Promise<boolean | undefined>;
+          onconfirm:
+            | ((
+                selection: LinkedSourceSelection,
+              ) => boolean | Promise<boolean | undefined>)
+            | undefined;
           oncancel: () => void;
         }
       | {
@@ -69,6 +73,7 @@
         };
     pending?: boolean;
     live?: LinkedContributionPager & {
+      analysis: LinkedMappingAnalysis | undefined;
       unloadedResponseIds?: ReadonlySet<string>;
       generationCheck?: Snippet;
       requireChange?: boolean;
@@ -155,7 +160,7 @@
       outputLanguageCode !== opening.link?.mappingOutputLanguageCode
     )
       return true;
-    if (targetType === "prioritizing") return statementToggles.size > 0;
+    if (prioritizingResponses) return statementToggles.size > 0;
     const savedIds = opening.ids;
     return (
       scope !== opening.scope ||
@@ -193,6 +198,13 @@
   const planningMapping = $derived(
     targetType === "polis" && draftSource?.status === "draft",
   );
+  const prioritizingResponses = $derived(
+    targetType === "prioritizing" &&
+      draftSource?.conversationType === "gathering",
+  );
+  const recommendedIds = $derived(
+    live?.analysis?.outcomes.approved.qualified.map((row) => row.id) ?? [],
+  );
   const defaultLanguage = "source-default";
   type LanguageOption = DetectedSourceLanguageCode | typeof defaultLanguage;
   const languageItems = $derived.by((): SelectItem<LanguageOption>[] => {
@@ -229,7 +241,7 @@
   const checkedIds = $derived.by(() => {
     // Keep previously selected, not-yet-loaded responses in the count and
     // let Clear remove them too. Saving must reflect the displayed selection.
-    if (targetType !== "prioritizing")
+    if (!prioritizingResponses)
       return scope === "specific"
         ? new Set(
             ids.filter(
@@ -264,6 +276,8 @@
     failure = undefined;
     if (targetType === "prioritizing") {
       statementToggles.clear();
+      scope = "specific";
+      ids = previous ? selected.map((row) => row.id) : recommendedIds;
       return;
     }
     if (targetType === "polis") {
@@ -335,7 +349,7 @@
     if (pending || published || conflict || !draftSource) return false;
     let selection = scope;
     let retained = previous;
-    if (targetType === "prioritizing") {
+    if (prioritizingResponses) {
       const changes = [...statementToggles].filter((id) =>
         availableIds.has(id),
       );
@@ -360,6 +374,7 @@
     const selectedIds =
       live || selection === "specific" ? [...checkedIds] : undefined;
     if (mode.kind === "follow-up") {
+      if (!mode.onconfirm) return false;
       return mode.onconfirm({
         sourceId: draftSource.id,
         selectedIds,
@@ -448,7 +463,7 @@
   function toggle(id: string) {
     if (pending || conflict) return;
     failure = undefined;
-    if (targetType === "prioritizing") {
+    if (prioritizingResponses) {
       if (!statementToggles.delete(id)) statementToggles.add(id);
       return;
     }
@@ -745,7 +760,22 @@
                   count: formatExactAmount(count),
                 })}</p
               >
-              {#if targetType === "polis"}
+              {#if draftSource.conversationType === "polis"}
+                {#if count || recommendedIds.length}
+                  <Button
+                    variant="quiet"
+                    size="control"
+                    class="min-h-11 text-sm"
+                    onclick={() => {
+                      ids = count ? [] : recommendedIds;
+                      failure = undefined;
+                    }}
+                    >{count
+                      ? m.linked_picker_deselect_all()
+                      : m.linked_picker_select_recommended()}</Button
+                  >
+                {/if}
+              {:else if targetType === "polis"}
                 <div class="flex flex-wrap items-center gap-1">
                   <Button
                     variant="quiet"
@@ -771,20 +801,29 @@
               {/if}
             </div>
           {/if}
-          <!-- When new rows are selected by default, loading more must be deliberate. -->
-          {#key draftSource.id}<LinkedContributionList
-              source={draftSource}
-              contributions={draftSource.contributions}
-              selectedIds={checkedIds}
-              ontoggle={toggle}
-              pager={live}
-              autoLoad={!pending &&
-                !conflict &&
-                !live?.retryRefresh &&
-                (targetType === "prioritizing"
-                  ? !!previous
-                  : scope === "specific")}
-            />{/key}
+          {#key draftSource.id}
+            {#if draftSource.conversationType === "polis"}
+              <LinkedMappingStatements
+                source={draftSource}
+                analysis={live?.analysis}
+                selectedIds={checkedIds}
+                ontoggle={toggle}
+              />
+            {:else}
+              <!-- When new responses are selected by default, loading more must be deliberate. -->
+              <LinkedContributionList
+                source={draftSource}
+                contributions={draftSource.contributions}
+                selectedIds={checkedIds}
+                ontoggle={toggle}
+                pager={live}
+                autoLoad={!pending &&
+                  !conflict &&
+                  !live?.retryRefresh &&
+                  (prioritizingResponses ? !!previous : scope === "specific")}
+              />
+            {/if}
+          {/key}
           {#if live?.retryRefresh}
             <p role="status">{m.authoring_action_failed()}</p>
             <Button
@@ -819,7 +858,10 @@
             variant="solid"
             loading={applying}
             disabled={!applying &&
-              (pending || !draftSource || (live?.requireChange && !dirty))}
+              (pending ||
+                !draftSource ||
+                (mode.kind === "follow-up" && !mode.onconfirm) ||
+                (live?.requireChange && !dirty))}
             onclick={apply}
             >{failure === "apply"
               ? m.auth_retry()

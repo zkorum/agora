@@ -12,7 +12,10 @@ import {
 import { requirePublicCommunityResults } from "../src/service/communityResultsVisibility.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
 import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
-import { readLinkedMappingOpinions } from "../src/service/linkedMappingOpinions.js";
+import {
+    readLinkedMappingCatalogue,
+    readLinkedMappingOpinions,
+} from "../src/service/linkedMappingOpinions.js";
 import {
     readMappingReport,
     readMappingReportLabels,
@@ -350,7 +353,7 @@ describe("published analysis frame reads", () => {
         });
     });
 
-    it("keeps the complete Mapping catalogue and weighted rankings beyond 3,000 statements", async () => {
+    it("preserves the report's rankings and cutoff across 3,000 statements and subsequent edits", async () => {
         const size = 3002;
         const { conversationSlugId, frameKey, viewValues } =
             await publishedFrame(size);
@@ -440,6 +443,41 @@ describe("published analysis frame reads", () => {
         expect(divisive).toEqual({
             qualifiedOpinionIds: ["seed0002"],
             lowerRankedOpinionIds: ["seed0001"],
+        });
+        const picker = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (picker.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        expect(picker.opinions).toHaveLength(size);
+        expect(picker.outcomes).toEqual(report.frame.outcomes);
+
+        const mostDivisive = opinions[2];
+        const [edit] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: mostDivisive.id,
+                conversationContentId,
+                content: "New wording",
+            })
+            .returning();
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: edit.id })
+            .where(eq(schema.opinionTable.id, mostDivisive.id));
+        const afterEdit = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (afterEdit.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        expect(
+            afterEdit.opinions.find(
+                (row) => row.opinionSlugId === mostDivisive.slug,
+            ),
+        ).toMatchObject({ content: "New wording", voteCount: null });
+        expect(afterEdit.outcomes.divisive).toEqual({
+            qualifiedOpinionIds: [],
+            lowerRankedOpinionIds: divisive.lowerRankedOpinionIds,
         });
     });
 
@@ -982,6 +1020,28 @@ describe("published analysis frame reads", () => {
             }
         }
         expect(page.next).toBeUndefined();
+        const catalogue = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (catalogue.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        const { approved } = catalogue.outcomes;
+        expect(approved.qualifiedOpinionIds).toEqual([
+            sources.get("Tie B")?.opinionSlugId,
+            sources.get("Tie A")?.opinionSlugId,
+            sources.get("Highest")?.opinionSlugId,
+        ]);
+        expect(approved.lowerRankedOpinionIds).toEqual([
+            sources.get("Low")?.opinionSlugId,
+        ]);
+        expect(catalogue.opinions.map((row) => row.content)).toEqual([
+            "New",
+            "Edited",
+            "Highest",
+            "Tie B",
+            "Tie A",
+            "Low",
+        ]);
     });
 
     it("redacts a hidden checkpoint representative without replacing its stored group description", async () => {

@@ -49,7 +49,11 @@ import {
     mappingDescriptionCursor,
     type parseMappingDescriptionCursor,
 } from "./mappingDescriptionCursor.js";
-import { mappingOutcomes } from "./mappingOutcomes.js";
+import {
+    getAnalysisFrameOpinionListScoreSql,
+    mappingOutcomeFields,
+    mappingOutcomes,
+} from "./mappingOutcomes.js";
 import type {
     AnalysisFrameGroupLabels,
     AnalysisFrameContent,
@@ -1763,35 +1767,6 @@ function getAnalysisOpinionCurrentVisibilityFilter({
           );
 }
 
-function getAnalysisFrameOpinionListMetricSql(
-    kind: AnalysisFrameOpinionListKind,
-): SQL<number> {
-    switch (kind) {
-        case "agreements": {
-            return sql<number>`coalesce(${opinionGroupCandidateOpinionMetricsTable.groupAwareConsensusAgree}, 0)`;
-        }
-        case "disagreements": {
-            return sql<number>`coalesce(${opinionGroupCandidateOpinionMetricsTable.groupAwareConsensusDisagree}, 0)`;
-        }
-        case "divisive": {
-            return sql<number>`coalesce(${opinionGroupCandidateOpinionMetricsTable.divisiveness}, 0)`;
-        }
-    }
-}
-
-function getAnalysisFrameOpinionListScoreSql({
-    kind,
-    conversationParticipantCount,
-}: {
-    kind: AnalysisFrameOpinionListKind;
-    conversationParticipantCount: number;
-}): SQL<number> {
-    const metricSql = getAnalysisFrameOpinionListMetricSql(kind);
-    const totalVotesSql = sql<number>`(${analysisSnapshotOpinionTable.numAgrees} + ${analysisSnapshotOpinionTable.numDisagrees} + ${analysisSnapshotOpinionTable.numPasses})`;
-    const participantSmoothing = conversationParticipantCount * 0.1;
-    return sql<number>`(${metricSql}) * ((${totalVotesSql})::double precision / greatest((${totalVotesSql})::double precision + ${participantSmoothing}, 1.0))`;
-}
-
 interface AnalysisOpinionQueryOptions {
     db: PostgresJsDatabase;
     candidateId: number;
@@ -3364,11 +3339,6 @@ export async function readMappingFrame(
         displayLanguage: request.displayLanguage,
     });
     const metrics = opinionGroupCandidateOpinionMetricsTable;
-    const score = (kind: AnalysisFrameOpinionListKind) =>
-        getAnalysisFrameOpinionListScoreSql({
-            kind,
-            conversationParticipantCount: candidate.participantCount,
-        }).mapWith(Number);
     const rows = await withAnalysisOpinionSources({
         snapshotId: candidate.snapshotId,
         frameMode: frameKey.mode,
@@ -3376,13 +3346,10 @@ export async function readMappingFrame(
         query: db
             .select({
                 ...getSnapshotAnalysisOpinionSelectFields(),
-                metricId: metrics.analysisSnapshotOpinionId,
-                agree: metrics.groupAwareConsensusAgree,
-                disagree: metrics.groupAwareConsensusDisagree,
-                divisiveness: metrics.divisiveness,
-                approved: score("agreements"),
-                rejected: score("disagreements"),
-                divisive: score("divisive"),
+                ...mappingOutcomeFields(candidate.participantCount),
+                rankable: isNotNull(metrics.analysisSnapshotOpinionId).mapWith(
+                    Boolean,
+                ),
             })
             .from(analysisSnapshotOpinionTable)
             .leftJoin(

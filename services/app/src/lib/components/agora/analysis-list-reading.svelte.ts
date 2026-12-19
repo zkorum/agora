@@ -6,7 +6,6 @@ export function createAnalysisListReading() {
   const reading = $state<
     Filters & {
       search: string;
-      includeLowerRanked: boolean;
       expanded?: { resetKey: string | undefined; limit: number };
     }
   >({
@@ -14,7 +13,6 @@ export function createAnalysisListReading() {
     sort: "most",
     votes: "all",
     origin: "all",
-    includeLowerRanked: false,
   });
   return reading;
 }

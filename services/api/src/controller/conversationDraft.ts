@@ -88,6 +88,22 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             }),
     );
     routes.post(
+        "/linked/mapping-catalogue",
+        {
+            schema: {
+                summary:
+                    "List copyable Mapping statements and their current rankings",
+                body: Dto.linkedSourceRequest,
+                response: { 200: Dto.linkedMappingCatalogueResponse },
+            },
+        },
+        async (request) =>
+            await service.readWorkshopMappingCatalogue({
+                userId: userId(request),
+                request: request.body,
+            }),
+    );
+    routes.post(
         "/linked/review",
         {
             schema: {

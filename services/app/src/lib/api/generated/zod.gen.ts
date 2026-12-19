@@ -26804,6 +26804,43 @@ export const zPostApiV1ConversationDraftLinkedContributionsResponse = z.union([
 /**
  * Default Response
  */
+export const zPostApiV1ConversationDraftLinkedMappingCatalogueResponse = z.union([
+    z.object({
+        kind: z.enum(['unranked']),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            content: z.string()
+        }))
+    }),
+    z.object({
+        kind: z.enum(['ranked']),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            content: z.string(),
+            voteCount: z.int().gte(0).lte(9007199254740991).nullable()
+        })),
+        outcomes: z.object({
+            approved: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            }),
+            rejected: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            }),
+            divisive: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            })
+        })
+    })
+]);
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
     draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),

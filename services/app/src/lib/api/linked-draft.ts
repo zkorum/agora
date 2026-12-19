@@ -9,9 +9,15 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 import {
   draftActivityKey,
   type LinkedCatalogSource,
+  type LinkedContribution,
   type LinkedConversationSource,
+  type LinkedConversationType,
   managementActivityKey,
 } from "$logic/agora/linked-conversation.js";
+import type {
+  PolisOutcome,
+  PolisOutcomeRanking,
+} from "$logic/agora/polis-analysis.js";
 import { encodePlainText } from "$logic/agora/prioritization-item.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
@@ -22,6 +28,7 @@ import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationDraftLinkedContributions,
   postApiV1ConversationDraftLinkedCreate,
+  postApiV1ConversationDraftLinkedMappingCatalogue,
   postApiV1ConversationDraftLinkedRetryMappingGeneration,
   postApiV1ConversationDraftLinkedReview,
   postApiV1ConversationDraftLinkedSave,
@@ -30,6 +37,7 @@ import {
 import type {
   PostApiV1ConversationDraftLinkedContributionsResponse,
   PostApiV1ConversationDraftLinkedCreateData,
+  PostApiV1ConversationDraftLinkedMappingCatalogueResponse,
   PostApiV1ConversationDraftLinkedRetryMappingGenerationData,
   PostApiV1ConversationDraftLinkedReviewResponse,
   PostApiV1ConversationDraftLinkedSaveData,
@@ -43,7 +51,15 @@ interface Scope {
   onSessionError: (error: unknown) => void;
   locale: Locale;
 }
-type Page = PostApiV1ConversationDraftLinkedContributionsResponse;
+type GatheringPage = Extract<
+  PostApiV1ConversationDraftLinkedContributionsResponse,
+  { sourceType: "gathering" }
+>;
+type Page =
+  | GatheringPage
+  | ({
+      sourceType: "polis";
+    } & PostApiV1ConversationDraftLinkedMappingCatalogueResponse);
 export type LinkedDraftSource =
   PostApiV1ConversationDraftLinkedCreateData["body"]["source"];
 export type PublishedSelection = Extract<
@@ -184,7 +200,7 @@ export async function retryLinkedDraftGeneration({
   return "saved";
 }
 
-function firstCursor(): Page["nextCursor"] {
+function firstCursor(): GatheringPage["nextCursor"] {
   return undefined;
 }
 
@@ -317,9 +333,11 @@ export function linkedContributionOptions({
   locale,
   projectSlugId,
   sourceConversationSlugId,
+  sourceType,
 }: Scope & {
   projectSlugId: string;
   sourceConversationSlugId: string;
+  sourceType: LinkedConversationType;
 }) {
   const userId = getUserId();
   const resourceKey = [
@@ -333,9 +351,11 @@ export function linkedContributionOptions({
       privateResultsUserId: userId,
       linkedProjectSlugId: projectSlugId,
     },
-    queryKey: [...resourceKey, locale],
+    queryKey: [...resourceKey, locale, sourceType],
+    ...(sourceType === "polis" && { gcTime: 0 }),
     initialPageParam: firstCursor(),
-    getNextPageParam: (last: Page) => last.nextCursor,
+    getNextPageParam: (last: Page) =>
+      last.sourceType === "gathering" ? last.nextCursor : undefined,
     ...safeReadRetry,
     // Keep the versions the facilitator sees stable while they are checking rows.
     refetchOnMount: "always",
@@ -349,7 +369,14 @@ export function linkedContributionOptions({
             client: cache,
             queryKey,
           }): Promise<Page> => {
-            const { data } = await readLinkedResource({
+            const options = {
+              client,
+              signal,
+              headers: apiLanguageHeaders(locale),
+              throwOnError: true,
+            } as const;
+            const body = { projectSlugId, sourceConversationSlugId };
+            return await readLinkedResource({
               resourceKey,
               queryKey,
               cache,
@@ -357,20 +384,25 @@ export function linkedContributionOptions({
               userId,
               signal,
               onSessionError,
-              read: () =>
-                postApiV1ConversationDraftLinkedContributions({
-                  client,
-                  signal,
-                  headers: apiLanguageHeaders(locale),
-                  body: {
-                    projectSlugId,
-                    sourceConversationSlugId,
-                    cursor: pageParam,
-                  },
-                  throwOnError: true,
-                }),
+              read: async (): Promise<Page> => {
+                if (sourceType === "polis") {
+                  const { data } =
+                    await postApiV1ConversationDraftLinkedMappingCatalogue({
+                      ...options,
+                      body,
+                    });
+                  return { sourceType, ...data };
+                }
+                const { data } =
+                  await postApiV1ConversationDraftLinkedContributions({
+                    ...options,
+                    body: { ...body, cursor: pageParam },
+                  });
+                if (data.sourceType !== "gathering")
+                  throw new ApiRequestError({ kind: "invalid-response" });
+                return data;
+              },
             });
-            return data;
           }
         : skipToken,
   });
@@ -481,18 +513,31 @@ export function linkedPrioritizingStatements(
     : [];
 }
 
+export interface LinkedMappingAnalysis {
+  readonly outcomes: Readonly<
+    Record<
+      PolisOutcome,
+      {
+        qualified: readonly LinkedContribution[];
+        lowerRanked: readonly LinkedContribution[];
+      }
+    >
+  >;
+  readonly voteCounts: ReadonlyMap<string, number>;
+}
+
 export function withLinkedContributions({
   source,
   pages,
 }: {
   source: LinkedConversationSource;
   pages: readonly Page[];
-}): LinkedConversationSource {
+}): {
+  source: LinkedConversationSource;
+  analysis: LinkedMappingAnalysis | undefined;
+} {
   const first = pages.at(0);
-  const contributions = new Map<
-    string,
-    LinkedConversationSource["contributions"][number]
-  >();
+  const contributions = new Map<string, LinkedContribution>();
   for (const page of pages) {
     if (page.sourceType === "gathering") {
       for (const row of page.responses) {
@@ -512,11 +557,37 @@ export function withLinkedContributions({
         });
     }
   }
-  return {
+  const activity = {
     ...source,
     contributions: [...contributions.values()],
     responseFormat:
       first?.sourceType === "gathering" ? first.responseFormat : undefined,
+  };
+  if (first?.sourceType !== "polis" || first.kind === "unranked")
+    return { source: activity, analysis: undefined };
+  const voteCounts = new Map<string, number>();
+  for (const { sourceVersion, voteCount } of first.opinions) {
+    if (voteCount !== null) voteCounts.set(sourceVersion, voteCount);
+  }
+  function resolve(id: string) {
+    return contributions.get(id) ?? [];
+  }
+  function ranking(outcome: PolisOutcomeRanking) {
+    return {
+      qualified: outcome.qualifiedOpinionIds.flatMap(resolve),
+      lowerRanked: outcome.lowerRankedOpinionIds.flatMap(resolve),
+    };
+  }
+  return {
+    source: activity,
+    analysis: {
+      voteCounts,
+      outcomes: {
+        approved: ranking(first.outcomes.approved),
+        rejected: ranking(first.outcomes.rejected),
+        divisive: ranking(first.outcomes.divisive),
+      },
+    },
   };
 }
 
@@ -574,25 +645,10 @@ export function pinLinkedSelection({
           : [],
       ),
     );
-    const seen = new Set(
-      [...pins.values()].map(({ opinionSlugId }) => opinionSlugId),
-    );
-    const remaining =
-      hasMore && previous?.sourceType === "polis"
-        ? previous.selectedOpinions.filter(
-            ({ opinionSlugId }) => !seen.has(opinionSlugId),
-          )
-        : [];
     return {
       ...link,
       sourceType: "polis",
-      selectedOpinions: [
-        ...remaining,
-        ...[...ids].flatMap((id) => {
-          const pin = pins.get(id);
-          return pin ? [pin] : [];
-        }),
-      ],
+      selectedOpinions: [...ids].flatMap((id) => pins.get(id) ?? []),
     };
   }
   const pins = new Map(

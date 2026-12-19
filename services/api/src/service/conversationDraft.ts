@@ -100,7 +100,7 @@ import { readGatheringFormat } from "./gatheringAccess.js";
 import { gatheringSelectionIsCurrent } from "./gatheringEligibility.js";
 import { normalizeUserRichTextHtml } from "@/shared/richTextHtml.js";
 import { readLinkedMappingOpinions } from "./linkedMappingOpinions.js";
-import { listWorkshopSources, readGatheringSourcePage, readWorkshopSourcePage } from "./linkedSourcePicker.js";
+import { listWorkshopSources, readGatheringSourcePage, readWorkshopMappingCatalogue, readWorkshopSourcePage } from "./linkedSourcePicker.js";
 import {
     readDraftForDuplicate,
     readSettingsForDuplicate,
@@ -3078,6 +3078,9 @@ export function createConversationDraftService({
         },
         async readWorkshopSourcePage(params: AuthorizedRequest<z.infer<typeof Dto.linkedSourcePageRequest>>) {
             return await readWorkshopSourcePage({ db, ...params });
+        },
+        async readWorkshopMappingCatalogue(params: AuthorizedRequest<z.infer<typeof Dto.linkedSourceRequest>>) {
+            return await readWorkshopMappingCatalogue({ db, ...params });
         },
         async saveLinkedReview({
             userId,

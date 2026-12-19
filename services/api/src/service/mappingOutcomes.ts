@@ -1,6 +1,51 @@
+import { sql } from "drizzle-orm";
+import {
+    analysisSnapshotOpinionTable as opinion,
+    opinionGroupCandidateOpinionMetricsTable as metrics,
+} from "@/shared-backend/schema.js";
+import type { AnalysisFrameOpinionListKind } from "@/shared/types/dto.js";
+
+export const mappingVoteCount =
+    sql<number>`(${opinion.numAgrees} + ${opinion.numDisagrees} + ${opinion.numPasses})`.mapWith(
+        Number,
+    );
+
+export function getAnalysisFrameOpinionListScoreSql({
+    kind,
+    conversationParticipantCount,
+}: {
+    kind: AnalysisFrameOpinionListKind;
+    conversationParticipantCount: number;
+}) {
+    const metric = {
+        agreements: metrics.groupAwareConsensusAgree,
+        disagreements: metrics.groupAwareConsensusDisagree,
+        divisive: metrics.divisiveness,
+    }[kind];
+    const votes = sql`${mappingVoteCount}::double precision`;
+    const smoothing = conversationParticipantCount * 0.1;
+    return sql<number>`coalesce(${metric}, 0) * (${votes} / greatest(${votes} + ${smoothing}, 1.0))`;
+}
+
+export function mappingOutcomeFields(conversationParticipantCount: number) {
+    const score = (kind: AnalysisFrameOpinionListKind) =>
+        getAnalysisFrameOpinionListScoreSql({
+            kind,
+            conversationParticipantCount,
+        }).mapWith(Number);
+    return {
+        agree: metrics.groupAwareConsensusAgree,
+        disagree: metrics.groupAwareConsensusDisagree,
+        divisiveness: metrics.divisiveness,
+        approved: score("agreements"),
+        rejected: score("disagreements"),
+        divisive: score("divisive"),
+    };
+}
+
 interface MappingOpinionScores {
     opinionSlugId: string;
-    metricId: number | null;
+    rankable: boolean;
     agree: number | null;
     disagree: number | null;
     divisiveness: number | null;
@@ -12,11 +57,11 @@ interface MappingOpinionScores {
 // The worker only scores opinions in the vote matrix. Qualification uses raw
 // consensus (or relative divisiveness), while ranking weights participation.
 export function mappingOutcomes(catalogue: readonly MappingOpinionScores[]) {
-    const ranked = catalogue.filter((row) => row.metricId !== null);
-    const maxDivisiveness = ranked.reduce(
+    const reportMaxDivisiveness = catalogue.reduce(
         (max, row) => Math.max(max, row.divisiveness ?? 0),
         0,
     );
+    const ranked = catalogue.filter((row) => row.rankable);
     const metrics = {
         approved: "agree",
         rejected: "disagree",
@@ -24,7 +69,8 @@ export function mappingOutcomes(catalogue: readonly MappingOpinionScores[]) {
     } as const;
     function outcome(score: keyof typeof metrics) {
         const metric = metrics[score];
-        const threshold = 0.6 * (score === "divisive" ? maxDivisiveness : 1);
+        const threshold =
+            score === "divisive" ? 0.6 * reportMaxDivisiveness : 0.6;
         const qualifiedOpinionIds: string[] = [];
         const lowerRankedOpinionIds: string[] = [];
         // Stable sort preserves the catalogue's creation time / ID tie-break.

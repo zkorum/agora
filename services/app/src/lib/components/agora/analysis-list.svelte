@@ -12,7 +12,6 @@
 
   let {
     rows,
-    searchRows,
     text,
     compact,
     controls,
@@ -22,7 +21,6 @@
     children,
   }: {
     rows: readonly T[];
-    searchRows?: readonly T[];
     text: (row: T) => string | null | undefined;
     compact: boolean;
     controls?: Snippet;
@@ -39,9 +37,7 @@
   const reading = $derived(getReading(compact));
   const query = $derived(compact ? "" : reading.search.trim());
   // Build the text index only on the first nonempty search, not each keystroke.
-  const findRows = $derived(
-    createAnalysisSearch({ rows: searchRows ?? rows, text }),
-  );
+  const findRows = $derived(createAnalysisSearch({ rows, text }));
   const filteredRows = $derived(query ? findRows(query) : rows);
   // Render the saved depth before navigation restores the pane's scrollTop.
   const page = $derived({
@@ -70,7 +66,17 @@
     if (!focused) return;
     await tick();
     const results = document.getElementById(resultsId);
+    const checkbox = results?.querySelectorAll<
+      HTMLInputElement | HTMLButtonElement
+    >(
+      'ol > li :is(button[role="checkbox"], input[type="checkbox"]):not([aria-hidden="true"])',
+    )[firstNew];
+    if (checkbox && !checkbox.disabled) {
+      checkbox.focus();
+      return;
+    }
     const row =
+      checkbox?.closest("li") ??
       results?.querySelectorAll<HTMLElement>("ol > li, article")[firstNew] ??
       results?.querySelectorAll<HTMLButtonElement>(
         'div > button[aria-haspopup="dialog"]:first-child',

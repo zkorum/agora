@@ -1891,6 +1891,11 @@ export class Dto {
         qualifiedOpinionIds: z.array(zodSlugId),
         lowerRankedOpinionIds: z.array(zodSlugId),
     });
+    private static mappingOutcomes = z.strictObject({
+        approved: Dto.mappingOutcome,
+        rejected: Dto.mappingOutcome,
+        divisive: Dto.mappingOutcome,
+    });
     static mappingReportResponse = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("restricted"),
@@ -1942,11 +1947,7 @@ export class Dto {
                             }),
                     ),
                     labels: Dto.analysisFrameGroupLabels.shape.labels,
-                    outcomes: z.strictObject({
-                        approved: Dto.mappingOutcome,
-                        rejected: Dto.mappingOutcome,
-                        divisive: Dto.mappingOutcome,
-                    }),
+                    outcomes: Dto.mappingOutcomes,
                 })
                 .optional(),
             // One newest-first catalogue for every tab, even when attribution
@@ -2267,14 +2268,13 @@ export class Dto {
         Dto.linkedSourceContentRequest.extend({
             after: Dto.linkedMappingOpinionCursor.optional(),
         });
+    private static linkedMappingOpinion = z.strictObject({
+        opinionSlugId: zodSlugId,
+        sourceVersion: z.uuid(),
+        content: z.string(),
+    });
     static listLinkedMappingOpinionsResponse = z.strictObject({
-        opinions: z.array(
-            z.strictObject({
-                opinionSlugId: zodSlugId,
-                sourceVersion: z.uuid(),
-                content: z.string(),
-            }),
-        ),
+        opinions: z.array(Dto.linkedMappingOpinion),
         next: Dto.linkedMappingOpinionCursor.optional(),
     });
     static mutateConversationDraftRequest = Dto.conversationDraftRequest.extend(
@@ -4973,9 +4973,26 @@ export class Dto {
         Dto.retryGatheringToPolisGenerationRequest.omit({ draftId: true })
             .shape,
     );
-    static linkedSourcePageRequest = z.strictObject({
+    static linkedSourceRequest = z.strictObject({
         projectSlugId: projectSlugIdSchema,
         sourceConversationSlugId: zodSlugId,
+    });
+    static linkedMappingCatalogueResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("unranked"),
+            opinions: z.array(Dto.linkedMappingOpinion),
+        }),
+        z.strictObject({
+            kind: z.literal("ranked"),
+            opinions: z.array(
+                Dto.linkedMappingOpinion.extend({
+                    voteCount: z.int().nonnegative().nullable(),
+                }),
+            ),
+            outcomes: Dto.mappingOutcomes,
+        }),
+    ]);
+    static linkedSourcePageRequest = Dto.linkedSourceRequest.extend({
         cursor: z.string().max(512).optional(),
     });
     static linkedSourcePageResponse = z.discriminatedUnion("sourceType", [

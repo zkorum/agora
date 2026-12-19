@@ -197,6 +197,7 @@ describe("project conversation drafts", () => {
             | "gathering/publish"
             | "linked/create"
             | "linked/sources"
+            | "linked/mapping-catalogue"
             | "linked/review"
             | "linked/save"
             | "duplicate"
@@ -938,6 +939,16 @@ describe("project conversation drafts", () => {
                     })
                 ).json(),
             ).opinions;
+        const catalogue = (viewer: string) => post({
+            action: "linked/mapping-catalogue",
+            userId: viewer,
+            payload: { projectSlugId, sourceConversationSlugId: mappingSlug },
+        });
+        expect((await catalogue(userId)).json()).toEqual({
+            kind: "unranked",
+            opinions: [{ opinionSlugId, sourceVersion, content: "Mapping idea" }],
+        });
+        expect((await catalogue(await createUser())).statusCode).toBe(404);
         const mapping = {
             sourceType: "polis",
             sourceConversationSlugId: mappingSlug,

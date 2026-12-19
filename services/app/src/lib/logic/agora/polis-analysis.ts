@@ -28,7 +28,7 @@ export interface PolisOpinion {
 
 export type PolisOutcome = "approved" | "rejected" | "divisive";
 
-/** Disjoint lists in rank order. Only qualified statements appear by default. */
+/** Disjoint lists in rank order. Summaries use only qualified statements; details show both lists. */
 export interface PolisOutcomeRanking {
   readonly qualifiedOpinionIds: readonly string[];
   readonly lowerRankedOpinionIds: readonly string[];

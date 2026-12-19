@@ -73,6 +73,23 @@
     {targetType}
     link={undefined}
     live={{
+      analysis:
+        source.conversationType === "polis"
+          ? {
+              voteCounts: new Map([
+                ["shade", 24],
+                ["seating", 9],
+              ]),
+              outcomes: {
+                approved: {
+                  qualified: source.contributions.slice(0, 1),
+                  lowerRanked: source.contributions.slice(1),
+                },
+                rejected: { qualified: [], lowerRanked: [] },
+                divisive: { qualified: [], lowerRanked: [] },
+              },
+            }
+          : undefined,
       more: false,
       loading: false,
       loadingMore: false,
