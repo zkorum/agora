@@ -74,7 +74,9 @@ describe("incremental comparison history with revision triggers", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+            await (
+                await pushSchema(schema, drizzlePg({ client: pool }))
+            ).apply();
         } finally {
             await pool.end();
         }

@@ -3090,7 +3090,10 @@ describe("conversation seed statements", () => {
                 .from(conversationTable)
                 .innerJoin(
                     conversationContentTable,
-                    eq(conversationContentTable.id, conversationTable.currentContentId),
+                    eq(
+                        conversationContentTable.id,
+                        conversationTable.currentContentId,
+                    ),
                 )
                 .where(eq(conversationTable.id, conversation.id)),
         );
@@ -3106,7 +3109,9 @@ describe("conversation seed statements", () => {
     });
 
     it("rejects a published Setup batch containing a closed addition without saving its title", async () => {
-        const { conversation, content } = await createConversation({ closed: true });
+        const { conversation, content } = await createConversation({
+            closed: true,
+        });
         await expect(
             savePublishedMappingSetup({
                 db,
