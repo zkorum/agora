@@ -18,6 +18,7 @@
         "db:undo": "docker run --rm --network host -v ${PWD}/database/flyway:/flyway/conf -v ${PWD}/database/flyway:/flyway/sql flyway/flyway undo",
         "db:sudo:migrate": "sudo docker run --rm --network host -e FLYWAY_POSTGRESQL_TRANSACTIONAL_LOCK=false -v ${PWD}/database/flyway:/flyway/conf -v ${PWD}/database/flyway:/flyway/sql flyway/flyway migrate",
         "db:clean": " docker run --rm --network host -v ${PWD}/database/flyway:/flyway/conf -v ${PWD}/database/flyway:/flyway/sql flyway/flyway clean",
+        "check:architecture": "node scripts/check-architecture.mjs",
         "check:soft-deletes": "tsx scripts/check-soft-deletes.ts",
         "audit:retention": "tsx scripts/audit-retention-readiness.ts",
         "accounts:restore-fence": "tsx src/cli/accountRestoreFence.ts",

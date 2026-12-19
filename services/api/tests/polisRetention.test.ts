@@ -33,10 +33,10 @@ import {
 } from "../src/service/moderation.js";
 import {
     fetchSurveyAggregatedResults,
-    getActiveSurveyConfigRecord,
     setSurveyConfigForConversation,
     withdrawSurveyResponse,
 } from "../src/service/survey.js";
+import { getActiveSurveyConfigRecord } from "../src/service/surveyParticipation.js";
 import { scheduleAnalysisUpdate } from "../src/shared-backend/analysisScheduler.js";
 
 const runFile = promisify(execFile);

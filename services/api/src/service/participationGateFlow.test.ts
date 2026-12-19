@@ -25,9 +25,11 @@ vi.mock("./authUtil.js", () => ({
     getDeviceStatus: mocks.device,
     hasStrongVerification: mocks.strong,
     hasEmailVerification: mocks.email,
-    getOrRegisterUserIdFromDeviceStatus: mocks.register,
 }));
-vi.mock("./survey.js", () => ({ getSurveyParticipationStatus: mocks.survey }));
+vi.mock("./auth.js", () => ({ getOrRegisterGuestUserId: mocks.register }));
+vi.mock("./surveyParticipation.js", () => ({
+    getSurveyParticipationStatus: mocks.survey,
+}));
 
 import {
     checkConversationParticipation,

@@ -2391,7 +2391,7 @@ def test_failed_snapshot_rolls_back_scores_and_processed_revision(ranking_db: En
     inputs = capture(engine=ranking_db, fixtures=[fixture])
     with (
         patch(
-            "scoring_worker.db._update_ranking_stats_batch",
+            "scoring_worker.db._update_ranking_stats",
             side_effect=RuntimeError("failed snapshot"),
         ),
         pytest.raises(RuntimeError, match="failed snapshot"),

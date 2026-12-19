@@ -49,3 +49,28 @@ export function buildComparisonAppearanceCountQuery({
         .from(appearances)
         .groupBy(appearances.itemSlugId);
 }
+
+export async function computeGlobalUncertainty({
+    db,
+    conversationId,
+    items,
+}: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+    items: readonly string[];
+}): Promise<Map<string, number>> {
+    if (items.length < 2) return new Map();
+    const countRows = await buildComparisonAppearanceCountQuery({
+        db,
+        conversationId,
+    });
+    const uncertainty = new Map(items.map((item) => [item, 1]));
+    for (const row of countRows) {
+        if (uncertainty.has(row.itemSlugId))
+            uncertainty.set(
+                row.itemSlugId,
+                1 / Math.sqrt(row.appearanceCount + 1),
+            );
+    }
+    return uncertainty;
+}

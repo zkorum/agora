@@ -29,6 +29,16 @@ export interface DeniedManagementRead {
   status: number;
 }
 
+function isUnavailable(data: unknown) {
+  return (
+    data === "unavailable" ||
+    (typeof data === "object" &&
+      data !== null &&
+      "kind" in data &&
+      data.kind === "unavailable")
+  );
+}
+
 export function publishedManagementOptions<
   T,
   const Unavailable extends "unavailable" | { kind: "unavailable" },
@@ -124,7 +134,9 @@ export function publishedManagementOptions<
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     refetchInterval: ({ state }) =>
-      state.status === "success" ? refetchInterval : false,
+      state.status === "success" && !isUnavailable(state.data)
+        ? refetchInterval
+        : false,
     ...safeReadRetry,
   });
 }

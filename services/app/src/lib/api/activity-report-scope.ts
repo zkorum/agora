@@ -13,6 +13,19 @@ export type ActivityReportScope =
     })
   | (PublishedActivityRead & { audience: "participant" | "management" });
 
+// An unlisted activity can become visible or finish tallying without an
+// event. Only an unavailable result without a reason represents a failed read.
+export function reportRefetchInterval({
+  state: { status, data },
+}: {
+  state: { status: string; data: { kind: string } | undefined };
+}) {
+  if (status !== "success" || !data || data.kind === "missing-checkpoint")
+    return false;
+  if (data.kind === "unavailable" && !("reason" in data)) return false;
+  return 15000;
+}
+
 // Use the ballot reader (including known guests) for group membership and
 // spoken languages. Previews supply their own unsigned scope.
 export function participantReportScope({

@@ -44,10 +44,8 @@ import {
 import { deleteAllConversationExports } from "@/service/conversationExport/index.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import {
-    getSurveyParticipationStatus,
-    setSurveyConfigForConversation,
-} from "@/service/survey.js";
+import { setSurveyConfigForConversation } from "@/service/survey.js";
+import { getSurveyParticipationStatus } from "./surveyParticipation.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import { finalizeCurrentRankingConversation } from "./conversationFinalization.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";

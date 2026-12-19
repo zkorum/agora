@@ -87,6 +87,12 @@ and Settings edits in an isolated Preview. Practice actions are discarded when
 Preview closes. One save applies the staged changes together. Published edits
 require Review; saving a draft and publishing it are separate actions.
 
+Opening **Analysis** in a published Preview triggers
+[unsigned participant reads](src/lib/api/published-preview-analysis.ts)
+in the editor. The frame receives display data and can request individual
+checkpoints by their position in the timeline. Closing Preview cancels
+pending reads. Draft Preview uses only draft inputs and seeds.
+
 See the [project API boundary](src/lib/api/agora/README.md) for storage,
 session handling and data ownership. [Workspace checks](tests/WORKSPACE.md)
 describe specific preview and live scenarios.
@@ -237,11 +243,25 @@ Paraglide output.
 | Command                       | Scope                                                    |
 | ----------------------------- | -------------------------------------------------------- |
 | `pnpm check`                  | SvelteKit sync and type checking                         |
+| `pnpm check:architecture`     | App rules and [review prompts](eslint/architecture.js)   |
 | `pnpm lint` / `pnpm lint:fix` | ESLint and Prettier                                      |
 | `pnpm test:unit --run`        | Vitest logic, state and lint-policy tests                |
 | `pnpm test:e2e`               | Playwright application and participant project flows     |
 | `pnpm test:api-recovery`      | Separate HTTP recovery suite, excluded from `test:e2e`   |
 | `pnpm test:storybook`         | Browser checks against a separate static Storybook build |
+
+To check a single file, run `pnpm exec eslint src/lib/api/feed-head-query.ts`
+with your file's path. The [app rules](eslint/app-policy.js) check layer imports,
+shared controls and direct `fetch` calls. The [query rule](eslint/query-options.js)
+checks retry settings and signal use in locally defined query options.
+It cannot resolve arbitrary spreads or follow signals through helpers. Run
+`pnpm test:unit --run eslint/app-policy.test.ts` when changing these rules.
+Verify that keys isolate viewers and cancellation reaches the network in tests.
+
+The [architecture check](../README.md#architecture-checks) also flags calls
+awaited in collection loops, polling that may continue for unavailable data,
+timer delays and conditional participant reads that can delay HTML. Trace the
+caller and check request counts before changing behavior.
 
 Use `.test.ts` for tests. Keep logic tests next to their source and routed
 browser tests in `tests/`. Exercise keyboard, focus, layout, RTL and lifecycle

@@ -1080,312 +1080,296 @@ def _prune_unpublished_ranking_snapshots(
     )
 
 
-def _update_ranking_stats_batch(
+@dataclass(frozen=True)
+class LockedRankingConversation:
+    slug_id: str
+    ranking_config_id: int
+    is_closed: bool
+    closed_finalized_at: datetime | None
+    vote_buffer_epoch: UUID
+    closing_target_revision: int | None
+    scoring_input_revision: int
+
+
+def _update_ranking_stats(
     connection: Connection,
     *,
-    conversation_ids: list[int],
-    inputs: ScoringInputs,
-    scored_entities_by_conv: dict[int, list[ScoredEntity]],
-    ranking_score_ids: dict[int, int],
+    conversation_id: int,
+    conversation: LockedRankingConversation,
+    prepared: PreparedConversationInputs,
+    scored_entities: Sequence[ScoredEntity],
+    ranking_score_id: int | None,
 ) -> None:
     """Persist current ranking counts, immutable snapshots, and SSE outbox events."""
-    if not conversation_ids:
-        return
-
-    with Session(connection, join_transaction_mode="create_savepoint") as session:
-        for conversation_id in conversation_ids:
-            conversation = session.execute(
-                select(
-                    Conversation.slug_id,
-                    Conversation.is_closed,
-                    Conversation.closed_finalized_at,
-                    Conversation.vote_buffer_epoch,
-                    Conversation.closing_target_revision,
-                    Conversation.ranking_config_id,
-                    RankingConversationConfig.scoring_input_revision,
-                )
-                .join(
-                    RankingConversationConfig,
-                    RankingConversationConfig.id == Conversation.ranking_config_id,
-                )
-                .where(Conversation.id == conversation_id)
-            ).one()
-            prepared = inputs[conversation_id]
-            ranking_items = prepared.ranking_items
-            active_items = [
-                item
-                for item in ranking_items
-                if item.lifecycle_status
-                in {
-                    RankingItemLifecycleStatus.active,
-                    RankingItemLifecycleStatus.in_progress,
-                }
-            ]
-            participant_count = len(prepared.participants)
-            vote_count = len(prepared.tasks)
-            total_vote_count = prepared.total_vote_count
-            total_participant_count = prepared.total_participant_count
-            previous_snapshot = session.execute(
-                select(RankingConversationStatsSnapshot.id)
-                .where(
-                    RankingConversationStatsSnapshot.conversation_id == conversation_id,
-                    RankingConversationStatsSnapshot.deleted_at.is_(None),
-                )
-                .order_by(
-                    RankingConversationStatsSnapshot.created_at.desc(),
-                    RankingConversationStatsSnapshot.id.desc(),
-                )
-                .limit(1)
-            ).one_or_none()
-            session.execute(
-                update(RankingConversationConfig)
-                .where(RankingConversationConfig.id == conversation.ranking_config_id)
-                .values(
-                    item_count=len(prepared.entity_ids),
-                    total_item_count=len(ranking_items),
-                    vote_count=vote_count,
-                    total_vote_count=total_vote_count,
-                    participant_count=participant_count,
-                    total_participant_count=total_participant_count,
-                    processed_scoring_input_revision=prepared.revision,
-                )
+    with Session(connection, join_transaction_mode="create_savepoint") as session, session.begin():
+        ranking_items = prepared.ranking_items
+        active_items = [
+            item
+            for item in ranking_items
+            if item.lifecycle_status
+            in {
+                RankingItemLifecycleStatus.active,
+                RankingItemLifecycleStatus.in_progress,
+            }
+        ]
+        participant_count = len(prepared.participants)
+        vote_count = len(prepared.tasks)
+        total_vote_count = prepared.total_vote_count
+        total_participant_count = prepared.total_participant_count
+        has_previous_snapshot = (
+            select(RankingConversationStatsSnapshot.id)
+            .where(
+                RankingConversationStatsSnapshot.conversation_id == conversation_id,
+                RankingConversationStatsSnapshot.deleted_at.is_(None),
             )
-            snapshot = RankingConversationStatsSnapshot(
-                conversation_id=conversation_id,
-                ranking_score_id=ranking_score_ids.get(conversation_id),
+            .exists()
+        )
+        had_snapshot = session.execute(
+            update(RankingConversationConfig)
+            .where(RankingConversationConfig.id == conversation.ranking_config_id)
+            .values(
                 item_count=len(prepared.entity_ids),
                 total_item_count=len(ranking_items),
                 vote_count=vote_count,
                 total_vote_count=total_vote_count,
                 participant_count=participant_count,
                 total_participant_count=total_participant_count,
-                scoring_input_revision=prepared.revision,
-                is_closed=conversation.is_closed,
+                processed_scoring_input_revision=prepared.revision,
+            )
+            .returning(has_previous_snapshot)
+        ).scalar_one()
+        snapshot = RankingConversationStatsSnapshot(
+            conversation_id=conversation_id,
+            ranking_score_id=ranking_score_id,
+            item_count=len(prepared.entity_ids),
+            total_item_count=len(ranking_items),
+            vote_count=vote_count,
+            total_vote_count=total_vote_count,
+            participant_count=participant_count,
+            total_participant_count=total_participant_count,
+            scoring_input_revision=prepared.revision,
+            is_closed=conversation.is_closed,
+            created_at=datetime.now(tz=UTC).replace(microsecond=0),
+        )
+        session.add(snapshot)
+        session.flush()
+        # Attach only the complete capture for this exact conversation/revision.
+        # Rollback leaves it prepared and private; it never exposes partial scores.
+        session.execute(
+            update(RankingInputSnapshot)
+            .where(
+                RankingInputSnapshot.id == prepared.input_snapshot_id,
+                RankingInputSnapshot.conversation_id == conversation_id,
+                RankingInputSnapshot.scoring_input_revision == prepared.revision,
+                RankingInputSnapshot.sealed_at.is_not(None),
+                RankingInputSnapshot.stats_snapshot_id.is_(None),
+                select(ComparisonInputBaseline.input_snapshot_id)
+                .where(
+                    ComparisonInputBaseline.input_snapshot_id == RankingInputSnapshot.id,
+                    ComparisonInputBaseline.conversation_id == conversation_id,
+                )
+                .exists(),
+            )
+            .values(stats_snapshot_id=snapshot.id)
+            .returning(RankingInputSnapshot.id)
+        ).scalar_one()
+
+        display_scores_by_slug = {
+            item.entity_slug_id: (item.display_score, rank, item.participant_count)
+            for rank, item in enumerate(scored_entities, start=1)
+        }
+
+        for item in active_items:
+            score_data = display_scores_by_slug.get(item.slug_id)
+            session.add(
+                RankingConversationStatsItem(
+                    stats_snapshot_id=snapshot.id,
+                    conversation_id=conversation_id,
+                    ranking_item_id=item.item_id,
+                    ranking_item_content_id=item.content_id,
+                    lifecycle_status=item.lifecycle_status,
+                    excluded_by_moderation=item.moderated,
+                    score=None if score_data is None else score_data[0],
+                    rank=None if score_data is None else score_data[1],
+                    participant_count=0 if score_data is None else score_data[2],
+                    external_url=item.external_url,
+                )
+            )
+
+        checkpoint_values: list[RankingCheckpointInsert] = []
+        is_finalized = conversation.closed_finalized_at is not None
+        is_initial_close = conversation.is_closed and not is_finalized
+        for milestone in (
+            ()
+            if is_finalized
+            else checkpoint_milestones_at_or_below(
+                count=participant_count,
+                seeds=PARTICIPANT_MILESTONE_SEEDS,
+            )
+        ):
+            checkpoint_values.append(
+                {
+                    "stats_snapshot_id": snapshot.id,
+                    "conversation_id": conversation_id,
+                    "reason": (RankingStatsCheckpointReasonEnum.major_participation_milestone),
+                    "participant_milestone": milestone,
+                    "vote_milestone": None,
+                }
+            )
+        if is_initial_close:
+            checkpoint_values.append(
+                {
+                    "stats_snapshot_id": snapshot.id,
+                    "conversation_id": conversation_id,
+                    "reason": RankingStatsCheckpointReasonEnum.conversation_closed,
+                    "participant_milestone": None,
+                    "vote_milestone": None,
+                }
+            )
+        for milestone in (
+            ()
+            if is_finalized
+            else checkpoint_milestones_at_or_below(
+                count=vote_count,
+                seeds=VOTE_MILESTONE_SEEDS,
+            )
+        ):
+            checkpoint_values.append(
+                {
+                    "stats_snapshot_id": snapshot.id,
+                    "conversation_id": conversation_id,
+                    "reason": RankingStatsCheckpointReasonEnum.major_vote_milestone,
+                    "participant_milestone": None,
+                    "vote_milestone": milestone,
+                }
+            )
+        checkpoint_changed = not had_snapshot
+        if checkpoint_values:
+            inserted_checkpoints = session.execute(
+                pg_insert(RankingConversationStatsCheckpoint)
+                .values(checkpoint_values)
+                .on_conflict_do_nothing()
+                .returning(RankingConversationStatsCheckpoint.id)
+            ).all()
+            checkpoint_changed = checkpoint_changed or len(inserted_checkpoints) > 0
+        initial_close_id = None
+        if is_initial_close:
+            finalized_at = datetime.now(UTC)
+            session.execute(
+                update(Conversation)
+                .where(Conversation.id == conversation_id)
+                .values(closed_finalized_at=finalized_at)
+            )
+            close = ConversationAnalysisClose(
+                conversation_id=conversation_id,
+                close_epoch=conversation.vote_buffer_epoch,
+                source_revision=prepared.revision,
+                finalized_at=finalized_at,
+                selected_input_mode=AnalysisInputMode.closing,
+                served_input_mode=AnalysisInputMode.closing,
+            )
+            session.add(close)
+            session.flush()
+            initial_close_id = close.id
+            session.add(
+                ComparisonAnalysisClose(
+                    close_id=close.id,
+                    conversation_id=conversation_id,
+                    original_stats_snapshot_id=snapshot.id,
+                    closing_stats_snapshot_id=snapshot.id,
+                    live_stats_snapshot_id=snapshot.id,
+                    served_stats_snapshot_id=snapshot.id,
+                )
+            )
+        published_live_selection = None
+        if is_finalized and conversation.scoring_input_revision == prepared.revision:
+            current_close = session.execute(
+                update(ComparisonAnalysisClose)
+                .where(
+                    ComparisonAnalysisClose.close_id == ConversationAnalysisClose.id,
+                    ConversationAnalysisClose.conversation_id == conversation_id,
+                    ConversationAnalysisClose.close_epoch == conversation.vote_buffer_epoch,
+                    ConversationAnalysisClose.source_revision
+                    == conversation.closing_target_revision,
+                    ConversationAnalysisClose.finalized_at == conversation.closed_finalized_at,
+                )
+                .values(
+                    live_stats_snapshot_id=snapshot.id,
+                    served_stats_snapshot_id=case(
+                        (
+                            ConversationAnalysisClose.selected_input_mode == AnalysisInputMode.live,
+                            snapshot.id,
+                        ),
+                        else_=ComparisonAnalysisClose.served_stats_snapshot_id,
+                    ),
+                )
+                .returning(
+                    ComparisonAnalysisClose.close_id,
+                    ConversationAnalysisClose.selected_input_mode,
+                )
+            ).one()
+        else:
+            current_close = None
+        if (
+            current_close is not None
+            and current_close.selected_input_mode == AnalysisInputMode.live
+        ):
+            published_live_selection = session.execute(
+                update(ConversationAnalysisClose)
+                .where(
+                    ConversationAnalysisClose.id == current_close.close_id,
+                )
+                .values(
+                    requested_result_revision=prepared.revision,
+                    served_result_revision=prepared.revision,
+                    served_input_mode=AnalysisInputMode.live,
+                    selection_revision=ConversationAnalysisClose.selection_revision + 1,
+                )
+                .returning(
+                    ConversationAnalysisClose.id, ConversationAnalysisClose.selection_revision
+                )
+            ).one_or_none()
+        _prune_unpublished_ranking_snapshots(
+            session,
+            conversation_id=conversation_id,
+            current_snapshot_id=snapshot.id,
+        )
+        if is_finalized and published_live_selection is None:
+            return
+        event_payload: RankingStatsEventPayload = {
+            "conversationSlugId": conversation.slug_id,
+            "rankingStatsSnapshotId": snapshot.id,
+            "checkpointChanged": checkpoint_changed,
+            "opinionCount": len(prepared.entity_ids),
+            "totalOpinionCount": len(ranking_items),
+            "voteCount": vote_count,
+            "totalVoteCount": total_vote_count,
+            "participantCount": participant_count,
+            "totalParticipantCount": total_participant_count,
+            "moderatedOpinionCount": 0,
+            "hiddenOpinionCount": 0,
+            "isClosed": conversation.is_closed,
+            "timestamp": int(datetime.now(tz=UTC).timestamp() * 1000),
+        }
+        if published_live_selection is not None:
+            close_id, selection_revision = published_live_selection
+            event_payload["closedSelectionChanged"] = True
+            event_payload["comparisonCloseSelectionVersion"] = {
+                "closeId": close_id,
+                "selectionRevision": selection_revision,
+            }
+        elif initial_close_id is not None:
+            event_payload["comparisonCloseSelectionVersion"] = {
+                "closeId": initial_close_id,
+                "selectionRevision": 0,
+            }
+        session.add(
+            RealtimeEventOutbox(
+                event_type="conversation_ranking_stats_updated",
+                payload=event_payload,
                 created_at=datetime.now(tz=UTC).replace(microsecond=0),
             )
-            session.add(snapshot)
-            session.flush()
-            # Attach only the complete capture for this exact conversation/revision.
-            # Rollback leaves it prepared and private; it never exposes partial scores.
-            session.execute(
-                update(RankingInputSnapshot)
-                .where(
-                    RankingInputSnapshot.id == prepared.input_snapshot_id,
-                    RankingInputSnapshot.conversation_id == conversation_id,
-                    RankingInputSnapshot.scoring_input_revision == prepared.revision,
-                    RankingInputSnapshot.sealed_at.is_not(None),
-                    RankingInputSnapshot.stats_snapshot_id.is_(None),
-                    select(ComparisonInputBaseline.input_snapshot_id)
-                    .where(
-                        ComparisonInputBaseline.input_snapshot_id == RankingInputSnapshot.id,
-                        ComparisonInputBaseline.conversation_id == conversation_id,
-                    )
-                    .exists(),
-                )
-                .values(stats_snapshot_id=snapshot.id)
-                .returning(RankingInputSnapshot.id)
-            ).scalar_one()
-
-            scored_entities = scored_entities_by_conv.get(conversation_id, [])
-            display_scores_by_slug = {
-                item.entity_slug_id: (item.display_score, rank, item.participant_count)
-                for rank, item in enumerate(scored_entities, start=1)
-            }
-
-            for item in active_items:
-                score_data = display_scores_by_slug.get(item.slug_id)
-                session.add(
-                    RankingConversationStatsItem(
-                        stats_snapshot_id=snapshot.id,
-                        conversation_id=conversation_id,
-                        ranking_item_id=item.item_id,
-                        ranking_item_content_id=item.content_id,
-                        lifecycle_status=item.lifecycle_status,
-                        excluded_by_moderation=item.moderated,
-                        score=None if score_data is None else score_data[0],
-                        rank=None if score_data is None else score_data[1],
-                        participant_count=0 if score_data is None else score_data[2],
-                        external_url=item.external_url,
-                    )
-                )
-
-            checkpoint_values: list[RankingCheckpointInsert] = []
-            is_finalized = conversation.closed_finalized_at is not None
-            is_initial_close = conversation.is_closed and not is_finalized
-            for milestone in (
-                ()
-                if is_finalized
-                else checkpoint_milestones_at_or_below(
-                    count=participant_count,
-                    seeds=PARTICIPANT_MILESTONE_SEEDS,
-                )
-            ):
-                checkpoint_values.append(
-                    {
-                        "stats_snapshot_id": snapshot.id,
-                        "conversation_id": conversation_id,
-                        "reason": (RankingStatsCheckpointReasonEnum.major_participation_milestone),
-                        "participant_milestone": milestone,
-                        "vote_milestone": None,
-                    }
-                )
-            if is_initial_close:
-                checkpoint_values.append(
-                    {
-                        "stats_snapshot_id": snapshot.id,
-                        "conversation_id": conversation_id,
-                        "reason": RankingStatsCheckpointReasonEnum.conversation_closed,
-                        "participant_milestone": None,
-                        "vote_milestone": None,
-                    }
-                )
-            for milestone in (
-                ()
-                if is_finalized
-                else checkpoint_milestones_at_or_below(
-                    count=vote_count,
-                    seeds=VOTE_MILESTONE_SEEDS,
-                )
-            ):
-                checkpoint_values.append(
-                    {
-                        "stats_snapshot_id": snapshot.id,
-                        "conversation_id": conversation_id,
-                        "reason": RankingStatsCheckpointReasonEnum.major_vote_milestone,
-                        "participant_milestone": None,
-                        "vote_milestone": milestone,
-                    }
-                )
-            checkpoint_changed = previous_snapshot is None
-            if checkpoint_values:
-                inserted_checkpoints = session.execute(
-                    pg_insert(RankingConversationStatsCheckpoint)
-                    .values(checkpoint_values)
-                    .on_conflict_do_nothing()
-                    .returning(RankingConversationStatsCheckpoint.id)
-                ).all()
-                checkpoint_changed = checkpoint_changed or len(inserted_checkpoints) > 0
-            initial_close_id = None
-            if is_initial_close:
-                finalized_at = datetime.now(UTC)
-                session.execute(
-                    update(Conversation)
-                    .where(Conversation.id == conversation_id)
-                    .values(closed_finalized_at=finalized_at)
-                )
-                close = ConversationAnalysisClose(
-                    conversation_id=conversation_id,
-                    close_epoch=conversation.vote_buffer_epoch,
-                    source_revision=prepared.revision,
-                    finalized_at=finalized_at,
-                    selected_input_mode=AnalysisInputMode.closing,
-                    served_input_mode=AnalysisInputMode.closing,
-                )
-                session.add(close)
-                session.flush()
-                initial_close_id = close.id
-                session.add(
-                    ComparisonAnalysisClose(
-                        close_id=close.id,
-                        conversation_id=conversation_id,
-                        original_stats_snapshot_id=snapshot.id,
-                        closing_stats_snapshot_id=snapshot.id,
-                        live_stats_snapshot_id=snapshot.id,
-                        served_stats_snapshot_id=snapshot.id,
-                    )
-                )
-            published_live_selection = None
-            if is_finalized and conversation.scoring_input_revision == prepared.revision:
-                current_close = session.execute(
-                    update(ComparisonAnalysisClose)
-                    .where(
-                        ComparisonAnalysisClose.close_id == ConversationAnalysisClose.id,
-                        ConversationAnalysisClose.conversation_id == conversation_id,
-                        ConversationAnalysisClose.close_epoch == conversation.vote_buffer_epoch,
-                        ConversationAnalysisClose.source_revision
-                        == conversation.closing_target_revision,
-                        ConversationAnalysisClose.finalized_at == conversation.closed_finalized_at,
-                    )
-                    .values(
-                        live_stats_snapshot_id=snapshot.id,
-                        served_stats_snapshot_id=case(
-                            (
-                                ConversationAnalysisClose.selected_input_mode
-                                == AnalysisInputMode.live,
-                                snapshot.id,
-                            ),
-                            else_=ComparisonAnalysisClose.served_stats_snapshot_id,
-                        ),
-                    )
-                    .returning(
-                        ComparisonAnalysisClose.close_id,
-                        ConversationAnalysisClose.selected_input_mode,
-                    )
-                ).one()
-            else:
-                current_close = None
-            if (
-                current_close is not None
-                and current_close.selected_input_mode == AnalysisInputMode.live
-            ):
-                published_live_selection = session.execute(
-                    update(ConversationAnalysisClose)
-                    .where(
-                        ConversationAnalysisClose.id == current_close.close_id,
-                    )
-                    .values(
-                        requested_result_revision=prepared.revision,
-                        served_result_revision=prepared.revision,
-                        served_input_mode=AnalysisInputMode.live,
-                        selection_revision=ConversationAnalysisClose.selection_revision + 1,
-                    )
-                    .returning(
-                        ConversationAnalysisClose.id, ConversationAnalysisClose.selection_revision
-                    )
-                ).one_or_none()
-            _prune_unpublished_ranking_snapshots(
-                session,
-                conversation_id=conversation_id,
-                current_snapshot_id=snapshot.id,
-            )
-            if is_finalized and published_live_selection is None:
-                continue
-            event_payload: RankingStatsEventPayload = {
-                "conversationSlugId": conversation.slug_id,
-                "rankingStatsSnapshotId": snapshot.id,
-                "checkpointChanged": checkpoint_changed,
-                "opinionCount": len(prepared.entity_ids),
-                "totalOpinionCount": len(ranking_items),
-                "voteCount": vote_count,
-                "totalVoteCount": total_vote_count,
-                "participantCount": participant_count,
-                "totalParticipantCount": total_participant_count,
-                "moderatedOpinionCount": 0,
-                "hiddenOpinionCount": 0,
-                "isClosed": conversation.is_closed,
-                "timestamp": int(datetime.now(tz=UTC).timestamp() * 1000),
-            }
-            if published_live_selection is not None:
-                close_id, selection_revision = published_live_selection
-                event_payload["closedSelectionChanged"] = True
-                event_payload["comparisonCloseSelectionVersion"] = {
-                    "closeId": close_id,
-                    "selectionRevision": selection_revision,
-                }
-            elif initial_close_id is not None:
-                event_payload["comparisonCloseSelectionVersion"] = {
-                    "closeId": initial_close_id,
-                    "selectionRevision": 0,
-                }
-            session.add(
-                RealtimeEventOutbox(
-                    event_type="conversation_ranking_stats_updated",
-                    payload=event_payload,
-                    created_at=datetime.now(tz=UTC).replace(microsecond=0),
-                )
-            )
-
-        session.commit()
+        )
 
 
 @dataclass(frozen=True)
@@ -1458,6 +1442,9 @@ def _persist_scoring_conversation(
                 RankingConversationConfig.scoring_input_revision,
                 RankingConversationConfig.scoring_invalidation_revision,
                 RankingConversationConfig.processed_scoring_input_revision,
+                RankingConversationConfig.id.label("ranking_config_id"),
+                Conversation.slug_id,
+                Conversation.vote_buffer_epoch,
                 Conversation.is_closed,
                 Conversation.closed_finalized_at,
                 Conversation.closing_target_revision,
@@ -1522,12 +1509,21 @@ def _persist_scoring_conversation(
     )
     if result is None:
         _clear_scores_batch(connection, conversation_ids=[conversation_id])
-    _update_ranking_stats_batch(
+    _update_ranking_stats(
         connection,
-        conversation_ids=[conversation_id],
-        inputs=inputs,
-        scored_entities_by_conv={conversation_id: result[0]} if result is not None else {},
-        ranking_score_ids=ranking_score_ids,
+        conversation_id=conversation_id,
+        conversation=LockedRankingConversation(
+            slug_id=revision.slug_id,
+            ranking_config_id=revision.ranking_config_id,
+            is_closed=revision.is_closed,
+            closed_finalized_at=revision.closed_finalized_at,
+            vote_buffer_epoch=revision.vote_buffer_epoch,
+            closing_target_revision=revision.closing_target_revision,
+            scoring_input_revision=revision.scoring_input_revision,
+        ),
+        prepared=inputs[conversation_id],
+        scored_entities=result[0] if result is not None else (),
+        ranking_score_id=ranking_score_ids.get(conversation_id),
     )
     return ScoringPublication(
         status="published",

@@ -92,6 +92,7 @@ async function participantDocument({
         ? undefined
         : readParticipantPage({
             request,
+            purpose: "metadata",
             read: async (signal) => {
               const { data } = await postApiV1ConversationIndexing({
                 client,

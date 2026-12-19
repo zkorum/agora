@@ -66,7 +66,7 @@ from import_worker.queue import ImportNotificationEvent
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from sqlalchemy import Select
     from sqlalchemy.orm import Session
@@ -1689,38 +1689,59 @@ def mark_import_failed(
     if row is None:
         session.rollback()
         return None
-    active_recipient = session.execute(
-        select(User.id).where(User.id == row.user_id, User.is_deleted.is_(False))
-    ).first()
-    if active_recipient is None:
-        session.commit()
-        return None
-    (
-        notification_slug_id,
-        notification_created_at,
-        notification_is_read,
-    ) = _create_import_notification(
-        session,
-        user_id=active_recipient.id,
-        import_id=row.id,
-        conversation_id=None,
-        notification_type=NotificationTypeEnum.import_failed,
-    )
+    events = _notify_failed_imports(session, rows=[row], failure_reason=failure_reason)
     session.commit()
-    return ImportNotificationEvent(
-        type="import_notification",
-        userId=str(active_recipient.id),
-        notificationSlugId=notification_slug_id,
-        notificationCreatedAt=notification_created_at,
-        notificationIsRead=notification_is_read,
-        importId=row.id,
-        importSlugId=row.slug_id,
-        conversationId=None,
-        conversationSlugId=None,
-        conversationTitle=None,
-        failureReason=failure_reason,
-        broadcastNewConversation=False,
+    return events[0] if events else None
+
+
+def _notify_failed_imports(
+    session: Session,
+    *,
+    rows: Sequence[ConversationImport],
+    failure_reason: FailureReason,
+) -> list[ImportNotificationEvent]:
+    recipients = {row.user_id for row in rows if row.user_id is not None}
+    if not recipients:
+        return []
+    active = set(
+        session.scalars(select(User.id).where(User.id.in_(recipients), User.is_deleted.is_(False)))
     )
+    imports = [row for row in rows if row.user_id in active]
+    if not imports:
+        return []
+    notifications = session.scalars(
+        sqlalchemy_insert(Notification).returning(Notification, sort_by_parameter_order=True),
+        [
+            {
+                "slug_id": generate_random_slug_id(),
+                "user_id": row.user_id,
+                "notification_type": NotificationTypeEnum.import_failed,
+            }
+            for row in imports
+        ],
+    ).all()
+    pairs = list(zip(imports, notifications, strict=True))
+    session.execute(
+        sqlalchemy_insert(NotificationImport),
+        [{"notification_id": notice.id, "import_id": row.id} for row, notice in pairs],
+    )
+    return [
+        ImportNotificationEvent(
+            type="import_notification",
+            userId=str(notice.user_id),
+            notificationSlugId=notice.slug_id,
+            notificationCreatedAt=database_timestamp_to_utc(notice.created_at),
+            notificationIsRead=notice.is_read,
+            importId=row.id,
+            importSlugId=row.slug_id,
+            conversationId=None,
+            conversationSlugId=None,
+            conversationTitle=None,
+            failureReason=failure_reason,
+            broadcastNewConversation=False,
+        )
+        for row, notice in pairs
+    ]
 
 
 def import_deadline_cutoff() -> datetime:
@@ -1790,39 +1811,6 @@ def cleanup_stale_imports(
         .values(status="failed", failure_reason="timeout", updated_at=now_zero_ms())
         .returning(ConversationImport),
     ).all()
-    events: list[ImportNotificationEvent] = []
-    for row in stale_rows:
-        active_recipient = session.scalar(
-            select(User.id).where(User.id == row.user_id, User.is_deleted.is_(False))
-        )
-        if active_recipient is None:
-            continue
-        (
-            notification_slug_id,
-            notification_created_at,
-            notification_is_read,
-        ) = _create_import_notification(
-            session,
-            user_id=active_recipient,
-            import_id=row.id,
-            conversation_id=None,
-            notification_type=NotificationTypeEnum.import_failed,
-        )
-        events.append(
-            ImportNotificationEvent(
-                type="import_notification",
-                userId=str(active_recipient),
-                notificationSlugId=notification_slug_id,
-                notificationCreatedAt=notification_created_at,
-                notificationIsRead=notification_is_read,
-                importId=row.id,
-                importSlugId=row.slug_id,
-                conversationId=None,
-                conversationSlugId=None,
-                conversationTitle=None,
-                failureReason=FailureReason.timeout,
-                broadcastNewConversation=False,
-            ),
-        )
+    events = _notify_failed_imports(session, rows=stale_rows, failure_reason=FailureReason.timeout)
     session.commit()
     return events

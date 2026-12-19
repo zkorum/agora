@@ -30,7 +30,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
     current_polis_close_condition,
     current_polis_work_revision,
     finalize_closed_analysis,
-    lock_current_polis_close_generation,
+    lock_conversations_and_bind_closing_inputs,
     vote_buffer_ready_for_analysis,
 )
 from agora_analysis_worker_shared.generated_models import (
@@ -156,6 +156,7 @@ if TYPE_CHECKING:
         ComputedOpinionGroupCandidate,
         JsonObject,
     )
+    from agora_analysis_worker_shared.analysis_lifecycle import AnalysisPublicationAdmission
 
 
 @dataclass(frozen=True)
@@ -1458,7 +1459,14 @@ def persist_analysis_baselines_batch(
             for retained in stored_inputs.values()
         }
         mappings_by_input_id: dict[int, dict[int, uuid.UUID | None]] = {}
+        certificates_by_id: dict[int, AnalysisInputBaseline] = {}
         for input_batch in batched(input_ids, 1000, strict=False):
+            for certificate in session.scalars(
+                select(AnalysisInputBaseline).where(
+                    AnalysisInputBaseline.input_snapshot_id.in_(input_batch)
+                )
+            ):
+                certificates_by_id[certificate.input_snapshot_id] = certificate
             for input_id, participant_index, user_id in session.execute(
                 select(
                     AnalysisInputParticipantEligibility.input_snapshot_id,
@@ -1508,7 +1516,7 @@ def persist_analysis_baselines_batch(
                 ),
             ]
             for input_id, participants, opinions in certificates:
-                existing = session.get(AnalysisInputBaseline, input_id)
+                existing = certificates_by_id.get(input_id)
                 if existing is not None:
                     if (
                         existing.baseline_input_snapshot_id != complete[conversation_id].id
@@ -1521,18 +1529,19 @@ def persist_analysis_baselines_batch(
                     ):
                         raise AnalysisWorkStatePersistenceError("Analysis baseline differs")
                     continue
-                session.add(
-                    AnalysisInputBaseline(
-                        input_snapshot_id=input_id,
-                        baseline_input_snapshot_id=complete[conversation_id].id,
-                        conversation_id=conversation_id,
-                        participant_indices=list(participants),
-                        opinion_indices=list(opinions),
-                        source_vote_count=baseline.source_counts.vote_count,
-                        source_participant_count=baseline.source_counts.participant_count,
-                    )
+                certificate = AnalysisInputBaseline(
+                    input_snapshot_id=input_id,
+                    baseline_input_snapshot_id=complete[conversation_id].id,
+                    conversation_id=conversation_id,
+                    participant_indices=list(participants),
+                    opinion_indices=list(opinions),
+                    source_vote_count=baseline.source_counts.vote_count,
+                    source_participant_count=baseline.source_counts.participant_count,
                 )
+                session.add(certificate)
+                # The binding trigger checks the complete certificate before a projection.
                 session.flush()
+                certificates_by_id[input_id] = certificate
     return effective
 
 
@@ -1540,23 +1549,16 @@ def capture_closing_analysis_input(
     *, session: Session, claim: ClaimedWorkItem
 ) -> tuple[ClosingAnalysisResultInput, StoredInputSnapshot]:
     """Seal the claim's identity-free source in the caller's transaction."""
-    binding = lock_current_polis_close_generation(session=session, claim=claim)
-    if binding is None or not claim.uses_closing_inputs:
-        raise AnalysisWorkStatePersistenceError("Closing claim no longer matches its bound source")
-    original_view_id = session.scalar(
-        select(PolisAnalysisClose.original_view_snapshot_id).where(
-            PolisAnalysisClose.close_id == binding.close_id,
-            PolisAnalysisClose.opinion_group_spec_id == claim.opinion_group_spec_id,
-        )
-    )
-    if original_view_id is None:
+    closing = lock_conversations_and_bind_closing_inputs(session=session, claims=[claim])
+    bound = closing.get(claim.id)
+    if bound is None:
         raise AnalysisWorkStatePersistenceError("Closing claim no longer matches its bound source")
     _ensure_owned_work_states_locked(session=session, claims=[claim])
     prepared = prepare_closing_analysis_input(
         session=session,
         conversation_id=claim.conversation_id,
         opinion_group_spec_id=claim.opinion_group_spec_id,
-        source_view_snapshot_id=original_view_id,
+        source_view_snapshot_id=bound.original_view_snapshot_id,
         data_generation=claim.data_generation,
     )
     numerical = prepared.projection.inputs
@@ -1653,11 +1655,11 @@ def capture_closing_analysis_input(
     )
 
 
-def _publish_staged_polis_close_generation(*, session: Session, claim: ClaimedWorkItem) -> bool:
+def _publish_staged_polis_close_generation(
+    *, session: Session, claim: ClaimedWorkItem, admission: AnalysisPublicationAdmission
+) -> bool:
     """Publish all staged Closing results together without changing the Live feed."""
-    binding = lock_current_polis_close_generation(session=session, claim=claim)
-    if binding is None:
-        raise AnalysisWorkStatePersistenceError("Publication no longer matches the bound close")
+    binding = admission.closing_by_claim[claim.id].generation
     if binding.published_at is not None:
         return True
     missing_spec = (
@@ -1748,13 +1750,26 @@ def _complete_staged_polis_close_work(
     *,
     session: Session,
     claims: list[ClaimedWorkItem],
+    admission: AnalysisPublicationAdmission,
 ) -> list[int]:
+    if not admission.closing_by_claim:
+        return []
+    work_by_id = {
+        work.id: work
+        for work in session.scalars(
+            select(AnalysisWorkState).where(
+                AnalysisWorkState.id.in_(list(admission.closing_by_claim))
+            )
+        )
+    }
     pending: list[int] = []
     for claim in claims:
         if not claim.uses_closing_inputs:
             continue
-        work = session.get_one(AnalysisWorkState, claim.id)
-        if not _publish_staged_polis_close_generation(session=session, claim=claim):
+        work = work_by_id[claim.id]
+        if not _publish_staged_polis_close_generation(
+            session=session, claim=claim, admission=admission
+        ):
             pending.append(claim.conversation_id)
         work.last_completed_data_generation = claim.data_generation
         work.running_data_generation = None
@@ -2661,6 +2676,7 @@ def _prepare_analysis_view_counters(
     session: Session,
     *,
     claims: list[ClaimedWorkItem],
+    admission: AnalysisPublicationAdmission,
     stored_input_snapshots_by_conversation_id: Mapping[int, StoredInputSnapshot],
     inputs_by_conversation_id: Mapping[int, AnalysisResultInput],
 ) -> dict[int, AnalysisViewCounters]:
@@ -2676,12 +2692,16 @@ def _prepare_analysis_view_counters(
     for claim in claims:
         source = inputs_by_conversation_id[claim.conversation_id]
         stored = stored_input_snapshots_by_conversation_id[claim.conversation_id]
-        native: PolisAnalysisClose | None = None
         if claim.uses_closing_inputs:
-            binding = lock_current_polis_close_generation(session=session, claim=claim)
-            if binding is None or source.kind != "closing":
+            bound = admission.closing_by_claim[claim.id]
+            binding = bound.generation
+            if source.kind != "closing":
                 raise AnalysisWorkStatePersistenceError(
                     "Analysis input does not match the bound mode"
+                )
+            if bound.original_view_snapshot_id != source.source_view_snapshot_id:
+                raise AnalysisWorkStatePersistenceError(
+                    "Closing source is not the bound checkpoint"
                 )
             if binding.input_snapshot_id is None:
                 binding.input_snapshot_id = stored.id
@@ -2690,16 +2710,7 @@ def _prepare_analysis_view_counters(
                 raise AnalysisWorkStatePersistenceError(
                     "Analysis input differs from the pinned capture"
                 )
-            native = session.get(
-                PolisAnalysisClose, (binding.close_id, claim.opinion_group_spec_id)
-            )
         if isinstance(source, ClosingAnalysisResultInput):
-            if claim.uses_closing_inputs and (
-                native is None or native.original_view_snapshot_id != source.source_view_snapshot_id
-            ):
-                raise AnalysisWorkStatePersistenceError(
-                    "Closing source is not the bound checkpoint"
-                )
             prepared, counters = prepare_closing_analysis_result_input(
                 session=session,
                 conversation_id=claim.conversation_id,
@@ -2950,19 +2961,20 @@ def _create_lineage_description_work_rows(
     if not ai_generation_expected or not persisted_view_snapshots_by_pair:
         return []
 
-    work_values_by_lineage_id: dict[int, _LineageDescriptionWorkInsertValue] = {}
+    conversation_by_candidate: dict[int, int] = {}
     for pair, persisted in persisted_view_snapshots_by_pair.items():
-        if persisted.selected_candidate is None:
-            continue
-
-        if not persisted.conversation_state.ai_labeling_enabled:
+        if (
+            persisted.selected_candidate is None
+            or not persisted.conversation_state.ai_labeling_enabled
+        ):
             continue
         conversation_id, _opinion_group_spec_id = pair
-        candidate_ids = eager_ai_candidate_ids_by_pair.get(pair, set())
-        if not candidate_ids:
-            continue
+        for candidate_id in sorted(eager_ai_candidate_ids_by_pair.get(pair, set())):
+            conversation_by_candidate.setdefault(candidate_id, conversation_id)
 
-        lineage_rows = session.execute(
+    lineages_by_candidate: dict[int, list[int]] = {}
+    for candidate_ids in batched(conversation_by_candidate, 1000, strict=False):
+        for row in session.execute(
             select(
                 OpinionGroup.lineage_id,
                 OpinionGroup.candidate_id,
@@ -2970,20 +2982,26 @@ def _create_lineage_description_work_rows(
             .join(OpinionGroupLineage, OpinionGroupLineage.id == OpinionGroup.lineage_id)
             .where(
                 and_(
-                    OpinionGroup.candidate_id.in_(sorted(candidate_ids)),
+                    OpinionGroup.candidate_id.in_(candidate_ids),
                     OpinionGroup.lineage_id.is_not(None),
                     OpinionGroupLineage.system_description_id.is_(None),
                 )
             )
             .order_by(OpinionGroup.candidate_id, OpinionGroup.id)
-        ).all()
-        for row in lineage_rows:
-            if row.lineage_id is None or row.lineage_id in work_values_by_lineage_id:
+        ):
+            if row.lineage_id is not None:
+                lineages_by_candidate.setdefault(row.candidate_id, []).append(row.lineage_id)
+
+    # Preserve the first source in publication order when candidates share a lineage.
+    work_values_by_lineage_id: dict[int, _LineageDescriptionWorkInsertValue] = {}
+    for candidate_id, conversation_id in conversation_by_candidate.items():
+        for lineage_id in lineages_by_candidate.get(candidate_id, []):
+            if lineage_id in work_values_by_lineage_id:
                 continue
-            work_values_by_lineage_id[row.lineage_id] = {
-                "lineage_id": row.lineage_id,
+            work_values_by_lineage_id[lineage_id] = {
+                "lineage_id": lineage_id,
                 "conversation_id": conversation_id,
-                "source_candidate_id": row.candidate_id,
+                "source_candidate_id": candidate_id,
             }
 
     if not work_values_by_lineage_id:
@@ -3823,6 +3841,7 @@ def persist_empty_vote_matrix_results_batch(
         counters_by_conversation_id = _prepare_analysis_view_counters(
             session,
             claims=claims,
+            admission=admission,
             stored_input_snapshots_by_conversation_id=stored_input_snapshots_by_conversation_id,
             inputs_by_conversation_id=inputs_by_conversation_id,
         )
@@ -3973,7 +3992,9 @@ def persist_empty_vote_matrix_results_batch(
                 if claim.uses_closing_inputs
             },
         )
-        pending_close_ids = _complete_staged_polis_close_work(session=session, claims=claims)
+        pending_close_ids = _complete_staged_polis_close_work(
+            session=session, claims=claims, admission=admission
+        )
         claims = [claim for claim in claims if not claim.uses_closing_inputs]
         if not claims:
             session.commit()
@@ -4083,6 +4104,7 @@ def persist_computed_analysis_results_batch(
         counters_by_conversation_id = _prepare_analysis_view_counters(
             session,
             claims=claims,
+            admission=admission,
             stored_input_snapshots_by_conversation_id=stored_input_snapshots_by_conversation_id,
             inputs_by_conversation_id=inputs_by_conversation_id,
         )
@@ -4644,7 +4666,9 @@ def persist_computed_analysis_results_batch(
             len(persisted_view_snapshots_by_pair),
             len(current_options_by_pair),
         )
-        pending_close_ids = _complete_staged_polis_close_work(session=session, claims=claims)
+        pending_close_ids = _complete_staged_polis_close_work(
+            session=session, claims=claims, admission=admission
+        )
         claims = [claim for claim in claims if not claim.uses_closing_inputs]
         if not claims:
             session.commit()

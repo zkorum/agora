@@ -65,6 +65,7 @@ vi.mock(
     }),
 );
 const surveyModulePromise = import("../src/service/survey.js");
+const participationModulePromise = import("../src/service/surveyParticipation.js");
 const resultsModulePromise = import("../src/service/surveyResults.js");
 
 const participantId = "00000000-0000-4000-8000-000000000001";
@@ -309,7 +310,7 @@ describe("survey participation and persistence", () => {
 
     async function loadState() {
         const { loadSurveyParticipantState, getActiveSurveyConfigRecord } =
-            await surveyModulePromise;
+            await participationModulePromise;
         return await loadSurveyParticipantState({
             db,
             conversationId,
@@ -322,7 +323,7 @@ describe("survey participation and persistence", () => {
     }
 
     it("checks an unconfigured activity with one primary SELECT", async () => {
-        const { getSurveyParticipationStatus } = await surveyModulePromise;
+        const { getSurveyParticipationStatus } = await participationModulePromise;
         const replica = vi.fn(() => db);
         queries.length = 0;
         const result = await getSurveyParticipationStatus({
@@ -581,11 +582,8 @@ describe("survey participation and persistence", () => {
     });
 
     it("resumes one project-first walkthrough and withdraws each scope independently", async () => {
-        const {
-            fetchSurveyForm,
-            getSurveyParticipationStatus,
-            withdrawSurveyResponse,
-        } = await surveyModulePromise;
+        const { fetchSurveyForm, withdrawSurveyResponse } = await surveyModulePromise;
+        const { getSurveyParticipationStatus } = await participationModulePromise;
         const { project, options } = await configureProjectSurvey();
         const [otherPolis] = await db
             .insert(polisConversationConfigTable)
@@ -1090,8 +1088,8 @@ describe("survey participation and persistence", () => {
     }
 
     it("keeps a completed survey when optional text is enabled on the existing Other choice", async () => {
-        const { fetchSurveyForm, getSurveyParticipationStatus } =
-            await surveyModulePromise;
+        const { fetchSurveyForm } = await surveyModulePromise;
+        const { getSurveyParticipationStatus } = await participationModulePromise;
         await configure({ allowsText: false });
         const { question, other } = await firstQuestion();
         const answer: SurveyAnswerSubmission = {
@@ -1333,7 +1331,7 @@ describe("survey participation and persistence", () => {
     });
 
     it("serializes simultaneous first saves and derives completion without a second survey read", async () => {
-        const { deriveSurveyGate } = await surveyModulePromise;
+        const { deriveSurveyGate } = await participationModulePromise;
         await configure({ questionCount: 2 });
         const state = await loadState();
         const questions = state.activeSurveyConfig?.questions ?? [];

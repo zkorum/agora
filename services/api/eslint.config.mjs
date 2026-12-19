@@ -3,7 +3,10 @@
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier";
-import { noReplicaRowLocks } from "./eslint/replica-routing.mjs";
+import {
+    noControllerDatabaseAccess,
+    noReplicaRowLocks,
+} from "./eslint/replica-routing.mjs";
 
 export default tseslint.config(
     eslint.configs.recommended,
@@ -20,7 +23,10 @@ export default tseslint.config(
         },
         plugins: {
             "agora-db": {
-                rules: { "no-replica-row-locks": noReplicaRowLocks },
+                rules: {
+                    "no-replica-row-locks": noReplicaRowLocks,
+                    "no-controller-access": noControllerDatabaseAccess,
+                },
             },
         },
         rules: {
@@ -30,6 +36,11 @@ export default tseslint.config(
                 { allowConstantLoopConditions: "only-allowed-literals" },
             ],
         },
+    },
+    {
+        files: ["src/controller/**/*.ts", "src/index.ts"],
+        ignores: ["**/*.test.ts"],
+        rules: { "agora-db/no-controller-access": "error" },
     },
     {
         files: ["src/**/*.ts"],

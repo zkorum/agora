@@ -52,6 +52,23 @@ service's README.
    export, or queue handler is dead. Check registrations and supported consumers;
    edit canonical sources and regenerate their outputs.
 
+## Architecture warnings
+
+Run the [architecture checks](../../../services/README.md#architecture-checks)
+for the affected services. Warnings are advisory and can be false positives.
+Trace the caller and check the actual cost or risk before deciding:
+
+- Fix verified problems and repeat the probe. For example, count requests
+  per item versus per batch and distinguish denied access from results that
+  are still being computed.
+- Suppress a confirmed false positive at the narrowest reliable scope in the
+  checker or its configuration. Explain why the case is safe and test that
+  a similar real violation still reports. Avoid line numbers, blanket file
+  exclusions and inline lint disables.
+- If the same pattern can be safe or risky depending on runtime conditions,
+  keep the warning and explain the tradeoff. An import cycle alone does not
+  justify a refactor. Do not aim for zero warnings.
+
 ## Documentation and configuration
 
 Even when no Markdown changed, ask what someone using a fresh checkout or
@@ -105,8 +122,10 @@ worker back to what the user sees. Check only the cases the change can affect:
 - **[Decision ownership](../../../AGENTS.md#decision-ownership):** Does the
   client infer eligibility or required steps from flags or counts? Could an
   existing response carry that decision? Check for unnecessary round trips
-  before local interactions. For protected actions, try a stale decision or
-  skip the preliminary read. Verify that the backend enforces current rules
+  before local interactions. For role checks, distinguish retiring cached
+  access after a downgrade from granting a new action. Check the latter
+  against the backend's capabilities. For protected actions, try a stale
+  decision or skip the preliminary read. Verify the backend enforces current rules
   and the UI handles a changed outcome.
 - **Loading and refresh:** Compare a fast visit, a slow first load and a
   cached refresh. Delay one section. Does it keep showing authorized cached

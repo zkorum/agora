@@ -29,7 +29,7 @@ import {
     type ActiveSurveyConfigRecord,
     type StoredSurveyAnswer,
     type SurveyParticipantState,
-} from "@/service/survey.js";
+} from "@/service/surveyParticipation.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 export interface SurveyParticipantResultState {

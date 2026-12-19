@@ -32,6 +32,8 @@
     mappingReportSections,
   } from "./mapping-report-presentation.js";
   import MappingReportResults from "./mapping-report-results.svelte";
+  import PreviewAnalysisRead from "./preview-analysis-read.svelte";
+  import type { PreviewAnalysisReads } from "./preview-analysis-reads.js";
   import {
     previewReportFrame,
     type PreviewVotingReportInput,
@@ -41,6 +43,7 @@
 
   let {
     analysis,
+    reads,
     mapping,
     closed,
     personal,
@@ -49,6 +52,7 @@
     exportAction,
   }: {
     analysis: PreviewVotingReportInput;
+    reads: PreviewAnalysisReads;
     mapping: boolean;
     closed: boolean;
     personal: readonly (ComparisonRankingItem | QvAnalysisItem)[];
@@ -65,12 +69,25 @@
   let requestedTab = $derived<Tab>(
     !mapping && showPersonal ? "personal" : "summary",
   );
-  let checkpointId = $state<string>();
+  const checkpoints = $derived(
+    analysis.kind === "mapping" || analysis.kind === "comparisons"
+      ? analysis.checkpoints
+      : [],
+  );
+  let selectedId = $state<string>();
+  const selectedCheckpoint = $derived(
+    checkpoints.find(({ id }) => id === selectedId),
+  );
+  const checkpointId = $derived(selectedCheckpoint?.id);
+  const checkpoint = $derived(
+    checkpointId === undefined ? undefined : reads.checkpoint(checkpointId),
+  );
   const frame = $derived(
     previewReportFrame({
       analysis,
       checkpointId:
         requestedTab === "survey" && showSurvey ? undefined : checkpointId,
+      frame: checkpoint,
     }),
   );
   const comparison = $derived(frame.comparison);
@@ -115,7 +132,7 @@
     await focusAnalysisSection({ navigationId, headingId: `${uid}-result` });
   }
   async function selectSection(next: Tab) {
-    if (next === "personal") checkpointId = undefined;
+    if (next === "personal") selectedId = undefined;
     requestedTab = next;
     if (mapping && next !== "survey") {
       await tick();
@@ -140,16 +157,6 @@
       headingId: `${uid}-${heading}`,
     });
   }
-  const checkpoints = $derived(
-    analysis.kind === "mapping" || analysis.kind === "comparisons"
-      ? analysis.checkpoints.map(({ id, day, name, reason }) => ({
-          id,
-          day,
-          name,
-          reason,
-        }))
-      : [],
-  );
   const qv = $derived(analysis.kind === "qv" ? analysis.results : undefined);
   const ready = $derived(qv?.status === "ready" ? qv : undefined);
   const options = $derived([
@@ -251,10 +258,10 @@
     {#if (analysis.kind === "mapping" || analysis.kind === "comparisons") && tab !== "personal" && tab !== "survey"}
       <CheckpointTimeline
         {checkpoints}
-        selectedCheckpoint={checkpoints.find(({ id }) => id === checkpointId)}
+        {selectedCheckpoint}
         {closed}
         oncheckpoint={(checkpoint: { id: string } | undefined) =>
-          (checkpointId = checkpoint?.id)}
+          (selectedId = checkpoint?.id)}
       />
     {/if}
   {/snippet}
@@ -333,6 +340,10 @@
         {@render noObservations()}
       </AnalysisReportSection>
     {/if}
+  {:else if checkpointId !== undefined && !checkpoint}
+    {#key checkpointId}
+      <PreviewAnalysisRead {reads} {checkpointId} />
+    {/key}
   {:else if analysis.kind === "mapping" && mappingResults && tab !== "personal" && tab !== "community"}
     {#if !checkpointId && analysis.stagedInputMode}
       <p class="text-sm text-ink-light">

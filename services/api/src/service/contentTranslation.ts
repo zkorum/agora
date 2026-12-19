@@ -2392,43 +2392,57 @@ export async function scheduleInheritedConversationTranslations({
         });
         const content = conversationContentTable;
         const output = conversationContentTranslationTable;
-        for (const targetLanguageCode of targetLanguageCodes) {
-            const titles = await db
-                .select({
-                    conversationId: conversationTable.id,
-                    contentId: content.id,
-                    sourceLanguageCode: content.sourceLanguageCode,
-                    sourceRawLanguageCode: content.sourceRawLanguageCode,
-                    translation: {
-                        id: output.id,
-                        sourceLanguageCode: output.sourceLanguageCode,
-                    },
+        const rows = await db
+            .select({
+                conversationId: conversationTable.id,
+                contentId: content.id,
+                sourceLanguageCode: content.sourceLanguageCode,
+                sourceRawLanguageCode: content.sourceRawLanguageCode,
+                language: output.displayLanguageCode,
+                translationSourceLanguageCode: output.sourceLanguageCode,
+            })
+            .from(conversationTable)
+            .innerJoin(
+                content,
+                eq(content.id, conversationTable.currentContentId),
+            )
+            .leftJoin(
+                output,
+                and(
+                    eq(output.conversationContentId, content.id),
+                    inArray(output.displayLanguageCode, [
+                        ...targetLanguageCodes,
+                    ]),
+                ),
+            )
+            .where(inArray(conversationTable.id, conversationIds))
+            .orderBy(asc(conversationTable.id));
+        const titles = new Map(rows.map((row) => [row.contentId, row]));
+        const translated = new Map<
+            SupportedDisplayLanguageCodes,
+            Set<number>
+        >();
+        for (const row of rows) {
+            if (
+                !row.language ||
+                !translationSourceMatchesCurrentSource({
+                    translationSourceLanguageCode:
+                        row.translationSourceLanguageCode,
+                    currentSourceLanguageCode: row.sourceLanguageCode,
                 })
-                .from(conversationTable)
-                .innerJoin(
-                    content,
-                    eq(content.id, conversationTable.currentContentId),
-                )
-                .leftJoin(
-                    output,
-                    and(
-                        eq(output.conversationContentId, content.id),
-                        eq(output.displayLanguageCode, targetLanguageCode),
-                    ),
-                )
-                .where(inArray(conversationTable.id, conversationIds))
-                .orderBy(asc(conversationTable.id));
+            )
+                continue;
+            const ids = translated.get(row.language) ?? new Set<number>();
+            ids.add(row.contentId);
+            translated.set(row.language, ids);
+        }
+        for (const targetLanguageCode of targetLanguageCodes) {
             const inputs: TranslationWorkInput[] = [];
-            for (const source of titles) {
-                if (!shouldTranslateContent({ ...source, targetLanguageCode }))
-                    continue;
+            const current = translated.get(targetLanguageCode);
+            for (const source of titles.values()) {
                 if (
-                    source.translation &&
-                    translationSourceMatchesCurrentSource({
-                        translationSourceLanguageCode:
-                            source.translation.sourceLanguageCode,
-                        currentSourceLanguageCode: source.sourceLanguageCode,
-                    })
+                    current?.has(source.contentId) ||
+                    !shouldTranslateContent({ ...source, targetLanguageCode })
                 )
                     continue;
                 inputs.push({

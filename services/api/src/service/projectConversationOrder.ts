@@ -14,7 +14,7 @@ import {
     projectConversationOrderTable,
     projectConversationPositionTable,
 } from "@/shared-backend/schema.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { resolveManagementProject } from "./draftManagementAccess.js";
 import {
     activityKey,
     readOrderedDrafts,

@@ -38,9 +38,9 @@ import {
     canAccessProject,
     projectManagementMembership,
     publishedSource,
+    resolveManagementProject,
 } from "./draftManagementAccess.js";
 import { localizedOrganizations } from "./explore/organizations.js";
-import { resolveManagementProject } from "./managementLinks.js";
 import {
     activityReference,
     readOrderedDrafts,

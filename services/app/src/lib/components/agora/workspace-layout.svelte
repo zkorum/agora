@@ -1492,6 +1492,7 @@
           }
           opener={previewButton ?? null}
           getInput={() => preview.source?.getInput()}
+          connectAnalysis={preview.source?.connectAnalysis}
           preparation={preview.open
             ? preview.source?.getPreparation?.()
             : undefined}

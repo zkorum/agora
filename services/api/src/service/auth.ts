@@ -43,7 +43,10 @@ import type {
     VerifyPhoneOtp200,
     VerifyOtp200,
 } from "@/shared/types/dto-auth.js";
-import type { DeviceLoginStatusExtended } from "@/shared/types/zod.js";
+import type {
+    DeviceLoginStatusExtended,
+    KnownDeviceLoginStatus,
+} from "@/shared/types/zod.js";
 import type { ActivePhoneAuthMode } from "@/shared/types/phone-auth.js";
 import { normalizeEmail } from "@/shared/types/zod-email.js";
 import {
@@ -296,7 +299,7 @@ async function attachVerifiedCredential({
         didWrite,
         now: nowZeroMs(),
     });
-    if (!status.isLoggedIn || !status.isRegistered || status.userId !== userId)
+    if (!status.isRegistered || !status.isLoggedIn || status.userId !== userId)
         throw httpErrors.unauthorized();
     if (status.credentials[credential.method] !== null)
         return { success: false, reason: "already_has_credential" };
@@ -1346,22 +1349,25 @@ async function verifyPhoneOtpWithoutTimingProtection({
     });
 }
 
-// Concurrent first actions can race to register the same guest device.
-export async function createGuestUser({
+function guestUserId(device: KnownDeviceLoginStatus) {
+    // Guest admission did not evaluate this account's participation requirements.
+    if (device.isRegistered) throw httpErrors.unauthorized("Session changed");
+    return device.userId;
+}
+
+export async function getOrRegisterGuestUserId({
     db,
     didWrite,
     now,
     userAgent,
     currentDisplayLanguage,
-}: RegisterWithoutVerificationProps): Promise<{
-    userId: string;
-    wasUserJustCreated: boolean;
-}> {
+}: RegisterWithoutVerificationProps): Promise<string> {
+    const device = await authUtilService.getDeviceStatus({ db, didWrite, now });
+    if (device.isKnown) return guestUserId(device);
     const userId = generateUUID();
-    const loginSessionExpiry = new Date(now);
     try {
-        return await db.transaction(async (tx) => {
-            const username = await generateUnusedRandomUsername({ db: db });
+        return await getPrimaryDatabase(db).transaction(async (tx) => {
+            const username = await generateUnusedRandomUsername({ db: tx });
             await tx.insert(userTable).values({
                 username,
                 id: userId,
@@ -1369,41 +1375,32 @@ export async function createGuestUser({
             const insertedDevice = await tx
                 .insert(deviceTable)
                 .values({
-                    userId: userId,
-                    didWrite: didWrite,
-                    userAgent: userAgent,
-                    sessionExpiry: loginSessionExpiry,
+                    userId,
+                    didWrite,
+                    userAgent,
+                    sessionExpiry: now,
                 })
                 .onConflictDoNothing()
-                .returning();
-            if (insertedDevice.length === 0) {
-                // might happen when a user clicks multiple times on votes for the first time
-                tx.rollback(); // will throw
-            }
+                .returning({ userId: deviceTable.userId });
+            // A concurrent first action won. Roll back the unused account.
+            if (!insertedDevice.length) tx.rollback();
             await insertInitialLanguagePreferencesForNewUser({
                 db: tx,
                 userId,
                 currentDisplayLanguage,
                 now,
             });
-            return { userId: userId, wasUserJustCreated: true };
+            return userId;
         });
     } catch (e) {
-        if (e instanceof TransactionRollbackError) {
-            const now = nowZeroMs();
-            const deviceStatus = await authUtilService.getDeviceStatus({
-                db,
-                didWrite,
-                now,
-            });
-            if (!deviceStatus.isKnown) {
-                throw httpErrors.internalServerError(
-                    "Rollback occurred for another reason than manually actioning it, or sync error: device was deleted immediately after having seen it existing",
-                );
-            }
-            return { userId: deviceStatus.userId, wasUserJustCreated: false };
-        }
-        throw e;
+        if (!(e instanceof TransactionRollbackError)) throw e;
+        const winner = await authUtilService.getDeviceStatus({
+            db,
+            didWrite,
+            now: nowZeroMs(),
+        });
+        if (!winner.isKnown) throw httpErrors.unauthorized("Session changed");
+        return guestUserId(winner);
     }
 }
 

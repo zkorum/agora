@@ -29,7 +29,8 @@ import type {
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { useCommonPost } from "./common.js";
 import * as authUtilService from "./authUtil.js";
-import { getSurveyParticipationStatus } from "./survey.js";
+import { getOrRegisterGuestUserId } from "./auth.js";
+import { getSurveyParticipationStatus } from "./surveyParticipation.js";
 import {
     activeProjectContent,
     publishedConversation,
@@ -192,14 +193,6 @@ function rejectParticipation({
 export type CheckConversationParticipationResult =
     | CheckConversationParticipationSuccess
     | CheckConversationParticipationFailure;
-
-function requiresRegisteredLoggedInUser({
-    participationMode,
-}: {
-    participationMode: ParticipationMode;
-}): boolean {
-    return participationMode !== "guest";
-}
 
 export function getParticipationBlockedReasonFromSurveyGateStatus({
     surveyGateStatus,
@@ -582,25 +575,18 @@ export async function checkConversationParticipationWithDeviceStatus({
     }
     let participantId = eligibility.participantId;
     if (participantId === undefined) {
-        if (
-            !requiresRegisteredLoggedInUser({
-                participationMode: eligibility.participationMode,
-            })
-        ) {
-            participantId =
-                await authUtilService.getOrRegisterUserIdFromDeviceStatus({
-                    db,
-                    didWrite,
-                    participationMode: eligibility.participationMode,
-                    userAgent,
-                    now,
-                    currentDisplayLanguage,
-                });
-        } else {
+        if (eligibility.participationMode !== "guest") {
             throw httpErrors.unauthorized(
                 "Device is not authorized to participate",
             );
         }
+        participantId = await getOrRegisterGuestUserId({
+            db,
+            didWrite,
+            userAgent,
+            now,
+            currentDisplayLanguage,
+        });
     }
 
     return {

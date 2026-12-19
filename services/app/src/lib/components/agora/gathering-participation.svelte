@@ -43,6 +43,7 @@
     approvalRequired = false,
     saved,
     collection,
+    analysisFeedback,
     allowNewResponses,
     isAmendment,
     open,
@@ -58,6 +59,7 @@
     approvalRequired?: boolean;
     saved: GatheringParticipantResponse | undefined;
     collection: PreviewGatheringCollection;
+    analysisFeedback?: Snippet;
     allowNewResponses: boolean;
     isAmendment: boolean;
     open: boolean;
@@ -75,7 +77,8 @@
 
   const canWrite = $derived(open && (saved !== undefined || allowNewResponses));
   const counts = $derived.by(() => {
-    if (collection.visibility !== "everyone") return undefined;
+    if (analysisFeedback || collection.visibility !== "everyone")
+      return undefined;
     const { responses } = collection;
     return {
       kind: "gathering" as const,
@@ -259,7 +262,9 @@
         [&_:is(input,textarea,button)]:scroll-mt-[calc(var(--analysis-sticky-top)+0.5rem)]
       "
     >
-      {#if active === "analysis"}
+      {#if active === "analysis" && analysisFeedback}
+        {@render analysisFeedback()}
+      {:else if active === "analysis"}
         <GatheringAnalysisReport
           {collection}
           {me}

@@ -3,9 +3,11 @@ import type { MappingReport } from "#lib/api/mapping-report.js";
 import type {
   PreviewSurveyResult,
   PublishedPreviewAnalysis,
+  PublishedPreviewCheckpoint,
 } from "#lib/api/published-preview-analysis.js";
 import * as m from "#lib/paraglide/messages.js";
 
+import type { PreviewGatheringCollection } from "./activity-preview-input.js";
 import {
   activitySurveyGroups,
   activitySurveyObservations,
@@ -96,17 +98,12 @@ function comparisonFrame(report: Pick<ComparisonReport, "frame">) {
     }
   );
 }
-function timeline<
-  R extends { checkpointSlugId: string; createdAt: string },
-  F,
->({
+function timeline<R extends { createdAt: string }>({
   rows,
   label,
-  frame,
 }: {
   rows: R[];
   label: (row: R) => string;
-  frame: (id: string) => F;
 }) {
   return rows.map((row, index) => {
     const name = label(row);
@@ -115,7 +112,6 @@ function timeline<
       day: row.createdAt.slice(0, 10),
       name,
       reason: name,
-      frame: frame(row.checkpointSlugId),
     };
   });
 }
@@ -130,12 +126,6 @@ export function previewVotingReportInput(
     (analysis.kind === "qv" ? analysis.results : analysis.current).hasSurvey ===
       true;
   if (analysis.kind === "mapping") {
-    const history = new Map(
-      analysis.history.map(({ checkpointSlugId, report }) => [
-        checkpointSlugId,
-        report,
-      ]),
-    );
     return {
       kind: analysis.kind,
       hasSurvey,
@@ -146,20 +136,10 @@ export function previewVotingReportInput(
       checkpoints: timeline({
         rows: analysis.current.checkpoints,
         label: mappingCheckpointLabel,
-        frame: (id) => {
-          const report = history.get(id);
-          return report && mappingFrame({ ...report, checkpoint: true });
-        },
       }),
     };
   }
   if (analysis.kind === "comparisons") {
-    const history = new Map(
-      analysis.history.map(({ checkpointSlugId, report }) => [
-        checkpointSlugId,
-        report,
-      ]),
-    );
     return {
       kind: analysis.kind,
       hasSurvey,
@@ -168,10 +148,6 @@ export function previewVotingReportInput(
       checkpoints: timeline({
         rows: analysis.current.checkpoints,
         label: comparisonCheckpointLabel,
-        frame: (id) => {
-          const report = history.get(id);
-          return report && comparisonFrame(report);
-        },
       }),
     };
   }
@@ -253,26 +229,80 @@ export type PreviewVotingReportInput = ReturnType<
   typeof previewVotingReportInput
 >;
 
+export interface PreviewCheckpointFrame {
+  mapping?: ReturnType<typeof mappingFrame>;
+  comparison?: ReturnType<typeof comparisonFrame>;
+}
+
+export type PreviewAnalysisInput =
+  | PreviewVotingReportInput
+  | {
+      kind: "gathering";
+      collection: PreviewGatheringCollection;
+      survey: PreviewSurveyInput;
+    }
+  | { kind: "checkpoint"; frame: PreviewCheckpointFrame }
+  | { kind: "retry" };
+
+export type ReadPreviewAnalysis = (
+  checkpointId?: string,
+) => Promise<PreviewAnalysisInput>;
+
+export function previewReportInput({
+  report,
+  collection,
+}: {
+  report: PublishedPreviewAnalysis | PublishedPreviewCheckpoint;
+  collection?: PreviewGatheringCollection;
+}): PreviewAnalysisInput {
+  if (report.kind === "checkpoint")
+    return {
+      kind: "checkpoint",
+      frame:
+        "mapping" in report
+          ? { mapping: mappingFrame({ ...report.mapping, checkpoint: true }) }
+          : "comparison" in report
+            ? { comparison: comparisonFrame(report.comparison) }
+            : {},
+    };
+  if (
+    collection &&
+    (report.kind === "restricted" || report.kind === "unavailable")
+  )
+    return {
+      kind: "gathering",
+      collection: {
+        visibility:
+          report.kind === "restricted" ? report.reason : "facilitators_only",
+      },
+      survey: report,
+    };
+  if (report.kind === "gathering")
+    return {
+      kind: "gathering",
+      collection:
+        collection?.visibility === "everyone" && report.responses
+          ? { visibility: "everyone", responses: report.responses }
+          : { visibility: "facilitators_only" },
+      survey: previewSurveyInput(report.survey),
+    };
+  return previewVotingReportInput(report);
+}
+
 export function previewReportFrame({
   analysis,
   checkpointId,
+  frame,
 }: {
   analysis: PreviewVotingReportInput;
   checkpointId?: string;
-}): {
-  mapping?: Extract<PreviewVotingReportInput, { kind: "mapping" }>["current"];
-  comparison?: Extract<
-    PreviewVotingReportInput,
-    { kind: "comparisons" }
-  >["current"];
+  frame?: PreviewCheckpointFrame;
+}): PreviewCheckpointFrame & {
   counts?: ParticipantCounts;
 } {
   if (analysis.kind === "mapping") {
     const mapping =
-      checkpointId === undefined
-        ? analysis.current
-        : analysis.checkpoints.find((entry) => entry.id === checkpointId)
-            ?.frame;
+      checkpointId === undefined ? analysis.current : frame?.mapping;
     return {
       mapping,
       counts: mapping?.counters && {
@@ -287,10 +317,7 @@ export function previewReportFrame({
   }
   if (analysis.kind === "comparisons") {
     const comparison =
-      checkpointId === undefined
-        ? analysis.current
-        : analysis.checkpoints.find((entry) => entry.id === checkpointId)
-            ?.frame;
+      checkpointId === undefined ? analysis.current : frame?.comparison;
     return {
       comparison,
       counts: comparison && {

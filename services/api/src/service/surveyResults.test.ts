@@ -10,7 +10,7 @@ import {
     type ActiveSurveyConfigRecord,
     type StoredSurveyAnswer,
     type SurveyParticipantState,
-} from "@/service/survey.js";
+} from "@/service/surveyParticipation.js";
 
 function buildSurveyAggregateRows({
     context,

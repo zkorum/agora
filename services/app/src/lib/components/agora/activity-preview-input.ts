@@ -3,7 +3,6 @@ import {
   type ParticipantProject,
 } from "#lib/api/agora/participant-project.js";
 import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
-import type { PublishedPreviewAnalysis } from "#lib/api/published-preview-analysis.js";
 import type { ResultsVisibility } from "#lib/api/results-visibility.js";
 import * as m from "#lib/paraglide/messages.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
@@ -13,10 +12,6 @@ import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 
 import type { ChoiceDisplays } from "./activity-survey-config.js";
 import type { AuthoringContent } from "./conversation-authoring.js";
-import {
-  previewSurveyInput,
-  previewVotingReportInput,
-} from "./preview-report-input.js";
 
 export type PreviewStatement = AuthoringContent["statements"][number] & {
   identity?: StatementIdentity;
@@ -51,7 +46,7 @@ export function activityPreviewInput({
   dir,
   linkedGathering = linkedSource?.conversationType === "gathering",
   draftCollection,
-  publishedAnalysis,
+  publishedRestriction,
   activitySurveyDisplays,
   preModerationEnabled = false,
   showQvCreditBalance = true,
@@ -72,7 +67,7 @@ export function activityPreviewInput({
   dir: "ltr" | "rtl";
   linkedGathering?: boolean;
   draftCollection?: PreviewGatheringCollection;
-  publishedAnalysis?: PublishedPreviewAnalysis;
+  publishedRestriction?: Exclude<ResultsVisibility, "everyone">;
   activitySurveyDisplays?: ChoiceDisplays;
   preModerationEnabled?: boolean;
   showQvCreditBalance?: boolean;
@@ -96,12 +91,8 @@ export function activityPreviewInput({
     function collection(): PreviewGatheringCollection {
       if (draftCollection && draftCollection.visibility !== "everyone")
         return { visibility: draftCollection.visibility };
-      if (publishedAnalysis?.kind === "restricted")
-        return { visibility: publishedAnalysis.reason };
+      if (publishedRestriction) return { visibility: publishedRestriction };
       if (
-        (publishedAnalysis &&
-          (publishedAnalysis.kind !== "gathering" ||
-            publishedAnalysis.responses === undefined)) ||
         !gatheringResponsesArePublic({
           responseVisibility,
           linkedSourceId: linkedConversation?.sourceId,
@@ -110,14 +101,10 @@ export function activityPreviewInput({
       )
         return { visibility: "facilitators_only" };
 
-      const stagedIds = new Set(content.responses.map(({ id }) => id));
       return {
         visibility: "everyone",
         responses: [
           ...(draftCollection?.responses ?? []),
-          ...(publishedAnalysis?.responses ?? []).filter(
-            ({ responseSlugId }) => !stagedIds.has(responseSlugId),
-          ),
           ...content.responses.map(({ id, answers }) => ({
             isSeed: true as const,
             responseSlugId: id,
@@ -133,13 +120,6 @@ export function activityPreviewInput({
         participation: previewParticipation,
         format: content.format,
         collection: collection(),
-        surveyReport:
-          publishedAnalysis?.kind === "gathering"
-            ? previewSurveyInput(publishedAnalysis.survey)
-            : publishedAnalysis?.kind === "restricted" ||
-                publishedAnalysis?.kind === "unavailable"
-              ? publishedAnalysis
-              : undefined,
       },
     };
   }
@@ -147,10 +127,6 @@ export function activityPreviewInput({
     ...common,
     activity: {
       kind: "voting" as const,
-      publishedAnalysis:
-        publishedAnalysis && publishedAnalysis.kind !== "gathering"
-          ? previewVotingReportInput(publishedAnalysis)
-          : undefined,
       showQvCreditBalance,
       rankingOptions:
         participation.kind === "prioritizing" && participation.method === "qv"

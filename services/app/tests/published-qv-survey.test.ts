@@ -243,9 +243,17 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await page.route("**/prioritization/items/fetch", (route) =>
     route.fulfill({ json: { items: [] } }),
   );
-  await page.route("**/participant/qv/results", (route) =>
-    route.fulfill({ json: { status: "restricted", reason: "while_closed" } }),
-  );
+  const reports: string[] = [];
+  await page.route("**/participant/{qv/results,survey/report}", (route) => {
+    const request = route.request();
+    expect(request.frame()).toBe(page.mainFrame());
+    expect(request.headers().authorization).toBeUndefined();
+    reports.push(new URL(request.url()).pathname);
+    if (reports.length === 1) return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: { status: "restricted", reason: "while_closed" },
+    });
+  });
   await page.goto(setupPath);
   await page
     .getByRole("button", { name: messages.activity_preview_title, exact: true })
@@ -258,6 +266,23 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   const originalFrame = page
     .frames()
     .find((entry) => entry.url().endsWith("/activity-preview"));
+  expect(reports).toEqual([]);
+  await practice
+    .getByRole("tab", { name: messages.draft_preview_analysis })
+    .click();
+  const retry = practice.getByRole("button", {
+    name: messages.auth_retry,
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  const resultsPath = "/api/v1/conversation/participant/qv/results";
+  expect(reports).toEqual([resultsPath]);
+  await retry.click();
+  await expect(
+    practice.getByText(messages.comparison_report_waiting_for_close),
+  ).toBeVisible();
+  expect(reports).toEqual([resultsPath, resultsPath]);
+  expect(originalFrame?.isDetached()).toBe(false);
   const refresh = () =>
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   delayed = true;
@@ -282,6 +307,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await page.route(contextPath, (route) => route.fulfill({ status: 403 }));
   await refresh();
   await expect(frame).toHaveCount(0);
+  expect(reports).toEqual([resultsPath, resultsPath]);
 });
 
 test("activity Share confirms the live status by read and links only to the standalone activity", async ({

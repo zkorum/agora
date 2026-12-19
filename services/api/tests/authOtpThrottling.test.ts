@@ -156,6 +156,42 @@ describe("OTP destination throttling", () => {
         return { userId };
     }
 
+    it("never applies guest admission to a newly registered account", async () => {
+        const didWrite = "did:test:guest-registration-race";
+        const { userId } = await createGuestDevice(didWrite);
+        const register = () =>
+            authService.getOrRegisterGuestUserId({
+                db,
+                didWrite,
+                now: currentNow,
+                userAgent: "test-agent",
+                currentDisplayLanguage: "en",
+            });
+        const lookup = vi.spyOn(authUtilService, "getDeviceStatus");
+        try {
+            // The competing insert becomes visible at the unique device constraint.
+            lookup.mockResolvedValueOnce(
+                authUtilService.anonymousDeviceStatus(),
+            );
+            expect(await register()).toBe(userId);
+            await db.insert(emailTable).values({
+                userId,
+                email: "registered@example.org",
+                type: "primary",
+            });
+            await expect(register()).rejects.toMatchObject({ statusCode: 401 });
+            setCurrentNow(SESSION_EXPIRY);
+            lookup.mockResolvedValueOnce(
+                authUtilService.anonymousDeviceStatus(),
+            );
+            await expect(register()).rejects.toMatchObject({ statusCode: 401 });
+            await expect(register()).rejects.toMatchObject({ statusCode: 401 });
+            expect(await db.$count(userTable)).toBe(1);
+        } finally {
+            lookup.mockRestore();
+        }
+    });
+
     it("reads guest and registered sessions without disclosing credentials or renewing expiry", async () => {
         const didWrite = "did:test:passive-session";
         const read = () =>

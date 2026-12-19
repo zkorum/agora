@@ -7,7 +7,10 @@ import {
 } from "@tanstack/svelte-query";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
-import type { ActivityReportScope } from "./activity-report-scope.js";
+import {
+  type ActivityReportScope,
+  reportRefetchInterval,
+} from "./activity-report-scope.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import {
@@ -155,8 +158,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: (query) =>
-      query.state.status === "success" ? 15000 : false,
+    refetchInterval: reportRefetchInterval,
     ...safeReadRetry,
   });
 }

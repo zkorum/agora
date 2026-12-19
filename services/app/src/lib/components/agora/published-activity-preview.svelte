@@ -6,15 +6,19 @@
   import { publishedSurveyOptions } from "#lib/api/published-activity-survey.js";
   import type { ManagedGatheringSeedChange } from "#lib/api/published-gathering.js";
   import {
+    createPublishedPreviewAnalysis,
+    previewRestriction,
     type PublishedPreviewAnalysis,
-    publishedPreviewAnalysisOptions,
   } from "#lib/api/published-preview-analysis.js";
   import {
     projectPreviewContent,
     publishedPreviewContentOptions,
   } from "#lib/api/published-preview-content.js";
   import { publishedPreviewContextOptions } from "#lib/api/published-preview-context.js";
-  import type { VisibilityMethod } from "#lib/api/results-visibility.js";
+  import {
+    resultsVisibilityOptions,
+    type VisibilityMethod,
+  } from "#lib/api/results-visibility.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -27,6 +31,10 @@
   import { activitySurveyFromConfig } from "./activity-survey-config.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
   import { practiceProject } from "./practice-project.js";
+  import {
+    previewReportInput,
+    type ReadPreviewAnalysis,
+  } from "./preview-report-input.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getPublishedPreviewSettings } from "./published-preview-settings.svelte.js";
 
@@ -61,8 +69,13 @@
   const visit = getActivityPreviewVisit();
   const kept = getPublishedPreviewSettings();
   const publicClient = createPublicConversationPageClient(globalThis.fetch);
-  const analysis = createQuery(() => ({
-    ...publishedPreviewAnalysisOptions({
+  function connectAnalysis(signal: AbortSignal): ReadPreviewAnalysis {
+    const active = () =>
+      !signal.aborted && !!input && session.userId === userId;
+    if (!publicClient || !input) throw new Error("Preview unavailable");
+    const collection = input.activity.collection;
+    const read = createPublishedPreviewAnalysis({
+      signal,
       client: publicClient,
       conversationSlugId,
       locale: getDisplayLocale(),
@@ -70,91 +83,99 @@
       visibility: kept.visibility.current?.value,
       preferredGroupCount,
       closed,
-    }),
-    enabled: visit.open,
-  }));
-  const publishedAnalysis = $derived.by(
-    (): PublishedPreviewAnalysis | undefined => {
-      if (!publicClient || showReadRetry(analysis))
-        return { kind: "unavailable" };
-      const report = analysis.data;
-      if (!report) return undefined;
-      const preference = kept.mappingPreference.current;
+    });
+    return async (checkpointId) => {
+      if (!active()) return { kind: "unavailable" };
+      const report = await read(checkpointId);
+      if (!active()) return { kind: "unavailable" };
+      return $state.snapshot(
+        previewReportInput({
+          collection,
+          report:
+            report.kind === "checkpoint" ? report : projectAnalysis(report),
+        }),
+      );
+    };
+  }
+
+  function projectAnalysis(
+    report: PublishedPreviewAnalysis,
+  ): PublishedPreviewAnalysis {
+    const preference = kept.mappingPreference.current;
+    if (
+      report.kind === "mapping" &&
+      closed &&
+      preference?.expected.scope === "current_and_future"
+    ) {
+      // A staged switch cannot recalculate the public report. Preserve the
+      // served mode and distinguish it from the choice being previewed.
+      return { ...report, stagedInputMode: preference.inputMode };
+    }
+    const plural = kept.plural.current?.draft;
+    if (report.kind === "qv" && report.results.status === "ready" && plural) {
+      const published = new Map(
+        report.results.pluralRankings?.map((row) => [row.optionId, row]),
+      );
+      // A kept label/default can select an existing published calculation.
+      // A new option has no participant result until it is calculated.
+      const pluralRankings = plural.enabled
+        ? plural.choices.flatMap((choice) => {
+            const ranking =
+              choice.kind === "existing"
+                ? published.get(choice.optionId)
+                : undefined;
+            return ranking ? [{ ...ranking, label: choice.label }] : [];
+          })
+        : [];
+      return {
+        ...report,
+        results: {
+          ...report.results,
+          pluralRankings,
+          defaultPluralOptionId: pluralRankings.some(
+            (row) => row.optionId === plural.defaultOptionId,
+          )
+            ? plural.defaultOptionId
+            : undefined,
+        },
+      };
+    }
+    if (
+      report.kind !== "gathering" ||
+      !report.responses ||
+      !seedChanges?.length
+    )
+      return report;
+    const changes = new Map(
+      seedChanges.map((seed) => [seed.responseSlugId, seed.change]),
+    );
+    // Only project edits and removals onto the matching public seed version.
+    const responses = report.responses.flatMap((row) => {
+      const change = changes.get(row.responseSlugId);
       if (
-        report.kind === "mapping" &&
-        closed &&
-        preference?.expected.scope === "current_and_future"
-      ) {
-        // A staged switch cannot recalculate the public report. Preserve the
-        // served mode and distinguish it from the choice being previewed.
-        return { ...report, stagedInputMode: preference.inputMode };
-      }
-      const plural = kept.plural.current?.draft;
-      if (report.kind === "qv" && report.results.status === "ready" && plural) {
-        const published = new Map(
-          report.results.pluralRankings?.map((row) => [row.optionId, row]),
-        );
-        // A kept label/default can select an existing published calculation.
-        // A new option has no participant result until it is calculated.
-        const pluralRankings = plural.enabled
-          ? plural.choices.flatMap((choice) => {
-              const ranking =
-                choice.kind === "existing"
-                  ? published.get(choice.optionId)
-                  : undefined;
-              return ranking ? [{ ...ranking, label: choice.label }] : [];
-            })
-          : [];
-        return {
-          ...report,
-          results: {
-            ...report.results,
-            pluralRankings,
-            defaultPluralOptionId: pluralRankings.some(
-              (row) => row.optionId === plural.defaultOptionId,
-            )
-              ? plural.defaultOptionId
-              : undefined,
-          },
-        };
-      }
-      if (
-        report.kind !== "gathering" ||
-        !report.responses ||
-        !seedChanges?.length
+        !row.isSeed ||
+        !change ||
+        change.action === "add" ||
+        row.sourceVersion !== change.expectedSourceVersion
       )
-        return report;
-      const changes = new Map(
-        seedChanges.map((seed) => [seed.responseSlugId, seed.change]),
-      );
-      // Only project edits and removals onto the matching public seed version.
-      const responses = report.responses.flatMap((row) => {
-        const change = changes.get(row.responseSlugId);
-        if (
-          !row.isSeed ||
-          !change ||
-          change.action === "add" ||
-          row.sourceVersion !== change.expectedSourceVersion
-        )
-          return [row];
-        return change.action === "remove"
-          ? []
-          : [{ ...row, answers: change.answers }];
-      });
-      const publicIds = new Set(
-        report.responses.map((row) => row.responseSlugId),
-      );
-      for (const [responseSlugId, change] of changes) {
-        if (change.action === "add" && !publicIds.has(responseSlugId))
-          responses.push({
-            isSeed: true,
-            responseSlugId,
-            answers: change.answers,
-          });
-      }
-      return { ...report, responses };
-    },
-  );
+        return [row];
+      return change.action === "remove"
+        ? []
+        : [{ ...row, answers: change.answers }];
+    });
+    const publicIds = new Set(
+      report.responses.map((row) => row.responseSlugId),
+    );
+    for (const [responseSlugId, change] of changes) {
+      if (change.action === "add" && !publicIds.has(responseSlugId))
+        responses.push({
+          isSeed: true,
+          responseSlugId,
+          answers: change.answers,
+        });
+    }
+    return { ...report, responses };
+  }
   const scope = $derived({
     client: session.client,
     getUserId: () => session.userId,
@@ -188,7 +209,24 @@
     // release Preview even if the other reads finish after the survey.
     notifyOnChangeProps: "all",
   }));
-  const reads = [context, participant, survey];
+  // Setup projects both restricted Gathering policies as "facilitators".
+  const needsVisibility = $derived(
+    settings.participation.kind === "gathering" &&
+      settings.participation.gatheringMode === "new" &&
+      settings.participation.responseVisibility === "facilitators" &&
+      !kept.visibility.current,
+  );
+  const visibility = createQuery(() => ({
+    ...resultsVisibilityOptions({ ...scope, conversationSlugId, method }),
+    enabled: visit.open && needsVisibility,
+    notifyOnChangeProps: "all",
+  }));
+  const reads = $derived([
+    context,
+    participant,
+    survey,
+    ...(needsVisibility ? [visibility] : []),
+  ]);
   // The failed read can recover before its siblings. Keep its Retry target
   // until the complete preview is ready to replace the message.
   let retryMessage = $state<string>();
@@ -247,7 +285,8 @@
       !visit.open ||
       !context.data ||
       !projected ||
-      !publishedAnalysis ||
+      !publicClient ||
+      (needsVisibility && !visibility.data) ||
       conflict ||
       reads.some((read) => read.isError)
     )
@@ -258,6 +297,11 @@
         .conversationEmailUpdateEnabledOverride;
     const savedSurvey = survey.data;
     if (!savedSurvey || savedSurvey === "unavailable") return;
+    const savedVisibility =
+      kept.visibility.current?.expected ??
+      (needsVisibility && visibility.data?.kind === "standalone"
+        ? visibility.data.visibility
+        : undefined);
     const choice = kept.participation.current?.choice ?? mode.choice;
     const { survey: activitySurvey, displays: activitySurveyDisplays } =
       kept.survey.current ??
@@ -269,6 +313,12 @@
       activitySurveyDisplays,
       settings: {
         ...settings,
+        participation:
+          settings.participation.kind === "gathering" &&
+          savedVisibility === "while_closed" &&
+          closed
+            ? { ...settings.participation, responseVisibility: "everyone" }
+            : settings.participation,
         title: projected.title,
         description: htmlToCountedText(projected.description),
         settings: {
@@ -307,7 +357,11 @@
       linkedGathering: context.data.linkedGathering,
       manualStatementCount: content.statements.length,
       dir: getTextDirection(),
-      publishedAnalysis,
+      publishedRestriction:
+        previewRestriction({
+          visibility: kept.visibility.current?.value,
+          closed,
+        }) ?? previewRestriction({ visibility: savedVisibility, closed }),
       preModerationEnabled:
         (kept.participation.current?.preModeration
           ? kept.participation.current.preModeration.override
@@ -326,9 +380,10 @@
         discard?.();
       },
       getInput: () => input,
+      connectAnalysis,
       getPreparation: () =>
         input
-          ? analysis.isFetching || reads.some((read) => read.isFetching)
+          ? reads.some((read) => read.isFetching)
             ? { kind: "refreshing" }
             : undefined
           : retryMessage || conflict
@@ -350,13 +405,6 @@
                   recovery,
                 }
               : { kind: "loading" },
-      getRetryRefresh: () =>
-        input && showReadRetry(analysis)
-          ? {
-              loading: analysis.isFetching,
-              retry: () => void analysis.refetch(),
-            }
-          : undefined,
     }),
   );
 </script>

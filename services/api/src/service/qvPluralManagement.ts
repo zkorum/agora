@@ -37,7 +37,7 @@ import {
     finishConversationClose,
 } from "./post.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
-import { getActiveSurveyConfigRecord } from "./survey.js";
+import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 
 type Source = z.infer<typeof Dto.qvPluralSource>;

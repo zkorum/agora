@@ -36,7 +36,7 @@ import {
     zkPassportTable,
 } from "@/shared-backend/schema.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
-import { computeGlobalUncertainty } from "./comparison.js";
+import { computeGlobalUncertainty } from "./comparisonQueries.js";
 import { generateCandidateSets } from "./comparisonRouting.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import {
@@ -405,9 +405,10 @@ export async function readComparisonBallot({
                     : [],
             );
             const engine = restoreComparisonEngine({ items, comparisons });
-            const { uncertainty } = await computeGlobalUncertainty({
+            const uncertainty = await computeGlobalUncertainty({
                 db: tx,
                 conversationId,
+                items,
             });
             const offers = generateCandidateSets({
                 items,

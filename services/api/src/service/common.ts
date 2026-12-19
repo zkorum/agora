@@ -51,7 +51,7 @@ import { eq, desc, SQL, and, isNotNull, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
 import sanitizeHtml from "sanitize-html";
-import { createPostModerationPropertyObject } from "./moderation.js";
+import { toModerationProperties } from "./moderationProperties.js";
 import { imagePathToUrl } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { log } from "@/app.js";
@@ -447,13 +447,7 @@ export function useCommonPost() {
                 postItem.body = createCompactHtmlBody(postItem.body);
             }
 
-            const moderationProperties = createPostModerationPropertyObject(
-                postItem.moderationAction,
-                postItem.moderationExplanation,
-                postItem.moderationReason,
-                postItem.moderationCreatedAt,
-                postItem.moderationUpdatedAt,
-            );
+            const moderationProperties = toModerationProperties(postItem);
             const displayCounts = requireConversationDisplayCounts({
                 countsByConversationId:
                     latestViewSnapshotCountsByConversationId,

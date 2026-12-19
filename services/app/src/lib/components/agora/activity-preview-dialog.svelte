@@ -13,7 +13,10 @@
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { SegmentedControlItem } from "$ui/shared/view-types.js";
 
-  import { connectActivityPreviewFrame } from "./activity-preview-frame.js";
+  import {
+    connectActivityPreviewFrame,
+    type ConnectPreviewAnalysis,
+  } from "./activity-preview-frame.js";
   import type { ActivityPreviewInput } from "./activity-preview-input.js";
   import type {
     PreviewPreparation,
@@ -25,11 +28,13 @@
     open = $bindable(),
     opener,
     getInput,
+    connectAnalysis,
     preparation,
     retryRefresh,
     dir,
   }: {
     getInput: () => ActivityPreviewInput | undefined;
+    connectAnalysis?: ConnectPreviewAnalysis;
     preparation?: PreviewPreparation;
     retryRefresh?: PreviewRetry;
     dir: "ltr" | "rtl";
@@ -84,6 +89,7 @@
     if (untrack(() => connection) !== "retrying") connection = "loading";
     return connectActivityPreviewFrame({
       frame,
+      connectAnalysis,
       getInput: () => $state.snapshot(input),
       exit: () => (open = false),
       ready: () => (connection = "ready"),

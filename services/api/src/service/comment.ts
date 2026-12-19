@@ -102,7 +102,7 @@ import { httpErrors } from "@fastify/sensible";
 import { useCommonComment } from "./common.js";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
-import { createCommentModerationPropertyObject } from "./moderation.js";
+import { toModerationProperties } from "./moderationProperties.js";
 import {
     prepareParticipantStatement,
     withParticipantStatementAdmission,
@@ -1021,13 +1021,7 @@ export async function fetchOpinionsByPostId({
             opinionResponse.commentSlugId,
             cursorForOpinion,
         );
-        const moderationProperties = createCommentModerationPropertyObject(
-            opinionResponse.moderationAction,
-            opinionResponse.moderationExplanation,
-            opinionResponse.moderationReason,
-            opinionResponse.moderationCreatedAt,
-            opinionResponse.moderationUpdatedAt,
-        );
+        const moderationProperties = toModerationProperties(opinionResponse);
 
         const item: DisplayedOpinionItem = {
             opinion: opinionResponse.comment,
@@ -1414,13 +1408,7 @@ export async function fetchOpinionTargetsBySlugIdList({
             conversationId: commentResponse.conversationId,
             opinionId: commentResponse.opinionId,
         });
-        const moderationProperties = createCommentModerationPropertyObject(
-            commentResponse.moderationAction,
-            commentResponse.moderationExplanation,
-            commentResponse.moderationReason,
-            commentResponse.moderationCreatedAt,
-            commentResponse.moderationUpdatedAt,
-        );
+        const moderationProperties = toModerationProperties(commentResponse);
         let targetLanguagePolicy: TranslationTargetLanguagePolicy;
         if (commentResponse.languageSettingsSource === "project_inherited") {
             let inheritedPolicy = inheritedPolicyByProjectId.get(
@@ -2158,13 +2146,7 @@ export function buildAnalysisOpinionContent({
         status: "visible",
         html: row.opinion,
         sourceLanguageCode: row.sourceLanguageCode,
-        moderation: createCommentModerationPropertyObject(
-            row.moderationAction,
-            row.moderationExplanation,
-            row.moderationReason,
-            row.moderationCreatedAt,
-            row.moderationUpdatedAt,
-        ),
+        moderation: toModerationProperties(row),
         displayContent: permitsNewTranslation
             ? displayContent
             : { ...displayContent, translationControl: null },

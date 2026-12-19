@@ -11,19 +11,21 @@
   } from "./activity-preview-input.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
   import GatheringParticipation from "./gathering-participation.svelte";
-  import type { PreviewSurveyInput } from "./preview-report-input.js";
+  import PreviewAnalysisRead from "./preview-analysis-read.svelte";
+  import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
+  import type { ReadPreviewAnalysis } from "./preview-report-input.js";
   import PreviewSurveyReport from "./preview-survey-report.svelte";
 
   let {
     participation,
     preModerationEnabled,
     format,
-    collection,
+    collection: initialCollection,
     closed,
     allowParticipation,
     hasConfiguredSurvey,
     surveyActions,
-    surveyReport,
+    readAnalysis,
   }: {
     participation: Extract<
       ActivityPreviewInput["activity"],
@@ -39,8 +41,15 @@
     ) => boolean;
     hasConfiguredSurvey: boolean;
     surveyActions: Snippet<[string]> | undefined;
-    surveyReport?: PreviewSurveyInput;
+    readAnalysis?: ReadPreviewAnalysis;
   } = $props();
+
+  const reads = $derived(
+    readAnalysis && createPreviewAnalysisReads(readAnalysis),
+  );
+  const published = $derived(reads?.gathering);
+  const surveyReport = $derived(published?.survey);
+  const collection = $derived(published?.collection ?? initialCollection);
 
   // A new preview participant has no response in a linked source to amend.
   let saved = $state.raw<GatheringParticipantResponse>();
@@ -57,6 +66,7 @@
     approvalRequired={preModerationEnabled}
     format={parsedFormat.data}
     collection={practiceCollection}
+    analysisFeedback={reads && !published ? feedback : undefined}
     {saved}
     hasConfiguredSurvey={hasConfiguredSurvey ||
       (surveyReport?.kind === "report" && surveyReport.hasSurvey)}
@@ -77,6 +87,10 @@
 {:else}
   <p>{m.authoring_check_content()}</p>
 {/if}
+
+{#snippet feedback()}
+  {#if reads}<PreviewAnalysisRead {reads} />{/if}
+{/snippet}
 
 {#snippet report(headingId: string)}
   {#if surveyReport}<PreviewSurveyReport

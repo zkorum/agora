@@ -50,6 +50,7 @@ import { lockAccountConversations } from "../src/shared-backend/accountContribut
 import type { VoteBuffer } from "../src/service/voteBuffer.js";
 import { requestGatheringContentTranslation } from "../src/service/gatheringTranslation.js";
 import { createEagerGatheringTranslationWork } from "../src/service/gatheringTranslationScheduling.js";
+import { gatheringTranslationBatches } from "../src/service/gatheringTranslationSources.js";
 import type { ContentDisplayRequest } from "../src/service/displayContent.js";
 import { createTestPostgres } from "./testPostgres.js";
 
@@ -693,9 +694,25 @@ describe("Gathering backend", () => {
                 userId,
                 projectSlugId,
             });
+        if (conversation.currentContentId === null)
+            throw new Error("Missing title");
+        await db.insert(schema.conversationContentTranslationTable).values([
+            {
+                conversationContentId: conversation.currentContentId,
+                displayLanguageCode: "de",
+                translatedTitle: "Ideen",
+            },
+            {
+                conversationContentId: conversation.currentContentId,
+                displayLanguageCode: "en",
+                translatedTitle: "Ideas",
+                sourceLanguageCode: "ja",
+            },
+        ]);
         const queued: number[] = [];
+        const { queries, instrumented } = recordQueries();
         await saveManagedProjectDefaults({
-            db,
+            db: instrumented,
             userId,
             request: {
                 editToken,
@@ -703,7 +720,7 @@ describe("Gathering backend", () => {
                 projectSlugId,
                 languageSettings: {
                     dynamicTranslationEnabled: true,
-                    targetLanguageCodes: ["fr"],
+                    targetLanguageCodes: ["fr", "de"],
                 },
             },
             googleCloudCredentials: undefined,
@@ -711,8 +728,28 @@ describe("Gathering backend", () => {
                 queued.push(...ids);
             },
         });
+        const titles = queries.filter(
+            (query) =>
+                query.startsWith("select") &&
+                query.includes('"conversation_content_translation"'),
+        );
+        expect(titles).toHaveLength(1);
         const work = schema.contentTranslationWorkTable;
         const activity = schema.conversationTable;
+        const scheduledTitles = await db
+            .select({ language: work.displayLanguageCode })
+            .from(work)
+            .where(
+                and(
+                    eq(work.conversationId, conversation.id),
+                    eq(work.sourceKind, "conversation"),
+                    inArray(work.id, queued),
+                ),
+            );
+        expect(scheduledTitles.map((row) => row.language).sort()).toEqual([
+            "en",
+            "fr",
+        ]);
         const rows = await db
             .select({
                 kind: work.sourceKind,
@@ -972,6 +1009,97 @@ describe("Gathering backend", () => {
         });
         return { queries, instrumented };
     }
+
+    it("checks translation coverage per page across languages, including partially translated seeds", async () => {
+        const f = await create({
+            actor: await identity(),
+            input: {
+                gatheringMode: "new",
+                responseVisibility: "everyone",
+                responseFormat: [field(), { ...field(), label: "Reason" }],
+            },
+        });
+        const conversation = await conversationRow(f);
+        const [proposal, reason] = f.config.responseFormat;
+        await save({
+            f,
+            actor: f.actor,
+            change: {
+                action: "seed",
+                answers: [
+                    { fieldId: proposal.fieldId, value: "Park" },
+                    { fieldId: reason.fieldId, value: "Shade" },
+                ],
+            },
+        });
+        const { currentContentId } = first(
+            await db
+                .select({
+                    currentContentId:
+                        schema.gatheringResponseTable.currentContentId,
+                })
+                .from(schema.gatheringResponseTable)
+                .where(
+                    eq(
+                        schema.gatheringResponseTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+        );
+        if (currentContentId === null) throw new Error("Missing seed");
+        await db.insert(schema.gatheringFieldTranslationTable).values({
+            fieldId: proposal.fieldId,
+            displayLanguageCode: "fr",
+            translatedLabel: "Proposition",
+        });
+        await db.insert(schema.gatheringAnswerTranslationTable).values([
+            {
+                contentId: currentContentId,
+                fieldId: proposal.fieldId,
+                displayLanguageCode: "fr",
+                translatedValue: "Parc",
+            },
+            {
+                contentId: currentContentId,
+                fieldId: reason.fieldId,
+                displayLanguageCode: "fr",
+                translatedValue: "Ombre",
+            },
+            {
+                contentId: currentContentId,
+                fieldId: proposal.fieldId,
+                displayLanguageCode: "de",
+                translatedValue: "Park",
+            },
+        ]);
+        const { queries, instrumented } = recordQueries();
+        const requests: string[] = [];
+        await instrumented.transaction(async (tx) => {
+            for await (const batch of gatheringTranslationBatches({
+                tx,
+                conversationIds: [conversation.id],
+                targetLanguageCodes: ["fr", "de", "es"],
+                scope: { kind: "conversation" },
+            })) {
+                for (const input of batch)
+                    requests.push(
+                        `${input.sourceKind}:${input.targetLanguageCode}`,
+                    );
+            }
+        });
+        expect(requests.sort()).toEqual([
+            "gathering_field:de",
+            "gathering_field:de",
+            "gathering_field:es",
+            "gathering_field:es",
+            "gathering_field:fr",
+            "gathering_response:de",
+            "gathering_response:es",
+        ]);
+        expect(
+            queries.filter((q) => q.startsWith("select")).length,
+        ).toBeLessThanOrEqual(4);
+    });
 
     it("persists 1,000 seeds in four writes and schedules paged translations once without reading text", async () => {
         const f = await fixture({ translationEnabled: true });

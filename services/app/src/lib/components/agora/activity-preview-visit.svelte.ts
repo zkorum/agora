@@ -7,6 +7,7 @@ import type {
 } from "$logic/agora/published-activity-review.js";
 import type { DraftSaveOperation } from "$state/agora/draft-save.js";
 
+import type { ConnectPreviewAnalysis } from "./activity-preview-frame.js";
 import type { ActivityPreviewInput } from "./activity-preview-input.js";
 
 export interface PreviewRetry {
@@ -20,6 +21,7 @@ export type PreviewPreparation =
 
 export interface ActivityPreviewSource {
   getInput: () => ActivityPreviewInput | undefined;
+  connectAnalysis?: ConnectPreviewAnalysis;
   getPreparation?: () => PreviewPreparation | undefined;
   getRetryRefresh?: () => PreviewRetry | undefined;
   isSupported?: () => boolean;

@@ -17,6 +17,7 @@
     ParticipantSurveyNavigation,
     ParticipantSurveyVisitMarker,
   } from "./participant-survey-navigation.js";
+  import type { ReadPreviewAnalysis } from "./preview-report-input.js";
   import type { BeginParticipantSurvey } from "./view-types.js";
 
   let {
@@ -31,7 +32,8 @@
     activityEmailUpdates,
     closed,
     dir,
-  }: ActivityPreviewInput = $props();
+    readAnalysis,
+  }: ActivityPreviewInput & { readAnalysis?: ReadPreviewAnalysis } = $props();
   const id = $props.id();
   const onboarding = createParticipantOnboarding();
   const flow = $derived(
@@ -127,7 +129,7 @@
         participation={activity.participation}
         format={activity.format}
         collection={activity.collection}
-        surveyReport={activity.surveyReport}
+        {readAnalysis}
         {closed}
         {allowParticipation}
         {hasConfiguredSurvey}
@@ -137,7 +139,7 @@
   {:else}
     <ActivityPreviewVoting
       {preModerationEnabled}
-      publishedAnalysis={activity.publishedAnalysis}
+      {readAnalysis}
       rankingOptions={activity.rankingOptions}
       showQvCreditBalance={activity.showQvCreditBalance}
       participation={activity.participation}

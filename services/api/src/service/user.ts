@@ -43,7 +43,7 @@ import { useCommonPost } from "./common.js";
 import { getPostSlugIdLastCursor } from "./feed.js";
 import { getCommentSlugIdLastCursor } from "./comment.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
-import { createCommentModerationPropertyObject } from "./moderation.js";
+import { toModerationProperties } from "./moderationProperties.js";
 import { getOrganizationMembershipsByUserId } from "./administrator/organization.js";
 import { getProjectIdsWithCapability } from "./projectAccess.js";
 
@@ -227,13 +227,7 @@ export async function getFilteredUserComments({
                 throw new Error("Missing profile opinion count snapshot");
             // Policy comes from the primary, even when counts came from a replica.
             const restricted = getCommunityResultsRestriction(opinionResponse);
-            const moderationProperties = createCommentModerationPropertyObject(
-                opinionResponse.moderationAction,
-                opinionResponse.moderationExplanation,
-                opinionResponse.moderationReason,
-                opinionResponse.moderationCreatedAt,
-                opinionResponse.moderationUpdatedAt,
-            );
+            const moderationProperties = toModerationProperties(opinionResponse);
 
             const commentItem: OpinionItem = {
                 opinion: opinionResponse.comment,

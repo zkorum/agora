@@ -4,7 +4,11 @@ import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
 import { activityPreviewInput } from "./activity-preview-input.js";
-import { previewVotingReportInput } from "./preview-report-input.js";
+import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
+import {
+  type PreviewAnalysisInput,
+  previewVotingReportInput,
+} from "./preview-report-input.js";
 
 const project: ParticipantProject = {
   projectSlug: "garden",
@@ -91,20 +95,20 @@ test.each([
   {
     source: "draft",
     draftCollection: { visibility: "while_closed" },
-    publishedAnalysis: undefined,
+    publishedRestriction: undefined,
   },
   {
     source: "published",
     draftCollection: undefined,
-    publishedAnalysis: { kind: "restricted", reason: "while_closed" },
+    publishedRestriction: "while_closed",
   },
 ] as const)(
   "$source Gathering withholds staged answers until close without reporting them as private",
-  ({ draftCollection, publishedAnalysis }) => {
+  ({ draftCollection, publishedRestriction }) => {
     const input = activityPreviewInput({
       ...gathering,
       draftCollection,
-      publishedAnalysis,
+      publishedRestriction,
     });
     expect(input.activity.collection).toEqual({ visibility: "while_closed" });
     expect(JSON.stringify(input)).not.toContain("Seed answer");
@@ -121,6 +125,42 @@ test("an empty public Gathering is still visible", () => {
     visibility: "everyone",
     responses: [],
   });
+});
+
+test("checkpoint denial retires the timeline and a late frame cannot restore it", async () => {
+  const current = previewVotingReportInput({
+    kind: "comparisons",
+    current: {
+      kind: "report",
+      method: "pairwise",
+      isClosed: false,
+      checkpoints: ["checkpt1", "checkpt2"].map((checkpointSlugId) => ({
+        checkpointSlugId,
+        createdAt: "2026-12-11T00:00:00Z",
+        reasons: [],
+      })),
+    },
+    survey: { kind: "unavailable", reason: "no_capture" },
+  });
+  if (current.kind !== "comparisons") throw new Error("Missing timeline");
+  expect(JSON.stringify(current)).not.toContain("checkpt");
+  const [first, second] = current.checkpoints;
+  const late = Promise.withResolvers<PreviewAnalysisInput>();
+  const reads = createPreviewAnalysisReads(async (id) => {
+    if (id === undefined) return current;
+    if (id === first.id) return late.promise;
+    return { kind: "restricted", reason: "facilitators_only" };
+  });
+  await reads.load();
+  const pending = reads.load(first.id);
+  await reads.load(second.id);
+  late.resolve({ kind: "checkpoint", frame: {} });
+  await pending;
+  expect(reads.voting).toEqual({
+    kind: "restricted",
+    reason: "facilitators_only",
+  });
+  expect(reads.checkpoint(first.id)).toBeUndefined();
 });
 
 test("voting previews receive report choices, not the editor's source pins", () => {

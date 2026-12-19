@@ -32,7 +32,6 @@ import {
     desc,
     exists,
     gte,
-    inArray,
     isNull,
     or,
     sql,
@@ -75,7 +74,7 @@ import {
     applyComparisonChange,
     comparisonCatalog,
 } from "./comparisonBallot.js";
-import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
+import { computeGlobalUncertainty } from "./comparisonQueries.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
 import {
     checkConversationParticipation,
@@ -100,63 +99,6 @@ export interface RankedItem {
     avgRank: number;
     score: number | null;
     participantCount: number;
-}
-
-// --- Global Uncertainty (for routing) ---
-
-/**
- * Compute global uncertainty for all active items in a conversation.
- * Uses comparison-count heuristic: uncertainty = 1/sqrt(count + 1).
- * Cheap — no BT MLE, just counts how many comparisons reference each item.
- */
-export async function computeGlobalUncertainty({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<{ items: string[]; uncertainty: Map<string, number> }> {
-    const items = await fetchComparisonItems({ db, conversationId });
-    if (items.length < 2) return { items, uncertainty: new Map() };
-    const countRows = await buildComparisonAppearanceCountQuery({
-        db,
-        conversationId,
-    });
-    const itemSet = new Set(items);
-    const uncertainty = new Map(items.map((item) => [item, 1]));
-    for (const row of countRows) {
-        if (itemSet.has(row.itemSlugId))
-            uncertainty.set(
-                row.itemSlugId,
-                1 / Math.sqrt(row.appearanceCount + 1),
-            );
-    }
-    return { items, uncertainty };
-}
-
-async function fetchComparisonItems({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<string[]> {
-    const activeItems = await db
-        .select({ slugId: rankingItemTable.slugId })
-        .from(rankingItemTable)
-        .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
-        .where(
-            and(
-                eq(rankingItemTable.conversationId, conversationId),
-                currentRankingItemSourceCondition(),
-                inArray(rankingItemTable.lifecycleStatus, [
-                    "active",
-                    "in_progress",
-                ]),
-            ),
-        );
-
-    return activeItems.map((row) => row.slugId);
 }
 
 // --- Save / Upsert ---
@@ -327,8 +269,9 @@ export async function saveComparisonResponse({
                     computeGlobalUncertainty({
                         db: tx,
                         conversationId,
+                        items: catalog.items,
                     });
-                const routed =
+                const uncertainty =
                     performance === undefined
                         ? await fetchUncertainty()
                         : await performance.measure({
@@ -337,7 +280,8 @@ export async function saveComparisonResponse({
                           });
                 return {
                     success: true,
-                    ...routed,
+                    items: catalog.items,
+                    uncertainty,
                     revision: await catalog.readRevision(),
                     answerCount,
                     conversationId,
@@ -418,7 +362,7 @@ export async function loadComparisonSession({
                           userId,
                       });
             const { responseId, ...history } = saved;
-            const { revision } = await comparisonCatalog({
+            const { revision, items } = await comparisonCatalog({
                 tx,
                 conversationId: conversation.id,
                 conversationSlugId,
@@ -426,14 +370,16 @@ export async function loadComparisonSession({
                 userId,
                 method: typeConfig.comparisonMethod,
             });
-            const routing = await computeGlobalUncertainty({
+            const uncertainty = await computeGlobalUncertainty({
                 db: tx,
                 conversationId: conversation.id,
+                items,
             });
             return {
                 ...history,
                 revision,
-                ...routing,
+                items,
+                uncertainty,
                 comparisonMethod: typeConfig.comparisonMethod,
             };
         },

@@ -7,7 +7,7 @@ SvelteKit file-based routing. URL structure maps to folder structure.
 ```
 routes/
   +page.svelte        # Landing page (/)
-  activity-preview/   # Isolated frame opened by a facilitator draft editor
+  activity-preview/   # Isolated frame for draft and published activity editors
   (agora)/           # Product layout group (no URL prefix)
     home/, projects/ # Localized redirects to /manage
     explore/         # Public directories and search

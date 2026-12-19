@@ -126,6 +126,18 @@ Run these from the applicable service directory. See the README or package scrip
 
 When explicitly asked for `lint:fix`, run only that service's `lint:fix` unless the user requests broader verification.
 
+For changes to app reads, loading, permissions or module boundaries, or API
+controllers and service dependencies, run `pnpm check:architecture` in the
+affected service. For database reads in the API, workers or shared code, run
+`make check-database-loops` from the root. [make check-architecture](services/README.md#architecture-checks)
+runs all three checks. Errors fail the check. **Warnings are prompts for
+judgment and can be false positives.** Narrow or suppress confirmed false
+positives in the checker when the safe case can be identified reliably.
+Follow the [review guidance](.agents/skills/review-changes/SKILL.md#architecture-warnings)
+on affected paths. Verify suspected delays, duplicate reads and authorization
+issues with a focused probe or test. Never change correct behavior just to
+clear a warning.
+
 ### Loading, navigation and recovery
 
 Before finishing changes to navigation, asynchronous UI, caching, sessions
@@ -320,9 +332,11 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
 - Aim for native-app responsiveness. Give immediate feedback on clicks, taps and keyboard actions. Prefer `<a href>` for internal navigation to use [SvelteKit’s built-in preloading](services/app/src/app.html). Show authorized cached data while refreshing in the background.
 - Follow the [loading and feedback conventions](services/app/src/lib/ui/README.md#loading-and-notifications) and [Back and Forward rules](services/app/src/routes/README.md#back-and-forward). Preserve authorized content and drafts during refresh.
-- Treat read-only POSTs as queries. Use [safeReadRetry](services/app/src/lib/api/safe-read-retry.ts) for at most one transient retry, then offer Retry in the affected section.
+- Before adding a browser read, search `src/lib/api/` and callers for the SDK operation and reuse its TanStack Query options and key. Treat read-only POSTs as queries. Share options across observers, prefetch and invalidation; keep query state out of `$ui` and `$logic`.
+- Follow [feedHeadQueryOptions](services/app/src/lib/api/feed-head-query.ts): forward `signal` and spread [safeReadRetry](services/app/src/lib/api/safe-read-retry.ts) for at most one transient retry, then offer Retry in the affected section. Use `retry: false` when an underlying read handles retries.
 - [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): never automatically replay a submission. Keep a reference known before sending and check the exact outcome with an authorized primary read. For immutable content, generate `newSourceVersion` and confirm that UUID.
-- Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
+- Check [shared controls](services/app/src/lib/ui/shared/) and their stories before adding a widget. Compose or extend the existing `$ui/` wrapper. Keep Bits UI imports inside wrappers and let the primitive handle keyboard interaction, focus and dismissal.
+- Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities.
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.
 - Test API recovery at the HTTP boundary so the real client handles delays, disconnects, and lost responses after writes.

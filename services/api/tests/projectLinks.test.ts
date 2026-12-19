@@ -55,10 +55,8 @@ import {
 } from "../src/service/signup.js";
 import { savePublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
 import { Dto } from "../src/shared/types/dto.js";
-import {
-    resolveManagementProject,
-    resolveManagementConversation,
-} from "../src/service/managementLinks.js";
+import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
+import { resolveManagementConversation } from "../src/service/managementLinks.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},

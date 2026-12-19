@@ -1,7 +1,10 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
-import type { ActivityReportScope } from "./activity-report-scope.js";
+import {
+  type ActivityReportScope,
+  reportRefetchInterval,
+} from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -99,8 +102,7 @@ export function comparisonReportOptions({
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: (query) =>
-      enabled && query.state.status === "success" ? 15000 : false,
+    refetchInterval: enabled ? reportRefetchInterval : false,
     ...safeReadRetry,
   });
 }

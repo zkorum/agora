@@ -24,11 +24,11 @@ import { updateConversation } from "../src/service/postEdit.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
 import { fetchQvResults } from "../src/service/qvResults.js";
 import {
-    getActiveSurveyConfigRecord,
     saveSurveyAnswer,
     setSurveyConfigForConversation,
     withdrawSurveyResponse,
 } from "../src/service/survey.js";
+import { getActiveSurveyConfigRecord } from "../src/service/surveyParticipation.js";
 import {
     getClosedVoteWithdrawalStatus,
     withdrawClosedVotes,

@@ -9,6 +9,7 @@ import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibili
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
+import { toModerationProperties } from "./moderationProperties.js";
 import type {
     OpinionModerationAction,
     ConversationModerationAction,
@@ -362,17 +363,8 @@ export async function fetchModerationReportByPostSlugId({
         return {
             status: "unmoderated",
         };
-    } else {
-        const response = moderationPostsTableResponse[0];
-        return {
-            status: "moderated",
-            action: response.moderationAction,
-            explanation: response.moderationExplanation ?? "",
-            reason: response.moderationReason,
-            createdAt: response.moderationCreatedAt,
-            updatedAt: response.moderationUpdatedAt,
-        };
     }
+    return toModerationProperties(moderationPostsTableResponse[0]);
 }
 
 interface FetchModerationReportByCommentSlugIdProps {
@@ -432,17 +424,8 @@ export async function fetchModerationReportByCommentSlugId({
         return {
             status: "unmoderated",
         };
-    } else {
-        const response = moderationTableResponse[0];
-        return {
-            status: "moderated",
-            action: response.moderationAction,
-            explanation: response.moderationExplanation ?? "",
-            reason: response.moderationReason,
-            createdAt: response.moderationCreatedAt,
-            updatedAt: response.moderationUpdatedAt,
-        };
     }
+    return toModerationProperties(moderationTableResponse[0]);
 }
 
 interface WithdrawModerationReportByPostSlugIdProps {
@@ -588,62 +571,4 @@ export async function withdrawModerationReportByCommentSlugId({
             moderationChanged: true,
         });
     });
-}
-
-export function createPostModerationPropertyObject(
-    moderationAction: ConversationModerationAction | null,
-    moderationExplanation: string | null,
-    moderationReason: ModerationReason | null,
-    moderationCreatedAt: Date | null,
-    moderationUpdatedAt: Date | null,
-) {
-    let moderationProperties: ConversationModerationProperties = {
-        status: "unmoderated",
-    };
-
-    if (
-        moderationAction != null &&
-        moderationReason != null &&
-        moderationCreatedAt != null &&
-        moderationUpdatedAt != null
-    ) {
-        moderationProperties = {
-            status: "moderated",
-            action: moderationAction,
-            explanation: moderationExplanation ?? "",
-            reason: moderationReason,
-            createdAt: moderationCreatedAt,
-            updatedAt: moderationUpdatedAt,
-        };
-    }
-    return moderationProperties;
-}
-
-export function createCommentModerationPropertyObject(
-    moderationAction: OpinionModerationAction | null,
-    moderationExplanation: string | null,
-    moderationReason: ModerationReason | null,
-    moderationCreatedAt: Date | null,
-    moderationUpdatedAt: Date | null,
-) {
-    let moderationProperties: OpinionModerationProperties = {
-        status: "unmoderated",
-    };
-
-    if (
-        moderationAction != null &&
-        moderationReason != null &&
-        moderationCreatedAt != null &&
-        moderationUpdatedAt != null
-    ) {
-        moderationProperties = {
-            status: "moderated",
-            action: moderationAction,
-            explanation: moderationExplanation ?? "",
-            reason: moderationReason,
-            createdAt: moderationCreatedAt,
-            updatedAt: moderationUpdatedAt,
-        };
-    }
-    return moderationProperties;
 }

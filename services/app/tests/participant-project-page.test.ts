@@ -81,7 +81,7 @@ interface ProjectApi {
   nextAttempts: number;
   singleCard?: boolean;
   documentCount?: number;
-  activityIndexed?: boolean;
+  activityIndexed?: boolean | "stalled";
   overviewFails: boolean;
   allowSignedRead: boolean;
   streams: Map<ServerResponse, string[]>;
@@ -122,6 +122,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
     };
     const handle: ParticipantApiHandler = async ({ req, res, url }) => {
       if (req.url === "/api/v1/conversation/indexing") {
+        if (api.activityIndexed === "stalled") return;
         if (api.activityIndexed === undefined) res.writeHead(404).end();
         else res.end(JSON.stringify({ isIndexed: api.activityIndexed }));
         return;
@@ -6904,13 +6905,15 @@ test("a readable activity needs affirmative indexing policy to advertise its sta
   request,
   projectApi,
 }) => {
-  for (const indexed of [true, false, undefined]) {
+  for (const indexed of [true, false, undefined, "stalled"] as const) {
     projectApi.activityIndexed = indexed;
-    const response = await request.get(`${brandedActivity}?opinion=private1`);
+    const response = await request.get(`${brandedActivity}?opinion=private1`, {
+      timeout: indexed === "stalled" ? 2500 : undefined,
+    });
     expect(response.status()).toBe(200);
     const head = (await response.text()).split("</head>")[0];
     expect(head).not.toContain("private1");
-    if (indexed) {
+    if (indexed === true) {
       expect(response.headers()["x-robots-tag"]).toBeUndefined();
       expect(head).toContain(
         'rel="canonical" href="https://www.agoracitizen.network/conversation/activity"',

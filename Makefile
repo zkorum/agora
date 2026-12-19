@@ -12,6 +12,19 @@ else
 $(error FRONTEND must be svelte or vue)
 endif
 
+.PHONY: check-architecture check-architecture-app check-architecture-api check-database-loops
+check-architecture: check-architecture-app check-architecture-api check-database-loops
+
+check-architecture-app:
+	pnpm --dir services/app check:architecture
+
+check-architecture-api:
+	pnpm --dir services/api check:architecture
+
+check-database-loops:
+	node services/api/scripts/check-database-loops.mjs
+	uv run --no-project --python '>=3.13' python scripts/check_database_loops.py
+
 check-soft-deletes:
 	pnpm --dir services/api check:soft-deletes
 

@@ -36,10 +36,8 @@ import {
     readProjectSurveyTranslations,
 } from "./projectSurveyTranslation.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
-import {
-    fetchSurveyAggregatedResults,
-    getActiveSurveyConfigRecord,
-} from "./survey.js";
+import { fetchSurveyAggregatedResults } from "./survey.js";
+import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
 import {
     buildProjectSurveyAggregateRows,
     buildPublicSurveyAggregateBlockRows,

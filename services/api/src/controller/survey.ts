@@ -34,6 +34,7 @@ import {
     savePublishedActivitySurvey,
 } from "@/service/publishedActivitySurvey.js";
 import * as surveyService from "@/service/survey.js";
+import { getSurveyParticipationStatus } from "@/service/surveyParticipation.js";
 import {
     acceptsSurveyWriteIns,
     legacySurveyQuestion,
@@ -284,7 +285,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         },
         handler: async (request) => {
             const deviceStatus = await auth.getOptionalDeviceStatus(request);
-            return await surveyService.getSurveyParticipationStatus({
+            return await getSurveyParticipationStatus({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
                 participantId: getPersonalizationUserId(deviceStatus),

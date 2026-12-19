@@ -26,7 +26,7 @@ import {
     activeProjectContent,
     publishedConversation,
 } from "./participantConversationAccess.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { resolveManagementProject } from "./draftManagementAccess.js";
 import {
     withProjectOwnershipTransaction,
     type ProjectOwnershipDatabase,

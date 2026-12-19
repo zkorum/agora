@@ -19,6 +19,7 @@ import {
     canAccessProject,
     draftSourceManagementRoles,
     publishedSource,
+    resolveManagementProject,
 } from "./draftManagementAccess.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
 import { eligibleGatheringResponseVersions } from "./gatheringEligibility.js";
@@ -27,7 +28,6 @@ import {
     readLinkedMappingCatalogue,
     readLinkedMappingOpinions,
 } from "./linkedMappingOpinions.js";
-import { resolveManagementProject } from "./managementLinks.js";
 import { readProjectOrderMembers } from "./projectConversationOrder.js";
 import { readManagedProjectPresentation } from "./projectPage.js";
 

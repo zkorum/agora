@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     surveyAnswerOptionTable,
+    surveyAnswerTable,
     surveyQuestionOptionTable,
 } from "@/shared-backend/schema.js";
 
@@ -59,4 +60,40 @@ export function groupSurveyAnswerOptionRows(
         else options.push(optionSlugId);
     }
     return groups;
+}
+
+export async function softDeleteSurveyResponseAnswers({
+    db,
+    surveyResponseId,
+    now,
+}: {
+    db: PostgresJsDatabase;
+    surveyResponseId: number;
+    now: Date;
+}): Promise<void> {
+    const answerRows = await db
+        .update(surveyAnswerTable)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+            and(
+                eq(surveyAnswerTable.surveyResponseId, surveyResponseId),
+                isNull(surveyAnswerTable.deletedAt),
+            ),
+        )
+        .returning({ id: surveyAnswerTable.id });
+
+    const answerIds = answerRows.map((answer) => answer.id);
+    if (answerIds.length === 0) {
+        return;
+    }
+
+    await db
+        .update(surveyAnswerOptionTable)
+        .set({ deletedAt: now, writeIn: null, writeInVersion: null })
+        .where(
+            and(
+                inArray(surveyAnswerOptionTable.surveyAnswerId, answerIds),
+                isNull(surveyAnswerOptionTable.deletedAt),
+            ),
+        );
 }
