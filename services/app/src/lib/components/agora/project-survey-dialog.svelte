@@ -27,10 +27,10 @@
   } from "../../../../../shared/src/shared.js";
   import type { ChoiceDisplays } from "./activity-survey-config.js";
   import EditorDialog from "./editor-dialog.svelte";
-  import { participantSurveyHeading } from "./participant-survey-heading.js";
   import ProjectSurveyNavigation from "./project-survey-navigation.svelte";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
   import ProjectSurveyPrivacyField from "./project-survey-privacy-field.svelte";
+  import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import { pinnedQuestion } from "./ranking-source-navigation.js";
   import SurveyMeaningChangeField from "./survey-meaning-change-field.svelte";
 
@@ -106,6 +106,7 @@
       };
   const id = $props.id();
   let opener: HTMLButtonElement | undefined;
+  let previewForm = $state.raw<{ canAdvance(): boolean }>();
   let view = $state.raw<View>();
   const confirmation = $derived(
     view?.kind === "review" || view?.kind === "remove",
@@ -257,7 +258,11 @@
   async function focusField(fieldId: string) {
     const current = view;
     await tick();
-    if (view === current) document.getElementById(`${id}-${fieldId}`)?.focus();
+    if (view !== current) return;
+    const field = document.getElementById(`${id}-${fieldId}`);
+    if (current?.kind === "preview")
+      field?.closest("[data-dialog-scroll-body]")?.scrollTo({ top: 0 });
+    field?.focus({ preventScroll: current?.kind === "preview" });
   }
 
   function addQuestion() {
@@ -594,7 +599,12 @@
 <EditorDialog
   internal
   reopen={baseline ? startEdit : startPreview}
-  headingRole={confirmation ? "confirmation" : undefined}
+  variant={view?.kind === "preview" ? "survey-question" : undefined}
+  headingRole={confirmation
+    ? "confirmation"
+    : view?.kind === "preview" && view.page > 0
+      ? "hidden"
+      : undefined}
   dirty={!!baseline &&
     (JSON.stringify({ questions, choices }) !== baseline.openingQuestions ||
       (!!stagedProjectEditor && view?.kind === "remove"))}
@@ -641,7 +651,9 @@
         ? m.survey_remove()
         : surveyTitle}
   description={view?.kind === "preview"
-    ? m.project_survey_preview_help()
+    ? view.page === 0
+      ? m.project_survey_preview_help()
+      : undefined
     : view?.kind === "review"
       ? m.project_survey_review_confirm_description()
       : view?.kind === "edit"
@@ -682,9 +694,12 @@
         }
       }
     },
-    class: confirmation
-      ? "bg-sky-white"
-      : "h-[min(880px,calc(var(--viewport-height)-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
+    class:
+      view?.kind === "preview"
+        ? undefined
+        : confirmation
+          ? "bg-sky-white"
+          : "h-[min(880px,calc(var(--viewport-height)-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
     onCloseAutoFocus: (event: Event) => {
       if (view) {
         event.preventDefault();
@@ -1128,24 +1143,27 @@
     </form>
   {/if}
   {#if view?.kind === "preview"}
-    {@const heading = participantSurveyHeading({
-      scope,
-      isFirstQuestion: view.page === 0,
-    })}
-    <div class="mb-4 grid gap-1">
-      <h3 class="text-lg font-semibold">{heading.title}</h3>
-      {#if heading.intro}
-        <p class="text-ink-light">{heading.intro}</p>
-      {/if}
-    </div>
-    <ProjectSurveyPreview
-      displays={view.fromEditor ? choices : displays}
-      question={view.survey.questions.at(view.page)}
-      page={view.page}
-      {id}
-      {dir}
-      onadvance={advancePreview}
+    {#if view.page === 0}
+      <h3 class="text-lg font-semibold">
+        {m.participant_survey_welcome_title()}
+      </h3>
+      <p class="mt-1 text-ink-light">{m.participant_survey_welcome_intro()}</p>
+    {/if}
+    <ProjectSurveyProgress
+      completed={view.page}
+      total={view.survey.questions.length}
     />
+    <div class="pt-2">
+      <ProjectSurveyPreview
+        bind:this={previewForm}
+        displays={view.fromEditor ? choices : displays}
+        question={view.survey.questions.at(view.page)}
+        page={view.page}
+        {id}
+        {dir}
+        onadvance={advancePreview}
+      />
+    </div>
   {:else if view?.kind === "remove"}
     <p id={`${id}-remove`} tabindex="-1" class="mt-4"
       >{scope === "activity"
@@ -1190,10 +1208,12 @@
     {:else if view?.kind === "preview"}
       {@const current = view}
       <ProjectSurveyNavigation
-        page={current.page}
-        total={current.survey.questions.length}
+        backDisabled={current.page === 0}
+        disabled={!previewForm?.canAdvance()}
         form={`${id}-preview-form`}
-        finishLabel={m.project_survey_finish_preview()}
+        nextLabel={current.page + 1 === current.survey.questions.length
+          ? m.project_survey_finish_preview()
+          : m.authoring_next()}
         onprevious={() => {
           goToPage(current.page - 1);
         }}

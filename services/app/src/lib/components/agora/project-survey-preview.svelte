@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, tick } from "svelte";
+  import type { Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -101,14 +101,10 @@
       ? m.project_survey_optional_bounds({ instruction: selectionRule })
       : selectionRule,
   );
-  let attemptedQuestion = $state<string>();
   const issue = $derived(
     question && editor
       ? surveyAnswerIssue({ question, answer: editor })
       : undefined,
-  );
-  const invalid = $derived(
-    issue === "selection" && attemptedQuestion === question?.id,
   );
   const describedBy = $derived(`${id}-selection-hint`);
   function select(selection: string[]) {
@@ -116,28 +112,13 @@
     editor?.select(selection);
   }
 
-  async function submit(
-    event: SubmitEvent & { currentTarget: HTMLFormElement },
-  ) {
+  export function canAdvance() {
+    return !!question && !!editor && !pending && issue === undefined;
+  }
+
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!question || !editor || pending) return;
-    if (!issue) {
-      attemptedQuestion = undefined;
-      onadvance();
-      return;
-    }
-    const { currentTarget: form } = event;
-    const submittedQuestion = question;
-    attemptedQuestion = submittedQuestion.id;
-    await tick();
-    if (!form.isConnected || question !== submittedQuestion) return;
-    form
-      .querySelector<HTMLElement>(
-        issue === "text"
-          ? 'textarea[aria-invalid="true"]:enabled'
-          : '[role="combobox"]:enabled, [role="checkbox"]:enabled, input[type="radio"]:enabled',
-      )
-      ?.focus();
+    if (canAdvance()) onadvance();
   }
 </script>
 
@@ -187,7 +168,7 @@
   <form id={`${id}-preview-form`} novalidate onsubmit={submit}>
     <fieldset
       disabled={pending}
-      class="grid min-w-0 gap-2"
+      class="grid min-w-0 gap-1.5"
       aria-describedby={describedBy}
     >
       <legend
@@ -195,27 +176,15 @@
         tabindex="-1"
         class="mb-1 text-base font-semibold wrap-anywhere"
       >
-        {formatExactAmount(pageOffset + page + 1)}. {question.prompt}
+        {formatExactAmount(pageOffset + page + 1)}. <bdi>{question.prompt}</bdi>
         {#if question.required}
           <span class="text-red-darkest" aria-hidden="true">*</span>
-          <span class="text-sm font-normal text-ink-light"
-            >{m.gathering_format_required()}</span
-          >
+          <span class="sr-only">{m.gathering_format_required()}</span>
         {/if}
       </legend>
       {@render translation?.()}
       <div class="flex items-center gap-1 text-ink-light">
-        {#if invalid}
-          <p id={describedBy} role="alert" class="font-medium text-red-darkest">
-            <span
-              class="icon-[lucide--circle-alert] align-middle"
-              aria-hidden="true"
-            ></span>
-            {instruction}
-          </p>
-        {:else}
-          <p id={describedBy}>{instruction}</p>
-        {/if}
+        <p id={describedBy}>{instruction}</p>
         {#if question.isPublicAggregateSuppressionEnabled}
           <SurveyPrivacyHint />
         {/if}
@@ -225,7 +194,6 @@
           {@const inputProps = {
             "aria-labelledby": `${id}-page-${page}`,
             "aria-describedby": describedBy,
-            "aria-invalid": invalid || undefined,
             "aria-required": question.required,
           }}
           {#if question.multiple}
@@ -265,16 +233,16 @@
             <div
               class="
                 rounded-xl border border-sky-lighter px-4 text-ink-dark
-                [&_label]:flex-1 [&_label]:cursor-pointer [&_label]:py-4
+                [&_label]:cursor-pointer [&_label]:py-3 [&_label]:text-sm
                 [&_label]:wrap-anywhere
+                md:[&>div]:min-h-11
               "
             >
               <CheckboxField
                 label={option.label}
+                labelDir="auto"
                 checked={selectedIds.has(option.id)}
                 disabled={pending || (atMaximum && !selectedIds.has(option.id))}
-                aria-invalid={invalid || undefined}
-                aria-describedby={invalid ? describedBy : undefined}
                 onCheckedChange={(checked) => {
                   select(
                     checked
@@ -288,7 +256,8 @@
             <div
               class="
                 [&_input]:order-first [&_input]:ms-0
-                [&_label]:justify-center [&_label]:py-4 [&_label]:wrap-anywhere
+                [&_label]:justify-center [&_label]:wrap-anywhere
+                max-md:[&_label]:min-h-12
               "
             >
               <SelectionCard
@@ -301,9 +270,8 @@
                   select([value]);
                 }}
                 required={question.required}
-                describedBy={invalid ? describedBy : undefined}
               >
-                {#snippet heading()}{option.label}{/snippet}
+                {#snippet heading()}<bdi>{option.label}</bdi>{/snippet}
               </SelectionCard>
             </div>
           {/if}

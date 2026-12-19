@@ -1341,6 +1341,7 @@
   "project_survey_choose_exact": "Выберите ровно {count}.",
   "participant_survey_welcome_title": "Прежде чем начать…",
   "participant_survey_complete": "Ответить на опрос",
+  "participant_survey_progress": "Прогресс опроса",
   "participant_survey_review": "Посмотреть",
   "participant_survey_my_answers": "Мои ответы",
   "participant_survey_stale": "Вопрос изменился · Ответьте ещё раз",

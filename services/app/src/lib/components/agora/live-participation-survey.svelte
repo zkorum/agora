@@ -33,11 +33,13 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import type { SurveyQuestionLabels } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
-  import ProgressBar from "$ui/shared/progress-bar.svelte";
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
+  import ParticipantSurveyActions from "./participant-survey-actions.svelte";
+  import { participantSurveyHeading } from "./participant-survey-heading.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
+  import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
   type Resolution = Extract<
@@ -53,6 +55,7 @@
     reviewing = false,
     resolution,
     forwardToQuestion,
+    onprevious,
     onstatus,
     onrecheck,
     onrecovered,
@@ -65,6 +68,7 @@
     reviewing?: boolean;
     resolution: Resolution;
     forwardToQuestion?: (questionIds: readonly string[]) => boolean;
+    onprevious: () => void;
     onstatus: (
       result: PostApiV1ConversationParticipantOnboardingSurveySaveResponse,
     ) => Promise<void>;
@@ -106,7 +110,7 @@
         reviewToken: string;
         answer: ParticipantSurveyAnswer;
       };
-      operation?: "check" | "save" | "skip" | "retry";
+      operation?: "check" | "save" | "retry";
       uncertain?: Submission;
       failed: boolean;
       changed: boolean;
@@ -171,9 +175,19 @@
   const valid = $derived(
     field &&
       answer &&
-      answer.selected.length > 0 &&
       surveyAnswerIssue({ question: field, answer }) === undefined,
   );
+  export function screen() {
+    if (!question || !form?.canEdit || state.uncertain) return;
+    return {
+      ...participantSurveyHeading({
+        number: page + 1,
+        isFirstQuestion: !reviewing && page === 0,
+      }),
+      progress: reviewing ? undefined : progress,
+      footer: actions,
+    };
+  }
   const response = $derived.by(() => {
     const value = answer;
     if (!field || !value) return;
@@ -206,6 +220,7 @@
   }
 
   function focusQuestion(container: HTMLElement) {
+    container.closest("[data-dialog-scroll-body]")?.scrollTo({ top: 0 });
     container.querySelector("legend")?.focus({ preventScroll: true });
   }
 
@@ -242,11 +257,7 @@
     const current = visit;
     const { signal, state } = current;
     if (state.operation) return;
-    state.operation = !write
-      ? "check"
-      : submission.answer === null
-        ? "skip"
-        : "save";
+    state.operation = write ? "save" : "check";
     state.failed = false;
     let reply:
       PostApiV1ConversationParticipantOnboardingSurveySaveResponse | undefined;
@@ -319,15 +330,15 @@
     }
   }
 
-  async function save(skip = false) {
-    if (!form || !question || !answer || pending || state.uncertain) return;
-    if (skip ? question.isRequired : !valid) return;
-    const intended = skip ? null : savedSurveyAnswer(answer);
+  async function save() {
+    if (!form || !question || !answer || pending || state.uncertain || !valid)
+      return;
+    const intended = answer.selected.length ? savedSurveyAnswer(answer) : null;
     if (!reviewing && matches({ expected: intended, saved: question })) {
       // Follow the actual visit, including previously answered questions.
       if (!forwardToQuestion?.(form.questions.map((q) => q.questionSlugId))) {
         const current = state;
-        current.operation = skip ? "skip" : "save";
+        current.operation = "save";
         try {
           await onrecheck();
         } finally {
@@ -376,6 +387,32 @@
   }
 </script>
 
+{#snippet progress()}
+  {#if form}
+    <ProjectSurveyProgress
+      completed={form.questions.filter(
+        (q) => q.isCurrentAnswerValid || q.isPassed,
+      ).length}
+      total={form.questions.length}
+    />
+  {/if}
+{/snippet}
+
+{#snippet actions()}
+  {#if form}
+    {#if state.failed}
+      <p class="w-full" role="status">{m.participant_survey_save_error()}</p>
+    {/if}
+    <ParticipantSurveyActions
+      form={`${fieldId}-preview-form`}
+      editing={reviewing}
+      pending={state.operation === "save"}
+      disabled={pending || !valid}
+      {onprevious}
+    />
+  {/if}
+{/snippet}
+
 {#if state.uncertain}
   {@const submission = state.uncertain}
   <p role="status">{m.settings_change_unconfirmed()}</p>
@@ -398,76 +435,39 @@
     >
   {/if}
   {#if question && field && response && form?.canEdit}
-    <p>
-      {question.scope === "project"
-        ? m.participant_survey_project_questions()
-        : m.participant_survey_activity_questions()}
-    </p>
-    {#if !reviewing && form.questions.length > 1}
-      <ProgressBar
-        compact
-        label={m.participant_survey_complete()}
-        max={form.questions.length}
-        value={form.questions.filter(
-          (q) => q.isCurrentAnswerValid || q.isPassed,
-        ).length}
-      />
-    {/if}
-    <div class="grid min-w-0 gap-3">
-      {#key `${viewerId ?? ""}:${conversationSlugId}:${field.id}:${question.currentSemanticVersion}`}
-        <div class="min-w-0" {@attach focusQuestion}>
-          <SurveyQuestionTranslation
-            {conversationSlugId}
-            {locale}
-            scope={question.scope ?? "activity"}
-            questionSlugId={question.questionSlugId}
-            sourceContent={question}
-            displayContent={question.displayContent}
-          >
-            {#snippet children(labels: SurveyQuestionLabels, control?: Snippet)}
-              <ProjectSurveyPreview
-                id={fieldId}
-                dir={getTextDirection()}
-                question={{
-                  ...field,
-                  prompt: labels.prompt,
-                  options: field.options.map((option) => ({
-                    ...option,
-                    label: labels.options.get(option.id) ?? option.label,
-                  })),
-                }}
-                translation={control}
-                displays={{ [field.id]: question.choiceDisplay }}
-                {page}
-                {response}
-                {pending}
-                onadvance={() => void save()}
-              />
-            {/snippet}
-          </SurveyQuestionTranslation>
-        </div>
-      {/key}
-      {#if state.failed}
-        <p role="status">{m.participant_survey_save_error()}</p>
-      {/if}
-      <Button
-        type="submit"
-        form={`${fieldId}-preview-form`}
-        variant="solid"
-        loading={state.operation === "save"}
-        disabled={pending || !valid}
-        >{reviewing ? m.authoring_done() : m.auth_continue()}</Button
-      >
-      {#if !question.isRequired}
-        <Button
-          type="button"
-          variant="neutral"
-          loading={state.operation === "skip"}
-          disabled={pending && state.operation !== "skip"}
-          onclick={() => void save(true)}>{m.auth_skip()}</Button
+    {#key `${viewerId ?? ""}:${conversationSlugId}:${field.id}:${question.currentSemanticVersion}`}
+      <div class="min-w-0" {@attach focusQuestion}>
+        <SurveyQuestionTranslation
+          {conversationSlugId}
+          {locale}
+          scope={question.scope ?? "activity"}
+          questionSlugId={question.questionSlugId}
+          sourceContent={question}
+          displayContent={question.displayContent}
         >
-      {/if}
-    </div>
+          {#snippet children(labels: SurveyQuestionLabels, control?: Snippet)}
+            <ProjectSurveyPreview
+              id={fieldId}
+              dir={getTextDirection()}
+              question={{
+                ...field,
+                prompt: labels.prompt,
+                options: field.options.map((option) => ({
+                  ...option,
+                  label: labels.options.get(option.id) ?? option.label,
+                })),
+              }}
+              translation={control}
+              displays={{ [field.id]: question.choiceDisplay }}
+              {page}
+              {response}
+              {pending}
+              onadvance={() => void save()}
+            />
+          {/snippet}
+        </SurveyQuestionTranslation>
+      </div>
+    {/key}
   {:else if !readFailed && (query.isPending || query.isFetching)}
     <ActivitySkeleton view="form" />
   {:else if !readFailed}

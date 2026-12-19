@@ -161,10 +161,10 @@ individual buttons or assigning them fixed widths.
   outside the editor, use `createDialogHostContext` to register the opener's
   dialog while mounted. Pass its `host` to the internal view. Use
   `internal="routed"` when the URL already owns that step, as in AI usage.
-- **A sequence of questions uses form navigation.** Onboarding, survey preview,
-  and survey editing share `project-survey-navigation.svelte`. Keep Previous
-  and Next beside the question count in the footer. The form owns validation,
-  skipping and completion; the dialog doesn't need to know about questions.
+- **A sequence of questions uses form navigation.** Keep Back and Next in
+  the dialog footer so they stay visible while the answers scroll. Show
+  progress above the questions. Editing a single answer uses Cancel and Save,
+  with header Back returning to My answers.
 - **An unsaved-changes decision pauses navigation.** `EditorDecisionDialog`
   uses `internal="decision"` to keep the editor mounted without adding a
   history entry. Back, Escape and Close return to editing. Let

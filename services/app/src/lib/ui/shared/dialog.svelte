@@ -22,6 +22,7 @@
     title,
     headerSummary,
     description,
+    progress,
     open = $bindable(false),
     children,
     footer,
@@ -312,6 +313,7 @@
   const frame = $derived(typeof variant === "object" ? variant : undefined);
   const composer = $derived(variant === "composer");
   const survey = $derived(variant === "survey");
+  const surveyQuestion = $derived(variant === "survey-question");
   const reader = $derived(variant === "reader");
   const participantAction = $derived(variant === "participant-action");
   const menu = $derived(variant === "participant-menu");
@@ -319,26 +321,35 @@
     standard: "text-title-xs md:text-title-sm",
     compact: "text-lg tracking-ui",
     confirmation: "text-xl tracking-ui",
+    hidden: "sr-only",
   };
   const effectiveHeadingRole = $derived(
     active?.headingRole ??
-      headingRole ??
+      (active && headingRole === "hidden" ? undefined : headingRole) ??
       (participantAction || composer || preview ? "compact" : "standard"),
   );
+  const hiddenTitle = $derived(effectiveHeadingRole === "hidden");
   // Settings and wide authoring forms need the whole phone screen. Wide help
   // is still a sheet; the two preview variants own their frame.
   const fullScreen = $derived(settings || variant === "editor");
   const sheet = $derived(!fullScreen && !preview && !frame);
   const participantSheet = $derived(
-    composer || survey || participantAction || menu,
+    composer || survey || surveyQuestion || participantAction || menu,
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
   const mobileSheet = $derived(sheet && !desktop.current);
+  let shortViewport = $state(false);
   const scrollTitle = $derived(
-    !frame && (hasBack || (mobileSheet && auth && !!children)),
+    !frame &&
+      (hasBack ||
+        (mobileSheet && auth && !!children) ||
+        (surveyQuestion && shortViewport && !hiddenTitle)),
   );
   const headerClasses = $derived([
-    "flex shrink-0 items-center justify-between",
+    "flex shrink-0 items-center",
+    hiddenTitle || (surveyQuestion && scrollTitle)
+      ? "justify-end"
+      : "justify-between",
     frame &&
       `
         flex-wrap gap-y-3 border-b border-sky-lighter bg-sky-white px-3 py-2
@@ -359,6 +370,7 @@
     const viewport = window.visualViewport;
     if (!viewport) return;
     const update = () => {
+      shortViewport = viewport.height < 384;
       dialog.style.setProperty("--dialog-top", `${viewport.offsetTop}px`);
       dialog.style.setProperty("--dialog-height", `${viewport.height}px`);
       dialog.style.setProperty(
@@ -385,12 +397,16 @@
 
 {#snippet heading()}
   <div
-    {@attach hasBack ? observeHeading : undefined}
-    class={scrollTitle
-      ? "mb-4 min-w-0 border-b border-sky-lighter pb-3"
-      : mobileSheet
-        ? headerClasses
-        : "contents"}
+    {@attach hasBack && !hiddenTitle ? observeHeading : undefined}
+    class={hiddenTitle
+      ? "contents"
+      : scrollTitle
+        ? surveyQuestion
+          ? "mb-2 min-w-0"
+          : "mb-4 min-w-0 border-b border-sky-lighter pb-3"
+        : mobileSheet
+          ? headerClasses
+          : "contents"}
   >
     <Dialog.Title
       class={!active && (headerSummary || frame)
@@ -496,6 +512,13 @@
               md:max-h-[min(55rem,calc(var(--dialog-height)-2rem))]
               md:max-w-[min(64rem,calc(100vw-2rem))] md:rounded-xl md:p-8
             `,
+          surveyQuestion &&
+            `
+              bg-sky-white
+              md:max-h-[min(55rem,calc(var(--dialog-height)-2rem))]
+              md:max-w-[min(56rem,calc(100vw-2rem))] md:rounded-xl md:px-6
+              md:pt-5 md:pb-4
+            `,
           composer &&
             `
               bg-sky-lightest [--composer-height:var(--dialog-height)]
@@ -554,7 +577,7 @@
                     items-center justify-end bg-inherit
                   `
                   : "contents",
-                hasBack && !mobileSheet && "mb-2",
+                hasBack && !mobileSheet && !surveyQuestion && "mb-2",
                 hasBack && mobileSheet && "pt-5 pb-1",
               ]}
             >
@@ -649,10 +672,11 @@
               ? "sr-only"
               : [
                   "mt-2 shrink-0 wrap-anywhere text-ink-light",
-                  children && "mb-5",
+                  children && !surveyQuestion && "mb-5",
                 ]}>{description}</Dialog.Description
           >
         {/if}
+        {#if !active}{@render progress?.()}{/if}
         {#if children !== undefined || ((help || reader) && !!description) || backAction}
           <div
             data-dialog-scroll-body
@@ -708,6 +732,7 @@
                   after:block after:h-[max(0.75rem,env(safe-area-inset-bottom))]
                 `,
               composer && "mt-2 overscroll-contain p-1",
+              surveyQuestion && "overscroll-contain px-1 py-2",
               (survey || participantAction) && !description && "mt-2",
               (survey || participantAction) &&
                 `
@@ -726,7 +751,12 @@
                than one input's height for the form at larger text sizes. -->
             {#if scrollTitle && !active}{@render heading()}{/if}
             {#if !active && (help || reader || scrollTitle) && description}
-              <Dialog.Description class="mb-4 wrap-anywhere text-ink-light">
+              <Dialog.Description
+                class={[
+                  "wrap-anywhere text-ink-light",
+                  surveyQuestion ? "mb-2" : "mb-4",
+                ]}
+              >
                 {description}
               </Dialog.Description>
             {/if}

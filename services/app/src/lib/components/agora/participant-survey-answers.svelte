@@ -26,6 +26,7 @@
   import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
 
   import LiveParticipationSurvey from "./live-participation-survey.svelte";
   import ParticipantReportSurveyActions from "./participant-report-survey-actions.svelte";
@@ -33,6 +34,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getSurveyEntry } from "./survey-entry.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
+  import type { LiveSurveyQuestion } from "./view-types.js";
 
   let {
     client,
@@ -139,6 +141,10 @@
   const open = $derived(
     !!summary && (summary === page.state.surveyVisit || !!action),
   );
+  let survey = $state.raw<LiveSurveyQuestion>();
+  const editScreen = $derived(
+    action?.kind === "edit" ? survey?.screen() : undefined,
+  );
   let busy = $state(false);
   let uncertain = $state(false);
   let notice = $state("");
@@ -157,6 +163,9 @@
     child = undefined;
     summary = crypto.randomUUID();
     return visit(summary);
+  }
+  function returnToSummary() {
+    if (action && !busy) history.back();
   }
   function begin(next: Action, trigger: HTMLElement) {
     notice = "";
@@ -344,10 +353,20 @@
   />
 {/if}
 {#if open}
+  {#snippet summaryBack()}
+    <DialogBackButton
+      label={m.participant_survey_my_answers()}
+      disabled={busy}
+      onclick={returnToSummary}
+    />
+  {/snippet}
   <Dialog
     open
-    variant="participant-action"
-    title={m.participant_survey_my_answers()}
+    variant={editScreen ? "survey-question" : "survey"}
+    headingRole={editScreen?.headingRole ?? "compact"}
+    title={editScreen?.title ?? m.participant_survey_my_answers()}
+    backAction={action?.kind === "edit" ? summaryBack : undefined}
+    footer={editScreen?.footer}
     dir={getTextDirection()}
     closeLabel={m.workspace_dialog_close()}
     closeDisabled={busy}
@@ -357,6 +376,11 @@
       },
     }}
     contentProps={{
+      onEscapeKeydown(event: KeyboardEvent) {
+        if (action?.kind !== "edit") return;
+        event.preventDefault();
+        returnToSummary();
+      },
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
         focusTarget()?.focus();
@@ -365,19 +389,12 @@
   >
     <div class="grid gap-3">
       {#if notice}<p role="status">{notice}</p>{/if}
-      {#if action}<Button
-          variant="quiet"
-          disabled={busy}
-          onclick={() => {
-            history.back();
-          }}
-          >{action.kind === "withdraw"
-            ? m.project_create_cancel()
-            : m.participant_activity_back()}</Button
-        >{/if}
       {#if action?.kind === "withdraw"}
         {@const scope = action.target.scope}
         {@const stale = !uncertain && form?.reviewToken !== action.reviewToken}
+        <Button variant="quiet" disabled={busy} onclick={returnToSummary}
+          >{m.project_create_cancel()}</Button
+        >
         {#if stale && !busy}
           <p role="status">{m.participant_survey_changed()}</p>
         {:else if !uncertain}
@@ -406,11 +423,13 @@
         >
       {:else if action?.kind === "edit"}
         <LiveParticipationSurvey
+          bind:this={survey}
           {client}
           {conversationSlugId}
           {locale}
           {viewerId}
           reviewing
+          onprevious={returnToSummary}
           disabled={!form?.canEdit || !!child?.finished}
           resolution={{ kind: "question", questionSlugId: action.questionId }}
           onstatus={({ saved }) => finish(!saved)}

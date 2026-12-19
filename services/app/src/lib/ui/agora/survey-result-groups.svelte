@@ -26,7 +26,6 @@
     compact?: boolean;
     onselect?: (value: string | undefined) => void;
   } = $props();
-  const id = $props.id();
   const scopes: ("project" | "activity")[] = ["project", "activity"];
   const project = $derived(observations.project);
   // Single-scope lists apply their own preview cap and fade. A second scope
@@ -51,38 +50,18 @@
   />
 {/if}
 
-{#if project.length && activity.length}
-  <div
-    class="
-      grid min-w-0 gap-5
-      @min-[34rem]/report:gap-7
-    "
-  >
-    {#each scopes as scope (scope)}
-      <section class="min-w-0" aria-labelledby={`${id}-${scope}`}>
-        <p id={`${id}-${scope}`} class="text-sm font-semibold text-ink-base">
-          {scope === "project"
-            ? m.participant_survey_project_questions()
-            : m.participant_survey_activity_questions()}
-        </p>
-        <SurveyQuestionResults
-          {compact}
-          {scope}
-          {reading}
-          results={scope === "project" ? project : activity}
-          scopeLabel={group.label}
-        />
-      </section>
-    {/each}
-  </div>
-{:else if project.length || activity.length}
-  <SurveyQuestionResults
-    {compact}
-    scope={project.length ? "project" : "activity"}
-    {reading}
-    results={project.length ? project : activity}
-    scopeLabel={group.label}
-  />
-{:else}
+{#each scopes as scope (scope)}
+  {@const results = scope === "project" ? project : activity}
+  {#if results.length}
+    <SurveyQuestionResults
+      {compact}
+      {scope}
+      {reading}
+      {results}
+      scopeLabel={group.label}
+    />
+  {/if}
+{/each}
+{#if !project.length && !activity.length}
   <p>{m.polis_analysis_no_observations()}</p>
 {/if}

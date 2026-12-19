@@ -1,22 +1,22 @@
 import * as m from "#lib/paraglide/messages.js";
-import type { ParticipantSurveyScope } from "$state/agora/participant-surveys.svelte.js";
+import { formatExactAmount } from "$logic/shared/format-amount.js";
+import type { DialogProps } from "$ui/shared/view-types.js";
 
 export function participantSurveyHeading({
-  scope,
+  number,
   isFirstQuestion,
 }: {
-  scope: ParticipantSurveyScope;
+  number: number;
   isFirstQuestion: boolean;
-}) {
+}): Pick<DialogProps, "title" | "description" | "headingRole"> {
   if (isFirstQuestion)
     return {
       title: m.participant_survey_welcome_title(),
-      intro: m.participant_survey_welcome_intro(),
+      description: m.participant_survey_welcome_intro(),
+      headingRole: "compact",
     };
   return {
-    title:
-      scope === "project"
-        ? m.participant_survey_project_questions()
-        : m.participant_survey_activity_questions(),
+    title: m.project_survey_question({ number: formatExactAmount(number) }),
+    headingRole: "hidden",
   };
 }

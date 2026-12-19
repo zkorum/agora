@@ -629,6 +629,37 @@ async function openSurvey(page: Page) {
   };
 }
 
+test("survey preview requires an answer before Next and keeps it on Previous", async ({
+  page,
+}) => {
+  await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button(messages.project_survey_age).click();
+  await dialog
+    .getByRole("checkbox", {
+      name: messages.survey_participant_answer_required,
+    })
+    .check();
+  await button(messages.project_survey_gender).click();
+  await page.setViewportSize({ width: 375, height: 568 });
+  await button(messages.authoring_preview).click();
+  const next = button(messages.authoring_next);
+  const previous = button(messages.authoring_previous);
+  const answer = dialog.getByRole("radio", { name: "18–24" });
+  await expect(next).toBeDisabled();
+  await answer.check();
+  await expect(next).toBeEnabled();
+  await next.press("Enter");
+  await expect(dialog.getByText("50%")).toBeInViewport();
+  await expect(button(messages.project_survey_finish_preview)).toBeEnabled();
+  await previous.press("Enter");
+  await expect(answer).toBeChecked();
+  await expect(dialog.getByText("0%")).toBeInViewport();
+  await expect(next).toBeInViewport();
+});
+
 test("a saved project survey reopens in participant preview after refresh", async ({
   page,
 }) => {
@@ -947,9 +978,13 @@ test("the project survey automatically switches from inline choices to search at
   await required.check();
   await preview.click();
   const search = dialog.getByRole("combobox");
+  const finish = dialog.getByRole("button", {
+    name: messages.project_survey_finish_preview,
+  });
+  await expect(finish).toBeDisabled();
   await dialog
-    .getByRole("button", { name: messages.project_survey_finish_preview })
-    .click();
+    .getByRole("button", { name: messages.survey_response_privacy })
+    .press("Tab");
   await expect(search).toBeFocused();
   await expect(search).toHaveAccessibleDescription(
     messages.project_survey_choose_one,
@@ -971,9 +1006,7 @@ test("the project survey automatically switches from inline choices to search at
   await search.fill("listed");
   await page.getByRole("option", { name: "Not listed" }).click();
   await expect(detail).toHaveValue("");
-  await dialog
-    .getByRole("button", { name: messages.project_survey_finish_preview })
-    .click();
+  await finish.click();
   await expect(preview).toBeFocused();
   await expect(allowText).toBeChecked();
   await dialog

@@ -2663,6 +2663,25 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
   page,
   projectApi,
 }) => {
+  await voteAfterGuestSurvey({ page, projectApi, interruptSession: false });
+});
+
+test("retrying guest identification resumes the vote without replaying the survey answer", async ({
+  page,
+  projectApi,
+}) => {
+  await voteAfterGuestSurvey({ page, projectApi, interruptSession: true });
+});
+
+async function voteAfterGuestSurvey({
+  page,
+  projectApi,
+  interruptSession,
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+  interruptSession: boolean;
+}) {
   projectApi.conversationType = "polis";
   projectApi.allowSignedRead = true;
   const opinion = mappingStatement({
@@ -2674,25 +2693,29 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
     text: "Run more buses",
   });
   const writes: unknown[] = [];
-  let guest = false;
-  await page.route("**/auth/session", (route) =>
-    route.fulfill({
-      json: guest
+  let sessionUnavailable = interruptSession;
+  let answerWrites = 0;
+  await page.route("**/auth/session", (route) => {
+    if (answerWrites && sessionUnavailable)
+      return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: answerWrites
         ? { kind: "guest", userId: signedInSession.userId }
         : { kind: "visitor" },
-    }),
-  );
+    });
+  });
   await mockOpinionTarget({ page, opinion });
   await page.route("**/opinion/fetch-page", (route) =>
     route.fulfill({
-      json: { items: guest ? [other] : [opinion], nextCursor: null },
+      json: { items: answerWrites ? [other] : [opinion], nextCursor: null },
     }),
   );
   await page.route("**/participant/mapping/votes", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.route("**/participant/onboarding/status", (route) =>
-    route.fulfill({
+  await page.route("**/participant/onboarding/status", (route) => {
+    if (answerWrites) return route.fulfill({ json: { status: "ready" } });
+    return route.fulfill({
       json: {
         status: "onboarding_required",
         nextStep: {
@@ -2700,8 +2723,8 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
           routeResolution: { kind: "question", questionSlugId: "travel" },
         },
       },
-    }),
-  );
+    });
+  });
   await page.route("**/participant/onboarding/survey/read", (route) =>
     route.fulfill({
       json: {
@@ -2747,7 +2770,7 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
     }),
   );
   await page.route("**/participant/onboarding/survey/save", (route) => {
-    guest = true;
+    answerWrites++;
     return route.fulfill({
       json: { saved: true, participationStatus: { status: "ready" } },
     });
@@ -2764,11 +2787,19 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
   await dialog.getByRole("radio", { name: "rail" }).check();
   expect(writes).toEqual([]);
   await dialog
-    .getByRole("button", { name: en.auth_continue, exact: true })
+    .getByRole("button", { name: en.authoring_next, exact: true })
     .click();
+  if (interruptSession) {
+    const retry = dialog.getByRole("button", { name: en.auth_retry });
+    await expect(retry).toBeFocused();
+    expect(writes).toHaveLength(0);
+    sessionUnavailable = false;
+    await retry.press("Enter");
+  }
   await expect(page.getByRole("radio", { checked: true })).toHaveAccessibleName(
     en.authoring_disagree,
   );
+  expect(answerWrites).toBe(1);
   await expect
     .poll(() => writes)
     .toMatchObject([
@@ -2778,9 +2809,9 @@ test("a first guest survey answer resumes the vote even if Discover reorders the
         chosenOption: "disagree",
       },
     ]);
-});
+}
 
-test("participant onboarding revisits saved survey questions and Close skips the entire visit", async ({
+test("participant onboarding keeps survey history through a lost save reply and a failed status check", async ({
   page,
   projectApi,
 }) => {
@@ -2793,8 +2824,12 @@ test("participant onboarding revisits saved survey questions and Close skips the
         routeResolution: { kind: "question", questionSlugId },
       },
     }) satisfies PostApiV1ConversationParticipantOnboardingStatusResponse;
+  let saves = 0;
+  let statusUnavailable = false;
   await page.route("**/participant/onboarding/status", (route) =>
-    route.fulfill({ json: question("first") }),
+    statusUnavailable
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: question(saves ? "last" : "first") }),
   );
   const original = {
     questionText: "Continuer ?",
@@ -2858,7 +2893,6 @@ test("participant onboarding revisits saved survey questions and Close skips the
       } satisfies PostApiV1ContentTranslationRequestResponse,
     });
   });
-  let saves = 0;
   await page.route("**/participant/onboarding/survey/read", (route) =>
     route.fulfill({
       json: {
@@ -2892,10 +2926,11 @@ test("participant onboarding revisits saved survey questions and Close skips the
                 minSelections: 1,
                 maxSelections: 1,
               },
-              isRequired: true,
+              isRequired: questionSlugId !== "last",
               isPublicAggregateSuppressionEnabled: false,
               isPassed: false,
-              isMissingRequired: !saved,
+              isMissingRequired: !saved && questionSlugId !== "last",
+              answeredQuestionSemanticVersion: saved ? 1 : undefined,
               isStale: false,
               currentSemanticVersion: 1,
               isCurrentAnswerValid: saved,
@@ -2944,18 +2979,43 @@ test("participant onboarding revisits saved survey questions and Close skips the
   );
   await page.route("**/participant/onboarding/survey/save", (route) => {
     saves++;
+    if (saves === 2) {
+      expect(route.request().postDataJSON()).toMatchObject({
+        questionSlugId: "last",
+        answer: null,
+      });
+      return route.fulfill({ status: 429 });
+    }
     expect(route.request().postDataJSON()).toMatchObject({
       answer: { optionSlugIds: ["yes"], optionTextValues: { yes: "By train" } },
     });
-    return route.fulfill({
-      json: { saved: true, participationStatus: question("last") },
-    });
+    // The read confirms the saved answer, but the next step is unavailable.
+    statusUnavailable = true;
+    return route.abort();
   });
   const { add } = await openMappingOnboarding({ page, projectApi });
   const dialog = page.getByRole("dialog");
   const yes = dialog.getByRole("radio", { name: "yes" });
-  const progress = dialog.getByRole("progressbar");
+  const progress = dialog.getByRole("progressbar", {
+    name: en.participant_survey_progress,
+  });
+  const next = dialog.getByRole("button", {
+    name: en.authoring_next,
+    exact: true,
+  });
+  const back = dialog.getByRole("button", {
+    name: en.participant_activity_back,
+  });
   await expect(progress).toHaveJSProperty("max", 3);
+  await expect(next).toBeDisabled();
+  await expect(back).toBeEnabled();
+  await expect(dialog).toHaveAccessibleName(
+    en.participant_survey_welcome_title,
+  );
+  await expect(
+    dialog.getByText(en.participant_survey_welcome_intro),
+  ).toBeVisible();
+  await expect(dialog.getByText("33%")).toBeVisible();
   const oui = dialog.getByRole("radio", { name: "Oui" });
   await oui.check();
   const detail = dialog.getByRole("textbox");
@@ -2976,24 +3036,44 @@ test("participant onboarding revisits saved survey questions and Close skips the
   await expect(oui).toBeChecked();
   expect(reads).toBe(2);
   await expect(progress).toHaveJSProperty("value", 1);
-  await dialog.getByRole("button", { name: en.auth_continue }).click();
+  await page.setViewportSize({ width: 320, height: 480 });
+  await next.click();
+  const retry = dialog.getByRole("button", { name: en.auth_retry });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(retry).toBeFocused();
+  statusUnavailable = false;
+  await retry.press("Enter");
   await expect(dialog.getByText("Question last")).toBeVisible();
+  await expect(dialog.getByText("67%")).toBeVisible();
+  await expect(
+    dialog.getByText(en.participant_survey_welcome_intro),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText(en.participant_survey_activity_questions),
+  ).toHaveCount(0);
+  await expect(next).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: en.auth_skip })).toHaveCount(
+    0,
+  );
   await expect(progress).toHaveJSProperty("value", 2);
   await page.goBack();
   await expect(oui).toBeChecked();
   await expect(detail).toHaveValue("By train");
   await page.goForward();
   await expect(dialog.getByText("Question last")).toBeVisible();
-  await dialog
-    .getByRole("button", { name: en.participant_activity_back })
-    .click();
+  await back.click();
   await expect(oui).toBeChecked();
-  await dialog.getByRole("button", { name: en.auth_continue }).click();
+  await next.click();
   await expect(dialog.getByText("Question last")).toBeVisible();
+  expect(saves).toBe(1);
+  await next.click();
+  await expect(
+    dialog.getByText(en.participant_survey_save_error),
+  ).toBeVisible();
   await dialog.getByRole("button", { name: en.workspace_dialog_close }).click();
   await expect(add).toBeFocused();
   await expect(page).toHaveURL(brandedActivity);
-  expect(saves).toBe(1);
+  expect(saves).toBe(2);
   await page.goBack();
   await expect(page).toHaveURL(`/project/${listedAddress}`);
 });
@@ -4771,6 +4851,13 @@ test("Survey results and saved answers switch project wording locally without ch
   await edit.click();
   const detail = dialog.getByRole("textbox");
   await expect(detail).toHaveValue(saved.text);
+  await expect(
+    dialog.getByText(en.participant_survey_project_questions),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText(en.participant_survey_welcome_title),
+  ).toHaveCount(0);
+  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
   await dialog.getByRole("radio", { name: "South" }).check();
   await expect(detail).toHaveCount(0);
   await dialog
@@ -4779,6 +4866,9 @@ test("Survey results and saved answers switch project wording locally without ch
   await expect(dialog.getByRole("radio", { name: "Sud" })).toBeChecked();
   await dialog.getByRole("radio", { name: "Nord" }).check();
   await expect(detail).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await expect(dialog).toContainText(saved.text);
   expect(requests).toBe(0);
 });
 
@@ -4807,11 +4897,13 @@ test("a lost survey save checks the exact write-in and retries only reads", asyn
     await reply.promise;
     await route.abort("connectionreset");
   });
-  const done = dialog.getByRole("button", { name: en.authoring_done });
+  const save = dialog.getByRole("button", {
+    name: en.conversation_settings_save,
+  });
   try {
-    await done.click();
+    await save.click();
     await expect(detail).toBeDisabled();
-    await expect(done).toBeDisabled();
+    await expect(save).toBeDisabled();
   } finally {
     reply.resolve(undefined);
   }
@@ -4850,17 +4942,19 @@ test("a rejected survey edit keeps the draft until an explicit resubmission", as
     saves++;
     return route.fulfill({ status: saves === 1 ? 429 : 409 });
   });
-  const done = dialog.getByRole("button", { name: en.authoring_done });
-  await done.click();
+  const save = dialog.getByRole("button", {
+    name: en.conversation_settings_save,
+  });
+  await save.click();
   const error = dialog.getByText(en.participant_survey_save_error);
   await expect(error).toBeVisible();
   await expect(detail).toHaveValue("Near the market");
   await detail.fill("Near the playground");
   await expect(error).toHaveCount(0);
   expect(saves).toBe(1);
-  await done.click();
+  await save.click();
   await expect(dialog.getByText(en.participant_survey_changed)).toBeVisible();
-  await expect(done).toBeEnabled();
+  await expect(save).toBeEnabled();
   await expect(detail).toHaveValue("Near the playground");
   expect(saves).toBe(2);
 });
@@ -4891,7 +4985,9 @@ test("a failed refresh after saving a survey offers a read-only retry inside My 
       json: { saved: true, participationStatus: { status: "ready" } },
     });
   });
-  await dialog.getByRole("button", { name: en.authoring_done }).click();
+  await dialog
+    .getByRole("button", { name: en.conversation_settings_save })
+    .click();
   const retry = dialog.getByRole("button", { name: en.auth_retry });
   await expect(retry).toBeEnabled();
   await expect(edit).not.toBeVisible();
@@ -4927,7 +5023,9 @@ test("Back during a survey save keeps a later edit independent of the first visi
   });
   try {
     const sending = page.waitForRequest(save);
-    await dialog.getByRole("button", { name: en.authoring_done }).click();
+    await dialog
+      .getByRole("button", { name: en.conversation_settings_save })
+      .click();
     await sending;
     await page.goBack();
     await expect(edit).toBeFocused();

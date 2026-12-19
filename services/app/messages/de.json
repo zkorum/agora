@@ -1341,6 +1341,7 @@
   "project_survey_choose_exact": "Wählen Sie genau {count}.",
   "participant_survey_welcome_title": "Bevor Sie teilnehmen …",
   "participant_survey_complete": "Umfrage beantworten",
+  "participant_survey_progress": "Umfragefortschritt",
   "participant_survey_review": "Ansehen",
   "participant_survey_my_answers": "Meine Antworten",
   "participant_survey_stale": "Frage geändert · Erneut beantworten",

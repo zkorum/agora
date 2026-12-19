@@ -153,12 +153,14 @@ export interface DialogProps {
   /** Alternate visible header. The title still names the dialog for assistive technology. */
   headerSummary?: Snippet;
   description?: string;
+  /** Pinned below the header, outside the scrolling body. */
+  progress?: Snippet;
   open?: boolean;
   children?: Snippet;
   footer?: Snippet;
   footerInset?: "action";
   /** Visual treatment only; the dialog title keeps its semantic heading level. */
-  headingRole?: "compact" | "confirmation";
+  headingRole?: "compact" | "confirmation" | "hidden";
   /** Full-window practice Preview supplies its own toolbar and exit action. */
   variant?:
     | "editor"
@@ -168,6 +170,7 @@ export interface DialogProps {
     | "preview"
     | "composer"
     | "survey"
+    | "survey-question"
     | "reader"
     | "participant-action"
     | "participant-menu"

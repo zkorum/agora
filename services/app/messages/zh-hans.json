@@ -1341,6 +1341,7 @@
   "project_survey_choose_exact": "请选择恰好 {count} 项。",
   "participant_survey_welcome_title": "参与之前……",
   "participant_survey_complete": "填写问卷",
+  "participant_survey_progress": "问卷填写进度",
   "participant_survey_review": "查看",
   "participant_survey_my_answers": "我的回答",
   "participant_survey_stale": "问题已更改 · 请重新回答",
