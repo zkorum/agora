@@ -25,7 +25,7 @@ test("signed-out Projects invites login without opening a dialog or creating a p
   await expect(main).toContainText(messages.project_list_sign_in_description);
 });
 
-test("visitors can open general settings from mobile navigation before login", async ({
+test("visitors can open legal and privacy links from mobile settings before login", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 667 });
@@ -51,21 +51,41 @@ test("visitors can open general settings from mobile navigation before login", a
       name: messages.settings_display_language,
     }),
   ).toHaveValue("English");
-  for (const [name, path] of [
-    [messages.settings_privacy_policy, "privacy"],
-    [messages.settings_terms_of_service, "terms"],
-    [messages.settings_community_guidelines, "guidelines"],
-  ]) {
-    const link = settings.getByRole("link", { name, exact: true });
-    await expect(link).toHaveAttribute(
-      "href",
-      `https://www.agoracitizen.app/legal/${path}/`,
-    );
-    await expect(link).toHaveAttribute("target", "_blank");
-  }
   await expect(
     settings.getByText(messages.settings_delete_account, { exact: true }),
   ).toHaveCount(0);
+
+  const legalSection = settings.getByRole("button", {
+    name: messages.legal_and_privacy,
+    exact: true,
+  });
+  await legalSection.click();
+  const legal = page.getByRole("dialog", {
+    name: messages.legal_and_privacy,
+    exact: true,
+  });
+  const back = legal.getByRole("button", {
+    name: messages.app_account_settings,
+    exact: true,
+  });
+  await expect(back).toBeFocused();
+  for (const [name, path] of [
+    [messages.legal_and_privacy, "/legal/"],
+    [messages.settings_privacy_policy, "/legal/privacy/"],
+    [messages.settings_terms_of_service, "/legal/terms/"],
+    [messages.settings_community_guidelines, "/legal/guidelines/"],
+  ]) {
+    const link = legal.getByRole("link", { name, exact: true });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute(
+      "href",
+      `https://www.agoracitizen.app${path}`,
+    );
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  await back.click();
+  await expect(legalSection).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(settings).not.toBeVisible();
   await expect(navigation).toBeFocused();

@@ -1,5 +1,7 @@
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
+import type { PrivacyTopic } from "./topics";
+
 export type PrivacyPolicyTag =
   | "section"
   | "p"
@@ -20,6 +22,7 @@ export type PrivacyPolicyTag =
 
 export interface PrivacyPolicyElement {
   tag: Exclude<PrivacyPolicyTag, "a">;
+  id?: PrivacyTopic;
   children: readonly PrivacyPolicyNode[];
 }
 
@@ -299,6 +302,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Third-party services"],
           },
           {
@@ -1086,6 +1090,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. How long do we keep your personal data?"],
           },
           {
@@ -1097,7 +1102,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Accepted account deletion disables access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and existing translations without identifying the author; numerical inputs and saved results remain unchanged. Open results refresh asynchronously. We can begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance. This is not a period in which you can undo deletion. ",
+              " 4.2. Acceptance immediately ends access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and translations without your username or profile link. Numerical inputs and saved results remain unchanged. Open results refresh asynchronously. We permanently delete your account and private account data from live systems within 15 days of acceptance. Deletion can start immediately and cannot be undone. ",
             ],
           },
           {
@@ -1180,6 +1185,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Your rights regarding your personal data"],
           },
           {
@@ -1687,6 +1693,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Dienstleister Dritter"],
           },
           {
@@ -2497,6 +2504,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. Wie lange speichern wir Ihre personenbezogenen Daten?",
             ],
@@ -2510,7 +2518,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Wird der Antrag auf Kontolöschung angenommen, endet der Zugriff und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne die Verfassenden zu nennen; numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Wir können private Kontodaten sofort endgültig löschen und schließen die Löschung innerhalb von 15 Tagen nach Annahme des Antrags ab. Die Löschung kann auch innerhalb dieser 15 Tage nicht rückgängig gemacht werden. ",
+              " 4.2. Wird der Antrag auf Kontolöschung angenommen, endet der Zugriff sofort und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen enthalten, jedoch weder Ihren Benutzernamen noch einen Link zu Ihrem Profil. Numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Wir löschen Ihr Konto und Ihre privaten Kontodaten innerhalb von 15 Tagen nach Annahme des Antrags endgültig aus den Live-Systemen. Die Löschung kann sofort beginnen und lässt sich nicht rückgängig machen. ",
             ],
           },
           {
@@ -2597,6 +2605,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: [
               "6. Ihre Rechte bezüglich Ihrer personenbezogenen Daten",
             ],
@@ -3109,6 +3118,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["तृतीय-पक्ष सेवाएँ"],
           },
           {
@@ -3898,6 +3908,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. हम आपका व्यक्तिगत डेटा कितने समय तक रखते हैं?"],
           },
           {
@@ -3909,7 +3920,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. खाता हटाने का अनुरोध स्वीकार होने पर पहुँच बंद हो जाती है और भागीदारी नई लाइव गणनाओं के लिए अपात्र हो जाती है। निजी कथन लाइव दृश्य से छिप जाते हैं। सुरक्षित किए गए चरणों और स्नैपशॉट में अनुमत कथनों का पाठ और उनके मौजूदा अनुवाद लेखक की पहचान बताए बिना रखे जा सकते हैं; संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम अलग से अपडेट होते हैं। अनुरोध स्वीकार होते ही हम खाते का निजी डेटा स्थायी रूप से मिटाना शुरू कर सकते हैं और यह काम स्वीकृति के 15 दिनों के भीतर पूरा करते हैं। इन 15 दिनों में भी खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। ",
+              " 4.2. खाता हटाने का अनुरोध स्वीकार होते ही आपकी पहुँच बंद हो जाती है और नई लाइव गणनाओं में आपकी भागीदारी को शामिल नहीं किया जाता। निजी कथन लाइव दृश्य से छिप जाते हैं। सहेजे गए चेकपॉइंट और स्नैपशॉट में आपका उपयोगकर्ता नाम या आपकी प्रोफ़ाइल का लिंक शामिल किए बिना अनुमत कथनों का पाठ और उनके अनुवाद रखे जा सकते हैं। संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम पृष्ठभूमि में अपडेट होते हैं। अनुरोध स्वीकार होने के 15 दिनों के भीतर हम आपका खाता और खाते का निजी डेटा दोनों लाइव सिस्टम से स्थायी रूप से हटा देते हैं। हटाने की प्रक्रिया तुरंत शुरू हो सकती है और इसे पूर्ववत नहीं किया जा सकता। ",
             ],
           },
           {
@@ -3994,6 +4005,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. आपके व्यक्तिगत डेटा के संबंध में आपके अधिकार"],
           },
           {
@@ -4496,6 +4508,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["خدمات الأطراف الثالثة"],
           },
           {
@@ -5274,6 +5287,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. كم من الوقت نحتفظ ببياناتك الشخصية؟"],
           },
           {
@@ -5285,7 +5299,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. يعطّل حذف الحساب المقبول الوصول ويستبعد المشاركة من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بالنص المسموح بعرضه وترجماته الموجودة دون الكشف عن هوية صاحبه؛ وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتتحدّث النتائج المفتوحة بصورة غير متزامنة. يمكننا البدء بحذف بيانات الحساب الخاصة نهائيًا فور قبول الطلب، ونُتمّ الحذف خلال 15 يومًا من القبول. ولا يمكنك التراجع عن الحذف خلال هذه المدة. ",
+              " 4.2. فور قبول طلب حذف حسابك، ينتهي وصولك إلى الحساب وتُستبعد مشاركتك من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بنصوص المقترحات المسموح بعرضها وترجماتها دون اسم المستخدم الخاص بك أو رابط ملفك الشخصي. وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتُحدَّث النتائج المفتوحة بصورة غير متزامنة. نحذف حسابك وبيانات الحساب الخاصة نهائيًا من الأنظمة الحية خلال 15 يومًا من قبول الطلب. وقد يبدأ الحذف فورًا ولا يمكن التراجع عنه. ",
             ],
           },
           {
@@ -5370,6 +5384,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. حقوقك المتعلقة ببياناتك الشخصية"],
           },
           {
@@ -5876,6 +5891,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Servicios de terceros"],
           },
           {
@@ -6690,6 +6706,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. ¿Durante cuánto tiempo conservamos sus datos personales?",
             ],
@@ -6703,7 +6720,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La eliminación aceptada de la cuenta deshabilita el acceso y excluye la participación de nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas conservados pueden mantener el texto permitido y sus traducciones existentes sin identificar a su autor; los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Podemos comenzar a borrar definitivamente los datos privados de la cuenta de inmediato y completamos el borrado en un plazo máximo de 15 días desde la aceptación de la solicitud. Este plazo no permite deshacer la eliminación. ",
+              " 4.2. En cuanto se acepta la solicitud de eliminación de la cuenta, se pierde el acceso y la participación deja de tenerse en cuenta en los nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas que se conservan pueden incluir el texto permitido de las proposiciones y sus traducciones, sin el nombre de usuario del autor ni un enlace a su perfil. Los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Eliminamos definitivamente de los sistemas en producción la cuenta y sus datos privados en un plazo máximo de 15 días desde la aceptación de la solicitud. La eliminación puede comenzar de inmediato y no se puede deshacer. ",
             ],
           },
           {
@@ -6788,6 +6805,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Sus derechos en relación con sus datos personales"],
           },
           {
@@ -7299,6 +7317,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["خدمات اشخاص ثالث"],
           },
           {
@@ -8085,6 +8104,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. داده‌های شخصی شما را چه مدت نگه می‌داریم؟"],
           },
           {
@@ -8096,7 +8116,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. پذیرش حذف حساب، دسترسی را غیرفعال و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز و ترجمه‌های موجود را بدون مشخص کردن هویت نویسنده نگه دارند؛ ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. می‌توانیم حذف دائمی داده‌های خصوصی حساب را بلافاصله آغاز کنیم و آن را حداکثر ظرف 15 روز از پذیرش درخواست به پایان می‌رسانیم. در این مدت امکان لغو حذف وجود ندارد. ",
+              " 4.2. به‌محض پذیرش درخواست حذف حساب، دسترسی شما قطع می‌شود و مشارکت شما دیگر در محاسبات زندهٔ جدید لحاظ نمی‌شود. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز گزاره‌ها و ترجمه‌های آن‌ها را بدون نام کاربری شما یا پیوند به نمایه‌تان نگه دارند. ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. حساب شما و داده‌های خصوصی آن را حداکثر ظرف 15 روز پس از پذیرش درخواست، برای همیشه از سامانه‌های عملیاتی حذف می‌کنیم. فرایند حذف ممکن است بلافاصله آغاز شود و برگشت‌پذیر نیست. ",
             ],
           },
           {
@@ -8181,6 +8201,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. حقوق شما دربارهٔ داده‌های شخصی‌تان"],
           },
           {
@@ -8690,6 +8711,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Services tiers"],
           },
           {
@@ -9510,6 +9532,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. Combien de temps conservons-nous vos données à caractère personnel ?",
             ],
@@ -9523,7 +9546,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La suppression acceptée du compte désactive l’accès et exclut la participation des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent garder les textes autorisés et leurs traductions existantes sans identifier l’auteur ; les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Nous pouvons commencer immédiatement à effacer définitivement les données privées du compte et terminons cet effacement dans les 15 jours suivant l’acceptation de la demande. Ce délai ne permet pas d’annuler la suppression. ",
+              " 4.2. Dès que votre demande de suppression est acceptée, vous perdez l’accès à votre compte et votre participation est exclue des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent contenir le texte des propositions dont la conservation est autorisée et leurs traductions, sans mention de votre nom d’utilisateur ni lien vers votre profil. Les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Dans les 15 jours suivant l’acceptation de votre demande, votre compte et les données privées qui y sont associées sont définitivement supprimés de nos systèmes en production. La suppression peut commencer immédiatement et ne peut pas être annulée. ",
             ],
           },
           {
@@ -9610,6 +9633,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: [
               "6. Vos droits concernant vos données à caractère personnel",
             ],
@@ -10123,6 +10147,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["שירותי צדדים שלישיים"],
           },
           {
@@ -10901,6 +10926,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. למשך כמה זמן אנו שומרים את נתוניכם האישיים?"],
           },
           {
@@ -10912,7 +10938,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. מחיקת חשבון שאושרה משביתה גישה ומוציאה את ההשתתפות מקלט לחישובים חיים חדשים. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לשמור נוסחי הצהרות שמותר להציג ותרגומים קיימים שלהן, בלי לזהות את מי שכתבו אותן; הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. אנו יכולים להתחיל מיד במחיקה לצמיתות של נתוני החשבון הפרטיים ומשלימים אותה בתוך 15 ימים מאישור הבקשה. פרק זמן זה אינו מאפשר לבטל את המחיקה. ",
+              " 4.2. עם אישור הבקשה למחיקת החשבון, הגישה לחשבון נפסקת מיד וההשתתפות שלכם לא תיכלל עוד בחישובים חדשים בזמן אמת. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לכלול נוסחי הצהרות שמותר להציג ואת תרגומיהן, ללא שם המשתמש שלכם או קישור לפרופיל שלכם. הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. אנו מוחקים לצמיתות את החשבון שלכם ואת נתוני החשבון הפרטיים שלכם מהמערכות הפעילות בתוך 15 ימים מאישור הבקשה. המחיקה עשויה להתחיל מיד ואי אפשר לבטל אותה. ",
             ],
           },
           {
@@ -10997,6 +11023,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. זכויותיכם בנוגע לנתוניכם האישיים"],
           },
           {
@@ -11502,6 +11529,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三者のサービス"],
           },
           {
@@ -12284,6 +12312,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 個人データはどのくらいの期間保持しますか？"],
           },
           {
@@ -12295,7 +12324,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. アカウント削除が受理されると、アクセスが無効になり、参加情報は新たな稼働中の計算の対象外になります。個人の意見文は現在の表示から非表示になります。保持されたチェックポイントやスナップショットには、表示が認められる意見文の本文と既存の翻訳が、投稿者を特定できる情報を示さずに残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。削除要求の受理直後から非公開のアカウントデータの恒久的な消去を開始でき、受理から15日以内に完了します。この15日間は、アカウントの削除を取り消せる期間ではありません。 ",
+              " 4.2. アカウントの削除要求が受理されると、直ちにアクセスできなくなり、参加情報は稼働中のシステムで新たに行う計算の対象外になります。個人の意見文は現在の画面に表示されなくなります。保持されたチェックポイントやスナップショットには、表示が認められる意見文の本文と翻訳が、ユーザー名やプロフィールへのリンクを伴わずに残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。削除要求の受理から15日以内に、アカウントと非公開のアカウントデータを稼働中のシステムから恒久的に削除します。削除は受理直後に始まる場合があり、取り消すことはできません。 ",
             ],
           },
           {
@@ -12380,6 +12409,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 個人データに関する利用者の権利"],
           },
           {
@@ -12885,6 +12915,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Үчүнчү тараптын кызматтары"],
           },
           {
@@ -13691,6 +13722,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. Жеке маалыматтарыңызды канча убакыт сактайбыз?"],
           },
           {
@@ -13702,7 +13734,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Аккаунтту өчүрүү өтүнүчү кабыл алынганда аккаунтка кирүү токтотулуп, катышуу учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө билдирүүлөрдүн көрсөтүүгө уруксат берилген тексти жана мурдагы котормолору автору көрсөтүлбөстөн калышы мүмкүн; сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Өтүнүч кабыл алынары менен аккаунттун купуя маалыматтарын биротоло өчүрө баштай алабыз жана өчүрүүнү өтүнүч кабыл алынгандан тартып 15 күндүн ичинде аяктайбыз. Бул мөөнөт өчүрүүнү жокко чыгаруу үчүн берилбейт. ",
+              " 4.2. Аккаунтуңузду өчүрүү өтүнүчүңүз кабыл алынары менен аккаунтуңузга кирүү мүмкүнчүлүгүңүз токтотулуп, катышууңуз учурдагы маалыматтар боюнча жаңы эсептөөлөрдө эске алынбай калат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө билдирүүлөрдүн көрсөтүүгө уруксат берилген тексти жана котормолору калышы мүмкүн, бирок колдонуучу атыңыз да, профилиңизге шилтеме да көрсөтүлбөйт. Сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Өтүнүчүңүз кабыл алынгандан тартып 15 күндүн ичинде аккаунтуңузду жана андагы купуя маалыматтарды иштеп турган системалардан биротоло өчүрөбүз. Өчүрүү дароо башталышы мүмкүн жана аны артка кайтарууга болбойт. ",
             ],
           },
           {
@@ -13787,6 +13819,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Жеке маалыматтарыңызга байланыштуу укуктарыңыз"],
           },
           {
@@ -14291,6 +14324,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Сторонние сервисы"],
           },
           {
@@ -15095,6 +15129,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. Как долго мы храним ваши персональные данные?"],
           },
           {
@@ -15106,7 +15141,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Принятый запрос на удаление учётной записи отключает доступ и исключает участие из новых текущих расчётов. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут содержать тексты утверждений, которые разрешено показывать, и их существующие переводы без указания автора; числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. Мы можем начать окончательное удаление непубличных данных учётной записи сразу и завершаем его в течение 15 дней с момента принятия запроса. Отменить удаление в этот период нельзя. ",
+              " 4.2. Как только запрос на удаление учётной записи принят, вы сразу теряете доступ к ней, а ваше участие больше не учитывается при новых расчётах в реальном времени. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут содержать тексты утверждений, которые разрешено показывать, и их переводы без указания вашего имени пользователя и без ссылки на ваш профиль. Числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. В течение 15 дней с момента принятия запроса мы безвозвратно удаляем из рабочих систем вашу учётную запись и её непубличные данные. Удаление может начаться сразу, и отменить его нельзя. ",
             ],
           },
           {
@@ -15193,6 +15228,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Ваши права в отношении персональных данных"],
           },
           {
@@ -15691,6 +15727,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三方服务"],
           },
           {
@@ -16451,6 +16488,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 我们保留您的个人数据多久？"],
           },
           {
@@ -16462,7 +16500,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 账户删除请求获接受后，访问被禁用，相关参与记录不再纳入新的实时计算。个人陈述会从当前视图中隐藏。保留的检查点和快照可以继续保留允许保留的陈述文本及现有译文，但不会标明作者身份；数值输入和已保存结果保持不变。开放活动的结果异步更新。删除请求获接受后，我们可立即开始永久清除账户的私密数据，并在请求获接受之日起15天内完成清除。这15天并非可撤销删除的期限。 ",
+              " 4.2. 账户删除请求一经接受，你将立即失去访问权限，相关参与记录也不再纳入新的实时计算。个人陈述会从当前视图中隐藏。留存的检查点和快照中可能仍包含获准保留的陈述文本及译文，但不包含你的用户名或个人资料链接。数值输入和已保存的结果保持不变。开放活动的结果会异步更新。我们会在接受删除请求之日起15天内，从线上系统中永久删除你的账户及账户中的私密数据。删除操作可能立即开始，且无法撤销。 ",
             ],
           },
           {
@@ -16547,6 +16585,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 您对个人数据享有的权利"],
           },
           {
@@ -17040,6 +17079,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三方服務"],
           },
           {
@@ -17798,6 +17838,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 我們保留您的個人資料多久？"],
           },
           {
@@ -17809,7 +17850,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 帳戶刪除請求獲接受後，會停用存取，並使參與資料不再符合新的即時計算資格。個人陳述會從目前檢視中隱藏。保留的檢查點與快照可以保留獲准保留的陳述文字及既有翻譯，但不標示作者身分；數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。刪除請求獲接受後，我們可立即開始永久清除帳戶的私人資料，並在請求獲接受之日起 15 天內完成清除。這 15 天並非可撤銷刪除的期間。 ",
+              " 4.2. 帳戶刪除請求一經接受，您便立即失去帳戶存取權，您的參與資料也不再納入新的即時計算。個人陳述會從目前檢視中隱藏。留存的檢查點與快照可能包含獲准保留的陳述文字及其翻譯，但不會包含您的使用者名稱或個人檔案連結。數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。我們會在刪除請求獲接受之日起 15 天內，從正式運作中的系統永久刪除您的帳戶及帳戶中的私人資料。刪除作業可能立即開始，且無法撤銷。 ",
             ],
           },
           {
@@ -17894,6 +17935,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 您對個人資料享有的權利"],
           },
           {

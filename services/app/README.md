@@ -68,8 +68,8 @@ but wait to show login prompts or request a reader’s ballot. A background
 refresh can keep using the last confirmed session. See the
 [route map](src/routes/README.md).
 
-Vue still serves the published privacy policy, terms and community guidelines.
-Preserve anonymous access to `/legal/privacy/`, `/legal/terms/` and
+Vue serves the legal directory, privacy policy, terms and community guidelines.
+Preserve anonymous access to `/legal/`, `/legal/privacy/`, `/legal/terms/` and
 `/legal/guidelines/` during domain migration.
 
 ### Live data and previews

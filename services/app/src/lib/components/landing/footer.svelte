@@ -64,13 +64,9 @@
         {m.footer_copyright()}
       </Text>
 
-      <!-- Legal Notice -->
       <Text size="sm" weight="medium" element="span" class="mt-2">
-        <GradientLink
-          href="https://www.agoracitizen.app/legal/terms/"
-          underline
-        >
-          {m.footer_legal()}
+        <GradientLink href="https://www.agoracitizen.app/legal/" underline>
+          {m.legal_and_privacy()}
         </GradientLink>
       </Text>
 

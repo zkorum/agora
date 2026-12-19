@@ -64,6 +64,21 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   in deliberately scoped refactors; do not introduce parallel domain models
   merely to match UI wording.
 
+## Privacy and compliance
+
+- Before the final response, check whether the work changed personal data flows,
+  providers, retention, safeguards or user rights. Skip routine reminders.
+- If relevant, check the [Privacy Policy](services/agora/src/pages/legal/privacy/index.i18n.ts),
+  Terms and in-product notices. Independently check the relevant records in
+  ZKorum's private compliance repository, even if public wording stays valid:
+  processing register, retention, providers and transfers, assessments or procedures.
+- Update affected documents within scope and authorized access. Otherwise
+  name the records that need review, including any notification or consent issues.
+  Ask only when a decision is needed. Keep internal records and legal advice private.
+- Verify deletion deadlines and exceptions against the API and workers. After
+  policy edits, align translations and run `pnpm test src/pages/legal/participationRetention.test.ts`
+  in `services/agora`.
+
 ## Development
 
 Use the root `make dev-*` targets: `dev-app` for SvelteKit, `dev-legacy` for Quasar and `dev-api` for Fastify. `make dev` defaults to SvelteKit. Use `FRONTEND=vue` for legacy development and [simulators](services/README.md#local-simulators). See [worker commands](services/README.md#background-workers).

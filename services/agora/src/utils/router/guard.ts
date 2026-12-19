@@ -98,6 +98,7 @@ export function useRouterGuard() {
       "/conversation/new/seed/",
       "/conversation/new/survey/",
       "/conversation/new/review/",
+      "/legal/",
       "/legal/privacy/",
       "/legal/terms/",
       "/legal/guidelines/",

@@ -69,6 +69,7 @@ import { useNotify } from "src/utils/ui/notify";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import { legalTranslations } from "../legal/index.i18n";
 import { accountDeletionTranslations } from "./accountDeletion.i18n";
 import { type SettingsTranslations, settingsTranslations } from "./index.i18n";
 
@@ -87,6 +88,7 @@ const { deleteUserAccount } = useBackendAccountApi();
 const { showNotifyMessage } = useNotify();
 const { logoutRequested } = useAuthSetup();
 const { t } = useComponentI18n<SettingsTranslations>(settingsTranslations);
+const { t: tLegal } = useComponentI18n(legalTranslations);
 const { t: tDeletion } = useComponentI18n(accountDeletionTranslations);
 const { t: tSecurity } = useComponentI18n<SecurityAddEmailTranslations>(
   securityAddEmailTranslations
@@ -215,7 +217,7 @@ const roadmapSettings = computed<SettingsInterface[]>(() => {
   ];
 });
 
-const aboutSettings: SettingsInterface[] = [
+const aboutSettings = computed<SettingsInterface[]>(() => [
   {
     type: "navigation",
     label: t("language"),
@@ -224,23 +226,11 @@ const aboutSettings: SettingsInterface[] = [
   },
   {
     type: "navigation",
-    label: t("privacyPolicy"),
-    to: "/legal/privacy/",
+    label: tLegal("title"),
+    to: "/legal/",
     style: "none",
   },
-  {
-    type: "navigation",
-    label: t("termsOfService"),
-    to: "/legal/terms/",
-    style: "none",
-  },
-  {
-    type: "navigation",
-    label: t("communityGuidelines"),
-    to: "/legal/guidelines/",
-    style: "none",
-  },
-];
+]);
 
 const logoutSettings = computed<SettingsInterface[]>(() => [
   {
