@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-// Node 26.15.1 fixes CVE-2026-143945 in V8's JSON parser.
 const expectedVersion = "26.15.1";
 const expectedEngines = `^${expectedVersion}`;
 const root = new URL("../", import.meta.url);
