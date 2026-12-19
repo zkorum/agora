@@ -22,6 +22,7 @@ CREATE TABLE "other" (
 
 ALTER TABLE "kept" ADD CONSTRAINT "kept_other_id_other_id_fk" FOREIGN KEY ("id") REFERENCES "public"."other"("id") ON DELETE no action ON UPDATE no action;
 CREATE INDEX "kept_value_idx" ON "kept" USING btree ("value");
+CREATE INDEX CONCURRENTLY "kept_range_idx" ON "kept" USING brin ("id");
 CREATE INDEX "other_value_idx" ON "other" USING btree ("value");`;
 
         const fixtures = generateApiTestSchemaFixtures({
@@ -36,6 +37,9 @@ CREATE INDEX "other_value_idx" ON "other" USING btree ("value");`;
         expect(fixtureSql).not.toContain('CREATE TABLE "other"');
         expect(fixtureSql).not.toContain("ALTER TABLE");
         expect(fixtureSql).toContain('CREATE INDEX "kept_value_idx"');
+        expect(fixtureSql).toContain(
+            'CREATE INDEX "kept_range_idx" ON "kept" USING brin ("id");',
+        );
         expect(fixtureSql).not.toContain("other_value_idx");
     });
 

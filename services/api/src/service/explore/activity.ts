@@ -118,7 +118,10 @@ export function weeklyContributors({
         .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .innerJoin(
             voteContentTable,
-            eq(voteContentTable.id, voteTable.currentContentId),
+            and(
+                eq(voteContentTable.voteId, voteTable.id),
+                eq(voteContentTable.id, voteTable.currentContentId),
+            ),
         )
         .where(
             and(

@@ -6557,6 +6557,9 @@ export const voteContentTable = pgTable(
     (table) => [
         unique("vote_content_id_owner_unique").on(table.id, table.voteId),
         index("vote_content_vote_idx").on(table.voteId),
+        index("vote_content_created_at_idx")
+            .using("brin", table.createdAt)
+            .concurrently(),
     ],
 );
 

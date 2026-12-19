@@ -806,6 +806,8 @@ CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested
 
 CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
 
+CREATE INDEX "vote_content_created_at_idx" ON "vote_content" USING brin ("created_at");
+
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 
 CREATE INDEX "vote_author_active_updated_id_idx" ON "vote" ("author_id","updated_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);

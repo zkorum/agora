@@ -55,7 +55,12 @@ function extractIndexStatements(sql: string): {
     const indexRegex =
         /^CREATE(?: UNIQUE)? INDEX\s+"\w+"\s+ON\s+"(\w+)"\s+[\s\S]*?;$/gm;
 
-    for (const match of sql.matchAll(indexRegex)) {
+    // PostgreSQL disallows concurrent builds in the fixture's setup transaction.
+    const fixtureSql = sql.replace(
+        /^(CREATE(?: UNIQUE)? INDEX) CONCURRENTLY /gm,
+        "$1 ",
+    );
+    for (const match of fixtureSql.matchAll(indexRegex)) {
         const tableName = match[1];
         statements.push({ tableName, statement: match[0] });
     }

@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a8d337b3-0ab7-4e21-807a-f45a9ea91fc1",
+  "prevIds": [
+    "fba63058-8d4c-424d-8058-a32a661cb601"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "vote_content",
+        "vote_content_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.vote_content_created_at_idx",
+        "n|idx|public.vote_content_created_at_idx",
+        "e|idx|public.vote_content_created_at_idx",
+        "n|rel|public.vote_content_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.vote_content",
+        "n|sch|public",
+        "n|col|public.vote_content.created_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vote_content",
+        "name": "vote_content_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "brin",
+        "concurrently": true,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
