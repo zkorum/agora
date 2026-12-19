@@ -3510,11 +3510,53 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 organizationSlugId?: string;
             }>;
             conversationCount: number;
+            documentCount?: number;
         };
     };
 };
 
 export type PostApiV1ProjectParticipantPageFetchResponse = PostApiV1ProjectParticipantPageFetchResponses[keyof PostApiV1ProjectParticipantPageFetchResponses];
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchData = {
+    body: {
+        projectAddress: string | string;
+        expectedIdentity: string;
+        cursor?: string;
+        search?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/participant/page/documents/fetch';
+};
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        projectSlug: string;
+        documents: Array<{
+            documentId: string;
+            languageCode: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
+            name: string;
+            versions: {
+                participant: {
+                    audience: 'participant';
+                    contentType: 'text/html' | 'application/pdf' | 'text/plain' | 'text/markdown' | 'text/csv' | 'application/json';
+                    byteSize: number;
+                };
+                owner?: {
+                    audience: 'owner';
+                    contentType: 'text/html' | 'application/pdf' | 'text/plain' | 'text/markdown' | 'text/csv' | 'application/json';
+                    byteSize: number;
+                };
+            };
+        }>;
+        nextCursor?: string;
+    };
+};
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchResponse = PostApiV1ProjectParticipantPageDocumentsFetchResponses[keyof PostApiV1ProjectParticipantPageDocumentsFetchResponses];
 
 export type PostApiV1ProjectParticipantPageConversationsFetchData = {
     body: {

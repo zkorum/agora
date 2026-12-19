@@ -126,13 +126,13 @@
     requiredIdentity,
     embedded = false,
     preview = false,
-    keepParticipantActivityMounted = false,
+    keepParticipantMounted = false,
     children,
   }: {
     requiredIdentity: (typeof page.data)["requiredIdentity"];
     embedded?: boolean;
     preview?: boolean;
-    keepParticipantActivityMounted?: boolean;
+    keepParticipantMounted?: boolean;
     children: Snippet<
       [
         WorkspaceSessionControls,
@@ -395,6 +395,9 @@
         queryKey: ["contribution-submissions", viewer],
       });
       queryClient.removeQueries({ queryKey: ["gathering-review", viewer] });
+      queryClient.removeQueries({
+        queryKey: ["participant-project-search", viewer],
+      });
       queryClient.removeQueries({
         predicate: ({ meta, queryKey }) =>
           (queryKey[0] === "participation-survey" && queryKey[2] === viewer) ||
@@ -1550,7 +1553,7 @@
   </section>
 {/snippet}
 
-{#key keepParticipantActivityMounted ? "participant-activity" : gateUserId}
+{#key keepParticipantMounted ? "participant" : gateUserId}
   {@render children(
     {
       deletion,

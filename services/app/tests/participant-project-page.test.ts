@@ -25,10 +25,13 @@ import type {
   PostApiV1OpinionNextUnansweredResponse,
   PostApiV1ParticipantHistoryResolveResponse,
   PostApiV1ParticipantTranslationRequestResponse,
+  PostApiV1ProjectDocumentAccessResponse,
   PostApiV1ProjectParticipantPageConversationsFetchResponse,
+  PostApiV1ProjectParticipantPageDocumentsFetchResponse,
   PostApiV1ProjectParticipantPageFetchResponse,
 } from "#lib/api/generated/types.gen.js";
 
+import ar from "../messages/ar.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
@@ -42,6 +45,8 @@ import {
 } from "./scenarios/participant-navigation.js";
 import {
   completeEmailLogin,
+  mockEmptyProjectList,
+  mockQuietWorkspace,
   mockReturningLogin,
   mockSession,
   provisionSignedInDevice,
@@ -73,6 +78,7 @@ interface ProjectApi {
   }[];
   nextAttempts: number;
   singleCard?: boolean;
+  documentCount?: number;
   activityIndexed?: boolean;
   overviewFails: boolean;
   allowSignedRead: boolean;
@@ -463,6 +469,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
           translation: api.projectTranslation,
           conversationCount: api.singleCard ? 1 : 2,
+          documentCount: api.documentCount,
           attributions: [],
         },
         conversations: [
@@ -486,6 +493,399 @@ const test = base.extend<{ projectApi: ProjectApi }>({
       },
     });
   },
+});
+
+const documentsPath = "**/api/v1/project/participant/page/documents/fetch";
+const accessPath = "**/api/v1/project/document/access";
+const storageOrigin = "https://documents.example.test";
+const report = {
+  documentId: firstVersion,
+  languageCode: "en",
+  name: "Analysis report",
+  versions: {
+    participant: {
+      audience: "participant",
+      contentType: "text/html",
+      byteSize: 1600,
+    },
+  },
+} satisfies PostApiV1ProjectParticipantPageDocumentsFetchResponse["documents"][number];
+const grant = {
+  url: `${storageOrigin}/report`,
+  expiresAt: new Date(Date.now() + 3600000).toISOString(),
+  audience: "participant",
+  contentType: "text/html",
+  downloadFileName: "report.html",
+  htmlScriptsEnabled: false,
+} satisfies PostApiV1ProjectDocumentAccessResponse;
+
+test("project documents load on demand and return from fullscreen to the same search and row", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.documentCount = 21;
+  const rows = Array.from({ length: 20 }, (_, index) => ({
+    ...report,
+    documentId: crypto.randomUUID(),
+    name: `Report ${String(index + 1)}`,
+  }));
+  const cursor = rows.at(-1)?.documentId;
+  const reads: unknown[] = [];
+  await page.route(documentsPath, (route) => {
+    const body = z
+      .object({
+        projectAddress: z.literal(listedAddress),
+        expectedIdentity: z.literal("0581fb22-f0a0-4790-9722-28a77c118851"),
+        cursor: z.uuid().optional(),
+        search: z.string().optional(),
+      })
+      .parse(route.request().postDataJSON());
+    reads.push(body);
+    return route.fulfill({
+      json: {
+        projectSlug: "internal-slug",
+        documents: body.cursor ? [report] : rows,
+        nextCursor: body.cursor ? undefined : cursor,
+      } satisfies PostApiV1ProjectParticipantPageDocumentsFetchResponse,
+    });
+  });
+  const access: unknown[] = [];
+  let offline = false;
+  await page.route(accessPath, (route) => {
+    access.push(route.request().postDataJSON());
+    if (offline) return route.abort("internetdisconnected");
+    return route.fulfill({ json: grant });
+  });
+  const file = Promise.withResolvers<undefined>();
+  await page.route(grant.url, async (route) => {
+    await file.promise;
+    await route.fulfill({
+      contentType: "text/html",
+      body: "<p>Results</p><script>document.body.textContent='Changed'</script>",
+    });
+  });
+  await mockSession({ page, session: { kind: "visitor" } });
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const chip = page.getByRole("button", { name: "Documents 21" });
+  await expect(chip).toBeVisible();
+  expect(reads).toHaveLength(0);
+  await chip.click();
+  const list = page.getByRole("dialog", { name: en.project_documents_title });
+  const search = list.getByRole("searchbox");
+  await expect(list.getByRole("article")).toHaveCount(20);
+  await search.fill("report");
+  await search.press("Enter");
+  await expect.poll(() => reads.at(-1)).toMatchObject({ search: "report" });
+  await list.getByRole("article").last().scrollIntoViewIfNeeded();
+  const opener = list.getByRole("button", { name: "Preview: Analysis report" });
+  await expect(opener).toBeVisible();
+  expect(reads.at(-1)).toMatchObject({ search: "report", cursor });
+  expect(access).toHaveLength(0);
+  await opener.click();
+  const viewer = page.getByRole("dialog", { name: report.name });
+  const frame = viewer.locator("iframe");
+  await expect(frame).toHaveAttribute("sandbox", "");
+  await expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+  await expect(viewer.getByText(en.project_document_loading)).toBeVisible();
+  file.resolve(undefined);
+  await expect(frame.contentFrame().getByText("Results")).toBeVisible();
+  await expect(viewer.getByText(en.project_document_loading)).toBeHidden();
+  expect(access).toEqual([
+    {
+      projectSlug: "internal-slug",
+      documentId: report.documentId,
+      languageCode: "en",
+      audience: "participant",
+      mode: "inline",
+    },
+  ]);
+  await page.goBack();
+  await expect(opener).toBeFocused();
+  await expect(opener).toBeInViewport();
+  await expect(search).toHaveValue("report");
+  await page.goForward();
+  await expect(frame.contentFrame().getByText("Results")).toBeVisible();
+  expect(access).toHaveLength(2);
+  offline = true;
+  await viewer.getByRole("button", { name: en.refresh }).click();
+  await expect(viewer.getByText(en.project_document_failed)).toBeVisible();
+  await expect(frame.contentFrame().getByText("Results")).toBeVisible();
+  offline = false;
+  await viewer.getByRole("button", { name: en.auth_retry }).click();
+  await expect(viewer.getByText(en.project_document_failed)).toBeHidden();
+  await expect(frame.contentFrame().getByText("Results")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(chip).toBeFocused();
+});
+
+test("project documents retry failed reads, invalid download origins and storage errors in place", async ({
+  page,
+  projectApi,
+  browserName,
+}) => {
+  projectApi.documentCount = 1;
+  let attempts = 0;
+  await page.route(documentsPath, (route) => {
+    if (++attempts <= 2) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: { projectSlug: "internal-slug", documents: [report] },
+    });
+  });
+  let downloads = 0;
+  await page.route(accessPath, (route) =>
+    route.fulfill({
+      json:
+        ++downloads === 1
+          ? { ...grant, url: `${storageOrigin}.invalid/bad` }
+          : grant,
+    }),
+  );
+  await page.route(grant.url, (route) => {
+    if (downloads === 2)
+      return route.fulfill({
+        status: 403,
+        contentType: "application/xml",
+        body: "<Error/>",
+      });
+    return route.fulfill({
+      headers: { "Content-Disposition": 'attachment; filename="report.html"' },
+      contentType: "text/html",
+      body: "Results",
+    });
+  });
+  await mockSession({ page, session: { kind: "visitor" } });
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  await page.getByRole("button", { name: "Documents 1" }).click();
+  const list = page.getByRole("dialog", { name: en.project_documents_title });
+  await expect(list.getByText(en.project_documents_failed)).toBeVisible();
+  await list.getByRole("button", { name: en.project_create_retry }).click();
+  await expect(list.getByRole("searchbox")).toHaveCount(0);
+  const action = list.getByRole("button", { name: /Download:/ });
+  await action.click();
+  await expect(list.getByText(en.project_document_failed)).toBeVisible();
+  const retry = list.getByRole("button", { name: en.auth_retry });
+  const rejected = page.waitForResponse(grant.url);
+  await retry.click();
+  expect((await rejected).status()).toBe(403);
+  await expect(list.getByText(en.project_document_failed)).toBeVisible();
+  // WebKit only emits download for network attachments, not route.fulfill().
+  const attachment = page.waitForResponse(grant.url);
+  const download =
+    browserName === "webkit" ? undefined : page.waitForEvent("download");
+  await retry.focus();
+  await retry.press("Enter");
+  expect((await attachment).status()).toBe(200);
+  if (download)
+    expect((await download).suggestedFilename()).toBe("report.html");
+  await expect(action).toBeFocused();
+  await expect(list.getByText(en.project_document_failed)).toBeHidden();
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+for (const kind of ["guest", "signed-in"] as const) {
+  test(`project documents survive late ${kind} discovery`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.documentCount = 1;
+    projectApi.allowSignedRead = true;
+    await provisionExistingDevice(page);
+    await mockQuietWorkspace(page);
+    await mockEmptyProjectList(page);
+    const discovery = Promise.withResolvers<undefined>();
+    await page.route("**/api/v1/auth/session", async (route) => {
+      await discovery.promise;
+      await route.fulfill({ json: { kind, userId: signedInSession.userId } });
+    });
+    const restricted = {
+      ...report,
+      versions: {
+        participant: report.versions.participant,
+        owner: { ...report.versions.participant, audience: "owner" },
+      },
+    } satisfies PostApiV1ProjectParticipantPageDocumentsFetchResponse["documents"][number];
+    await page.route(documentsPath, (route) =>
+      route.fulfill({
+        json: {
+          projectSlug: "internal-slug",
+          documents: [
+            route.request().headers().authorization ? restricted : report,
+          ],
+        },
+      }),
+    );
+    await page.route(accessPath, (route) => route.fulfill({ json: grant }));
+    await page.route(grant.url, (route) =>
+      route.fulfill({ contentType: "text/html", body: "<p>Results</p>" }),
+    );
+    const request = page.waitForRequest("**/api/v1/auth/session");
+    await page.goto(`/project/${listedAddress}`);
+    await request;
+    const frame = page.frameLocator("iframe").getByText("Results");
+    try {
+      await page.getByRole("button", { name: "Documents 1" }).click();
+      await page.getByRole("button", { name: /Preview:/ }).click();
+      await expect(frame).toBeVisible();
+    } finally {
+      discovery.resolve(undefined);
+    }
+    await expect
+      .poll(() => projectApi.requests.some(({ auth }) => !!auth))
+      .toBe(true);
+    await expect(frame).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: /Preview:/ })).toBeFocused();
+    await page.keyboard.press("Escape");
+    const chip = page.getByRole("button", { name: "Documents 1" });
+    await expect(chip).toBeFocused();
+    if (kind === "signed-in") {
+      await chip.click();
+      const opener = page.getByRole("button", {
+        name: /Preview: .*Facilitator/,
+      });
+      await expect(opener).toBeVisible();
+      const delayed = Promise.withResolvers<undefined>();
+      await page.route(accessPath, async (route) => {
+        await delayed.promise;
+        await route.fulfill({
+          json: { ...grant, audience: "owner", url: `${grant.url}/restricted` },
+        });
+      });
+      let requested = false;
+      await page.route(`${grant.url}/restricted`, (route) => {
+        requested = true;
+        return route.abort();
+      });
+      const pending = page.waitForRequest(accessPath);
+      await opener.click();
+      await pending;
+      try {
+        await mockSession({ page, session: { kind: "signed-out" } });
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new StorageEvent("storage", {
+              key: "agora:device-logout",
+              newValue: "confirmed",
+            }),
+          ),
+        );
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } finally {
+        delayed.resolve(undefined);
+      }
+      await chip.click();
+      await expect(
+        page.getByRole("button", {
+          name: "Preview: Analysis report",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(opener).toHaveCount(0);
+      expect(requested).toBe(false);
+    }
+    expect(await page.pageErrors()).toEqual([]);
+  });
+}
+
+test("closing project documents cancels pending access before the mobile sheet finishes closing", async ({
+  page,
+  projectApi,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  projectApi.documentCount = 1;
+  await mockSession({ page, session: { kind: "visitor" } });
+  await page.route(documentsPath, (route) =>
+    route.fulfill({
+      json: { projectSlug: "internal-slug", documents: [report] },
+    }),
+  );
+  const release = Promise.withResolvers<undefined>();
+  await page.route(accessPath, async (route) => {
+    await release.promise;
+    await route.fulfill({ json: grant });
+  });
+  let transferred = false;
+  await page.route(grant.url, (route) => {
+    transferred = true;
+    return route.abort();
+  });
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const chip = page.getByRole("button", { name: "Documents 1" });
+  await chip.click();
+  const list = page.getByRole("dialog", { name: en.project_documents_title });
+  const pending = page.waitForRequest(accessPath);
+  await list.getByRole("button", { name: /Download:/ }).click();
+  await pending;
+  await page.keyboard.press("Escape");
+  release.resolve(undefined);
+  await expect(chip).toBeFocused();
+  await chip.click();
+  await expect(list.getByRole("button", { name: /Download:/ })).toBeEnabled();
+  expect(transferred).toBe(false);
+});
+
+test("project documents keep restricted previews signed and dismiss them on denial on narrow RTL screens", async ({
+  page,
+  projectApi,
+}) => {
+  await page.setViewportSize({ width: 360, height: 690 });
+  projectApi.allowSignedRead = true;
+  projectApi.documentCount = 1;
+  await provisionSignedInDevice(page);
+  await mockQuietWorkspace(page);
+  await mockEmptyProjectList(page);
+  const item = {
+    ...report,
+    name: "Analysis report ".repeat(8).trim(),
+    versions: {
+      participant: { ...report.versions.participant, contentType: "text/csv" },
+      owner: { ...report.versions.participant, audience: "owner" },
+    },
+  } satisfies PostApiV1ProjectParticipantPageDocumentsFetchResponse["documents"][number];
+  await page.route(documentsPath, (route) => {
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    return route.fulfill({
+      json: { projectSlug: "internal-slug", documents: [item] },
+    });
+  });
+  let denied = false;
+  await page.route(accessPath, (route) => {
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    expect(route.request().postDataJSON()).toMatchObject({
+      mode: "inline",
+      audience: "owner",
+      languageCode: "ar",
+    });
+    return denied
+      ? route.fulfill({ status: 403 })
+      : route.fulfill({
+          json: { ...grant, audience: "owner", htmlScriptsEnabled: true },
+        });
+  });
+  await page.route(grant.url, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Restricted</p>" }),
+  );
+  await openInteractivePage({ page, path: `/ar/project/${listedAddress}` });
+  await page.getByRole("button", { name: ar.project_documents }).click();
+  const list = page.getByRole("dialog", { name: ar.project_documents_title });
+  await expect(list.getByText(ar.project_document_participant)).toBeVisible();
+  await list
+    .getByRole("button", { name: new RegExp(ar.project_document_preview) })
+    .click();
+  const viewer = page.getByRole("dialog", { name: /Analysis report/ });
+  await expect(viewer.locator("iframe")).toHaveAttribute(
+    "sandbox",
+    "allow-scripts",
+  );
+  expect(await viewer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  denied = true;
+  await viewer.getByRole("button", { name: ar.refresh }).click();
+  await expect(list.getByText(ar.project_document_unavailable)).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
 });
 
 test("a guest can open sign-in from a project report and return to the menu trigger", async ({

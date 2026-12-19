@@ -6323,10 +6323,32 @@ export class Dto {
                             }),
                     ),
                     conversationCount: z.number().int().nonnegative(),
+                    documentCount: z.number().int().positive().optional(),
                 })
                 .strict(),
         })
         .strict();
+    static fetchParticipantProjectDocumentsRequest = participantProjectRead.extend({
+        expectedIdentity: z.uuid(),
+        cursor: z.uuid().optional(),
+        search: z.string().trim().max(200).optional(),
+    });
+    static fetchParticipantProjectDocumentsResponse = z.strictObject({
+        projectSlug: zodProjectSlug,
+        documents: z.array(
+            zodProjectPageDocument.extend({
+                versions: z.strictObject({
+                    participant: zodProjectDocumentParticipantVersion.extend({
+                        byteSize: z.number().int().positive(),
+                    }),
+                    owner: zodProjectDocumentOwnerVersion.extend({
+                        byteSize: z.number().int().positive(),
+                    }).optional(),
+                }),
+            }),
+        ),
+        nextCursor: z.uuid().optional(),
+    });
     static fetchParticipantProjectConversationsRequest = participantProjectRead
         .extend({
             expectedIdentity: z.uuid().optional(),
@@ -8869,6 +8891,12 @@ export type FetchParticipantProjectRequest = z.infer<
 >;
 export type FetchParticipantProjectResponse = z.infer<
     typeof Dto.fetchParticipantProjectResponse
+>;
+export type FetchParticipantProjectDocumentsRequest = z.infer<
+    typeof Dto.fetchParticipantProjectDocumentsRequest
+>;
+export type FetchParticipantProjectDocumentsResponse = z.infer<
+    typeof Dto.fetchParticipantProjectDocumentsResponse
 >;
 export type FetchParticipantProjectConversationsRequest = z.infer<
     typeof Dto.fetchParticipantProjectConversationsRequest

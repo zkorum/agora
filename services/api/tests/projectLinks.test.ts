@@ -1049,6 +1049,125 @@ describe("project and conversation links", () => {
         );
     });
 
+    it("pages localized documents only while the invited project is listed", async () => {
+        const { projectId, projectSlugId } = await addProject({
+            slug: "analysis-reports",
+            directoryVisibility: "listed",
+        });
+        const server = participantApi();
+        const projectAddress = `p_${projectSlugId}`;
+        async function overview() {
+            const response = await server.inject({
+                method: "POST",
+                url: "/api/v1/project/participant/page/fetch",
+                payload: { projectAddress },
+            });
+            return Dto.fetchParticipantProjectResponse.parse(response.json())
+                .project;
+        }
+        const documents = await db
+            .insert(schema.projectDocumentTable)
+            .values(
+                Array.from(
+                    { length: 22 },
+                    (): typeof schema.projectDocumentTable.$inferInsert => ({
+                        projectId,
+                        createdByUsername: "facilitator",
+                        defaultLanguageCode: "en",
+                        publishedAt: new Date(),
+                    }),
+                ),
+            )
+            .returning();
+        await db.insert(schema.projectDocumentLocalizationTable).values(
+            documents.flatMap<
+                typeof schema.projectDocumentLocalizationTable.$inferInsert
+            >(({ id }, index) => [
+                {
+                    projectDocumentId: id,
+                    languageCode: "en",
+                    name: "Report",
+                    downloadFileName: "report.pdf",
+                },
+                {
+                    projectDocumentId: id,
+                    languageCode: "fr",
+                    name: `Bilan ${index + 1}`,
+                    downloadFileName: "bilan.pdf",
+                },
+            ]),
+        );
+        await db.insert(schema.projectDocumentFileTable).values(
+            documents.map<typeof schema.projectDocumentFileTable.$inferInsert>(
+                ({ id, publicId }, index) => ({
+                    projectDocumentId: id,
+                    audience: "participant",
+                    status: index === 21 ? "pending" : "available",
+                    objectKey: publicId,
+                    originalFileName: "report.pdf",
+                    contentType: "application/pdf",
+                    byteSize: 125,
+                }),
+            ),
+        );
+        const summary = await overview();
+        expect(summary.documentCount).toBe(21);
+        const read = (
+            options: {
+                cursor?: string;
+                search?: string;
+                expectedIdentity?: string;
+            } = {},
+        ) =>
+            server.inject({
+                method: "POST",
+                url: "/api/v1/project/participant/page/documents/fetch",
+                headers: { "accept-language": "fr" },
+                payload: {
+                    projectAddress,
+                    expectedIdentity: summary.sourceVersion,
+                    ...options,
+                },
+            });
+        const response = await read();
+        expect(response.headers["cache-control"]).toBe("private, no-store");
+        const first = Dto.fetchParticipantProjectDocumentsResponse.parse(
+            response.json(),
+        );
+        expect(first.projectSlug).toBe("analysis-reports");
+        expect(first.documents).toHaveLength(20);
+        expect(first.documents[0]).toMatchObject({
+            name: "Bilan 21",
+            versions: { participant: { byteSize: 125 } },
+        });
+        for (const search of ["report", "%"]) {
+            expect((await read({ search })).json()).toMatchObject({
+                documents: [],
+            });
+        }
+        expect((await read({ search: "bilan 21" })).json()).toMatchObject({
+            documents: [first.documents[0]],
+        });
+        await db
+            .update(schema.projectDocumentTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.projectDocumentTable.id, documents[1].id));
+        const last = Dto.fetchParticipantProjectDocumentsResponse.parse(
+            (await read({ cursor: first.nextCursor })).json(),
+        );
+        expect(last.documents.map((row) => row.name)).toEqual(["Bilan 1"]);
+        expect(last.nextCursor).toBeUndefined();
+        expect(
+            (await read({ expectedIdentity: randomUUID() })).statusCode,
+        ).toBe(409);
+        await db
+            .update(schema.projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(schema.projectTable.id, projectId));
+        expect((await overview()).documentCount).toBeUndefined();
+        expect((await read()).statusCode).toBe(404);
+    });
+
     it("repairs a new draft link to a later published source and fences the old save", async () => {
         const { projectId, projectSlugId } = await addProject({
             slug: "changed-source",

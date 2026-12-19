@@ -4,6 +4,7 @@ import {
     fetchParticipantProject,
     fetchParticipantProjectConversations,
 } from "@/service/projectPage.js";
+import { fetchParticipantProjectDocuments } from "@/service/projectDocumentReader.js";
 import { Dto } from "@/shared/types/dto.js";
 import {
     getRequestDisplayLanguage,
@@ -38,6 +39,26 @@ export const participantProjectPageRoutes: FastifyPluginCallbackZod<
                 request: request.body,
                 currentDisplayLanguage: getRequestDisplayLanguage(request),
                 readerId: await auth.getOptionalReaderId(request),
+            });
+        },
+    );
+
+    api.post(
+        "/documents/fetch",
+        {
+            schema: {
+                security: [{ BearerAuth: [] }, {}],
+                body: Dto.fetchParticipantProjectDocumentsRequest,
+                response: { 200: Dto.fetchParticipantProjectDocumentsResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await fetchParticipantProjectDocuments({
+                db,
+                request: request.body,
+                displayLanguageCode: getRequestDisplayLanguage(request),
+                requesterUserId: await auth.getOptionalReaderId(request),
             });
         },
     );

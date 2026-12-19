@@ -10746,8 +10746,62 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
             organizationSlugId: z.string().optional()
         })),
-        conversationCount: z.int().gte(0).lte(9007199254740991)
+        conversationCount: z.int().gte(0).lte(9007199254740991),
+        documentCount: z.int().lte(9007199254740991).optional()
     })
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ProjectParticipantPageDocumentsFetchResponse = z.object({
+    projectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    documents: z.array(z.object({
+        documentId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        languageCode: z.enum([
+            'en',
+            'ar',
+            'zh-Hans',
+            'zh-Hant',
+            'fr',
+            'de',
+            'he',
+            'hi',
+            'ja',
+            'ky',
+            'fa',
+            'ru',
+            'es'
+        ]),
+        name: z.string().min(1).max(150),
+        versions: z.object({
+            participant: z.object({
+                audience: z.enum(['participant']),
+                contentType: z.enum([
+                    'text/html',
+                    'application/pdf',
+                    'text/plain',
+                    'text/markdown',
+                    'text/csv',
+                    'application/json'
+                ]),
+                byteSize: z.int().lte(9007199254740991)
+            }),
+            owner: z.object({
+                audience: z.enum(['owner']),
+                contentType: z.enum([
+                    'text/html',
+                    'application/pdf',
+                    'text/plain',
+                    'text/markdown',
+                    'text/csv',
+                    'application/json'
+                ]),
+                byteSize: z.int().lte(9007199254740991)
+            }).optional()
+        })
+    })),
+    nextCursor: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional()
 });
 
 /**

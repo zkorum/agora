@@ -18162,6 +18162,90 @@ export interface ApiV1ProjectParticipantPageConversationsFetchPostRequest {
     'cursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
     'search'?: string;
 }
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200Response {
+    'projectSlug': string;
+    'documents': Array<ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInner>;
+    'nextCursor'?: string;
+}
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInner {
+    'documentId': string;
+    'languageCode': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum;
+    'name': string;
+    'versions': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersions;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum = {
+    En: 'en',
+    Ar: 'ar',
+    ZhHans: 'zh-Hans',
+    ZhHant: 'zh-Hant',
+    Fr: 'fr',
+    De: 'de',
+    He: 'he',
+    Hi: 'hi',
+    Ja: 'ja',
+    Ky: 'ky',
+    Fa: 'fa',
+    Ru: 'ru',
+    Es: 'es',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersions {
+    'participant': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipant;
+    'owner'?: ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwner;
+}
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwner {
+    'audience': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum;
+    'contentType': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum;
+    'byteSize': number;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum = {
+    Owner: 'owner',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum];
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum = {
+    TextHtml: 'text/html',
+    ApplicationPdf: 'application/pdf',
+    TextPlain: 'text/plain',
+    TextMarkdown: 'text/markdown',
+    TextCsv: 'text/csv',
+    ApplicationJson: 'application/json',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipant {
+    'audience': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum;
+    'contentType': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum;
+    'byteSize': number;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum = {
+    Participant: 'participant',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum];
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum = {
+    TextHtml: 'text/html',
+    ApplicationPdf: 'application/pdf',
+    TextPlain: 'text/plain',
+    TextMarkdown: 'text/markdown',
+    TextCsv: 'text/csv',
+    ApplicationJson: 'application/json',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPostRequest {
+    'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'expectedIdentity': string;
+    'cursor'?: string;
+    'search'?: string;
+}
 export interface ApiV1ProjectParticipantPageFetchPost200Response {
     'conversations': Array<ApiV1ProjectParticipantPageFetchPost200ResponseConversationsInner>;
     'nextCursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
@@ -18235,6 +18319,7 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
     'attributions': Array<ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner>;
     'conversationCount': number;
+    'documentCount'?: number;
 }
 
 export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = {
@@ -33317,6 +33402,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageDocumentsFetchPost: async (apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ProjectParticipantPageDocumentsFetchPostRequest' is not null or undefined
+            assertParamExists('apiV1ProjectParticipantPageDocumentsFetchPost', 'apiV1ProjectParticipantPageDocumentsFetchPostRequest', apiV1ProjectParticipantPageDocumentsFetchPostRequest)
+            const localVarPath = `/api/v1/project/participant/page/documents/fetch`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectParticipantPageDocumentsFetchPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ProjectParticipantPageFetchPostRequest} apiV1ProjectParticipantPageFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -38374,6 +38497,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectParticipantPageDocumentsFetchPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ProjectParticipantPageDocumentsFetchPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ProjectParticipantPageFetchPostRequest} apiV1ProjectParticipantPageFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -41615,6 +41750,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest: ApiV1ProjectParticipantPageConversationsFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageConversationsFetchPost200Response> {
             return localVarFp.apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageDocumentsFetchPost200Response> {
+            return localVarFp.apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -45061,6 +45205,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest: ApiV1ProjectParticipantPageConversationsFetchPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

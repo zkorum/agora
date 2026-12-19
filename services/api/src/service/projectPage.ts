@@ -116,7 +116,10 @@ import {
     fetchConversationDisplayCountsByConversationId,
     type ConversationDisplayCounts,
 } from "./conversationDisplayCounts.js";
-import { fetchProjectPageDocuments } from "./projectDocument.js";
+import {
+    countProjectDocuments,
+    fetchProjectPageDocuments,
+} from "./projectDocumentReader.js";
 import {
     effectiveConversationIndexing,
     projectListedForDiscovery,
@@ -2897,11 +2900,12 @@ export async function fetchParticipantProject({
                 spokenLanguages,
                 projectTranslationPolicy,
             } = await readParticipantProjectOverview({ db: tx, ...params });
-            const [conversationCount, page] = await Promise.all([
+            const [conversationCount, documentCount, page] = await Promise.all([
                 tx.$count(
                     conversationTable,
                     getProjectPageConversationWhereClause({ projectId }),
                 ),
+                countProjectDocuments({ db: tx, projectId }),
                 readParticipantProjectConversations({
                     db: tx,
                     projectId,
@@ -2910,7 +2914,14 @@ export async function fetchParticipantProject({
                     projectTranslationPolicy,
                 }),
             ]);
-            return { project: { ...project, conversationCount }, ...page };
+            return {
+                project: {
+                    ...project,
+                    conversationCount,
+                    documentCount: documentCount || undefined,
+                },
+                ...page,
+            };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );

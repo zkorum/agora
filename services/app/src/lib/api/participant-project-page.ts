@@ -76,7 +76,10 @@ export function refreshProjectInvitation({
             return page.kind === "overview"
               ? {
                   kind: page.kind,
-                  data: { ...data, project: page.data.project },
+                  data: {
+                    ...data,
+                    project: { ...page.data.project, documentCount: undefined },
+                  },
                 }
               : { kind: page.kind, data };
           }),

@@ -4,6 +4,7 @@
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
+  import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
   import {
     type InitialParticipantProject,
     participantProjectPageOptions,
@@ -36,6 +37,7 @@
   import { managementProjectSlugHref } from "./management-navigation.js";
   import ParticipantProjectConversation from "./participant-project-conversation.svelte";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
+  import ParticipantProjectDocuments from "./participant-project-documents.svelte";
   import ParticipantShareControl from "./participant-share-control.svelte";
   import ParticipantTranslation from "./participant-translation.svelte";
   import { getProjectManagementList } from "./project-management-list.js";
@@ -66,17 +68,33 @@
   const userId = $derived(context.participantSession.owner.userId);
   let input = $state("");
   let search = $state("");
+  function resetSearch() {
+    input = "";
+    search = "";
+  }
+  function trackSearchReader() {
+    if (userId) return resetSearch;
+  }
+  $effect.pre(trackSearchReader);
+
+  // Kit persists snapshots. Keep search terms in the reader's in-memory cache.
+  const searchKey = (id: string) => ["participant-project-search", userId, id];
   snapshot({
     id: "participant-project-search",
-    capture: () => ({ input, search }),
-    restore: (saved) => {
-      input = saved.input;
-      search = saved.search;
+    capture: () => {
+      if (!input && !search) return;
+      const id = crypto.randomUUID();
+      cache.setQueryData(searchKey(id), { input, search });
+      return id;
     },
-    reset: () => {
-      input = "";
-      search = "";
+    restore: (id) => {
+      const saved = id
+        ? cache.getQueryData<{ input: string; search: string }>(searchKey(id))
+        : undefined;
+      input = saved?.input ?? "";
+      search = saved?.search ?? "";
     },
+    reset: resetSearch,
   });
 
   const publicOverview = $derived(
@@ -128,6 +146,9 @@
   const unavailable = $derived(page?.kind === "unavailable");
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
+  );
+  const documentCount = $derived(
+    projectDocumentsConfigured ? project?.documentCount : undefined,
   );
   const managedProject = $derived.by(() => {
     const sourceVersion = project?.sourceVersion;
@@ -333,11 +354,32 @@
             <RichTextDisplay html={text.bodyHtml} />
           {/if}
           {@render control()}
-          <ParticipantProjectCredits
-            attributions={project?.attributions ?? []}
-            contact={project?.contact}
-            source="public-header"
-          />
+          {#if project && (project.attributions.length || (documentCount ?? 0) > 0)}
+            <div
+              class="
+                flex min-w-0 flex-col items-start gap-2
+                sm:flex-row sm:flex-wrap sm:items-center
+              "
+            >
+              <ParticipantProjectCredits
+                attributions={project.attributions}
+                contact={project.contact}
+                source="public-header"
+              />
+              {#if documentCount !== undefined && documentCount > 0}
+                {#key project.sourceVersion}
+                  <ParticipantProjectDocuments
+                    {documentCount}
+                    {projectAddress}
+                    expectedIdentity={project.sourceVersion}
+                    {locale}
+                    userId={session.userId}
+                    publicClient={client}
+                  />
+                {/key}
+              {/if}
+            </div>
+          {/if}
         {/snippet}
       </ParticipantTranslation>
     </header>

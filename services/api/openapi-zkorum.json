@@ -23770,6 +23770,11 @@
                                                     "type": "integer",
                                                     "minimum": 0,
                                                     "maximum": 9007199254740991
+                                                },
+                                                "documentCount": {
+                                                    "type": "integer",
+                                                    "exclusiveMinimum": true,
+                                                    "maximum": 9007199254740991
                                                 }
                                             },
                                             "required": [
@@ -23784,6 +23789,207 @@
                                     "required": [
                                         "conversations",
                                         "project"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/project/participant/page/documents/fetch": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "projectAddress": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                            },
+                                            {
+                                                "type": "string",
+                                                "maxLength": 65,
+                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                            }
+                                        ]
+                                    },
+                                    "expectedIdentity": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "cursor": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "search": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                    }
+                                },
+                                "required": [
+                                    "projectAddress",
+                                    "expectedIdentity"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "projectSlug": {
+                                            "type": "string",
+                                            "maxLength": 65,
+                                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                        },
+                                        "documents": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "documentId": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                    },
+                                                    "languageCode": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "en",
+                                                            "ar",
+                                                            "zh-Hans",
+                                                            "zh-Hant",
+                                                            "fr",
+                                                            "de",
+                                                            "he",
+                                                            "hi",
+                                                            "ja",
+                                                            "ky",
+                                                            "fa",
+                                                            "ru",
+                                                            "es"
+                                                        ]
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 150
+                                                    },
+                                                    "versions": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "participant": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "audience": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "participant"
+                                                                        ]
+                                                                    },
+                                                                    "contentType": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "text/html",
+                                                                            "application/pdf",
+                                                                            "text/plain",
+                                                                            "text/markdown",
+                                                                            "text/csv",
+                                                                            "application/json"
+                                                                        ]
+                                                                    },
+                                                                    "byteSize": {
+                                                                        "type": "integer",
+                                                                        "exclusiveMinimum": true,
+                                                                        "maximum": 9007199254740991
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "audience",
+                                                                    "contentType",
+                                                                    "byteSize"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            },
+                                                            "owner": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "audience": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "owner"
+                                                                        ]
+                                                                    },
+                                                                    "contentType": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "text/html",
+                                                                            "application/pdf",
+                                                                            "text/plain",
+                                                                            "text/markdown",
+                                                                            "text/csv",
+                                                                            "application/json"
+                                                                        ]
+                                                                    },
+                                                                    "byteSize": {
+                                                                        "type": "integer",
+                                                                        "exclusiveMinimum": true,
+                                                                        "maximum": 9007199254740991
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "audience",
+                                                                    "contentType",
+                                                                    "byteSize"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "participant"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "required": [
+                                                    "documentId",
+                                                    "languageCode",
+                                                    "name",
+                                                    "versions"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "nextCursor": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        }
+                                    },
+                                    "required": [
+                                        "projectSlug",
+                                        "documents"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -128139,6 +128345,12 @@
                         }
                     }
                 },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {}
+                ],
                 "responses": {
                     "200": {
                         "description": "Default Response",

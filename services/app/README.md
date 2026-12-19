@@ -27,14 +27,19 @@ Vite directly; `make dev-app` also captures `.local/logs/latest/app.log`.
 
 ### Environment
 
-| Setting                    | Purpose                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| `VITE_API_ORIGIN`          | Fastify origin. Development defaults to `http://127.0.0.1:8084`.                      |
-| `VITE_BACK_DID`            | API audience for signed requests. Development defaults to `did:web:localhost%3A8084`. |
-| `VITE_TURNSTILE_SITE_KEY`  | Shared Managed key for SMS, new reader translations and facilitator AI generation.    |
-| `VITE_STAGING`             | Set to `true` for staging builds to disable production telemetry.                     |
-| `VITE_SENTRY_ENABLED`      | Opt into production telemetry at build time.                                          |
-| `SENTRY_UPLOAD_SOURCEMAPS` | Set to `false` for local builds.                                                      |
+| Setting                        | Purpose                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_ORIGIN`              | Fastify origin. Development defaults to `http://127.0.0.1:8084`.                                                                |
+| `VITE_PROJECT_DOCUMENT_ORIGIN` | Dedicated regional HTTPS origin of the [document bucket](../api/STORAGE.md#project-document-storage), without a trailing slash. |
+| `VITE_BACK_DID`                | API audience for signed requests. Development defaults to `did:web:localhost%3A8084`.                                           |
+| `VITE_TURNSTILE_SITE_KEY`      | Shared Managed key for SMS, new reader translations and facilitator AI generation.                                              |
+| `VITE_STAGING`                 | Set to `true` for staging builds to disable production telemetry.                                                               |
+| `VITE_SENTRY_ENABLED`          | Opt into production telemetry at build time.                                                                                    |
+| `SENTRY_UPLOAD_SOURCEMAPS`     | Set to `false` for local builds.                                                                                                |
+
+Set `VITE_PROJECT_DOCUMENT_ORIGIN` at build time to match the origin of the
+API's presigned URLs. It controls the frame CSP and download checks. Leave it
+unset to hide the Documents control on deployments without a document bucket.
 
 For deployed sign-in, set the HTTPS API origin and audience and allow the
 application origin in Fastify's CORS configuration. Only put public values

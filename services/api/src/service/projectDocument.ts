@@ -24,10 +24,7 @@ import {
     projectTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import {
-    getDisplayLanguageFallbackChain,
-    type SupportedDisplayLanguageCodes,
-} from "@/shared/languages.js";
+import { getDisplayLanguageFallbackChain } from "@/shared/languages.js";
 import {
     getProjectDocumentDownloadFileName,
     isInlineProjectDocumentContentType,
@@ -38,10 +35,14 @@ import type {
     AdminProjectDocument,
     ListProjectDocumentsResponse,
     ProjectDocumentUploadMetadata,
-    ProjectPageDocument,
     UploadProjectDocumentResponse,
 } from "@/shared/types/dto.js";
 import { hasProjectCapability } from "./projectAccess.js";
+import {
+    availableDocumentFile,
+    listedDocumentProject,
+    publishedDocument,
+} from "./projectDocumentReader.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { authorizeProjectManagement } from "./organizationAuthorization.js";
 import { lockActor } from "./projectOwnership.js";
@@ -862,171 +863,6 @@ export async function cleanupProjectDocumentStorage({
     });
 }
 
-export async function fetchProjectPageDocuments({
-    db,
-    projectId,
-    displayLanguageCode,
-    requesterUserId,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-    displayLanguageCode: SupportedDisplayLanguageCodes;
-    requesterUserId: string | undefined;
-}): Promise<ProjectPageDocument[]> {
-    const rows = await db
-        .select({
-            documentId: projectDocumentTable.id,
-            publicId: projectDocumentTable.publicId,
-            defaultLanguageCode: projectDocumentTable.defaultLanguageCode,
-            contentType: projectDocumentFileTable.contentType,
-            languageCode: projectDocumentLocalizationTable.languageCode,
-            name: projectDocumentLocalizationTable.name,
-        })
-        .from(projectDocumentTable)
-        .innerJoin(
-            projectTable,
-            and(
-                eq(projectTable.id, projectDocumentTable.projectId),
-                eq(projectTable.directoryVisibility, "listed"),
-                isNull(projectTable.deletedAt),
-            ),
-        )
-        .innerJoin(
-            projectDocumentFileTable,
-            and(
-                eq(
-                    projectDocumentFileTable.projectDocumentId,
-                    projectDocumentTable.id,
-                ),
-                eq(projectDocumentFileTable.audience, "participant"),
-                eq(projectDocumentFileTable.status, "available"),
-                isNull(projectDocumentFileTable.deletedAt),
-            ),
-        )
-        .innerJoin(
-            projectDocumentLocalizationTable,
-            and(
-                eq(
-                    projectDocumentLocalizationTable.projectDocumentId,
-                    projectDocumentTable.id,
-                ),
-                isNull(projectDocumentLocalizationTable.deletedAt),
-            ),
-        )
-        .where(
-            and(
-                eq(projectDocumentTable.projectId, projectId),
-                isNull(projectDocumentTable.deletedAt),
-                isNotNull(projectDocumentTable.publishedAt),
-            ),
-        )
-        .orderBy(
-            desc(projectDocumentTable.createdAt),
-            desc(projectDocumentTable.id),
-        );
-    if (rows.length === 0) return [];
-
-    const documentsById = new Map<
-        number,
-        {
-            documentId: string;
-            defaultLanguageCode: SupportedDisplayLanguageCodes;
-            contentType: (typeof projectDocumentFileTable.$inferSelect)["contentType"];
-            localizations: {
-                languageCode: SupportedDisplayLanguageCodes;
-                name: string;
-            }[];
-        }
-    >();
-    for (const row of rows) {
-        const document = documentsById.get(row.documentId) ?? {
-            documentId: row.publicId,
-            defaultLanguageCode: row.defaultLanguageCode,
-            contentType: row.contentType,
-            localizations: [],
-        };
-        document.localizations.push({
-            languageCode: row.languageCode,
-            name: row.name,
-        });
-        documentsById.set(row.documentId, document);
-    }
-    const fallbackLanguageCodes = getDisplayLanguageFallbackChain({
-        languageCode: displayLanguageCode,
-    });
-    const canSeeOwnerVersions =
-        requesterUserId !== undefined &&
-        (await hasProjectCapability({
-            db,
-            userId: requesterUserId,
-            projectId,
-            capability: "project_view_restricted_documents",
-        }));
-    const ownerFiles =
-        canSeeOwnerVersions && documentsById.size > 0
-            ? await db
-                  .select({
-                      documentId: projectDocumentFileTable.projectDocumentId,
-                      contentType: projectDocumentFileTable.contentType,
-                  })
-                  .from(projectDocumentFileTable)
-                  .where(
-                      and(
-                          inArray(projectDocumentFileTable.projectDocumentId, [
-                              ...documentsById.keys(),
-                          ]),
-                          eq(projectDocumentFileTable.audience, "owner"),
-                          eq(projectDocumentFileTable.status, "available"),
-                          isNull(projectDocumentFileTable.deletedAt),
-                      ),
-                  )
-            : [];
-    const ownerFilesByDocumentId = new Map(
-        ownerFiles.map((file) => [file.documentId, file]),
-    );
-    return [...documentsById.entries()].flatMap(
-        ([id, document]): ProjectPageDocument[] => {
-            const ownerFile = ownerFilesByDocumentId.get(id);
-            const localizationsByLanguageCode = new Map(
-                document.localizations.map((localization) => [
-                    localization.languageCode,
-                    localization,
-                ]),
-            );
-            const localization =
-                fallbackLanguageCodes
-                    .map((languageCode) =>
-                        localizationsByLanguageCode.get(languageCode),
-                    )
-                    .find((candidate) => candidate !== undefined) ??
-                localizationsByLanguageCode.get(document.defaultLanguageCode) ??
-                document.localizations.at(0);
-            return localization === undefined
-                ? []
-                : [
-                      {
-                          documentId: document.documentId,
-                          languageCode: localization.languageCode,
-                          name: localization.name,
-                          versions: {
-                              participant: {
-                                  audience: "participant",
-                                  contentType: document.contentType,
-                              },
-                              owner:
-                                  ownerFile === undefined
-                                      ? undefined
-                                      : {
-                                            audience: "owner",
-                                            contentType: ownerFile.contentType,
-                                        },
-                          },
-                      },
-                  ];
-        },
-    );
-}
-
 export type ProjectDocumentAccessAuthorization =
     | { type: "public" }
     | { type: "facilitator"; userId: string };
@@ -1042,7 +878,7 @@ export async function accessProjectDocument({
     authorization: ProjectDocumentAccessAuthorization;
     acceptedEncodings?: readonly ProjectDocumentEncoding[];
 }): Promise<AccessProjectDocumentResponse> {
-    const access = await db.transaction(async (tx) => {
+    const access = await getPrimaryDatabase(db).transaction(async (tx) => {
         const documentRows = await tx
             .select({
                 id: projectDocumentTable.id,
@@ -1057,12 +893,9 @@ export async function accessProjectDocument({
             .where(
                 and(
                     eq(projectTable.slug, request.projectSlug),
-                    eq(projectTable.directoryVisibility, "listed"),
-                    isNotNull(projectTable.currentContentId),
-                    isNull(projectTable.deletedAt),
+                    listedDocumentProject,
                     eq(projectDocumentTable.publicId, request.documentId),
-                    isNull(projectDocumentTable.deletedAt),
-                    isNotNull(projectDocumentTable.publishedAt),
+                    publishedDocument,
                 ),
             )
             .limit(1)
@@ -1105,8 +938,7 @@ export async function accessProjectDocument({
             .where(
                 and(
                     eq(projectDocumentFileTable.projectDocumentId, document.id),
-                    eq(projectDocumentFileTable.status, "available"),
-                    isNull(projectDocumentFileTable.deletedAt),
+                    availableDocumentFile,
                     eq(projectDocumentFileTable.audience, request.audience),
                 ),
             )

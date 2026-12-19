@@ -63,14 +63,21 @@ API checks access before issuing a short-lived presigned download URL. The API
 also checks bucket access during startup when both project-document S3
 variables are configured.
 
-Project and project-conversation responses contain `documents[].versions` with a
-required `participant` entry and an optional `owner` entry. Owner metadata is
-included only for a verified, eligible requester with `project_update` capability.
+Legacy project and project-conversation responses contain `documents[].versions`
+with a required `participant` entry and an optional `owner` entry. Owner metadata is
+included only for a verified, eligible requester with the
+`project_view_restricted_documents` capability.
 Each version carries its literal audience and content type. Owners can access
 both versions independently; the owner file never replaces the participant file.
 Document access requests must specify `audience: "participant" | "owner"`, and
 authorization is checked again before signing that exact file. A missing owner
 file returns 404 rather than falling back to the participant version.
+
+Svelte's participant project overview includes only a positive `documentCount`.
+`/api/v1/project/participant/page/documents/fetch` returns up to 20 documents
+per page, including a resolved project slug for the existing access endpoint.
+Unlisted projects expose no documents, even through an invitation. Configure
+the [app's document origin](../app/README.md#environment) for this bucket.
 
 HTML uploads are normalized using `parse5` before storage. A CSP at the start of
 `<head>` permits only the uploaded inline scripts by SHA-256 hash, blocks inline
@@ -84,10 +91,10 @@ Only trusted reports should be uploaded: an authorized script can still navigate
 its own iframe, so these restrictions are not a guarantee of zero network egress.
 The database's `html_scripts_enabled` flag defaults to false. Existing HTML stays
 script-free until reuploaded through the new normalization path. Uploads support
-50 MiB per file (including the normalized policy); owner downloads receive an
-`-owner` filename suffix to distinguish them from participant downloads. Uploading
-both versions can total 100 MiB plus multipart overhead, so the reverse proxy's
-request-body limit must accommodate the combined request.
+50 MiB per file (including the normalized policy); owner downloads receive a
+localized restricted filename suffix to distinguish them from participant
+downloads. Uploading both versions can total 100 MiB plus multipart overhead,
+so the reverse proxy's request-body limit must accommodate the combined request.
 
 ## Managed public images
 
