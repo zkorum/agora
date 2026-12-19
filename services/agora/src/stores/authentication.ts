@@ -85,23 +85,21 @@ export const useAuthenticationStore = defineStore("authentication", () => {
             : undefined;
         const registered =
           status.isLoggedIn || (status.isRegistered ?? previous?.isRegistered);
-        const identity = {
-          userId: device.userId,
-          credentials:
-            device.credentials ?? previous?.credentials ?? nullCredentials,
-        };
         _loginStatus.value = registered
           ? {
-              ...identity,
+              userId: device.userId,
               isKnown: true,
               isRegistered: true,
               isLoggedIn: status.isLoggedIn ?? previous?.isLoggedIn ?? false,
+              credentials:
+                device.credentials ?? previous?.credentials ?? nullCredentials,
             }
           : {
-              ...identity,
+              userId: device.userId,
               isKnown: true,
               isRegistered: false,
               isLoggedIn: false,
+              credentials: nullCredentials,
             };
       }
     }
