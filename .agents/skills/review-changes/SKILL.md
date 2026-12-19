@@ -55,8 +55,7 @@ service's README.
    speedup you couldn't measure.
 6. **Dead code.** Remove what the change made obsolete, including stale comments
    and tests for retired behavior. Zero text references don't prove a route,
-   export, or queue handler is dead. Check registrations and supported consumers;
-   edit canonical sources and regenerate their outputs.
+   export, or queue handler is dead. Check registrations and supported consumers.
 7. **Domain names.** Read the [glossary](../../../GLOSSARY.md) and check
    identifiers, fixtures, stories and flow-specific i18n keys against its
    headings. Check translated values against the UI wording. For example,
@@ -114,9 +113,16 @@ upgrading an existing deployment must do differently. Check only affected paths.
   Compose existing `$ui/` controls; style with Tailwind v4 utilities and shared
   tokens. If features duplicate an interaction, put it in the shared control
   and check its keyboard and focus behavior. Keep Bits UI inside its wrappers.
-- **PostgreSQL:** Replica lag is a correctness question even on a cold path.
-  Follow the repository's [database routing guidance](../../../AGENTS.md):
-  use the primary or current transaction for
+- **Shared and generated code:** Trace generated files to their canonical
+  sources. For shared code, start in `services/shared*/src/`.
+  Follow the [generation workflow](../../../AGENTS.md#shared-code-and-schema-generation)
+  and verify that regenerating the affected outputs reproduces the diff.
+  Fix discrepancies in the canonical source or generator.
+- **PostgreSQL:** Check that application queries use Drizzle in TypeScript and
+  SQLAlchemy in Python workers. For raw SQL, verify why the ORM cannot express
+  the operation, how parameters are bound and how results are typed.
+  Check [database routing](../../../AGENTS.md#database-queries-and-routing)
+  even on infrequent paths. Use the primary or current transaction for
   authorization and freshness; use replicas for lag-tolerant display reads.
   Prefer `.returning()` or known values to a read after a write. On a hot path,
   count round trips and rows/columns fetched versus consumed. Compare per-row
