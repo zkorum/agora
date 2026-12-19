@@ -5,6 +5,7 @@ import { getRequestDisplayLanguage } from "./request.js";
 import type { RequestAuthenticator } from "./requestAuthentication.js";
 import type { createLocalizedReader } from "./participationReader.js";
 import * as gatheringService from "@/service/gathering.js";
+import { checkPublicGatheringWindow } from "@/service/gatheringWindow.js";
 
 interface GatheringOptions {
     db: PostgresJsDatabase;
@@ -52,6 +53,24 @@ export const gatheringRoutes: FastifyPluginCallbackZod<GatheringOptions> = (
             });
         },
     });
+    api.post(
+        "/conversation/participant/gathering/responses/check",
+        {
+            schema: {
+                body: Dto.publicGatheringWindowRequest,
+                response: { 200: Dto.publicGatheringWindowResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "no-store");
+            return await checkPublicGatheringWindow({
+                db,
+                ...request.body,
+                displayPreferences: (await localizedReader(request))
+                    .displayPreferences,
+            });
+        },
+    );
     api.post(
         "/conversation/participant/gathering/report",
         {

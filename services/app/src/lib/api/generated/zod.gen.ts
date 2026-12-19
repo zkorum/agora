@@ -20841,8 +20841,20 @@ export const zPostApiV1GatheringResponsesListResponse = z.object({
         }).optional()
     })),
     nextCursor: z.int().lte(9007199254740991).optional(),
+    pageVersion: z.string().length(43).optional(),
     accessibleCount: z.int().gte(0).lte(9007199254740991),
     participantResponseCount: z.int().gte(0).lte(9007199254740991)
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationParticipantGatheringResponsesCheckResponse = z.object({
+    status: z.enum([
+        'current',
+        'changed',
+        'restricted'
+    ])
 });
 
 /**

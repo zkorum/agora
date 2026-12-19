@@ -8626,12 +8626,34 @@ export type PostApiV1GatheringResponsesListResponses = {
             };
         }>;
         nextCursor?: number;
+        pageVersion?: string;
         accessibleCount: number;
         participantResponseCount: number;
     };
 };
 
 export type PostApiV1GatheringResponsesListResponse = PostApiV1GatheringResponsesListResponses[keyof PostApiV1GatheringResponsesListResponses];
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckData = {
+    body: {
+        conversationSlugId: string;
+        pageVersions: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/participant/gathering/responses/check';
+};
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'current' | 'changed' | 'restricted';
+    };
+};
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckResponse = PostApiV1ConversationParticipantGatheringResponsesCheckResponses[keyof PostApiV1ConversationParticipantGatheringResponsesCheckResponses];
 
 export type PostApiV1ConversationParticipantGatheringReportData = {
     body: {

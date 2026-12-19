@@ -28,7 +28,11 @@ import {
     gatheringVisibility,
     gatheringText,
 } from "../gathering.js";
-import { MAX_GATHERING_FIELDS } from "../gatheringLimits.js";
+import {
+    GATHERING_RESPONSE_PAGE_SIZE,
+    MAX_GATHERING_FIELDS,
+    MAX_GATHERING_WINDOW_PAGES,
+} from "../gatheringLimits.js";
 import {
     zodOrganizationRole,
     zodOrganizationManagementPermissions,
@@ -2456,18 +2460,25 @@ export class Dto {
         .extend({
             view: z.enum(["active", "moderation", "own", "public"]).default("active"),
             beforeResponseId: z.number().int().positive().optional(),
-            limit: z.number().int().min(1).max(100).default(30),
+            limit: z.number().int().min(1).max(GATHERING_RESPONSE_PAGE_SIZE).default(30),
         })
         .strict();
     static gatheringListResponse = z
         .object({
             responses: z.array(Dto.gatheringResponse),
             nextCursor: z.number().int().positive().optional(),
+            pageVersion: z.string().length(43).optional(),
             // Scoped to this viewer and view, never a global private-response count.
             accessibleCount: z.number().int().nonnegative(),
             participantResponseCount: z.number().int().nonnegative(),
         })
         .strict();
+    static publicGatheringWindowRequest = Dto.gatheringLoadRequest.extend({
+        pageVersions: z.array(z.string().length(43)).min(2).max(MAX_GATHERING_WINDOW_PAGES),
+    });
+    static publicGatheringWindowResponse = z.strictObject({
+        status: z.enum(["current", "changed", "restricted"]),
+    });
     static gatheringReadRequest = Dto.gatheringLoadRequest
         .extend({
             responseSlugId: zodSlugId,

@@ -55174,6 +55174,11 @@
                                             "exclusiveMinimum": true,
                                             "maximum": 9007199254740991
                                         },
+                                        "pageVersion": {
+                                            "type": "string",
+                                            "minLength": 43,
+                                            "maxLength": 43
+                                        },
                                         "accessibleCount": {
                                             "type": "integer",
                                             "minimum": 0,
@@ -55189,6 +55194,67 @@
                                         "responses",
                                         "accessibleCount",
                                         "participantResponseCount"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/participant/gathering/responses/check": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "pageVersions": {
+                                        "minItems": 2,
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "minLength": 43,
+                                            "maxLength": 43
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "pageVersions"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "current",
+                                                "changed",
+                                                "restricted"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "status"
                                     ],
                                     "additionalProperties": false
                                 }

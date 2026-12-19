@@ -4493,10 +4493,17 @@ test("localized Analysis replaces subtabs and restores its own history entry", a
   await expect(statements).toHaveAttribute("aria-current", "page");
 });
 
-test("Gathering refreshes only the requested window and searches all translated responses", async ({
+async function mockGatheringCollection({
   page,
   projectApi,
-}) => {
+  size,
+  delayTail,
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+  size: number;
+  delayTail: boolean;
+}) {
   const fieldId = firstVersion;
   projectApi.allowSignedRead = true;
   await provisionSignedInDevice(page);
@@ -4535,70 +4542,108 @@ test("Gathering refreshes only the requested window and searches all translated 
           fieldDisplayContent: [],
           isClosed: false,
           hasConfiguredSurvey: false,
-          responseCount: 101,
-          participantCount: 101,
+          responseCount: size,
+          participantCount: size,
         } satisfies PostApiV1ConversationParticipantGatheringReportResponse,
       }),
   );
   const cursors: (number | undefined)[] = [];
   let generation = 1;
-  const ids = Array.from({ length: 101 }, (_, index) => 101 - index);
+  const ids = Array.from({ length: size }, (_, index) => size - index);
   const delayed = Promise.withResolvers<undefined>();
   let signed = false;
+  const checks: number[] = [];
+  function version({ revision, offset }: { revision: string; offset: number }) {
+    return `${revision}_${String(offset)}`.padStart(43, "0");
+  }
+  await page.route(
+    "**/api/v1/conversation/participant/gathering/responses/check",
+    async (route) => {
+      expect(route.request().headers().authorization).toBeTruthy();
+      expect(route.request().headers()["x-agora-display-language-source"]).toBe(
+        "request",
+      );
+      const { pageVersions } = z
+        .object({
+          conversationSlugId: z.literal("activity"),
+          pageVersions: z.array(z.string().length(43)).min(2),
+        })
+        .parse(route.request().postDataJSON());
+      checks.push(pageVersions.length);
+      const current = pageVersions.every(
+        (known, index) =>
+          known ===
+          version({ revision: String(generation), offset: index * 100 }),
+      );
+      await route.fulfill({
+        json: { status: current ? "current" : "changed" },
+      });
+    },
+  );
   await page.route("**/api/v1/gathering/responses/list", async (route) => {
     signed ||= !!route.request().headers().authorization;
     expect(route.request().headers()["x-agora-display-language-source"]).toBe(
       "request",
     );
-    const { beforeResponseId } = z
+    const { beforeResponseId, limit } = z
       .object({
         view: z.literal("public"),
         beforeResponseId: z.number().optional(),
+        limit: z.int().positive(),
       })
       .parse(route.request().postDataJSON());
     cursors.push(beforeResponseId);
     const current = String(generation);
-    if (beforeResponseId && generation === 1) await delayed.promise;
+    if (delayTail && beforeResponseId && generation === 1)
+      await delayed.promise;
+    // The cursor still works after its response has been withdrawn.
+    const remaining =
+      beforeResponseId === undefined
+        ? ids
+        : ids.filter((id) => id < beforeResponseId);
+    const items = remaining.slice(0, limit);
     await route.fulfill({
       json: {
         accessibleCount: ids.length,
         participantResponseCount: ids.length,
-        nextCursor: beforeResponseId || ids.length <= 100 ? undefined : 2,
-        responses: (beforeResponseId ? ids.slice(100) : ids.slice(0, 100)).map(
-          (id) => {
-            const value =
-              id === 1
-                ? `Edited tail ${current}`
-                : `Idea ${String(id)} v${current}`;
-            return {
-              responseSlugId: `r${String(id)}`,
+        pageVersion: version({
+          revision: current,
+          offset: ids.length - remaining.length,
+        }),
+        nextCursor: remaining.length > limit ? items.at(-1) : undefined,
+        responses: items.map((id) => {
+          const value =
+            id === 1
+              ? `Edited tail ${current}`
+              : `Idea ${String(id)} v${current}`;
+          return {
+            responseSlugId: `r${String(id)}`,
+            sourceVersion: firstVersion,
+            savedAt: id === 1 ? "2026-03-01T00:00:00Z" : "2026-01-01T00:00:00Z",
+            isSeed: false,
+            isOwn: false,
+            answers: [{ fieldId, value: "Original" }],
+            displayContent: {
+              mode: "translated",
+              status: "available",
               sourceVersion: firstVersion,
-              savedAt:
-                id === 1 ? "2026-03-01T00:00:00Z" : "2026-01-01T00:00:00Z",
-              isSeed: false,
-              isOwn: false,
-              answers: [{ fieldId, value: "Original" }],
-              displayContent: {
-                mode: "translated",
-                status: "available",
-                sourceVersion: firstVersion,
-                content: { answers: [{ fieldId, value }] },
-                translationControl:
-                  id === 1
-                    ? {
-                        alternateMode: "original",
-                        canRequestAlternate: true,
-                        status: "completed",
-                      }
-                    : null,
-              },
-            };
-          },
-        ),
+              content: { answers: [{ fieldId, value }] },
+              translationControl:
+                id === 1
+                  ? {
+                      alternateMode: "original",
+                      canRequestAlternate: true,
+                      status: "completed",
+                    }
+                  : null,
+            },
+          };
+        }),
       } satisfies PostApiV1GatheringResponsesListResponse,
     });
   });
   function wake() {
+    generation++;
     for (const stream of projectApi.streams.keys())
       stream.write(
         `event: gathering_responses_updated\ndata: ${JSON.stringify({
@@ -4607,8 +4652,22 @@ test("Gathering refreshes only the requested window and searches all translated 
         })}\n\n`,
       );
   }
+  return { cursors, checks, ids, delayed, wake, isSigned: () => signed };
+}
+
+test("Gathering refreshes only the requested window and searches all translated responses", async ({
+  page,
+  projectApi,
+}) => {
+  const { cursors, checks, ids, delayed, wake, isSigned } =
+    await mockGatheringCollection({
+      page,
+      projectApi,
+      size: 101,
+      delayTail: true,
+    });
   await page.goto("/conversation/activity?tab=analysis");
-  await expect.poll(() => signed).toBe(true);
+  await expect.poll(isSigned).toBe(true);
   await expect(page.getByText("Idea 101 v1")).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
   const list = page.getByRole("group", { name: en.gathering_analysis_all });
@@ -4621,7 +4680,6 @@ test("Gathering refreshes only the requested window and searches all translated 
   expect(cursors).not.toContain(2);
   await next.click();
   await expect.poll(() => cursors.at(-1)).toBe(2);
-  generation++;
   wake();
   await expect(list.getByText("Edited tail 2")).toBeVisible();
   delayed.resolve(undefined);
@@ -4632,7 +4690,6 @@ test("Gathering refreshes only the requested window and searches all translated 
   await search.clear();
   await expect(list.getByText("Idea 101 v2")).toBeVisible();
   cursors.length = 0;
-  generation++;
   wake();
   await expect(list.getByText("Idea 101 v3")).toBeVisible();
   expect(cursors).toEqual([undefined]);
@@ -4662,7 +4719,6 @@ test("Gathering refreshes only the requested window and searches all translated 
     .getByRole("combobox", { name: en.gathering_analysis_sort })
     .click();
   await page.getByRole("option", { name: en.gathering_analysis_added }).click();
-  generation++;
   wake();
   await expect(list.getByText("Idea 101 v4")).toBeVisible();
   for (let i = 0; i < 3; i++) await next.click();
@@ -4674,7 +4730,6 @@ test("Gathering refreshes only the requested window and searches all translated 
   // Remove the open response and another on the page behind the reader.
   ids.pop();
   ids.splice(ids.indexOf(20), 1);
-  generation++;
   wake();
   await expect(
     reader.getByText(en.notification_contribution_unavailable),
@@ -4685,6 +4740,41 @@ test("Gathering refreshes only the requested window and searches all translated 
     en.notification_contribution_unavailable,
   );
   await expect(list.getByRole("article").nth(10)).toContainText("Idea 19 v5");
+  expect(checks).toContain(2);
+});
+
+test("Gathering retires a searched collection when the window check loses access", async ({
+  page,
+  projectApi,
+}) => {
+  const { cursors, wake } = await mockGatheringCollection({
+    page,
+    projectApi,
+    size: 101,
+    delayTail: false,
+  });
+  await page.goto("/conversation/activity?tab=analysis");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await page
+    .getByRole("searchbox", { name: en.authoring_search_responses })
+    .fill("Edited tail");
+  const response = page.getByText("Edited tail 1");
+  await expect(response).toBeVisible();
+  cursors.length = 0;
+  let attempts = 0;
+  await page.route(
+    "**/api/v1/conversation/participant/gathering/responses/check",
+    (route) => {
+      attempts++;
+      return attempts === 1
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({ json: { status: "restricted" } });
+    },
+  );
+  wake();
+  await expect.poll(() => attempts).toBe(2);
+  await expect(response).toHaveCount(0);
+  expect(cursors).toEqual([]);
 });
 
 test("Gathering waits for a confirmed signed-out session before showing no personal response", async ({

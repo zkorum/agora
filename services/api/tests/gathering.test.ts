@@ -12,6 +12,7 @@ import * as schema from "../src/shared-backend/schema.js";
 import { gatheringCreation } from "../src/shared/gathering.js";
 import { Dto } from "../src/shared/types/dto.js";
 import * as gathering from "../src/service/gathering.js";
+import { checkPublicGatheringWindow } from "../src/service/gatheringWindow.js";
 import {
     approveContributionSubmission,
     saveContributionSubmission,
@@ -375,6 +376,97 @@ describe("Gathering backend", () => {
         displayLanguage: "fr",
         spokenLanguages: ["fr"],
     };
+
+    it("revalidates the entire public window when a tail translation, edit or permission changes", async () => {
+        const f = await fixture({ translationEnabled: true });
+        const { conversationSlugId } = f;
+        const tail = await save({
+            f,
+            actor: f.actor,
+            change: { action: "submit", answers: f.answer("Original") },
+        });
+        const { id, gatheringConfigId } = await conversationRow(f);
+        if (gatheringConfigId === null) throw new Error("Missing config");
+        await db.transaction((tx) =>
+            insertInitialGatheringResponses({
+                tx,
+                conversationId: id,
+                configId: gatheringConfigId,
+                responses: Array.from({ length: 100 }, (_, i) => ({
+                    owner: { isSeed: true, authorId: null },
+                    answers: f.answer(`Seed ${String(i)}`),
+                    source: undefined,
+                })),
+            }),
+        );
+        const scope = { db, displayPreferences: frenchDisplay };
+        async function versions() {
+            const page = (beforeResponseId?: number) =>
+                gathering.listGatheringResponses({
+                    ...scope,
+                    didWrite: f.actor.didWrite,
+                    request: {
+                        conversationSlugId,
+                        view: "public",
+                        limit: 100,
+                        beforeResponseId,
+                    },
+                });
+            const head = await page();
+            const last = await page(head.nextCursor);
+            expect(last.responses.map((row) => row.responseSlugId)).toEqual([
+                tail.responseSlugId,
+            ]);
+            return Dto.publicGatheringWindowRequest.parse({
+                conversationSlugId,
+                pageVersions: [head.pageVersion, last.pageVersion],
+            });
+        }
+        const check = (window: Awaited<ReturnType<typeof versions>>) =>
+            checkPublicGatheringWindow({ ...scope, ...window });
+        const original = await versions();
+        expect(await check(original)).toEqual({ status: "current" });
+        const content = first(
+            await db
+                .select()
+                .from(schema.gatheringResponseContentTable)
+                .where(
+                    eq(
+                        schema.gatheringResponseContentTable.publicId,
+                        tail.sourceVersion,
+                    ),
+                ),
+        );
+        await db.insert(schema.gatheringAnswerTranslationTable).values({
+            contentId: content.id,
+            fieldId: first(f.config.responseFormat).fieldId,
+            displayLanguageCode: "fr",
+            translatedValue: "Traduction",
+            sourceLanguageCode: "en",
+        });
+        expect(await check(original)).toEqual({ status: "changed" });
+        const translated = await versions();
+        expect(await check(translated)).toEqual({ status: "current" });
+        await save({
+            f,
+            actor: f.actor,
+            change: {
+                action: "edit",
+                responseSlugId: tail.responseSlugId,
+                sourceVersion: tail.sourceVersion,
+                answers: f.answer("Edited"),
+            },
+        });
+        expect(await check(translated)).toEqual({ status: "changed" });
+        const edited = await versions();
+        await gathering.manageGatheringResultsVisibility({
+            db,
+            conversationSlugId,
+            userId: f.actor.userId,
+            change: { expected: "everyone", visibility: "facilitators_only" },
+        });
+        expect(await check(edited)).toEqual({ status: "restricted" });
+    });
 
     it("translates participant answers only on demand for the requested revision, keeping originals editable", async () => {
         const f = await fixture({ translationEnabled: true });

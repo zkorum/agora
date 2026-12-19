@@ -1,6 +1,7 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { z } from "zod";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -15,6 +16,7 @@ import {
     gatheringResponseTable,
 } from "@/shared-backend/schema.js";
 import { gatheringResponseFormat } from "@/shared/gathering.js";
+import type { Dto } from "@/shared/types/dto.js";
 import { resolveConversationParticipationMode } from "@/shared/participationMode.js";
 import { getDeviceStatus, getPersonalizationUserId } from "./authUtil.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
@@ -23,6 +25,7 @@ import {
     gatheringOwnResponseCondition,
     gatheringProjectCapabilityCondition,
     gatheringResponseEligibility,
+    gatheringResponseEligibleForCopy,
 } from "./gatheringEligibility.js";
 
 /** Account -> device -> conversation matches deletion and identity merge. */
@@ -322,6 +325,55 @@ export function gatheringPublicCollectionVisible(
     conversation: Awaited<ReturnType<typeof lockGatheringConversation>>,
 ): boolean {
     return gatheringPublicCollectionRestriction(conversation) === undefined;
+}
+
+export function publicGatheringResponseCondition({
+    tx,
+    conversation,
+}: {
+    tx: PostgresTransaction;
+    conversation: Awaited<ReturnType<typeof lockGatheringConversation>>;
+}) {
+    if (!gatheringPublicCollectionVisible(conversation)) return undefined;
+    return and(
+        eq(gatheringResponseTable.conversationId, conversation.id),
+        eq(gatheringResponseTable.configId, conversation.config.id),
+        gatheringResponseEligibleForCopy(tx),
+    );
+}
+
+export async function gatheringListCondition({
+    tx,
+    conversation,
+    userId,
+    view,
+}: {
+    tx: PostgresTransaction;
+    conversation: Awaited<ReturnType<typeof lockGatheringConversation>>;
+    userId: string | undefined;
+    view: z.infer<typeof Dto.gatheringListRequest>["view"];
+}) {
+    if (view === "public")
+        return publicGatheringResponseCondition({ tx, conversation });
+    const access = await getGatheringPermissions({
+        tx,
+        userId,
+        projectId: conversation.projectId,
+    });
+    const visible = gatheringResponseVisibilityCondition({
+        tx,
+        conversation,
+        userId,
+        access,
+    });
+    switch (view) {
+        case "own":
+            return and(visible, gatheringOwnResponseCondition(userId));
+        case "moderation":
+            return and(visible, isNotNull(gatheringResponseTable.moderation));
+        case "active":
+            return and(visible, isNull(gatheringResponseTable.moderation));
+    }
 }
 
 export function gatheringResponseVisibilityCondition({

@@ -11662,6 +11662,22 @@ export const ApiV1ConversationParticipantGatheringReportPost200ResponseCollectio
 
 export type ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum = typeof ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum[keyof typeof ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum];
 
+export interface ApiV1ConversationParticipantGatheringResponsesCheckPost200Response {
+    'status': ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum;
+}
+
+export const ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum = {
+    Current: 'current',
+    Changed: 'changed',
+    Restricted: 'restricted',
+} as const;
+
+export type ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum = typeof ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum[keyof typeof ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum];
+
+export interface ApiV1ConversationParticipantGatheringResponsesCheckPostRequest {
+    'conversationSlugId': string;
+    'pageVersions': Array<string>;
+}
 export interface ApiV1ConversationParticipantGatheringSavePostRequest {
     'conversationSlugId': string;
     'newSourceVersion': string;
@@ -13586,6 +13602,7 @@ export interface ApiV1GatheringResponsesHistoryPostRequest {
 export interface ApiV1GatheringResponsesListPost200Response {
     'responses': Array<ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOneOf2ResponsesInner>;
     'nextCursor'?: number;
+    'pageVersion'?: string;
     'accessibleCount': number;
     'participantResponseCount': number;
 }
@@ -29286,6 +29303,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantGatheringResponsesCheckPost: async (apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationParticipantGatheringResponsesCheckPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationParticipantGatheringResponsesCheckPost', 'apiV1ConversationParticipantGatheringResponsesCheckPostRequest', apiV1ConversationParticipantGatheringResponsesCheckPostRequest)
+            const localVarPath = `/api/v1/conversation/participant/gathering/responses/check`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantGatheringSavePostRequest} apiV1ConversationParticipantGatheringSavePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -36937,6 +36992,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantGatheringResponsesCheckPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantGatheringResponsesCheckPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantGatheringSavePostRequest} apiV1ConversationParticipantGatheringSavePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -40475,6 +40542,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantGatheringResponsesCheckPost200Response> {
+            return localVarFp.apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantGatheringSavePostRequest} apiV1ConversationParticipantGatheringSavePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -43807,6 +43883,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
