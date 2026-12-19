@@ -237,6 +237,40 @@ CREATE TABLE "conversation_view_snapshot" (
 	CONSTRAINT "conversation_view_snapshot_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR ("preferred_opinion_group_count" >= 2 AND "preferred_opinion_group_count" <= 6))
 );
 
+CREATE TABLE "gathering_config" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "gathering_config_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"gathering_mode" text NOT NULL,
+	"allow_new_responses" boolean NOT NULL,
+	"response_visibility" text NOT NULL,
+	CONSTRAINT "gathering_mode_check" CHECK ("gathering_mode" in ('new', 'amend')),
+	CONSTRAINT "gathering_visibility_check" CHECK ("response_visibility" in ('everyone', 'facilitators'))
+);
+
+CREATE TABLE "gathering_response" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "gathering_response_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"slug_id" varchar(8) NOT NULL UNIQUE,
+	"conversation_id" integer NOT NULL,
+	"config_id" integer NOT NULL,
+	"author_id" uuid,
+	"is_seed" boolean DEFAULT false NOT NULL,
+	"current_content_id" integer,
+	"baseline_content_id" integer,
+	"source_conversation_id" integer,
+	"source_response_content_id" integer,
+	"source_conversation_slug_id" varchar(8),
+	"source_conversation_type" text,
+	"moderation" text,
+	"account_hidden_at" timestamp(3),
+	"deleted_at" timestamp(3),
+	"created_at" timestamp(3) DEFAULT now() NOT NULL,
+	CONSTRAINT "gathering_response_config_id_unique" UNIQUE("config_id","id"),
+	CONSTRAINT "gathering_response_seed_author_check" CHECK ((("is_seed" = false) or (("author_id" is null)))),
+	CONSTRAINT "gathering_response_author_check" CHECK ((("is_seed" = true) or (("author_id" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "gathering_response_deletion_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))),
+	CONSTRAINT "gathering_response_moderation_check" CHECK (((("moderation" is null)) or ("moderation" in ('hide', 'move')))),
+	CONSTRAINT "gathering_response_provenance_check" CHECK (((((("source_conversation_slug_id" is null)) and (("source_conversation_type" is null)) and (("baseline_content_id" is null)) and (("source_conversation_id" is null)) and (("source_response_content_id" is null)))) or (((("source_conversation_slug_id" is not null)) and (("source_conversation_type" is not null)) and ("source_conversation_type" = 'gathering') and (("baseline_content_id" is not null))))))
+);
+
 CREATE TABLE "media_asset" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "media_asset_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(22) NOT NULL UNIQUE,
@@ -594,6 +628,32 @@ CREATE TABLE "ranking_conversation_stats_snapshot" (
 	CONSTRAINT "ranking_conversation_stats_snapshot_counts_check" CHECK ("item_count" >= 0 AND "item_count" <= "total_item_count" AND "vote_count" >= 0 AND "vote_count" <= "total_vote_count" AND "participant_count" >= 0 AND "participant_count" <= "total_participant_count" AND "scoring_input_revision" >= 0)
 );
 
+CREATE TABLE "user" (
+	"id" uuid PRIMARY KEY,
+	"polis_participant_id" serial,
+	"username" varchar(20) NOT NULL UNIQUE,
+	"is_site_moderator" boolean DEFAULT false NOT NULL,
+	"is_site_org_admin" boolean DEFAULT false NOT NULL,
+	"is_imported" boolean DEFAULT false NOT NULL,
+	"is_deleted" boolean DEFAULT false NOT NULL,
+	"contribution_revision" integer DEFAULT 0 NOT NULL,
+	"deleted_at" timestamp(0),
+	"deletion_reason" text,
+	"deletion_requested_at" timestamp(3),
+	"purge_started_at" timestamp(3),
+	"auth_restricted_at" timestamp(0),
+	"auth_restriction_reason" text,
+	"active_conversation_count" integer DEFAULT 0 NOT NULL,
+	"total_conversation_count" integer DEFAULT 0 NOT NULL,
+	"total_opinion_count" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0),
+	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
+	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
+	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
+);
+
 CREATE UNIQUE INDEX "content_translation_work_project_survey_unique" ON "content_translation_work" ("project_id","project_survey_revision","project_survey_question_id","display_language_code") WHERE ("project_survey_question_id" is not null);
 
 CREATE UNIQUE INDEX "content_translation_work_conversation_unique" ON "content_translation_work" ("conversation_content_id","display_language_code") WHERE (("source_kind" = 'conversation') and (("conversation_content_id" is not null)));
@@ -637,6 +697,10 @@ CREATE INDEX "conversation_view_snapshot_latest_active_idx" ON "conversation_vie
 CREATE INDEX "conversation_view_snapshot_latest_spec_active_idx" ON "conversation_view_snapshot" ("conversation_id","opinion_group_spec_id","created_at" DESC,"id" DESC) WHERE ("activated_at" is not null);
 
 CREATE INDEX "conversation_view_snapshot_analysis_snapshot_idx" ON "conversation_view_snapshot" ("analysis_snapshot_id") WHERE ("analysis_snapshot_id" is not null);
+
+CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));
+
+CREATE INDEX "gathering_response_author_idx" ON "gathering_response" ("author_id");
 
 CREATE INDEX "media_asset_pending_cleanup_idx" ON "media_asset" ("expires_at") WHERE ("deleted_at" is null);
 
@@ -707,3 +771,5 @@ CREATE UNIQUE INDEX "comparison_closing_result_revision_unique" ON "ranking_conv
 CREATE INDEX "ranking_conversation_stats_snapshot_latest_idx" ON "ranking_conversation_stats_snapshot" ("conversation_id","created_at" DESC,"id" DESC) WHERE "deleted_at" IS NULL;
 
 CREATE INDEX "ranking_stats_snapshot_deleted_idx" ON "ranking_conversation_stats_snapshot" ("deleted_at","id") WHERE "deleted_at" IS NOT NULL;
+
+CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested_at","id") WHERE ("deletion_requested_at" is not null);

@@ -1,20 +1,25 @@
 import {
     and,
+    count,
+    desc,
     eq,
     exists,
     gt,
     ilike,
     inArray,
+    isNotNull,
     isNull,
-    countDistinct,
     sql,
+    sum,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
 import { httpErrors } from "@fastify/sensible";
 import {
     getPrimaryDatabase,
+    getReplicaDatabase,
     type PostgresTransaction,
+    type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import {
     organizationHandleTable as handles,
@@ -31,6 +36,7 @@ import {
     resolveOrganizationLogoUrl,
 } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
+import { publicProjectParticipation } from "./conversationDisplayCounts.js";
 import {
     currentProjectAddress,
     directoryProject,
@@ -48,41 +54,119 @@ import { tryClaimPublicAddress } from "./publicAddress.js";
 const pageSize = 24;
 const current = eq(handles.isCurrent, true);
 
-async function publicProfiles({
+function directoryCredits(db: ReplicaDatabase) {
+    const credit = projectCreditRows({ db });
+    // Looking up the current revision by both IDs as an ordinary join makes
+    // PostgreSQL estimate one eligible project and repeatedly scan all credits.
+    const revision = db
+        .select({ id: content.id })
+        .from(content)
+        .where(
+            and(eq(content.id, project.currentContentId), directoryProject()),
+        )
+        .limit(1)
+        .as("directory_revision");
+    // A project can credit the same organization in several roles.
+    return db
+        .selectDistinct({
+            organizationId: credit.organizationId,
+            projectId: project.id,
+        })
+        .from(credit)
+        .innerJoin(project, eq(project.id, credit.projectId))
+        .innerJoinLateral(revision, sql`true`)
+        .innerJoin(address, currentProjectAddress)
+        .where(isNotNull(credit.organizationId))
+        .as("directory_credits");
+}
+
+function rankedOrganizations({
+    db,
+    after,
+}: {
+    db: ReplicaDatabase;
+    after?: string;
+}) {
+    const credits = directoryCredits(db);
+    const participation = publicProjectParticipation(db);
+    const total =
+        sql<number>`coalesce(${sum(participation.participationCount)}, 0)`.mapWith(
+            Number,
+        );
+    // The directory cursor is a handle. Locate it in the same ranked snapshot
+    // without exposing participant totals or repeating the aggregation.
+    const pastCursor = after
+        ? sql<boolean>`bool_or(${eq(handles.handle, after)}) over (
+              order by ${desc(total)}, ${handles.handle}
+              rows between unbounded preceding and 1 preceding
+          )`
+        : sql<boolean>`true`;
+    const ranked = db
+        .select({
+            organizationId: handles.organizationId,
+            handle: handles.handle,
+            projectCount: count(credits.projectId).as("project_count"),
+            participationCount: total.as("participation_count"),
+            pastCursor: pastCursor.as("past_cursor"),
+        })
+        .from(handles)
+        .innerJoin(org, eq(org.id, handles.organizationId))
+        .leftJoin(credits, eq(credits.organizationId, handles.organizationId))
+        .leftJoin(participation, eq(participation.projectId, credits.projectId))
+        .where(and(current, isNull(org.deletedAt)))
+        .groupBy(handles.organizationId, handles.handle)
+        .as("ranked_organizations");
+    return db
+        .select()
+        .from(ranked)
+        .where(eq(ranked.pastCursor, true))
+        .orderBy(desc(ranked.participationCount), ranked.handle)
+        .limit(pageSize + 1)
+        .as("organization_page");
+}
+
+function publicProfileRows({
     reader,
     requestedHandle,
     after,
     query,
 }: {
-    reader: ExploreReader & { mediaOrigin: string };
+    reader: ExploreReader;
     requestedHandle?: string;
     after?: string;
     query?: string;
 }) {
     const { db } = reader;
     const profile = publicOrganizationIdentities(reader);
+    const fields = {
+        id: profile.id,
+        organizationSlugId: profile.organizationSlugId,
+        organizationHandle: profile.organizationHandle,
+        displayName: profile.displayName,
+        description: profile.description,
+        websiteUrl: profile.websiteUrl,
+        imagePath: profile.imagePath,
+        isFullImagePath: profile.isFullImagePath,
+        logoSlugId: profile.logoSlugId,
+        coverSlugId: profile.coverSlugId,
+    };
+    if (!requestedHandle && !query) {
+        const ranked = rankedOrganizations({ db, after });
+        return db
+            .select({ ...fields, projectCount: ranked.projectCount })
+            .from(profile)
+            .innerJoin(ranked, eq(ranked.organizationId, profile.id))
+            .orderBy(desc(ranked.participationCount), ranked.handle);
+    }
     const old = alias(handles, "requested_handle");
-    const credit = projectCreditRows({ db });
-    const projectCount = db
-        .select({ count: countDistinct(project.id) })
-        .from(credit)
-        .innerJoin(project, eq(project.id, credit.projectId))
-        .innerJoin(content, eq(content.id, project.currentContentId))
-        .innerJoin(address, currentProjectAddress)
-        .where(and(eq(credit.organizationId, profile.id), directoryProject()));
-    const rows = await db
+    const credits = directoryCredits(db);
+    return db
         .select({
-            id: profile.id,
-            organizationSlugId: profile.organizationSlugId,
-            organizationHandle: profile.organizationHandle,
-            displayName: profile.displayName,
-            description: profile.description,
-            websiteUrl: profile.websiteUrl,
-            imagePath: profile.imagePath,
-            isFullImagePath: profile.isFullImagePath,
-            logoSlugId: profile.logoSlugId,
-            coverSlugId: profile.coverSlugId,
-            projectCount: sql<number>`(${projectCount})`.mapWith(Number),
+            ...fields,
+            projectCount: db.$count(
+                credits,
+                eq(credits.organizationId, profile.id),
+            ),
         })
         .from(profile)
         .where(
@@ -108,6 +192,11 @@ async function publicProfiles({
         )
         .orderBy(profile.organizationHandle)
         .limit(requestedHandle ? 1 : pageSize + 1);
+}
+
+async function publicProfiles(props: Parameters<typeof publicProfileRows>[0]) {
+    const { reader } = props;
+    const rows = await publicProfileRows(props);
     return rows.map(
         ({
             id,
@@ -143,11 +232,14 @@ async function publicProfiles({
 }
 
 export async function organizationDirectory(props: {
-    reader: ExploreReader & { mediaOrigin: string };
+    reader: Omit<ExploreReader, "db"> & { db: PostgresJsDatabase };
     query?: string;
     after?: string;
 }) {
-    const rows = await publicProfiles(props);
+    const rows = await publicProfiles({
+        ...props,
+        reader: { ...props.reader, db: getReplicaDatabase(props.reader.db) },
+    });
     const organizations = rows.slice(0, pageSize).map((row) => row.profile);
     return {
         organizations,

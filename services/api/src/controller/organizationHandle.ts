@@ -7,7 +7,6 @@ import {
     organizationProfile,
     manageOrganizationHandle,
 } from "@/service/organizationHandles.js";
-import { getReplicaDatabase } from "@/shared-backend/db.js";
 import * as dto from "@/shared/types/organization-handles.js";
 import {
     organizationProfileRequest,
@@ -46,7 +45,7 @@ export const organizationHandleRoutes: FastifyPluginCallbackZod<
         async (request, reply) => {
             reply.header("Cache-Control", "private, no-store");
             return await organizationDirectory({
-                reader: { ...reader(request), db: getReplicaDatabase(db) },
+                reader: { ...reader(request), db },
                 ...request.body,
             });
         },

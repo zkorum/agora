@@ -344,6 +344,9 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "user",
+        "gathering_config",
+        "gathering_response",
         "project_organization_ownership",
         "media_asset",
         "content_translation_work",
