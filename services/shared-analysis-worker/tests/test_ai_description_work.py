@@ -315,6 +315,36 @@ def test_lineage_scan_batches_unique_missing_work_without_starvation(
         }
 
 
+def test_materialization_snapshot_tracks_commits_and_live_lineage_leases(
+    lineage_scan_engine: Engine,
+) -> None:
+    if lineage_scan_engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL transaction visibility")
+
+    def snapshot() -> str | None:
+        return ai_description_work.description_materialization_snapshot(
+            lineage_scan_engine, translating=False
+        )
+
+    with Session(lineage_scan_engine) as session:
+        _seed_lineage_scan(session)
+        work = session.execute(select(OpinionGroupLineageDescriptionWork)).scalar_one()
+        work.lease_owner = "worker"
+        work.lease_token = "active"
+        work.lease_expires_at = datetime.now(UTC) + timedelta(minutes=10)
+        session.flush()
+        before_commit = snapshot()
+        assert before_commit is not None
+        session.commit()
+        assert snapshot() is None
+
+        work.lease_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        session.commit()
+        after_commit = snapshot()
+        assert after_commit is not None
+        assert after_commit != before_commit
+
+
 def test_lineage_scan_preserves_leases_and_reactivates_stale_source(
     lineage_scan_engine: Engine,
 ) -> None:

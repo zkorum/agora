@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.exc import SQLAlchemyError
 
 from agora_analysis_worker_shared.ai_description_work import (
+    description_materialization_snapshot,
     fetch_claimable_ai_description_work_conversation_ids,
     materialize_requested_description_translation_work,
     materialize_requested_lineage_description_work,
@@ -104,6 +105,7 @@ def run_description_retry_worker(
 
         last_recover = time.monotonic() - settings.running_recovery_interval_seconds
         last_materialize = time.monotonic() - settings.db_materialization_interval_seconds
+        last_empty_snapshot: str | None = None
         last_no_claim_warning = time.monotonic() - NO_CLAIM_LOG_INTERVAL_SECONDS
         consecutive_failures = 0
         retry_delay = DATABASE_RETRY_INITIAL_SECONDS
@@ -137,12 +139,19 @@ def run_description_retry_worker(
                     >= settings.db_materialization_interval_seconds
                 ):
                     set_phase("materializing-primary")
-                    materialized_ids = materialize(
-                        primary_engine,
-                        limit=settings.db_claim_batch_size,
-                        require_activated_view_snapshot=True,
-                        include_checkpoints=True,
+                    # Sample before scanning: a commit during the scan must invalidate
+                    # an empty result. Claims and lease recovery remain time-driven.
+                    snapshot = description_materialization_snapshot(
+                        primary_engine, translating=translating
                     )
+                    if snapshot is None or snapshot != last_empty_snapshot:
+                        materialized_ids = materialize(
+                            primary_engine,
+                            limit=settings.db_claim_batch_size,
+                            require_activated_view_snapshot=True,
+                            include_checkpoints=True,
+                        )
+                        last_empty_snapshot = None if materialized_ids else snapshot
                     last_materialize = time.monotonic()
                     if materialized_ids:
                         logger.info(
@@ -185,6 +194,7 @@ def run_description_retry_worker(
                         log_prefix=log_prefix,
                     )
             except SQLAlchemyError as error:
+                last_empty_snapshot = None
                 consecutive_failures += 1
                 log_database_error(
                     logger=logger,

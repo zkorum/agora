@@ -1256,6 +1256,25 @@ def recover_expired_ai_description_work(
     return sorted(set(recovered_conversation_ids))
 
 
+def description_materialization_snapshot(engine: Engine, *, translating: bool) -> str | None:
+    """Identify unchanged committed inputs between primary reconciliation polls."""
+    if engine.dialect.name != "postgresql":
+        return None
+
+    query = select(func.pg_current_snapshot().cast(String))
+    if not translating:
+        # A lineage lease can expire without a commit. Translation leases are
+        # released explicitly by recovery before reassignment.
+        active_lease = (
+            select(OpinionGroupLineageDescriptionWork.id)
+            .where(~_lineage_work_lease_available())
+            .exists()
+        )
+        query = query.where(~active_lease)
+    with Session(engine) as session:
+        return session.scalar(query)
+
+
 def materialize_requested_description_translation_work(
     engine: Engine,
     *,
