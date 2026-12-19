@@ -102,9 +102,17 @@ upgrading an existing deployment must do differently. Check only affected paths.
 Trace the affected journey from the user's action through the API and any
 worker back to what the user sees. Check only the cases the change can affect:
 
+- **[Decision ownership](../../../AGENTS.md#decision-ownership):** Does the
+  client infer eligibility or required steps from flags or counts? Could an
+  existing response carry that decision? Check for unnecessary round trips
+  before local interactions. For protected actions, try a stale decision or
+  skip the preliminary read. Verify that the backend enforces current rules
+  and the UI handles a changed outcome.
 - **Loading and refresh:** Compare a fast visit, a slow first load and a
-  cached refresh. Watch for flashes, layout shifts, premature empty or sign-in
-  states and lost input. Check [local feedback](../../../services/app/src/lib/ui/README.md#loading-and-notifications),
+  cached refresh. Delay one section. Does it keep showing authorized cached
+  results while other sections remain usable? Watch for flashes, layout
+  shifts, premature empty or sign-in states and lost input.
+  Check [local feedback](../../../services/app/src/lib/ui/README.md#loading-and-notifications),
   including paging, accessible announcements and reduced motion.
 - **SvelteKit responsiveness:** Compare a click after hover, a quick tap and
   Enter without hovering, each from a cold cache. Delay the API

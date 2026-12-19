@@ -230,6 +230,22 @@ recoverable if a queue message is lost. Do not use pg-boss.
 
 Explain any intentional exception to this guidance.
 
+### Decision ownership
+
+- Prefer the backend for eligibility, required steps and other rules that
+  must agree across clients. Return the decision with an existing read or
+  write when practical. Always enforce permissions and prerequisites on the
+  backend when the action runs, even if a previous response allowed it.
+- Keep presentation, navigation, draft editing and immediate feedback in the
+  frontend. For example, the [participation service](services/api/src/service/participationGate.ts)
+  decides whether onboarding is required and returns `nextStep` when it is.
+  The client chooses how to present that step and what Back should reopen.
+- Show public and authorized private content from cache immediately. Follow
+  the [app's session checks](services/app/README.md#sessions-and-recovery)
+  when restoring private pages. Refresh stale data in the background and load
+  missing sections independently where possible. Block only the action or
+  section that needs a fresh decision.
+
 ### Inline comments and design
 
 Before adding a comment to explain how a block works, step back. Does the
