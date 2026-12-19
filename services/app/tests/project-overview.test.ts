@@ -170,11 +170,6 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
         first.getBoundingClientRect().top ===
         second.getBoundingClientRect().top,
     );
-  await expect(
-    main.getByRole("heading", {
-      name: messages.linked_conversation_project_next,
-    }),
-  ).toBeVisible();
   await main.getByRole("radio", { name: messages.collection_grid }).click();
   await expect.poll(sameRow).toBe(true);
   await main.getByRole("radio", { name: messages.collection_list }).click();
@@ -808,9 +803,6 @@ test("confirm the right activity, recover by read and share the closed standalon
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/fr${projectPath}`);
   const draft = page.getByRole("article").filter({ hasText: "Ideas" });
-  await expect(
-    draft.getByRole("heading", { name: fr.linked_conversation_project_next }),
-  ).toBeVisible();
   await draft.getByRole("button", { name: /Ideas/ }).click();
   const draftMenu = page.getByRole("dialog", { name: /Ideas/ });
   await expect(

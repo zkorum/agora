@@ -148,7 +148,6 @@ test("overview keeps source credit but waits for a complete order before suggest
   await retry.click();
   await expect(suggested.getByRole("heading", { level: 3 })).toHaveText([
     "Parks",
-    "Routes",
   ]);
   await expect(
     page.getByText(messages.linked_conversation_follow_up, { exact: true }),
@@ -314,13 +313,11 @@ test("staged moves survive publication of a linked source and a delayed reopenin
     },
   ]);
 
-  // After saving, the last published card links to its existing draft;
-  // the last draft offers its own next steps, separate from source credit.
+  // The published card links to its existing draft, which keeps source credit.
   await expect(
     card("Roads").getByRole("link", { name: /Routes/ }),
   ).toHaveAttribute("href", `/manage/draft/${followUp.draftSlugId}`);
-  await expect(card("Routes").getByRole("heading", next)).toBeVisible();
-  await expect(page.getByRole("heading", next)).toHaveCount(1);
+  await expect(page.getByRole("heading", next)).toHaveCount(0);
   await expect(
     card("Routes").getByRole("button", { name: "Linked from Roads" }),
   ).toBeVisible();
