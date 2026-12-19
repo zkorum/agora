@@ -11,13 +11,70 @@ import {
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
 import { getDeviceStatus } from "./authUtil.js";
-import { postNewOpinion, requirePolisConversation } from "./comment.js";
+import {
+    countUnansweredOpinions,
+    fetchOpinionsByPostId,
+    postNewOpinion,
+    requirePolisConversation,
+    type ResolveOpinionDisplayContentPreferences,
+} from "./comment.js";
 import { editOpinion } from "./opinionEdit.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
 
 interface Reader {
     db: PostgresJsDatabase;
     userId: string;
+}
+
+export async function readNextUnansweredOpinion({
+    db,
+    userId,
+    request,
+    resolveDisplayContentPreferences,
+}: {
+    db: PostgresJsDatabase;
+    userId: string | undefined;
+    request: z.infer<typeof Dto.fetchNextUnansweredOpinionRequest>;
+    resolveDisplayContentPreferences: ResolveOpinionDisplayContentPreferences;
+}): Promise<z.infer<typeof Dto.fetchNextUnansweredOpinionResponse>> {
+    const { conversationSlugId, order, excludedOpinionSlugIds } = request;
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const postId = await requirePolisConversation({
+                db: tx,
+                conversationSlugId,
+            });
+            const remainingCount = await countUnansweredOpinions({
+                db: tx,
+                conversationSlugId,
+                personalizationUserId: userId,
+                excludedOpinionSlugIds,
+            });
+            if (remainingCount === 0)
+                return { status: "caught_up", remainingCount: 0 };
+            const { items } = await fetchOpinionsByPostId({
+                db: tx,
+                postId,
+                personalizationUserId: userId,
+                filterTarget:
+                    order === "discover"
+                        ? "unanswered_discover"
+                        : "unanswered_new",
+                limit: 1,
+                excludedOpinionSlugIds,
+                cursor: null,
+                displayContentPreferences: {
+                    ...(await resolveDisplayContentPreferences({ db: tx })),
+                    viewerUserId: userId,
+                },
+            });
+            const opinion = items.values().next().value;
+            return opinion === undefined
+                ? { status: "caught_up", remainingCount: 0 }
+                : { status: "ready", opinion, remainingCount };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function readMappingVotes({

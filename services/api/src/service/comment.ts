@@ -113,7 +113,9 @@ import { queueOpinionRedactedEvent } from "./realtimeEventOutbox.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
     getOpinionGroupAnalysisSelection,
-    getSelectedOpinionGroupCandidate,
+    getDiscoverRoutingSnapshotId,
+    polisResultTarget,
+    type PolisResultTarget,
 } from "./opinionGroupAnalysis.js";
 import {
     normalizeUserRichTextInput,
@@ -708,13 +710,12 @@ export async function fetchOpinionsByPostId({
                 discoverAnalysisSnapshotId =
                     cursor.routingSnapshotId ?? undefined;
             } else {
-                const selectedCandidate =
-                    await getSelectedOpinionGroupCandidate({
+                discoverAnalysisSnapshotId = await getDiscoverRoutingSnapshotId(
+                    {
                         db,
                         conversationId: postId,
-                        displayLanguage: "en",
-                    });
-                discoverAnalysisSnapshotId = selectedCandidate?.snapshotId;
+                    },
+                );
             }
 
             const discoverOrderClause =
@@ -2718,46 +2719,49 @@ function createAnalysisFrameManifest({
     };
 }
 
-export async function readAnalysisFrameManifest({
-    db,
-    conversationSlugId,
-    displayLanguage = "en",
-    analysisView,
-    checkpointViewSnapshotId,
-}: {
+interface AnalysisFrameRead {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     displayLanguage?: string;
     analysisView?: AnalysisView;
-    checkpointViewSnapshotId?: number;
+}
+
+export async function readAnalysisFrameManifest({
+    db,
+    conversationSlugId,
+    displayLanguage,
+    analysisView,
+    target,
+}: AnalysisFrameRead & {
+    target: PolisResultTarget;
 }) {
-    // A close may legitimately select an older published frame. Read its
-    // current pointer once on the primary, never compare frame IDs for freshness.
-    const primaryDb = getPrimaryDatabase(db);
     const selection = await getOpinionGroupAnalysisSelection({
-        db: primaryDb,
+        db: getPrimaryDatabase(db),
         conversationSlugId,
+        target,
         displayLanguage,
         analysisView,
-        checkpointViewSnapshotId,
     });
+    const frameMode: AnalysisFrameKey["mode"] =
+        target.kind === "checkpoint" ? "checkpoint" : "live";
     return {
-        manifest: createAnalysisFrameManifest({
-            selection,
-            frameMode:
-                checkpointViewSnapshotId === undefined ? "live" : "checkpoint",
-        }),
+        manifest: createAnalysisFrameManifest({ selection, frameMode }),
+        frameMode,
         surveySource: selection.surveySource,
     };
 }
 
 // Only Vue uses the legacy access flag.
 export async function fetchAnalysisFrameManifestByConversationSlugId(
-    request: Parameters<typeof readAnalysisFrameManifest>[0] & {
+    request: AnalysisFrameRead & {
+        checkpointViewSnapshotId?: number;
         personalizationUserId?: string;
     },
 ): Promise<AnalysisFrameManifest> {
-    const { manifest } = await readAnalysisFrameManifest(request);
+    const { manifest } = await readAnalysisFrameManifest({
+        ...request,
+        target: polisResultTarget(request),
+    });
     return {
         ...manifest,
         hasVotedOnAllAvailableOpinions:

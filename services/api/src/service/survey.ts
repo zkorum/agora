@@ -149,6 +149,9 @@ import {
     getDescriptionTextsByGroupId,
     getOpinionGroupAnalysisSelection,
     type OpinionGroupAnalysisSelection,
+    polisResultTarget,
+    type PolisResultTarget,
+    type PolisSurveySource,
 } from "./opinionGroupAnalysis.js";
 import {
     buildContentBlockLanguageDetectionCorpus,
@@ -1298,7 +1301,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     legacyGroups: Awaited<ReturnType<typeof matchLegacySurveyGroups>>;
     displayLanguage: SupportedDisplayLanguageCodes;
     useSystemDescriptions: boolean;
-    currentPublicSuppressionByQuestionId: Map<string, boolean> | undefined;
+    currentPublicSuppressionByQuestionId: ReadonlyMap<string, boolean>;
 }): Promise<SurveyAggregateRowsFromSnapshot> {
     const aggregateRows = await db
         .select({
@@ -1466,7 +1469,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
 
     for (const row of aggregateRows) {
         const isPublicAggregateSuppressionEnabled =
-            currentPublicSuppressionByQuestionId?.get(row.questionId) ??
+            currentPublicSuppressionByQuestionId.get(row.questionId) ??
             (row.projectQuestionId !== null ||
                 row.isPublicAggregateSuppressionEnabled);
         hasPublicAggregateSuppressionEnabled ||=
@@ -1549,29 +1552,14 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     };
 }
 
-function getCurrentPublicSuppressionByQuestionId({
-    activeSurveyConfig,
-}: {
-    activeSurveyConfig: ActiveSurveyConfigRecord;
-}): Map<string, boolean> {
-    return new Map(
-        activeSurveyConfig.questions.map((question) => [
-            question.slugId,
-            question.isPublicAggregateSuppressionEnabled,
-        ]),
-    );
-}
-
 async function getPolisSurveyAggregateSnapshot({
     db,
-    viewSnapshotId,
     candidate,
     surveySource,
 }: {
     db: PostgresJsDatabase;
-    viewSnapshotId: number;
     candidate: OpinionGroupAnalysisSelection["candidate"];
-    surveySource: NonNullable<OpinionGroupAnalysisSelection["surveySource"]>;
+    surveySource: PolisSurveySource;
 }): Promise<
     | {
           id: number;
@@ -1582,6 +1570,7 @@ async function getPolisSurveyAggregateSnapshot({
       }
     | undefined
 > {
+    const { viewSnapshotId } = surveySource;
     const aggregate = surveyAggregateSnapshotTable;
     if (surveySource.kind === "frame") {
         const rows = await db
@@ -1671,16 +1660,14 @@ async function getPolisSurveyAggregateSnapshot({
 // choice result without loading, localizing or disclosing any answer counts.
 export async function hasRetainedMappingSurvey({
     db,
-    viewSnapshotId,
     surveySource,
 }: {
     db: PostgresJsDatabase;
-    viewSnapshotId: number;
-    surveySource: NonNullable<OpinionGroupAnalysisSelection["surveySource"]>;
+    surveySource: PolisSurveySource | undefined;
 }) {
+    if (!surveySource?.canUseRetiredSurvey) return false;
     const snapshot = await getPolisSurveyAggregateSnapshot({
         db,
-        viewSnapshotId,
         surveySource,
         candidate: undefined,
     });
@@ -1698,125 +1685,151 @@ export async function hasRetainedMappingSurvey({
     return rows.length > 0;
 }
 
-export async function fetchSurveyAggregatedResults({
-    db: database,
-    conversationSlugId,
-    analysisView,
-    checkpointViewSnapshotId,
-    accessLevel,
-    displayLanguage,
-}: {
-    db: PostgresJsDatabase;
+interface SurveyAggregateRead {
     conversationSlugId: string;
     analysisView: AnalysisView | undefined;
-    checkpointViewSnapshotId: number | undefined;
     accessLevel: SurveyResultsAccessLevel;
     displayLanguage: SupportedDisplayLanguageCodes;
-}): Promise<
-    Omit<SurveyResultsAggregatedResponse, "questionDisplayContents"> & {
-        questionDisplayContents?: SurveyQuestionResultDisplayContent[];
-    }
-> {
-    // The survey follows the current served frame, including switches back to
-    // an older result. Exact requests still resolve the explicit checkpoint ID.
-    const db = getPrimaryDatabase(database);
-    const conversation = await getConversationAccessContextBySlugId({
-        db,
-        conversationSlugId,
-    });
-    if (conversation.conversationType === "prioritizing") {
-        const context = await db.transaction(
-            async (tx) =>
-                await loadSurveyResultsContext({
-                    db: tx,
-                    conversationId: conversation.conversationId,
-                    conversationType: conversation.conversationType,
-                }),
-            { isolationLevel: "repeatable read", accessMode: "read only" },
-        );
-        if (context.activeSurveyConfig === undefined) {
-            return {
-                hasSurvey: false,
-                accessLevel,
-                suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-                suppressedRows: [],
-                fullRows: undefined,
-            };
-        }
+}
 
-        const aggregateRows = buildSurveyAggregateResultRows({
-            context,
-            includeFullRows: accessLevel === "owner",
-        });
+type SurveyAggregateResults = Omit<
+    SurveyResultsAggregatedResponse,
+    "questionDisplayContents"
+> & {
+    questionDisplayContents?: SurveyQuestionResultDisplayContent[];
+};
 
-        return {
-            hasSurvey: true,
-            accessLevel,
-            suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-            suppressedRows: aggregateRows.suppressedRows,
-            fullRows:
-                accessLevel === "owner" &&
-                aggregateRows.hasPublicAggregateSuppressionEnabled
-                    ? aggregateRows.fullRows
-                    : undefined,
-        };
-    }
-
-    const [activeSurveyConfig, definitions] = await Promise.all([
-        getActiveSurveyConfigRecord({
-            db,
-            conversationId: conversation.conversationId,
-        }),
-        loadSurveyDefinitions({
-            db,
-            conversationId: conversation.conversationId,
-        }),
-    ]);
-    const projectQuestions = definitions.project?.definition?.questions ?? [];
-    const hasCurrentSurvey =
-        activeSurveyConfig !== undefined || projectQuestions.length > 0;
-    const emptyResults = {
+function emptySurveyResults(
+    accessLevel: SurveyResultsAccessLevel,
+): SurveyAggregateResults {
+    return {
         hasSurvey: false,
         accessLevel,
         suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
         suppressedRows: [],
     };
+}
+
+export async function fetchSurveyAggregatedResults({
+    db,
+    checkpointViewSnapshotId,
+    ...request
+}: SurveyAggregateRead & {
+    db: PostgresJsDatabase;
+    checkpointViewSnapshotId: number | undefined;
+}): Promise<SurveyAggregateResults> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const { conversationId, conversationType, isClosed } =
+                await getConversationAccessContextBySlugId({
+                    db: tx,
+                    conversationSlugId: request.conversationSlugId,
+                });
+            if (conversationType !== "prioritizing")
+                return await readMappingSurveyResults({
+                    ...request,
+                    db: tx,
+                    conversationId,
+                    target: polisResultTarget({
+                        isClosed,
+                        checkpointViewSnapshotId,
+                    }),
+                });
+
+            const { accessLevel } = request;
+            const context = await loadSurveyResultsContext({
+                db: tx,
+                conversationId,
+                conversationType,
+            });
+            if (!context.activeSurveyConfig)
+                return emptySurveyResults(accessLevel);
+            const aggregate = buildSurveyAggregateResultRows({
+                context,
+                includeFullRows: accessLevel === "owner",
+            });
+            return {
+                hasSurvey: true,
+                accessLevel,
+                suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
+                suppressedRows: aggregate.suppressedRows,
+                fullRows:
+                    accessLevel === "owner" &&
+                    aggregate.hasPublicAggregateSuppressionEnabled
+                        ? aggregate.fullRows
+                        : undefined,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+}
+
+export async function readMappingSurveyResults({
+    db,
+    conversationId,
+    conversationSlugId,
+    target,
+    analysisView,
+    accessLevel,
+    displayLanguage,
+}: SurveyAggregateRead & {
+    db: PostgresTransaction;
+    conversationId: number;
+    target: PolisResultTarget;
+}): Promise<SurveyAggregateResults> {
+    const definitions = await loadSurveyDefinitions({ db, conversationId });
+    const activity =
+        definitions.activity?.deletedAt === null
+            ? definitions.activity
+            : undefined;
+    const projectQuestions = definitions.project?.definition?.questions ?? [];
+    const hasCurrentSurvey =
+        activity !== undefined || projectQuestions.length > 0;
     if (
         !hasCurrentSurvey &&
-        checkpointViewSnapshotId === undefined &&
-        !conversation.isClosed
-    ) {
-        return emptyResults;
-    }
-    const selection = await getOpinionGroupAnalysisSelection({
+        target.kind === "current" &&
+        target.isClosed === false
+    )
+        return emptySurveyResults(accessLevel);
+
+    const { surveySource, candidate } = await getOpinionGroupAnalysisSelection({
         db,
-        conversationId: conversation.conversationId,
+        conversationId,
+        target,
         analysisView,
-        checkpointViewSnapshotId,
         displayLanguage,
     });
     if (
-        selection.surveySource === undefined ||
-        selection.conversationViewSnapshot === undefined ||
-        (!hasCurrentSurvey &&
-            checkpointViewSnapshotId === undefined &&
-            selection.closedAnalysisSelection?.servedInputMode !== "closing")
+        !surveySource ||
+        (!hasCurrentSurvey && !surveySource.canUseRetiredSurvey)
     ) {
-        return emptyResults;
+        return emptySurveyResults(accessLevel);
     }
     const snapshot = await getPolisSurveyAggregateSnapshot({
         db,
-        viewSnapshotId:
-            selection.conversationViewSnapshot.conversationViewSnapshotId,
-        candidate: selection.candidate,
-        surveySource: selection.surveySource,
+        candidate,
+        surveySource,
     });
-    if (snapshot === undefined) return emptyResults;
+    if (snapshot === undefined) return emptySurveyResults(accessLevel);
 
-    const suppression =
-        activeSurveyConfig === undefined
-            ? new Map<string, boolean>()
-            : getCurrentPublicSuppressionByQuestionId({ activeSurveyConfig });
+    const suppression = new Map<string, boolean>();
+    if (activity) {
+        const questions = await db
+            .select({
+                slugId: surveyQuestionTable.slugId,
+                enabled:
+                    surveyQuestionTable.isPublicAggregateSuppressionEnabled,
+            })
+            .from(surveyQuestionTable)
+            .where(
+                and(
+                    eq(surveyQuestionTable.surveyConfigId, activity.id),
+                    isNotNull(surveyQuestionTable.currentContentId),
+                ),
+            );
+        for (const question of questions)
+            suppression.set(question.slugId, question.enabled);
+    }
     for (const question of projectQuestions) {
         suppression.set(
             question.id,
@@ -1825,27 +1838,24 @@ export async function fetchSurveyAggregatedResults({
     }
     const aggregateRows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
-        conversationId: conversation.conversationId,
+        conversationId,
         conversationSlugId,
         surveyAggregateSnapshotId: snapshot.id,
         overallSurveyAggregateSnapshotId: snapshot.overallId,
         legacyGroups: snapshot.legacyGroups,
-        // Frozen aggregates belong to the original groups. On a replacement
-        // frame show only the overall rows; the original checkpoint keeps its groups.
         selectedCandidateId:
             snapshot.source.kind === "polis_frame"
                 ? snapshot.source.candidateId
                 : undefined,
         displayLanguage,
-        useSystemDescriptions:
-            selection.candidate?.useSystemDescriptions ?? false,
+        useSystemDescriptions: candidate?.useSystemDescriptions ?? false,
         currentPublicSuppressionByQuestionId: suppression,
     });
 
     // Historical frames may still point at an empty snapshot from a retired
     // text-only survey. A saved choice report still has aggregate rows.
     if (!hasCurrentSurvey && aggregateRows.suppressedRows.length === 0)
-        return emptyResults;
+        return emptySurveyResults(accessLevel);
 
     return {
         hasSurvey: true,

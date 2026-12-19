@@ -90,12 +90,19 @@ export function publishedPolisLiveView({
 }: {
     db: PostgresJsDatabase;
     conversationId: number | SQLWrapper;
-    revision: number | SQLWrapper;
+    revision: number | SQLWrapper | undefined;
 }) {
     const snapshot = analysisSnapshotTable;
     const view = conversationViewSnapshotTable;
     return db
-        .select({ id: view.id })
+        .select({
+            id: view.id,
+            snapshotId: view.analysisSnapshotId,
+            resultId: sql<number>`${analysisSnapshotResultTable.id}`.as(
+                "result_id",
+            ),
+            outcome: analysisSnapshotResultTable.outcome,
+        })
         .from(snapshot)
         .innerJoin(
             view,
@@ -125,13 +132,62 @@ export function publishedPolisLiveView({
         .where(
             and(
                 eq(snapshot.conversationId, conversationId),
-                eq(snapshot.dataGeneration, revision),
+                revision === undefined
+                    ? undefined
+                    : eq(snapshot.dataGeneration, revision),
                 eq(analysisSpecTable.analysisFamily, "opinion_groups"),
                 activatedPolisLiveViewCondition(),
             ),
         )
         .orderBy(desc(view.createdAt), desc(view.id))
         .limit(1);
+}
+
+export async function getDiscoverRoutingSnapshotId({
+    db,
+    conversationId,
+}: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+}) {
+    const live = publishedPolisLiveView({
+        db,
+        conversationId,
+        revision: undefined,
+    }).as("live_result");
+    const rows = await db
+        .select({
+            isClosed: conversationTable.isClosed,
+            snapshotId: live.snapshotId,
+            resultId: live.resultId,
+            outcome: live.outcome,
+        })
+        .from(conversationTable)
+        .leftJoin(live, eq(conversationTable.isClosed, false))
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                readableAnalysisConversationCondition(db),
+            ),
+        );
+
+    const current = rows.at(0);
+    if (current?.isClosed) {
+        const selected = await getSelectedOpinionGroupCandidate({
+            db,
+            conversationId,
+        });
+        return selected?.snapshotId;
+    }
+    if (current?.outcome !== "success") return undefined;
+    // All group counts in a result share one routing order.
+    const candidates = await fetchSnapshotCandidateOptions({
+        db,
+        resultIds: [current.resultId],
+    });
+    return candidates.some(isSelectableCandidate)
+        ? (current.snapshotId ?? undefined)
+        : undefined;
 }
 
 type AiDescriptionLocaleStatus = "pending" | "ready" | "fallback";
@@ -184,9 +240,18 @@ export interface OpinionGroupAnalysisSelection {
     emptyReason?: string;
 }
 
-type PolisSurveySource =
-    | { kind: "frame"; aggregateSnapshotId: number }
-    | { kind: "closing_replacement" };
+export type PolisSurveySource =
+    | {
+          kind: "frame";
+          viewSnapshotId: number;
+          aggregateSnapshotId: number;
+          canUseRetiredSurvey: boolean;
+      }
+    | {
+          kind: "closing_replacement";
+          viewSnapshotId: number;
+          canUseRetiredSurvey: true;
+      };
 
 export interface DescriptionText {
     label?: string;
@@ -209,15 +274,27 @@ type ConversationSelector =
     | { conversationId: number; conversationSlugId?: never }
     | { conversationId?: never; conversationSlugId: string };
 
-type PolisResultTarget =
-    | { kind: "current" }
+export type PolisResultTarget =
+    | { kind: "current"; isClosed?: boolean }
     | { kind: "checkpoint"; viewSnapshotId: number };
+
+export function polisResultTarget({
+    isClosed,
+    checkpointViewSnapshotId,
+}: {
+    isClosed?: boolean;
+    checkpointViewSnapshotId?: number;
+}): PolisResultTarget {
+    return checkpointViewSnapshotId === undefined
+        ? { kind: "current", isClosed }
+        : { kind: "checkpoint", viewSnapshotId: checkpointViewSnapshotId };
+}
 
 type OpinionGroupSelectionParams = {
     db: PostgresJsDatabase;
     displayLanguage?: string;
     analysisView?: AnalysisView;
-    checkpointViewSnapshotId?: number;
+    target?: PolisResultTarget;
 } & ConversationSelector;
 
 type FixedAnalysisView = Exclude<
@@ -1086,13 +1163,9 @@ export async function getOpinionGroupAnalysisSelection({
     db,
     displayLanguage = "en",
     analysisView,
-    checkpointViewSnapshotId,
+    target = { kind: "current" },
     ...selector
 }: OpinionGroupSelectionParams): Promise<OpinionGroupAnalysisSelection> {
-    const target: PolisResultTarget =
-        checkpointViewSnapshotId === undefined
-            ? { kind: "current" }
-            : { kind: "checkpoint", viewSnapshotId: checkpointViewSnapshotId };
     const scope = { db, selector };
     const requestedView = getRequestedAnalysisView({ analysisView });
     let result: PolisResultRow | undefined;
@@ -1118,6 +1191,15 @@ export async function getOpinionGroupAnalysisSelection({
                           activatedPolisLiveViewCondition(),
                       )
                     : eq(view.id, checkpoint.replacementViewId),
+        });
+    } else if (target.isClosed === false) {
+        [result] = await polisResultQuery({
+            ...scope,
+            target,
+            filter: and(
+                eq(conversationTable.isClosed, false),
+                activatedPolisLiveViewCondition(),
+            ),
         });
     } else {
         ({ result, closedAnalysisSelection } =
@@ -1147,10 +1229,18 @@ export async function getOpinionGroupAnalysisSelection({
         result.surveyAggregateSnapshotId !== null
             ? {
                   kind: "frame",
+                  viewSnapshotId: result.viewSnapshotId,
                   aggregateSnapshotId: result.surveyAggregateSnapshotId,
+                  canUseRetiredSurvey:
+                      target.kind === "checkpoint" ||
+                      closedAnalysisSelection?.servedInputMode === "closing",
               }
             : result.closeReplacementGeneration !== null
-              ? { kind: "closing_replacement" }
+              ? {
+                    kind: "closing_replacement",
+                    viewSnapshotId: result.viewSnapshotId,
+                    canUseRetiredSurvey: true,
+                }
               : undefined;
     const conversationViewSnapshot =
         createAnalysisConversationViewSnapshot(result);

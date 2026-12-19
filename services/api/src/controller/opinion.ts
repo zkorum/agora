@@ -14,9 +14,9 @@ import type { createContentTranslationAvailabilityService } from "@/service/cont
 import {
     publishMappingOpinion,
     readMappingOpinionOutcome,
+    readNextUnansweredOpinion,
 } from "@/service/mappingParticipation.js";
 import {
-    countUnansweredOpinions,
     deleteOpinionBySlugId,
     fetchCommentStatsByConversationSlugId,
     fetchOpinionTargetsBySlugIdList,
@@ -216,56 +216,17 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
             reply.header("Cache-Control", "private, no-store");
             const personalizationUserId =
                 await auth.getOptionalReaderId(request);
-            const { conversationSlugId, order, excludedOpinionSlugIds } =
-                request.body;
-            const postId = await requirePolisConversation({
+            return await readNextUnansweredOpinion({
                 db,
-                conversationSlugId,
-            });
-            const remainingCount = await countUnansweredOpinions({
-                db,
-                conversationSlugId,
-                personalizationUserId,
-                excludedOpinionSlugIds,
-            });
-            if (remainingCount === 0) {
-                return Dto.fetchNextUnansweredOpinionResponse.parse({
-                    status: "caught_up",
-                    remainingCount: 0,
-                });
-            }
-
-            const items = await fetchOpinionsByPostId({
-                db,
-                postId,
-                personalizationUserId,
-                filterTarget:
-                    order === "discover"
-                        ? "unanswered_discover"
-                        : "unanswered_new",
-                limit: 1,
-                excludedOpinionSlugIds,
-                cursor: null,
-                displayContentPreferences: {
-                    ...(await getDisplayContentPreferencesForConversation({
-                        conversationSlugId,
+                userId: personalizationUserId,
+                request: request.body,
+                resolveDisplayContentPreferences: ({ db: database }) =>
+                    getDisplayContentPreferencesForConversation({
+                        database,
+                        conversationSlugId: request.body.conversationSlugId,
                         personalizationUserId,
                         ...readerLanguage(request),
-                    })),
-                    viewerUserId: personalizationUserId,
-                },
-            });
-            const opinion = items.items.values().next().value;
-            if (opinion === undefined) {
-                return Dto.fetchNextUnansweredOpinionResponse.parse({
-                    status: "caught_up",
-                    remainingCount: 0,
-                });
-            }
-            return Dto.fetchNextUnansweredOpinionResponse.parse({
-                status: "ready",
-                opinion,
-                remainingCount,
+                    }),
             });
         },
     });
