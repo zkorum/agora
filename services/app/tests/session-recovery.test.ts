@@ -207,6 +207,35 @@ test("retrying the first project read keeps keyboard focus and blocks repeat act
   expect(reads).toBe(3);
 });
 
+test("a failed project access check on Back offers Retry after a previous denial", async ({
+  page,
+}) => {
+  await provisionSignedInDevice(page);
+  await mockEmptyProjectList(page);
+  const navigation = "**/api/v1/project/management/navigation";
+  await page.route(navigation, (route) => route.fulfill({ status: 404 }));
+  await page.goto("/manage/project/tR4eeOT");
+  const main = page.getByRole("main");
+  const unavailable = main.getByRole("heading", {
+    name: messages.management_unavailable_title,
+  });
+  await expect(unavailable).toBeVisible();
+  await main
+    .getByRole("link", { name: messages.management_go_to_projects })
+    .click();
+  await expect(page).toHaveURL("/manage");
+  await page.route(navigation, (route) => route.fulfill({ status: 503 }), {
+    times: 2,
+  });
+  await page.goBack();
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await expect(unavailable).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(unavailable).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
 test("losing access to the only cached project does not confirm an empty list", async ({
   page,
 }) => {
@@ -243,7 +272,9 @@ test("losing access to the only cached project does not confirm an empty list", 
     const main = page.getByRole("main");
     await main.getByRole("link", { name: project.title, exact: true }).click();
     await expect(
-      main.getByText(messages.project_create_not_found),
+      main.getByRole("heading", {
+        name: messages.management_unavailable_title,
+      }),
     ).toBeVisible();
     await refresh.promise;
     await page.goBack();
@@ -401,7 +432,9 @@ test("invitation sign-in keeps contact details private until requested", async (
   );
   await page.goto("/manage/project/tR4eeOT");
   const main = page.getByRole("main");
-  await expect(main.getByText(messages.project_create_not_found)).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
   await expect(
     main.getByRole("button", { name: messages.project_detail_settings }),
   ).toHaveCount(0);

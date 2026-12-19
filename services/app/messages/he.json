@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "הדף לא נמצא",
+  "management_unavailable_title": "הדף הזה אינו זמין",
+  "management_unavailable_description": "ייתכן שאין לך הרשאה לנהל את התוכן הזה או שהקישור כבר לא בתוקף. כדאי לוודא שנכנסת לחשבון הנכון.",
+  "management_go_to_projects": "מעבר לפרויקטים שלך",
   "error_page_not_found_description": "כדאי לבדוק את הקישור או לבקש קישור חדש ממי ששיתף אותו.",
   "project_load_error": "לא ניתן לטעון את הפרויקט.",
   "error_page_load": "לא ניתן היה לפתוח את הדף",

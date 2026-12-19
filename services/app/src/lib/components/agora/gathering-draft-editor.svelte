@@ -104,6 +104,7 @@
     managementProjectSlugHref,
   } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import DraftPublication from "./mapping-draft-publication.svelte";
   import { practiceProject } from "./practice-project.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -956,7 +957,11 @@
 <svelte:window ononline={check} onpageshow={check} />
 
 {#if query.data?.kind === "unavailable" && wasGathering}
-  <p role="status">{m.project_create_not_found()}</p>
+  {#if query.isError}
+    <ActivityReadFeedback {query} />
+  {:else}
+    <ManagementUnavailable />
+  {/if}
 {:else if query.data?.kind === "unavailable" || query.data?.kind === "discarded"}
   {@render fallback(query.isError ? query : failedLookup)}
 {:else if published}

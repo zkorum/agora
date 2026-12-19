@@ -73,6 +73,7 @@
     managementProjectSlugHref,
   } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import DraftPublication from "./mapping-draft-publication.svelte";
   import { practiceProject } from "./practice-project.js";
   import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
@@ -577,7 +578,7 @@
 {:else if result?.kind === "unavailable" && lookupFailure}
   <ActivityReadFeedback query={lookupFailure} />
 {:else if result?.kind === "discarded" || result?.kind === "unavailable"}
-  <p role="status">{m.project_draft_not_found()}</p>
+  <ManagementUnavailable />
 {:else if draftResult && draft}
   <!-- A query observer can outlive this branch for a tick when access is lost. -->
   {@const projectSlugId = untrack(() => draft.projectSlugId)}

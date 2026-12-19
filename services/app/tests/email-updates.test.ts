@@ -85,6 +85,40 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("a denied email link offers localized Projects and rechecks access on Back", async ({
+  page,
+}) => {
+  await page.route(
+    `${api}/workspace`,
+    (route) =>
+      route.fulfill({ json: { success: false, reason: "context_not_found" } }),
+    { times: 1 },
+  );
+  await page.goto(path + scoped);
+  const main = page.getByRole("main");
+  const unavailable = main.getByRole("heading", {
+    name: fr.management_unavailable_title,
+  });
+  await expect(unavailable).toBeVisible();
+  await expect(page).toHaveURL(path + scoped);
+  await main.getByRole("link", { name: fr.management_go_to_projects }).click();
+  await expect(page).toHaveURL("/fr/manage");
+  await page.route(
+    `${api}/workspace`,
+    (route) => route.fulfill({ status: 503 }),
+    { times: 2 },
+  );
+  await page.goBack();
+  await expect(
+    main.getByText(fr.email_update_live_workspace_error),
+  ).toBeVisible();
+  await expect(unavailable).toHaveCount(0);
+  await main
+    .getByRole("button", { name: fr.project_create_retry })
+    .press("Enter");
+  await expect(main.getByText(record.subject)).toBeVisible();
+});
+
 test("localized sent detail preserves fixed activity and restores the list link on Back", async ({
   page,
 }) => {

@@ -3,12 +3,12 @@
   import { onDestroy } from "svelte";
 
   import { changeMappingModeration } from "#lib/api/mapping-moderation.js";
-  import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
 
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import FacilitatorReports from "./facilitator-reports.svelte";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import type { ModerationOpinion, OpinionMove } from "./opinion-moderation.js";
@@ -83,7 +83,7 @@
   "
 >
   {#if feed.denied || (result && !rows)}
-    <p role="status">{m.participant_conversation_not_found()}</p>
+    <ManagementUnavailable />
   {:else if session.userId}
     {#if rows}<WorkspacePageHeading
         title={rows.title}

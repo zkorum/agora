@@ -86,7 +86,7 @@ test("a denied comparison confirmation retires the dialog and private feed", asy
   });
   await submit.click();
   await expect(
-    page.getByText(messages.participant_conversation_not_found),
+    page.getByRole("heading", { name: messages.management_unavailable_title }),
   ).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(content)).toHaveCount(0);
@@ -302,7 +302,18 @@ test("a moderator can find closed activities but cannot open the project editor"
     page.getByRole("link", { name: messages.draft_preview_setup }),
   ).toHaveCount(0);
   await page.goto(`/manage/project/${projectSlugId}/settings`);
-  await expect(main.getByText(messages.project_create_not_found)).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
+  await expect(
+    main.getByText(messages.management_unavailable_description),
+  ).toBeVisible();
+  await expect(page).toHaveURL(`/manage/project/${projectSlugId}/settings`);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(privateReads).toEqual([]);
+  await main
+    .getByRole("link", { name: messages.management_go_to_projects })
+    .press("Enter");
+  await expect(page).toHaveURL("/manage");
+  await expect(moderated).toBeVisible();
 });

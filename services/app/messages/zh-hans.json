@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "找不到此页面",
+  "management_unavailable_title": "无法访问此页面",
+  "management_unavailable_description": "你可能没有管理此内容的权限，或者链接已失效。请确认你登录的是正确的账户。",
+  "management_go_to_projects": "前往你的项目",
   "error_page_not_found_description": "请检查链接，或请分享链接的人发送一个新链接。",
   "project_load_error": "无法加载项目。",
   "error_page_load": "无法打开此页面",

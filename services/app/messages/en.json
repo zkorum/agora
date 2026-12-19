@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "Page not found",
+  "management_unavailable_title": "This page is unavailable",
+  "management_unavailable_description": "You may not have permission to manage this content, or the link may be out of date. Check that you’re signed in with the right account.",
+  "management_go_to_projects": "Go to your projects",
   "error_page_not_found_description": "Check the link or ask the person who shared it for a new one.",
   "project_load_error": "Couldn’t load the project.",
   "error_page_load": "We couldn’t open this page",

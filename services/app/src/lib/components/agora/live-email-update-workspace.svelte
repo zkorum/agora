@@ -1,3 +1,12 @@
+<script module lang="ts">
+  import type { PostApiV1ProjectManageEmailUpdateWorkspaceResponse } from "#lib/api/generated/types.gen.js";
+
+  const clearedDenial = {
+    success: false,
+    reason: "context_not_found",
+  } satisfies PostApiV1ProjectManageEmailUpdateWorkspaceResponse;
+</script>
+
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
@@ -32,6 +41,7 @@
     manageHref,
     managementProjectSlugHref,
   } from "./management-navigation.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { isSameTabClick } from "./organization-navigation.js";
   import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -55,7 +65,7 @@
       view: composing ? "new" : undefined,
     }),
   );
-  const query = createQuery(() =>
+  const workspaceOptions = $derived(
     projectEmailWorkspaceOptions({
       session,
       scope: bookmark?.scope ?? { projectSlugId },
@@ -64,17 +74,16 @@
       suggestedConversationSlugId: bookmark?.suggestedConversationSlugId,
     }),
   );
-  const unavailable = $derived(
-    !bookmark
-      ? "invalid_scope"
-      : query.data?.success === false
-        ? query.data.reason
-        : hasHttpStatus(query.error, 403) ||
-            hasHttpStatus(query.error, 404) ||
-            hasHttpStatus(query.error, 400)
-          ? "context_not_found"
-          : undefined,
-  );
+  const query = createQuery(() => workspaceOptions);
+  const unavailable = $derived.by(() => {
+    if (!bookmark) return "invalid_scope";
+    if (query.isError)
+      return hasHttpStatus(query.error, [400, 403, 404])
+        ? "context_not_found"
+        : undefined;
+    return query.data?.success === false ? query.data.reason : undefined;
+  });
+  const projectDenied = $derived(unavailable === "context_not_found");
   const showRetry = $derived(showReadRetry(query) && !unavailable);
   const workspace = $derived(
     query.data?.success &&
@@ -135,29 +144,12 @@
       | "update_not_found"
       | "invalid_scope",
   ) {
+    if (!session.userId) return;
     const visit = page.url.href;
-    if (visit === redirectedVisit) return;
-    redirectedVisit = visit;
-    showStatusToast({
-      id: "email-update-bookmark",
-      message:
-        reason === "conversation_not_found" || reason === "invalid_scope"
-          ? m.email_update_workspace_scope_missing()
-          : reason === "update_not_found"
-            ? m.email_update_workspace_missing()
-            : m.project_create_not_found(),
-    });
-    const confirmedProject = projectList.projects?.some(
-      (project) => project.projectSlugId === projectSlugId,
-    );
-    const fallback =
-      reason === "update_not_found"
-        ? sentHref
-        : reason === "conversation_not_found" ||
-            (reason === "invalid_scope" && confirmedProject)
-          ? managementProjectSlugHref(projectSlugId)
-          : manageHref();
-    if (reason !== "invalid_scope" && session.userId) {
+    if (reason === "context_not_found") {
+      if (query.data === clearedDenial) return;
+    } else if (visit === redirectedVisit) return;
+    if (reason !== "invalid_scope") {
       clearUnavailableEmailUpdates({
         cache,
         userId: session.userId,
@@ -169,7 +161,35 @@
             conversation === scope.conversationSlugId),
       });
     }
+    if (reason === "context_not_found") {
+      cache.setQueryData(workspaceOptions.queryKey, clearedDenial);
+      return;
+    }
+    redirectedVisit = visit;
+    showStatusToast({
+      id: "email-update-bookmark",
+      message:
+        reason === "update_not_found"
+          ? m.email_update_workspace_missing()
+          : m.email_update_workspace_scope_missing(),
+    });
+    const confirmedProject = projectList.projects?.some(
+      (project) => project.projectSlugId === projectSlugId,
+    );
+    const fallback =
+      reason === "update_not_found"
+        ? sentHref
+        : reason === "conversation_not_found" || confirmedProject
+          ? managementProjectSlugHref(projectSlugId)
+          : manageHref();
     void replaceBookmark(fallback);
+  }
+  function recoverWorkspace() {
+    const reason = unavailable;
+    if (reason && session.userId)
+      untrack(() => {
+        recoverBookmark(reason);
+      });
   }
   async function replaceBookmark(href: string) {
     failedDestination = undefined;
@@ -195,30 +215,33 @@
 <svelte:head><title>{title} · Agora</title></svelte:head>
 
 <section
+  {@attach recoverWorkspace}
   class="
     mx-auto grid w-full max-w-[1008px] min-w-0 gap-6 px-[clamp(16px,3vw,24px)]
     pt-6 pb-12
   "
 >
-  <header class="grid min-w-0 gap-1 border-b border-sky-lighter pb-4">
-    <WorkspacePageHeading
-      {title}
-      parentTitle={fixedConversation?.title}
-      onrefresh={!composing && workspace ? refreshHistory : undefined}
-    />
-    {#if fixedConversation && !unavailable}
-      <p class="text-sm font-semibold wrap-anywhere text-ink-light">
-        <bdi>{fixedConversation.title}</bdi>
-      </p>
+  {#if !projectDenied}
+    <header class="grid min-w-0 gap-1 border-b border-sky-lighter pb-4">
+      <WorkspacePageHeading
+        {title}
+        parentTitle={fixedConversation?.title}
+        onrefresh={!composing && workspace ? refreshHistory : undefined}
+      />
+      {#if fixedConversation && !unavailable}
+        <p class="text-sm font-semibold wrap-anywhere text-ink-light">
+          <bdi>{fixedConversation.title}</bdi>
+        </p>
+      {/if}
+    </header>
+    {#if failedDestination}
+      <p role="alert">{m.authoring_action_failed()}</p>
+      <Button
+        href={failedDestination}
+        class="justify-self-start"
+        variant="neutral">{m.project_create_retry()}</Button
+      >
     {/if}
-  </header>
-  {#if failedDestination}
-    <p role="alert">{m.authoring_action_failed()}</p>
-    <Button
-      href={failedDestination}
-      class="justify-self-start"
-      variant="neutral">{m.project_create_retry()}</Button
-    >
   {/if}
   {#if showRetry}
     <div role="status" class="grid justify-items-start gap-2">
@@ -232,19 +255,10 @@
       </Button>
     </div>
   {/if}
-  {#if unavailable && session.userId}
-    {@const reason = unavailable}
-    <p
-      class="sr-only"
-      role="status"
-      {@attach () => {
-        untrack(() => {
-          recoverBookmark(reason);
-        });
-      }}
-    >
-      {m.email_update_section()}
-    </p>
+  {#if projectDenied}
+    <ManagementUnavailable />
+  {:else if unavailable && session.userId}
+    <p class="sr-only" role="status">{m.email_update_section()}</p>
   {:else if workspace && session.userId}
     {#if view === undefined || composing}
       <nav aria-label={m.email_update_section()} class="flex flex-wrap gap-2">

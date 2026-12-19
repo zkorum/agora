@@ -1,6 +1,7 @@
 import {
   type QueryClient,
   type QueryFilters,
+  queryOptions,
   skipToken,
 } from "@tanstack/svelte-query";
 
@@ -58,8 +59,7 @@ export function clearUnavailableEmailUpdates({
   if (recheckActive) {
     void cache.resetQueries({ ...filters, type: "active" });
   } else {
-    // The rejected bookmark is already leaving. Drop observed data without
-    // issuing another request to the same rejected destination.
+    // A denied bookmark must clear private data without retrying the same read.
     for (const query of cache
       .getQueryCache()
       .findAll({ ...filters, type: "active" }))
@@ -174,19 +174,23 @@ export function projectEmailWorkspaceOptions({
   suggestedConversationSlugId,
   ...context
 }: ReadScope & { enabled: boolean; suggestedConversationSlugId?: string }) {
-  return projectEmailUpdateRead({
-    ...context,
-    key: ["workspace", suggestedConversationSlugId],
-    load: enabled
-      ? async (input) =>
-          (
-            await postApiV1ProjectManageEmailUpdateWorkspace({
-              ...input,
-              body: { ...context.scope, suggestedConversationSlugId },
-              throwOnError: true,
-            })
-          ).data
-      : undefined,
+  return queryOptions({
+    ...projectEmailUpdateRead({
+      ...context,
+      key: ["workspace", suggestedConversationSlugId],
+      load: enabled
+        ? async (input) =>
+            (
+              await postApiV1ProjectManageEmailUpdateWorkspace({
+                ...input,
+                body: { ...context.scope, suggestedConversationSlugId },
+                throwOnError: true,
+              })
+            ).data
+        : undefined,
+    }),
+    staleTime: ({ state }) =>
+      state.data?.success === false ? 0 : emailReadOptions.staleTime,
   });
 }
 

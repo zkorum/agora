@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "Page introuvable",
+  "management_unavailable_title": "Cette page est indisponible",
+  "management_unavailable_description": "Vous n’avez peut-être pas les droits nécessaires pour gérer ce contenu, ou le lien n’est plus valide. Vérifiez que vous utilisez le bon compte.",
+  "management_go_to_projects": "Accéder à vos projets",
   "error_page_not_found_description": "Vérifiez le lien ou demandez-en un nouveau à la personne qui vous l’a envoyé.",
   "project_load_error": "Impossible de charger le projet.",
   "error_page_load": "Impossible d’ouvrir cette page",

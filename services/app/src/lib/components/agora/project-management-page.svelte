@@ -57,7 +57,7 @@
         (!listedAccess && project?.access === "managing")),
   );
   const missing = $derived(
-    project === null ||
+    (project === null && !showRetry) ||
       list.rechecking ||
       (settingsOpen && (listedAccess ?? project?.access) === "moderating"),
   );

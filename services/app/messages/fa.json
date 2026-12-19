@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "صفحه پیدا نشد",
+  "management_unavailable_title": "این صفحه در دسترس نیست",
+  "management_unavailable_description": "ممکن است اجازهٔ مدیریت این محتوا را نداشته باشید یا پیوند قدیمی باشد. مطمئن شوید که با حساب درست وارد شده‌اید.",
+  "management_go_to_projects": "رفتن به پروژه‌های شما",
   "error_page_not_found_description": "پیوند را بررسی کنید یا از کسی که آن را برایتان فرستاده، پیوند تازه‌ای بخواهید.",
   "project_load_error": "بارگیری پروژه ممکن نشد.",
   "error_page_load": "این صفحه باز نشد",

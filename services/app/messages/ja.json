@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "ページが見つかりません",
+  "management_unavailable_title": "このページは利用できません",
+  "management_unavailable_description": "このコンテンツを管理する権限がないか、リンクが古くなっている可能性があります。正しいアカウントでログインしているか確認してください。",
+  "management_go_to_projects": "あなたのプロジェクトへ",
   "error_page_not_found_description": "リンクを確認するか、共有した人に新しいリンクを送ってもらってください。",
   "project_load_error": "プロジェクトを読み込めませんでした。",
   "error_page_load": "このページを開けませんでした",

@@ -35,6 +35,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import ParticipantActionBar from "./participant-action-bar.svelte";
@@ -416,7 +417,7 @@
       {/if}
     {/if}
   {:else if report !== undefined || feed.denied || feed.result}
-    <p role="status">{m.participant_conversation_not_found()}</p>
+    <ManagementUnavailable />
   {/if}
 </section>
 

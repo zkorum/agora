@@ -19,6 +19,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import HighlightedRichText from "./highlighted-rich-text.svelte";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -192,7 +193,7 @@
     <WorkspacePageHeading title={rows.title} onrefresh={feed.showNew} />
   {/if}
   {#if feed.denied || (result && !rows)}
-    <p role="status">{m.participant_conversation_not_found()}</p>
+    <ManagementUnavailable />
   {:else if account}
     <ModerationFeedControls {feed} {conversationSlugId} {isQv} />
     {#if rows}

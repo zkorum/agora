@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "找不到此頁面",
+  "management_unavailable_title": "無法存取此頁面",
+  "management_unavailable_description": "你可能沒有管理此內容的權限，或是連結已失效。請確認你登入的是正確的帳戶。",
+  "management_go_to_projects": "前往你的專案",
   "error_page_not_found_description": "請檢查連結，或請分享連結的人傳送新的連結。",
   "project_load_error": "無法載入專案。",
   "error_page_load": "無法開啟此頁面",

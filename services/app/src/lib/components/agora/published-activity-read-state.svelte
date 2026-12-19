@@ -8,6 +8,7 @@
 
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { manageHref } from "./management-navigation.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
 
   let {
     query,
@@ -42,13 +43,7 @@
     label={m.app_nav_projects()}
   />
 {:else if available === false}
-  <ErrorState
-    missing
-    title={m.participant_conversation_not_found()}
-    description={m.error_page_not_found_description()}
-    href={manageHref()}
-    label={m.app_nav_projects()}
-  />
+  <ManagementUnavailable />
 {:else}
   <div class="mx-auto grid w-full max-w-3xl gap-4">
     <span class="sr-only" role="status"

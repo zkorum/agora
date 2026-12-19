@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "पेज नहीं मिला",
+  "management_unavailable_title": "यह पेज उपलब्ध नहीं है",
+  "management_unavailable_description": "हो सकता है कि आपके पास इस सामग्री को प्रबंधित करने की अनुमति न हो या लिंक पुराना हो गया हो। जाँच लें कि आपने सही खाते से लॉग इन किया है।",
+  "management_go_to_projects": "अपनी परियोजनाओं पर जाएँ",
   "error_page_not_found_description": "लिंक जाँचें या इसे भेजने वाले व्यक्ति से नया लिंक माँगें।",
   "project_load_error": "परियोजना लोड नहीं हो सकी।",
   "error_page_load": "यह पेज नहीं खुल सका",

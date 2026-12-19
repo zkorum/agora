@@ -94,6 +94,7 @@
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
   import { managementConversationHref } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
   import MappingDraftPublication from "./mapping-draft-publication.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
@@ -787,7 +788,7 @@
     {:else if query.isError}
       <ActivityReadFeedback {query} />
     {:else}
-      <p role="status">{m.project_create_not_found()}</p>
+      <ManagementUnavailable />
     {/if}
   {:else if draft && setup && result?.kind === "draft"}
     <!-- Child queries can run after revocation clears the draft but before

@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "Seite nicht gefunden",
+  "management_unavailable_title": "Diese Seite ist nicht verfügbar",
+  "management_unavailable_description": "Möglicherweise fehlt Ihnen die Berechtigung, diese Inhalte zu verwalten, oder der Link ist veraltet. Prüfen Sie, ob Sie mit dem richtigen Konto angemeldet sind.",
+  "management_go_to_projects": "Zu Ihren Projekten",
   "error_page_not_found_description": "Prüfen Sie den Link oder bitten Sie die Person, die ihn Ihnen geschickt hat, um einen neuen.",
   "project_load_error": "Das Projekt konnte nicht geladen werden.",
   "error_page_load": "Diese Seite konnte nicht geöffnet werden",

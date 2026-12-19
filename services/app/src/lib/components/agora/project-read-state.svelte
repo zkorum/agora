@@ -6,6 +6,7 @@
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import { manageHref } from "./management-navigation.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
 
   let {
     view,
@@ -33,6 +34,8 @@
       {retry}
     />
   {/if}
+{:else if missing && view === "management"}
+  <ManagementUnavailable />
 {:else if missing || failed}
   <ErrorState
     {missing}

@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "Página no encontrada",
+  "management_unavailable_title": "Esta página no está disponible",
+  "management_unavailable_description": "Puede que no tengas permiso para gestionar este contenido o que el enlace esté desactualizado. Comprueba que hayas iniciado sesión con la cuenta correcta.",
+  "management_go_to_projects": "Ir a tus proyectos",
   "error_page_not_found_description": "Revisa el enlace o pídele uno nuevo a la persona que lo compartió contigo.",
   "project_load_error": "No se pudo cargar el proyecto.",
   "error_page_load": "No se pudo abrir esta página",

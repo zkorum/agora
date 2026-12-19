@@ -170,6 +170,38 @@ async function openDraft({
   await page.goto(draftUrl);
 }
 
+test("a Gathering draft denial followed by a failed refresh offers Retry", async ({
+  page,
+}) => {
+  const resolve = "**/api/v1/conversation/draft/gathering/resolve";
+  await page.route("**/api/v1/conversation/draft/**/resolve", (route) =>
+    route.fulfill({ json: { kind: "unavailable" } }),
+  );
+  await page.route(resolve, (route) => route.fulfill({ json: gathering }));
+  await openDraft({ page, conversationType: "gathering" });
+  const main = page.getByRole("main");
+  const title = main.getByRole("heading", { name: conversationTitle });
+  await expect(title).toBeVisible();
+  const refresh = () =>
+    page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+    );
+  await page.route(resolve, (route) => route.fulfill({ status: 403 }), {
+    times: 1,
+  });
+  await refresh();
+  await expect(
+    main.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
+  await page.route(resolve, (route) => route.fulfill(retryLater), { times: 1 });
+  await refresh();
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(title).toBeVisible();
+});
+
 test("an outage preserves unsaved work until the project list confirms loss of access", async ({
   page,
 }) => {
@@ -229,7 +261,7 @@ test("an outage preserves unsaved work until the project list confirms loss of a
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: messages.project_create_not_found }),
+      .filter({ hasText: messages.management_unavailable_title }),
   ).toBeVisible();
   await expect(staged).toHaveCount(0);
   await expect(

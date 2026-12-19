@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "Страница не найдена",
+  "management_unavailable_title": "Эта страница недоступна",
+  "management_unavailable_description": "Возможно, у вас нет прав на управление этим содержимым или ссылка устарела. Проверьте, вошли ли вы в нужный аккаунт.",
+  "management_go_to_projects": "Перейти к вашим проектам",
   "error_page_not_found_description": "Проверьте ссылку или попросите новую у того, кто ею поделился.",
   "project_load_error": "Не удалось загрузить проект.",
   "error_page_load": "Не удалось открыть страницу",

@@ -1,5 +1,8 @@
 {
   "error_page_not_found": "الصفحة غير موجودة",
+  "management_unavailable_title": "هذه الصفحة غير متاحة",
+  "management_unavailable_description": "قد لا تكون لديك صلاحية إدارة هذا المحتوى، أو قد يكون الرابط قديمًا. تأكد من تسجيل الدخول بالحساب الصحيح.",
+  "management_go_to_projects": "الانتقال إلى مشاريعك",
   "error_page_not_found_description": "تحقّق من الرابط أو اطلب رابطًا جديدًا ممن شاركه معك.",
   "project_load_error": "تعذّر تحميل المشروع.",
   "error_page_load": "تعذّر فتح هذه الصفحة",

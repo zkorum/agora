@@ -629,7 +629,9 @@ for (const denied of ["section", "setup"]) {
         .click();
     else await refresh();
     await expect(
-      page.getByText(messages.participant_conversation_not_found),
+      page.getByRole("heading", {
+        name: messages.management_unavailable_title,
+      }),
     ).toBeVisible();
     await expect(staged).toBeHidden();
     await expect(open).toBeHidden();
