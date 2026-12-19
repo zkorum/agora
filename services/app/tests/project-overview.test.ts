@@ -643,11 +643,17 @@ test("summary targets original Settings controls and restores the opener through
   ).toBeFocused();
 });
 
-test("duplicate card names: close directly, recover by read and share the closed standalone activity", async ({
+test("confirm the right activity, recover by read and share the closed standalone activity", async ({
   page,
   context,
 }) => {
   const { writes, reconnect } = await setup(page);
+  await page.route("**/management/qv/results-visibility/get", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      conversationSlugId: "budget02",
+    });
+    return route.fulfill({ json: { visibility: "while_closed" } });
+  });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/fr${projectPath}`);
   const draft = page.getByRole("article").filter({ hasText: "Ideas" });
@@ -658,7 +664,7 @@ test("duplicate card names: close directly, recover by read and share the closed
   const draftMenu = page.getByRole("dialog", { name: /Ideas/ });
   await expect(
     draftMenu.getByRole("button", {
-      name: fr.project_workspace_activity_duplicate,
+      name: fr.project_workspace_draft_duplicate,
     }),
   ).toBeEnabled();
   await expect(draftMenu.getByRole("link")).toHaveCount(0);
@@ -678,8 +684,33 @@ test("duplicate card names: close directly, recover by read and share the closed
   await expect(trigger).toBeFocused();
   expect(writes).toEqual([]);
   await trigger.click();
-  await menu
-    .getByRole("button", { name: fr.project_conversation_actions_close })
+  await expect(
+    menu.getByRole("button", { name: fr.project_workspace_activity_duplicate }),
+  ).toBeEnabled();
+  const close = menu.getByRole("button", {
+    name: fr.project_conversation_actions_close,
+  });
+  await close.click();
+  const confirmation = page.getByRole("dialog", {
+    name: fr.project_conversation_close_title,
+  });
+  await expect(confirmation.getByText(/Budget.*#2/)).toBeVisible();
+  await expect(
+    confirmation.getByRole("button", { name: fr.project_create_cancel }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(writes).toEqual([]);
+  await trigger.click();
+  await close.click();
+  await expect(
+    confirmation.getByText(fr.project_conversation_close_results),
+  ).toBeVisible();
+  await confirmation
+    .getByRole("button", {
+      name: fr.project_conversation_actions_close,
+      exact: true,
+    })
     .click();
   await expect(trigger).toBeFocused();
   await expect(page.getByText(fr.settings_change_unconfirmed)).toBeVisible();
@@ -704,6 +735,9 @@ test("duplicate card names: close directly, recover by read and share the closed
     .getByRole("button", { name: fr.project_conversation_actions_copy })
     .click();
   await expect(trigger).toBeFocused();
+  await expect(
+    page.getByText(fr.project_conversation_actions_copied),
+  ).toBeVisible();
   const link = new URL("/fr/conversation/budget02", page.url()).href;
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.evaluate(() => {
@@ -720,6 +754,19 @@ test("duplicate card names: close directly, recover by read and share the closed
   await expect(manual).toHaveValue(link);
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_reopen })
+    .click();
+  const reopen = page.getByRole("dialog", {
+    name: fr.project_conversation_reopen_title,
+  });
+  await expect(
+    reopen.getByText(fr.project_conversation_reopen_results),
+  ).toBeVisible();
+  expect(writes).toEqual(["close"]);
+  await reopen
+    .getByRole("button", {
+      name: fr.project_conversation_actions_reopen,
+      exact: true,
+    })
     .click();
   await expect(
     page.getByText(fr.project_conversation_actions_reopened),

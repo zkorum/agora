@@ -58,8 +58,8 @@
           variant="quiet"
           size="control"
           class="
-            min-h-11 w-full justify-start gap-3 px-3 text-start
-            whitespace-normal
+            min-h-11 w-full justify-start gap-3 text-start
+            [&&]:px-3 [&&]:whitespace-normal
           "
           {href}
           target="_blank"
@@ -79,16 +79,21 @@
             close();
           }}
         />
+        {#if published?.method}
+          <hr class="my-1 border-sky-lighter" />
+        {/if}
       {/if}
       {@render cardActions(close)}
       {#if lifecycle}
+        <hr class="my-1 border-sky-lighter" />
         <Button
           variant="quiet"
           size="control"
           class="
-            min-h-11 w-full justify-start gap-3 px-3 text-start
-            whitespace-normal
+            min-h-11 w-full justify-start gap-3 text-start
+            [&&]:px-3 [&&]:whitespace-normal
           "
+          aria-haspopup={lifecycle.status === "unknown" ? undefined : "dialog"}
           disabled={lifecycle.busy}
           onclick={() => {
             close(lifecycle.changeLifecycle);
@@ -108,8 +113,8 @@
           {lifecycle.status === "unknown"
             ? m.project_create_check_again()
             : lifecycle.status === "closed"
-              ? m.project_conversation_actions_reopen()
-              : m.project_conversation_actions_close()}
+              ? `${m.project_conversation_actions_reopen()}…`
+              : `${m.project_conversation_actions_close()}…`}
         </Button>
       {/if}
     {/snippet}
@@ -118,6 +123,7 @@
 
 {#if published?.method}
   <PublishedActivityLifecycle
+    {title}
     method={published.method}
     conversationSlugId={published.conversationSlugId}
     isClosed={published.isClosed}

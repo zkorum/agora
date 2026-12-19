@@ -15,15 +15,18 @@
 
   import type { ActivityLifecycleAction } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import PublishedActivityLifecycleDialog from "./published-activity-lifecycle-dialog.svelte";
 
   let {
     conversationSlugId,
+    title,
     isClosed,
     method,
     readFresh,
     trigger,
   }: {
     conversationSlugId: string;
+    title: string;
     isClosed: boolean;
     method: VisibilityMethod;
     trigger: Snippet<[ActivityLifecycleAction]>;
@@ -34,6 +37,17 @@
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   let busy = $state(false);
+  let confirmation = $state.raw<{
+    conversationSlugId: string;
+    userId: string;
+    closing: boolean;
+  }>();
+  const currentConfirmation = $derived(
+    confirmation?.userId === session.userId &&
+      confirmation?.conversationSlugId === conversationSlugId
+      ? confirmation
+      : undefined,
+  );
   // Keep the original target for read-only checks, even if the cache refreshes.
   let unconfirmedClosed = $state<boolean>();
   let mounted = true;
@@ -41,12 +55,26 @@
     mounted = false;
   });
 
-  async function changeLifecycle() {
+  function requestChange() {
+    const { userId } = session;
+    if (!mounted || busy || !userId) return;
+    if (unconfirmedClosed !== undefined) {
+      void changeLifecycle(unconfirmedClosed);
+      return;
+    }
+    confirmation = { conversationSlugId, userId, closing: !isClosed };
+  }
+
+  function confirmChange() {
+    if (currentConfirmation && currentConfirmation.closing !== isClosed)
+      void changeLifecycle(currentConfirmation.closing);
+  }
+
+  async function changeLifecycle(desiredClosed: boolean) {
     const { userId, client } = session;
     if (!mounted || busy || !userId || !client) return;
     const target = conversationSlugId;
     const id = `activity-lifecycle:${target}`;
-    const desiredClosed = unconfirmedClosed ?? !isClosed;
     const active = () =>
       mounted && session.userId === userId && conversationSlugId === target;
     function showFailure() {
@@ -112,5 +140,16 @@
   status:
     unconfirmedClosed !== undefined ? "unknown" : isClosed ? "closed" : "open",
   busy,
-  changeLifecycle: () => void changeLifecycle(),
+  changeLifecycle: requestChange,
 })}
+
+{#if currentConfirmation}
+  <PublishedActivityLifecycleDialog
+    {conversationSlugId}
+    {title}
+    {method}
+    closing={currentConfirmation.closing}
+    onconfirm={confirmChange}
+    onclose={() => (confirmation = undefined)}
+  />
+{/if}

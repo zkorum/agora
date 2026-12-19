@@ -78,7 +78,10 @@
     actionState = "ready";
     showSuccessToast({
       id: "clipboard-copy",
-      message: m.participant_share_copied(),
+      message:
+        variant === "card"
+          ? m.project_conversation_actions_copied()
+          : m.participant_share_copied(),
     });
     if (variant !== "qr") onclose();
   }
@@ -111,7 +114,7 @@
   const actions = $derived([
     {
       id: "copy",
-      icon: "icon-[lucide--copy]",
+      icon: variant === "card" ? "icon-[lucide--link]" : "icon-[lucide--copy]",
       label:
         variant === "card"
           ? m.project_conversation_actions_copy()
@@ -174,11 +177,15 @@
       variant="quiet"
       size="control"
       class={[
-        "w-full justify-start text-start whitespace-normal",
+        "w-full justify-start text-start",
+        variant !== "card" && "whitespace-normal",
         variant === "workspace"
           ? "min-h-10 px-2"
           : variant === "card"
-            ? "min-h-11 gap-3 px-3"
+            ? `
+              min-h-11 gap-3 text-ink-dark
+              [&&]:px-3 [&&]:whitespace-normal
+            `
             : "min-h-12 gap-3 px-2",
         !url && "disabled:text-ink-light disabled:opacity-100",
       ]}
@@ -190,7 +197,8 @@
     >
       <span
         class={[
-          "grid flex-none place-items-center text-ink-light",
+          "grid flex-none place-items-center",
+          variant !== "card" && "text-ink-light",
           variant === "participant" && "size-7",
         ]}
         aria-hidden="true"

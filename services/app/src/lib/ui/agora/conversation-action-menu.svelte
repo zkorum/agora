@@ -62,7 +62,10 @@
   contentProps={{
     id: `${id}-popover`,
     dir: getTextDirection(),
-    class: "w-66 p-2",
+    class:
+      mobilePresentation === "popover"
+        ? "w-max min-w-[min(16.5rem,calc(100vw-24px))] p-2 [&&]:max-w-[min(20rem,calc(100vw-24px))]"
+        : "w-66 p-2",
     onCloseAutoFocus,
   }}
 >

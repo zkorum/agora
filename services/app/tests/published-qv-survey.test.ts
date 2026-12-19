@@ -292,6 +292,12 @@ test("activity Share confirms the live status by read and links only to the stan
   const writes: string[] = [];
   let isClosed = false;
   let offline = false;
+  let visibilityUnavailable = true;
+  await page.route("**/management/qv/results-visibility/get", (route) =>
+    visibilityUnavailable
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { visibility: "facilitators_only" } }),
+  );
   await page.route(setupReadPath, (route) =>
     offline
       ? route.fulfill({ status: 503 })
@@ -329,6 +335,28 @@ test("activity Share confirms the live status by read and links only to the stan
   await expect(accepting).toBeFocused();
   await expect(accepting).toBeChecked();
   await accepting.press("Space");
+  const confirmation = page.getByRole("dialog", {
+    name: messages.project_conversation_close_title,
+  });
+  const confirm = confirmation.getByRole("button", {
+    name: messages.project_conversation_actions_close,
+    exact: true,
+  });
+  await expect(
+    confirmation.getByText(publishedSetup.conversationTitle),
+  ).toBeVisible();
+  await expect(
+    confirmation.getByText(messages.project_conversation_visibility_error),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  expect(writes).toEqual([]);
+  visibilityUnavailable = false;
+  await confirmation.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(confirm).toBeEnabled();
+  await expect(
+    confirmation.getByText(messages.project_conversation_close_results),
+  ).toHaveCount(0);
+  await confirm.click();
   await expect(share).toBeFocused();
   await expect(notices).toContainText(messages.settings_change_unconfirmed);
   await share.press("Enter");
@@ -361,6 +389,22 @@ test("activity Share confirms the live status by read and links only to the stan
   );
   await share.click();
   await accepting.click();
+  const reopen = page.getByRole("dialog", {
+    name: messages.project_conversation_reopen_title,
+  });
+  await reopen
+    .getByRole("button", { name: messages.project_create_cancel })
+    .click();
+  await expect(share).toBeFocused();
+  expect(writes).toEqual(["close"]);
+  await share.click();
+  await accepting.click();
+  await reopen
+    .getByRole("button", {
+      name: messages.project_conversation_actions_reopen,
+      exact: true,
+    })
+    .click();
   await expect(share).toBeFocused();
   await expect(notices).toContainText(
     messages.project_conversation_actions_reopened,
