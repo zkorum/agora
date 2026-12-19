@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import type {
   PostApiV1OrganizationProfileEditGetResponse,
+  PostApiV1ProjectManagementAttributionsReadResponse as Credits,
   PostApiV1ProjectManagementOwnershipReadResponse as Ownership,
   PostApiV1ProjectManagementOwnershipSearchResponse,
   PostApiV1ProjectManagementSettingsGetResponse,
@@ -38,7 +39,7 @@ const offer = {
   expiresAt: "2099-01-01T10:00:00.000Z",
 };
 
-async function settings({ page, saved }: { page: Page; saved: Ownership }) {
+async function mockProject({ page, saved }: { page: Page; saved: Ownership }) {
   await provisionSignedInDevice(page);
   await mockManagedProject({ page, projectSlugId });
   await page.route(`${management}/navigation`, (route) =>
@@ -80,6 +81,10 @@ async function settings({ page, saved }: { page: Page; saved: Ownership }) {
     expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({ json: saved });
   });
+}
+
+async function settings({ page, saved }: { page: Page; saved: Ownership }) {
+  await mockProject({ page, saved });
   await page.goto(path);
   const section = page.getByRole("region", {
     name: m.project_create_owner_heading,
@@ -94,6 +99,81 @@ async function settings({ page, saved }: { page: Page; saved: Ownership }) {
     dialog: page.getByRole("dialog", invite),
   };
 }
+
+test("public credits preview returns to the owners after clearing custom credits", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const imageUrl = new URL("/images/agora-logo-icon.svg", baseURL).href;
+  const credits: Credits = {
+    revision: "0".repeat(64),
+    uploadsEnabled: false,
+    attributions: ["Garden Club", "Library", "Museum", "School"].map(
+      (displayName, i) => ({
+        attributionSlugId: String(i).repeat(22),
+        source: "external",
+        role: "partner",
+        defaultLanguageCode: "en",
+        displayName,
+        description: "",
+        localizations: [],
+        imageUrl,
+      }),
+    ),
+  };
+  await page.route(`${management}/attributions/read`, (route) =>
+    route.fulfill({ json: credits }),
+  );
+  await page.route(`${management}/attributions/save`, (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ attributions: [] });
+    credits.attributions = [];
+    credits.revision = "1".repeat(64);
+    return route.fulfill({ json: credits });
+  });
+  await mockProject({
+    page,
+    saved: {
+      owners: [{ ...council, imageUrl }, parks],
+      senderSlugIds: [council.organizationSlugId],
+      invitations: [],
+    },
+  });
+  const edit = page.getByRole("button", {
+    name: m.project_workspace_edit_public_credits,
+    exact: true,
+  });
+  const overview = page.getByRole("link", {
+    name: m.project_summary_edit.replace("{field}", m.project_create_credits),
+    exact: true,
+  });
+  await page.goto(`/manage/project/${projectSlugId}`);
+  await expect(overview).toHaveAccessibleDescription("Garden Club +3");
+  await overview.press("Enter");
+  await expect(edit).toBeFocused();
+  await expect(edit).toHaveAccessibleDescription("Garden Club +3");
+  await expect(edit.locator("img")).toHaveCount(3);
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: m.project_workspace_edit_public_credits,
+  });
+  for (const number of ["4", "3", "2", "1"]) {
+    await dialog
+      .getByRole("button", {
+        name: m.project_create_remove_credit.replace("{number}", number),
+      })
+      .click();
+  }
+  await dialog.getByRole("button", { name: m.project_credits_save }).click();
+  await expect(edit).toBeFocused();
+  await expect(edit).toHaveAccessibleDescription("River Council +1");
+  await expect(edit.locator("img")).toHaveAttribute("src", imageUrl);
+  await page.keyboard.press("Escape");
+  await expect(overview).toBeFocused();
+  await expect(overview).toHaveAccessibleDescription("River Council +1");
+  await page.reload();
+  await expect(overview.locator("img")).toHaveAttribute("src", imageUrl);
+});
 
 test("a lost email invitation checks the exact sender and recipient without resending, then can be cancelled", async ({
   page,

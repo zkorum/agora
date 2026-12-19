@@ -1031,6 +1031,7 @@
           {projectSlugId}
           body={bodyStatus.html}
           {userId}
+          {openSettings}
           {editField}
         />
       {:else if query.isPending && !showRetry}

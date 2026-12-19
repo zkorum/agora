@@ -65,6 +65,7 @@
     saveProjectAttributionsRequest,
   } from "../../../../../shared/src/types/project-attributions.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import ProjectAttributionSummary from "./project-attribution-summary.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
@@ -574,23 +575,23 @@
 </script>
 
 <section
-  class="grid gap-3 border-t border-sky-lighter pt-6"
+  class="grid min-w-0 grid-cols-1 gap-3 border-t border-sky-lighter pt-6"
   aria-labelledby={`${id}-heading`}
 >
   <h2 id={`${id}-heading`} class="text-lg font-semibold"
     >{m.project_create_credits()}</h2
   >
   <p class="text-ink-light">{m.project_create_credits_description()}</p>
-  <Button
-    id={`${id}-open`}
-    data-project-credits
-    variant="neutral"
-    size="control"
-    class="justify-self-start"
-    disabled={disabled || !session.client || session.userId !== userId}
-    onclick={() => (open = true)}
-    >{m.project_workspace_edit_public_credits()}</Button
-  >
+  <ProjectAttributionSummary
+    {projectSlugId}
+    {userId}
+    attributions={read.data?.attributions}
+    action={{
+      id: `${id}-open`,
+      disabled: disabled || !session.client || session.userId !== userId,
+      open: () => (open = true),
+    }}
+  />
 </section>
 
 <EditorDialog
