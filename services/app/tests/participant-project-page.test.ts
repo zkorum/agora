@@ -4663,6 +4663,33 @@ test("a Survey restriction retires a paused report when its own read fails", asy
   ).toBeVisible();
 });
 
+async function mockMappingCounts({
+  page,
+  opinionCount,
+  participantCount,
+}: {
+  page: Page;
+  opinionCount: number;
+  participantCount: number;
+}) {
+  await page.route("**/opinion/fetch-comment-stats-by-conversation", (route) =>
+    route.fulfill({
+      json: {
+        conversationViewSnapshotId: 1,
+        opinionCount,
+        voteCount: 0,
+        participantCount,
+        totalOpinionCount: opinionCount,
+        totalVoteCount: 0,
+        totalParticipantCount: participantCount,
+        moderatedOpinionCount: 0,
+        hiddenOpinionCount: 0,
+        isClosed: false,
+      } satisfies PostApiV1OpinionFetchCommentStatsByConversationResponse,
+    }),
+  );
+}
+
 test("Mapping Analysis keeps a paused frame while a live reader advances", async ({
   page,
   context,
@@ -4934,22 +4961,7 @@ test("opening Analysis keeps the activity tabs in place through a slow first rep
     await report.promise;
     await route.continue();
   });
-  await page.route("**/opinion/fetch-comment-stats-by-conversation", (route) =>
-    route.fulfill({
-      json: {
-        conversationViewSnapshotId: 1,
-        opinionCount: 0,
-        voteCount: 0,
-        participantCount: 1,
-        totalOpinionCount: 0,
-        totalVoteCount: 0,
-        totalParticipantCount: 1,
-        moderatedOpinionCount: 0,
-        hiddenOpinionCount: 0,
-        isClosed: false,
-      } satisfies PostApiV1OpinionFetchCommentStatsByConversationResponse,
-    }),
-  );
+  await mockMappingCounts({ page, opinionCount: 0, participantCount: 1 });
   await page.route("**/opinion/fetch-page", (route) =>
     route.fulfill({ json: { items: [], nextCursor: null } }),
   );
@@ -4981,6 +4993,103 @@ test("opening Analysis keeps the activity tabs in place through a slow first rep
     main.getByRole("button", { name: "Participants: 2" }),
   ).toBeVisible();
   expect(await tabTop()).toBeCloseTo(top, 0);
+});
+
+test("opening Analysis deep in Statements reveals the first load and preserves both reading positions", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  const items = Array.from({ length: 20 }, (_, index) =>
+    mappingStatement({
+      opinionSlugId: `item${String(index)}`,
+      text: `Statement ${String(index)}`,
+    }),
+  );
+  await mockMappingCounts({
+    page,
+    opinionCount: items.length,
+    participantCount: 1,
+  });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items, nextCursor: null } }),
+  );
+  const report = Promise.withResolvers<undefined>();
+  await page.route(`**${mappingReportPath}`, async (route) => {
+    await report.promise;
+    await route.continue();
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const main = page.getByRole("main");
+  const analysis = main.getByRole("link", {
+    name: en.draft_preview_analysis,
+    exact: true,
+  });
+  const statements = main.getByRole("link", {
+    name: en.prioritization_analysis_statements,
+    exact: true,
+  });
+  await main
+    .getByText("Statement 15", { exact: true })
+    .scrollIntoViewIfNeeded();
+  const { statementTop, height } = await main.evaluate((pane) => ({
+    statementTop: pane.scrollTop,
+    height: pane.scrollHeight,
+  }));
+  expect(statementTop).toBeGreaterThan(1000);
+  // Keep the old scroll range so shrinking the list can't hide a missed scroll.
+  const space = await page.addStyleTag({
+    content: `main > div { min-height: ${String(height)}px; }`,
+  });
+  let loadingTop: number;
+  try {
+    // Sample the first loading frame. A retrying viewport assertion alone
+    // would also pass after a long animation through empty space.
+    const [frame] = await Promise.all([
+      page.waitForFunction((label) => {
+        const pane = document.querySelector("main");
+        if (!pane) return;
+        const status = [...pane.querySelectorAll('[role="status"]')].find(
+          (node) => node.textContent.trim() === label,
+        );
+        if (!status) return;
+        const bounds = status.getBoundingClientRect();
+        const viewport = pane.getBoundingClientRect();
+        return {
+          top: pane.scrollTop,
+          visible:
+            bounds.height > 0 &&
+            bounds.top >= viewport.top &&
+            bounds.bottom <= viewport.bottom,
+        };
+      }, en.draft_preview_analysis),
+      analysis.click(),
+    ]);
+    const first = await frame.jsonValue();
+    if (!first?.visible)
+      throw new Error("Analysis opened with the loading indicator offscreen");
+    loadingTop = first.top;
+    await expect(analysis).toBeInViewport();
+  } finally {
+    report.resolve(undefined);
+    await space.evaluate((node) => {
+      node.parentNode?.removeChild(node);
+    });
+  }
+  await expect(
+    main.getByRole("button", { name: "Participants: 2" }),
+  ).toBeVisible();
+  await expect(main).toHaveJSProperty("scrollTop", loadingTop);
+  const analysisTop = await main.evaluate((pane) => {
+    pane.scrollTop += 200;
+    return pane.scrollTop;
+  });
+  expect(analysisTop).toBeGreaterThan(loadingTop);
+  await statements.click();
+  await expect(main).toHaveJSProperty("scrollTop", statementTop);
+  await analysis.click();
+  await expect(main).toHaveJSProperty("scrollTop", analysisTop);
 });
 
 test("desktop Analysis aligns short reports and checkpoint changes without adding Back steps", async ({

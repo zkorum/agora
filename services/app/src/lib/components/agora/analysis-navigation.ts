@@ -88,15 +88,14 @@ export function createAnalysisNavigation(getReader: () => string | undefined) {
       alignAnalysis: boolean;
     }) {
       checkReader();
+      const barTop = conversationTabsTop(pane);
+      if (barTop === undefined) return;
       const analysis = url.searchParams.get("tab") === "analysis";
-      if (analysis && alignAnalysis) revealParticipantAnalysis(pane);
-      else {
-        const barTop = conversationTabsTop(pane);
-        if (barTop === undefined) return;
-        const saved = analysis ? visits.get(url.pathname)?.top : undefined;
-        if (saved !== undefined && saved > barTop) pane.scrollTop = saved;
-        else if (pane.scrollTop > barTop) pane.scrollTop = barTop;
-      }
+      const saved = analysis ? visits.get(url.pathname)?.top : undefined;
+      // Never animate back through the space left by the previous tab.
+      if (saved !== undefined && saved > barTop) pane.scrollTop = saved;
+      else if (pane.scrollTop > barTop) pane.scrollTop = barTop;
+      else if (analysis && alignAnalysis) revealParticipantAnalysis(pane);
       pane
         .querySelector<HTMLElement>(
           '[data-conversation-tabs] [aria-current="page"]',
