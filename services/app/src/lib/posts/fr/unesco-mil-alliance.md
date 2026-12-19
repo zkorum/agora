@@ -43,7 +43,7 @@ Comme l’a expliqué un participant par la suite :
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">« Agora a rendu l'événement vivant et interactif, avec des participants partageant activement leurs réflexions et réagissant en temps réel, tandis que les analyses en direct permettaient de voir émerger clairement les tendances. Cela a vraiment donné vie à la conversation et a favorisé une atmosphère collaborative et inclusive. »</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Participant à l'événement, Département des affaires politiques et de la consolidation de la paix de l'ONU</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>, Participant à l'événement, Département des affaires politiques et de la consolidation de la paix de l'ONU</p>
 </div>
 
 Pour les organisateurs, au lieu d'une longue liste de retours qualitatifs à interpréter plus tard, le résultat était une carte structurée des perspectives : zones d'alignement, zones de divergence et sujets méritant une discussion approfondie.

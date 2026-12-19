@@ -43,7 +43,7 @@ Wie ein Teilnehmender später reflektierte:
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">„Agora ließ die Veranstaltung lebendig und interaktiv wirken, wobei die Teilnehmenden aktiv Gedanken teilten und in Echtzeit reagierten, während die Live-Analysen Trends klar erkennen ließen. Es hat die Diskussion wirklich zum Leben erweckt und eine kollaborative und inklusive Atmosphäre gefördert.“</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Teilnehmer der Veranstaltung, UN-Abteilung für politische Angelegenheiten und Friedenskonsolidierung</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>, Teilnehmer der Veranstaltung, UN-Abteilung für politische Angelegenheiten und Friedenskonsolidierung</p>
 </div>
 
 Für die Organisatoren ergab sich anstelle einer langen Liste qualitativer Rückmeldungen, die später interpretiert werden müssten, eine strukturierte Übersicht der Perspektiven: Bereiche der Übereinstimmung, Bereiche der Divergenz und Themen, die eine weitere Diskussion erforderten.

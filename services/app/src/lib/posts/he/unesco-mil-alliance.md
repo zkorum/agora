@@ -43,7 +43,7 @@ thumbnail: "/images/resources/unesco-mil-alliance.jpeg"
 
 <div style="background: #f0f9ff; border-inline-start: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">"Agora הפכה את האירוע לחי ואינטראקטיבי כשהמשתתפים שיתפו מחשבות באופן פעיל והגיבו בזמן אמת, בעוד שהאנליטיקה בזמן אמת אפשרה למגמות לצוץ בבירור. היא באמת הפיחה חיים בשיחה ויצרה אווירה שיתופית ומכלילה."</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, משתתף באירוע, UN Department of Political and Peacebuilding Affairs</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>, משתתף באירוע, UN Department of Political and Peacebuilding Affairs</p>
 </div>
 
 במקום רשימה ארוכה של משובים איכותניים שצריך לפרש מאוחר יותר, קיבלו המארגנים מפה מובנית של נקודות מבט: נקודות הסכמה, מחלוקות ונושאים שדרשו דיון נוסף.

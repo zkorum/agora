@@ -43,7 +43,7 @@ Como reflexionó un asistente posteriormente:
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">«Agora hizo que el evento se sintiera vivo e interactivo, con participantes compartiendo activamente sus pensamientos y reaccionando en tiempo real, mientras que los análisis en vivo permitían que las tendencias emergieran con claridad. Realmente dio vida a la conversación y fomentó una atmósfera colaborativa e inclusiva.»</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Asistente al evento, Departamento de Asuntos Políticos y de Consolidación de la Paz de la ONU</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>, Asistente al evento, Departamento de Asuntos Políticos y de Consolidación de la Paz de la ONU</p>
 </div>
 
 Para los organizadores, en lugar de una larga lista de comentarios cualitativos por interpretar después, el resultado fue un mapa estructurado de perspectivas: áreas de alineación, áreas de divergencia y temas que merecían mayor discusión.

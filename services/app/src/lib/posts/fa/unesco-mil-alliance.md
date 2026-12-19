@@ -43,7 +43,7 @@ thumbnail: "/images/resources/unesco-mil-alliance.jpeg"
 
 <div style="background: #f0f9ff; border-inline-start: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">«آگورا رویداد را زنده و تعاملی کرد و شرکت‌کنندگان به طور فعال نظرات خود را به اشتراک گذاشتند و در لحظه واکنش نشان دادند، در حالی که تحلیل‌های زنده به روندها اجازه می‌داد به وضوح ظاهر شوند. آگورا واقعاً گفتگو را زنده کرد و فضایی مشارکتی و فراگیر ایجاد نمود.»</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>، شرکت‌کننده رویداد، UN Department of Political and Peacebuilding Affairs</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>، شرکت‌کننده رویداد، UN Department of Political and Peacebuilding Affairs</p>
 </div>
 
 برای سازمان‌دهندگان، به جای فهرست طولانی از بازخوردهای کیفی که بعداً باید تفسیر می‌شدند، نتیجه یک نقشه ساختارمند از دیدگاه‌ها بود: حوزه‌های همسویی، حوزه‌های واگرایی و موضوعاتی که نیاز به بحث بیشتر داشتند.
