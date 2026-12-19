@@ -193,6 +193,7 @@ export function stack(engine: Engine) {
         descriptions,
         generation,
         emailUpdates = "off",
+        profileReads = false,
     }: {
         app: boolean;
         translation: string;
@@ -201,6 +202,7 @@ export function stack(engine: Engine) {
         descriptions: string;
         generation?: string;
         emailUpdates?: string;
+        profileReads?: boolean;
     }) {
         engineArgs = await localEngine(engine);
         abort.signal.throwIfAborted();
@@ -220,6 +222,16 @@ export function stack(engine: Engine) {
                 "-e",
                 `POSTGRES_DB=${database}`,
                 "docker.io/library/postgres:16-alpine",
+                ...(profileReads
+                    ? [
+                          "-c",
+                          "shared_preload_libraries=pg_stat_statements",
+                          "-c",
+                          "pg_stat_statements.track_planning=on",
+                          "-c",
+                          "pg_stat_statements.max=20000",
+                      ]
+                    : []),
             ],
         });
         abort.signal.throwIfAborted();
@@ -256,6 +268,66 @@ export function stack(engine: Engine) {
             { FLYWAY_PASSWORD: password },
         );
         abort.signal.throwIfAborted();
+        const psql = (statement: string) =>
+            runEngine([
+                "exec",
+                pg.id,
+                "psql",
+                "-XqAt",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                "postgres",
+                "-d",
+                database,
+                "-c",
+                statement,
+            ]);
+        if (profileReads)
+            await psql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+        async function sampleDatabase() {
+            // Only catalog counters from this run's isolated Postgres. Never return SQL text.
+            const [stats, cpu] = await Promise.all([
+                psql(`SELECT json_build_object(
+                    'calls', sum(calls), 'execMs', sum(total_exec_time),
+                    'plans', sum(plans), 'planMs', sum(total_plan_time),
+                    'appearanceCalls', coalesce(sum(calls) FILTER (WHERE strpos(query, 'comparison_appearances') > 0), 0),
+                    'selectionCalls', coalesce(sum(calls) FILTER (WHERE strpos(query, '"bound_polis_view"') > 0), 0),
+                    'selectionPlanMs', coalesce(sum(total_plan_time) FILTER (WHERE strpos(query, '"bound_polis_view"') > 0), 0),
+                    'rows', sum(rows), 'hits', sum(shared_blks_hit),
+                    'reads', sum(shared_blks_read), 'walBytes', sum(wal_bytes),
+                    'evictions', (SELECT dealloc FROM pg_stat_statements_info)
+                ) FROM pg_stat_statements
+                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND strpos(query, 'pg_stat_statements') = 0`),
+                runEngine(["exec", pg.id, "cat", "/sys/fs/cgroup/cpu.stat"]),
+            ]);
+            const usec = /^usage_usec (\d+)$/m.exec(cpu.stdout);
+            if (!usec)
+                throw new Error(
+                    "Read profiling requires cgroup v2 CPU counters",
+                );
+            return {
+                ...z
+                    .object({
+                        calls: z.number(),
+                        execMs: z.number(),
+                        plans: z.number(),
+                        appearanceCalls: z.number(),
+                        selectionCalls: z.number(),
+                        selectionPlanMs: z.number(),
+                        planMs: z.number(),
+                        rows: z.number(),
+                        hits: z.number(),
+                        reads: z.number(),
+                        walBytes: z.number(),
+                        evictions: z.number(),
+                    })
+                    .parse(JSON.parse(stats.stdout)),
+                cpuMs: Number(usec[1]) / 1000,
+                time: performance.now(),
+            };
+        }
         const port = await freePort();
         const webPort = await freePort();
         const api = `http://${host}:${String(port)}`;
@@ -501,6 +573,7 @@ export function stack(engine: Engine) {
                     inbox,
                     checkReceipt,
                     observe,
+                    sampleDatabase,
                 };
             } catch {
                 await wait(250);

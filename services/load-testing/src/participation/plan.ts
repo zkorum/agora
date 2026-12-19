@@ -27,6 +27,7 @@ export const runPlan = z.object({
     seed: z.string().min(1),
     rankingStrategy: rankingStrategySchema.default("cohorts"),
     startsAnonymous: z.boolean().default(false),
+    perTurn: z.boolean().default(false),
     scope: z.enum(["one", "spread", "all"]),
     steps: z.number().int().min(1).max(30),
     pause: z.number().min(0).max(60),

@@ -1,3 +1,4 @@
+import type { PostApiV1VoteCastData } from "../../../app/src/lib/api/generated/types.gen.ts";
 import {
     zPostApiV1ConversationParticipantOnboardingConsentSaveResponse as consentSave,
     zPostApiV1ConversationParticipantComparisonsChangeResponse as comparisonChange,
@@ -11,6 +12,7 @@ import {
     zPostApiV1ConversationParticipantQvReadResponse as ballot,
     zPostApiV1ConversationParticipantGatheringReportResponse as form,
     zPostApiV1OpinionFetchPageResponse as opinions,
+    zPostApiV1OpinionNextUnansweredResponse as nextOpinion,
     zPostApiV1PrioritizationQvSaveResponse as saveBallot,
     zPostApiV1ProjectParticipantPageFetchResponse as projectPage,
     zPostApiV1VoteCastResponse as vote,
@@ -107,24 +109,55 @@ async function mapping({
     confirmed,
 }: Visit) {
     const target = { conversationSlugId };
-    const { items } = await post(
-        "opinion/fetch-page",
-        { ...target, filter: "new", cursor: null },
-        opinions,
-    );
-    if (!items.length) throw new Error("No statements to vote on");
+    const page = plan.perTurn
+        ? undefined
+        : await post(
+              "opinion/fetch-page",
+              { ...target, filter: "new", cursor: null },
+              opinions,
+          );
     const sessionId = crypto.randomUUID();
-    const choices = items.slice(0, plan.steps).map((item, i) => ({
-        opinionSlugId: item.opinionSlugId,
-        sourceVersion: item.displayContent.sourceVersion,
-        chosenOption: (i + (preference % 3)) % 3 === 0 ? "disagree" : "agree",
-        clientAction: { sessionId, sequence: i + 1 },
-    }));
+    const choices: PostApiV1VoteCastData["body"][] = [];
     const start = Date.now();
-    for (const choice of choices) {
-        const result = await submit(post("vote/cast", choice, vote));
+    for (let i = 0; i < plan.steps; i++) {
+        let item = page?.items.at(i);
+        if (!page) {
+            const next = await post(
+                "opinion/next-unanswered",
+                {
+                    ...target,
+                    order: "discover",
+                    excludedOpinionSlugIds: choices.map(
+                        (choice) => choice.opinionSlugId,
+                    ),
+                },
+                nextOpinion,
+            );
+            if (next.status === "caught_up") break;
+            item = next.opinion;
+            if (i > 0) await checkAdmission({ post, conversationSlugId });
+        }
+        if (!item) break;
+        const choice = {
+            opinionSlugId: item.opinionSlugId,
+            sourceVersion: item.displayContent.sourceVersion,
+            chosenOption:
+                (i + (preference % 3)) % 3 === 0 ? "disagree" : "agree",
+        } satisfies (typeof choices)[number];
+        choices.push(choice);
+        const result = await submit(
+            post(
+                "vote/cast",
+                {
+                    ...choice,
+                    clientAction: { sessionId, sequence: i + 1 },
+                },
+                vote,
+            ),
+        );
         if (result && !result.success) throw new Error(result.reason);
     }
+    if (!choices.length) throw new Error("No statements to vote on");
     // Admission is buffered. Check the batch, never replay a vote.
     for (const delay of [0.2, 0.6, 1.6, 3.2, 6.4]) {
         await wait(delay);
@@ -151,6 +184,21 @@ async function mapping({
         }
     }
     throw new Error("Unconfirmed Mapping choices");
+}
+
+// The first admission is already covered by enter(). Check subsequent turns
+// without ever replaying a write or restarting onboarding mid-session.
+async function checkAdmission({
+    post,
+    conversationSlugId,
+}: Pick<Visit, "post" | "conversationSlugId">) {
+    const gate = await post(
+        `${participant}/onboarding/status`,
+        { conversationSlugId },
+        status,
+    );
+    if (gate.status !== "ready")
+        throw new Error("Participation gate changed during voting");
 }
 
 async function compare({
@@ -202,6 +250,8 @@ async function compare({
         if (i && !set.length) return;
         if (set.length < 2 || method !== task.comparisonMethod)
             throw new Error("Invalid comparison task");
+        if (plan.perTurn && i > 0)
+            await checkAdmission({ post, conversationSlugId });
         const operationId = crypto.randomUUID();
         const start = Date.now();
         const result = await submit(

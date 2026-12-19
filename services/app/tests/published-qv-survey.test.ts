@@ -1,11 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
-import type { PostApiV1ConversationManagementSurveyGetResponse } from "../src/lib/api/generated/types.gen.js";
+import type {
+  PostApiV1ConversationDraftLinkedSourcesResponse,
+  PostApiV1ConversationManagementModerationFeedResponse,
+  PostApiV1ConversationManagementQvSetupResponse,
+  PostApiV1ConversationManagementSurveyGetResponse,
+  PostApiV1ProjectManagementNavigationResponse,
+} from "../src/lib/api/generated/types.gen.js";
 import messages from "../messages/en.json" with { type: "json" };
+import { observeApi } from "./scenarios/observe-api.js";
 import {
   expectBearerToken,
   mockManagedProject,
+  mockQuietWorkspace,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -30,7 +39,7 @@ const publishedSetup = {
   isClosed: false,
   itemSet: { revision: 1, editing: { allowed: true }, items: [] },
   surveyConfig: null,
-};
+} satisfies PostApiV1ConversationManagementQvSetupResponse;
 
 function participation(isIndexed: boolean) {
   return {
@@ -56,6 +65,22 @@ function participation(isIndexed: boolean) {
   };
 }
 
+function moderationFeed(revision?: string) {
+  return {
+    isQv: true,
+    isClosed: false,
+    reviews: [],
+    submissions: [],
+    changes: revision ? { revision } : undefined,
+    published: {
+      kind: "comparisons",
+      title: publishedSetup.conversationTitle,
+      canEditConversation: true,
+      items: [],
+    },
+  } satisfies PostApiV1ConversationManagementModerationFeedResponse;
+}
+
 test.beforeEach(async ({ page }) => {
   // Keep unrelated workspace requests off the network; an actual 404 on
   // project navigation would revoke this synthetic manager's access.
@@ -69,46 +94,78 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ json: { count: 0, reported: 0 } }),
   );
   await page.route("**/management/moderation/feed", (route) =>
-    route.fulfill({
-      json: {
-        isQv: true,
-        isClosed: false,
-        reviews: [],
-        submissions: [],
-        published: {
-          kind: "comparisons",
-          title: "Park improvements",
-          canEditConversation: true,
-          items: [],
-        },
-      },
-    }),
+    route.fulfill({ json: moderationFeed() }),
   );
   await page.route(setupReadPath, (route) =>
     route.fulfill({ json: publishedSetup }),
   );
 });
 
+if (process.env.PROFILE_READS === "1") {
+  for (const section of ["setup", "moderation"]) {
+    test(`profile reads: QV ${section}`, async ({ page }) => {
+      test.setTimeout(65_000);
+      await mockQuietWorkspace(page);
+      await page.route("**/management/moderation/feed", (route) =>
+        route.fulfill({ json: moderationFeed("revision1") }),
+      );
+      await page.route("**/management/moderation/changes", (route) =>
+        route.fulfill({ json: { count: 0, reported: 0, changed: false } }),
+      );
+      await page.route("**/api/v1/project/management/navigation", (route) =>
+        route.fulfill({
+          json: {
+            access: "managing",
+            title: "Town planning",
+            conversations: [
+              {
+                conversationSlugId,
+                conversationType: "prioritizing",
+                prioritizationMethod: "qv",
+                status: "open",
+                title: publishedSetup.conversationTitle,
+              },
+            ],
+          } satisfies PostApiV1ProjectManagementNavigationResponse,
+        }),
+      );
+      await page.route("**/api/v1/conversation/draft/linked/sources", (route) =>
+        route.fulfill({
+          json: {
+            sources: [],
+          } satisfies PostApiV1ConversationDraftLinkedSourcesResponse,
+        }),
+      );
+      await observeApi({
+        page,
+        phase: `${section}/open`,
+        async run() {
+          await page.goto(
+            section === "setup" ? setupPath : `${setupPath}/moderation`,
+          );
+          await expect(
+            page.getByRole("button", { name: messages.refresh, exact: true }),
+          ).toBeEnabled();
+        },
+      });
+      const reads = await observeApi({
+        page,
+        phase: `${section}/idle-32s`,
+        run: () => wait(32_000),
+      });
+      expect(reads.has("/api/v1/conversation/management/qv/results")).toBe(
+        false,
+      );
+    });
+  }
+}
+
 test("manual Moderation refresh replaces the revision and resumes change checks", async ({
   page,
 }) => {
   let reads = 0;
   await page.route("**/management/moderation/feed", (route) =>
-    route.fulfill({
-      json: {
-        isQv: true,
-        isClosed: false,
-        reviews: [],
-        submissions: [],
-        changes: { revision: `revision${String(++reads)}` },
-        published: {
-          kind: "comparisons",
-          title: "Park improvements",
-          canEditConversation: true,
-          items: [],
-        },
-      },
-    }),
+    route.fulfill({ json: moderationFeed(`revision${String(++reads)}`) }),
   );
   await page.route("**/management/moderation/changes", (route) => {
     const { sinceRevision } = z

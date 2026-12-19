@@ -25,6 +25,7 @@ import {
 import { stack } from "./stack.ts";
 import { checkAnalysis, checkDescriptionFailure } from "./analysis.ts";
 import { runLoad } from "./load.ts";
+import { profileReportReads } from "./reportReads.ts";
 import { checkEmailUpdate, emailScenario } from "./emailUpdates.ts";
 
 const provider = z.enum([
@@ -62,9 +63,11 @@ const settings = z
         SURVEY: flag.default(true),
         ACCOUNTS: z.union([z.literal("phone"), flag]).default(false),
         STEPS: positive.max(30).default(3),
+        PER_TURN: flag.default(false),
         PAUSE: z.coerce.number().min(0).max(60).default(0),
         VUS: positive.max(1000).default(5),
         RATE: z.coerce.number().int().min(0).max(1000).default(0),
+        REPORT_READS: positive.max(60).optional(),
         FAULT: runPlan.shape.fault.default("none"),
         CLOSE_QV: flag.optional(),
         DESCRIPTIONS: provider.default("success"),
@@ -136,6 +139,15 @@ async function run() {
     )
         throw new Error("Run the workshop in a dedicated development checkout");
     if (settings.RATE && mode !== "load") throw new Error("RATE requires load");
+    if (settings.REPORT_READS && mode !== "load")
+        throw new Error("REPORT_READS requires load");
+    if (
+        settings.REPORT_READS &&
+        settings.REPORT_READS * selectedMethods.length > 60
+    )
+        throw new Error(
+            "Survey reports share a 60/min limit. Reduce REPORT_READS or select one METHOD.",
+        );
     if (settings.RATE >= settings.PEOPLE)
         throw new Error(
             "Set PEOPLE greater than RATE for a k6 arrival window of at least one second",
@@ -202,6 +214,7 @@ async function run() {
             descriptions: settings.DESCRIPTIONS,
             generation: settings.GENERATION,
             emailUpdates: settings.EMAIL_UPDATES,
+            profileReads: settings.REPORT_READS !== undefined,
         });
         if (
             process.env.SSH_CONNECTION &&
@@ -255,6 +268,7 @@ async function run() {
             seed: settings.SEED,
             rankingStrategy: settings.RANKING_STRATEGY,
             startsAnonymous: !accounts && !settings.SURVEY,
+            perTurn: settings.PER_TURN,
             scope: settings.SCOPE,
             pause: settings.PAUSE,
             fault: settings.FAULT,
@@ -283,7 +297,8 @@ async function run() {
                         `${p.projectSlug} · ${a.method}: ${target.web}/conversation/${a.conversationSlugId}`,
                     );
         }
-        const keys = [];
+        const keys: Awaited<ReturnType<typeof device>>["key"][] = [];
+        let participant: Post | undefined;
         let comparisonsConfirmed = 0;
         for (let index = 0; index < settings.PEOPLE; index++) {
             signal.throwIfAborted();
@@ -299,8 +314,10 @@ async function run() {
                       ? { email: `river${String(index)}@example.org` }
                       : {}),
             });
-            if (mode === "load") keys.push(person.key);
-            else
+            if (mode === "load") {
+                participant ??= person.post;
+                keys.push(person.key);
+            } else
                 await journey({
                     plan,
                     index,
@@ -330,23 +347,51 @@ async function run() {
                 });
             }
         }
-        const load =
-            mode === "load"
-                ? await runLoad({
-                      directory: runtime.directory,
-                      plan,
-                      keys,
-                      vus: settings.VUS,
-                      rate: settings.RATE,
-                      signal,
-                  })
-                : undefined;
-        const observed = await target.observe();
-        await writeFile(
-            join(runtime.directory, "outcomes.json"),
-            JSON.stringify(observed, null, 2),
-        );
-        console.info("PostgreSQL outcomes", observed);
+        let profile;
+        if (settings.REPORT_READS) {
+            const project = projects[0];
+            const post = owners.get(project.projectSlug);
+            if (!post || !participant)
+                throw new Error("Missing read profile device");
+            profile = profileReportReads({
+                directory: runtime.directory,
+                project,
+                post,
+                participant,
+                sampleDatabase: target.sampleDatabase,
+                signal,
+                repetitions: settings.REPORT_READS,
+            });
+        }
+        const participate = () =>
+            runLoad({
+                directory: runtime.directory,
+                plan,
+                keys,
+                vus: settings.VUS,
+                rate: settings.RATE,
+                signal,
+            });
+        let load;
+        let observed;
+        try {
+            if (mode === "load")
+                load = profile
+                    ? await profile.duringLoad(participate)
+                    : await participate();
+        } finally {
+            // Keep persistence evidence even if the concurrent reader or
+            // statement sampling fails after participants have submitted.
+            if (!signal.aborted) {
+                observed = await target.observe();
+                await writeFile(
+                    join(runtime.directory, "outcomes.json"),
+                    JSON.stringify(observed, null, 2),
+                );
+                console.info("PostgreSQL outcomes", observed);
+            }
+        }
+        if (!observed) throw signal.reason;
         if (load && !load.success)
             throw new Error(
                 "Participation load failed; see summary.json and outcomes.json",
@@ -564,6 +609,7 @@ async function run() {
                 JSON.stringify(results, null, 2),
             );
         }
+        if (profile) await profile.afterLoad();
         if (mode === "dev") {
             console.info("Dataset ready");
             await interactive(signal);

@@ -1,6 +1,7 @@
 import { expect, type Page, test as base } from "@playwright/test";
 import type { ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
+import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
 import type {
@@ -14,16 +15,19 @@ import type {
   PostApiV1ConversationParticipantGatheringReportResponse,
   PostApiV1ConversationParticipantMappingReportLabelsResponse,
   PostApiV1ConversationParticipantMappingReportResponse,
+  PostApiV1ConversationParticipantMappingVotesResponse,
   PostApiV1ConversationParticipantOnboardingStatusResponse,
   PostApiV1ConversationParticipantOnboardingSurveyReadResponse,
   PostApiV1ConversationParticipantQvReadResponse,
   PostApiV1ConversationParticipantQvResultsResponse,
   PostApiV1ConversationParticipantSurveyReportResponse,
   PostApiV1ConversationProjectMatchResponse,
+  PostApiV1ConversationSubmissionReadResponse,
   PostApiV1GatheringResponsesListResponse,
   PostApiV1OpinionFetchCommentStatsByConversationResponse,
   PostApiV1OpinionFetchPageResponse,
   PostApiV1OpinionNextUnansweredResponse,
+  PostApiV1ParticipantHistoryRecordResponse,
   PostApiV1ParticipantHistoryResolveResponse,
   PostApiV1ParticipantTranslationRequestResponse,
   PostApiV1PrioritizationQvSaveResponse,
@@ -37,6 +41,7 @@ import ar from "../messages/ar.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
+import { observeApi } from "./scenarios/observe-api.js";
 import {
   type ParticipantApiHandler,
   withParticipantApi,
@@ -1564,6 +1569,18 @@ for (const closed of [false, true]) {
   });
 }
 
+async function mockParticipantWorkspace(page: Page) {
+  await mockQuietWorkspace(page);
+  await mockEmptyProjectList(page);
+  await page.route("**/participant/history/record", (route) =>
+    route.fulfill({
+      json: {
+        confirmed: true,
+      } satisfies PostApiV1ParticipantHistoryRecordResponse,
+    }),
+  );
+}
+
 async function prepareMappingCards({
   page,
   projectApi,
@@ -1594,6 +1611,61 @@ async function prepareMappingCards({
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: { status: "ready" } }),
   );
+}
+
+if (process.env.PROFILE_READS === "1") {
+  test("profile reads: Mapping voting turns", async ({ page, projectApi }) => {
+    await prepareMappingCards({ page, projectApi });
+    await provisionSignedInDevice(page);
+    await mockParticipantWorkspace(page);
+    await mockMappingCounts({ page, opinionCount: 2, participantCount: 3 });
+    const votes: PostApiV1ConversationParticipantMappingVotesResponse = [];
+    const checked = new Set<string>();
+    await page.route("**/participant/mapping/votes", async (route) => {
+      const { opinionSlugIds } = z
+        .object({ opinionSlugIds: z.array(z.string()).optional() })
+        .parse(route.request().postDataJSON());
+      const saved = votes.filter(
+        (vote) =>
+          !opinionSlugIds || opinionSlugIds.includes(vote.opinionSlugId),
+      );
+      await route.fulfill({ json: saved });
+      for (const vote of saved) checked.add(vote.opinionSlugId);
+    });
+    await page.route("**/vote/cast", (route) => {
+      const { opinionSlugId, sourceVersion, chosenOption } = z
+        .object({
+          opinionSlugId: z.string(),
+          sourceVersion: z.uuid(),
+          chosenOption: z.literal("agree"),
+        })
+        .parse(route.request().postDataJSON());
+      votes.push({ opinionSlugId, sourceVersion, votingAction: chosenOption });
+      return route.fulfill({ json: { success: true } });
+    });
+    await openInteractivePage({ page, path: "/conversation/activity" });
+    await expect(page.getByText("Plant more trees")).toBeVisible();
+    await observeApi({
+      page,
+      phase: "mapping/two-votes",
+      async run() {
+        const agree = page.getByRole("radio", {
+          name: en.authoring_agree,
+          exact: true,
+        });
+        await agree.click();
+        await expect(page.getByText("Run more buses")).toBeVisible();
+        await agree.click();
+        await expect(page.getByText(en.mapping_preview_complete)).toBeVisible();
+        // The UI can advance before the last persistence check finishes.
+        await expect.poll(() => checked.size).toBe(2);
+      },
+    });
+    expect(votes.map(({ opinionSlugId }) => opinionSlugId).sort()).toEqual([
+      "buses",
+      "trees",
+    ]);
+  });
 }
 
 test("saving spoken languages updates the current and previous Mapping turns in place", async ({
@@ -3842,6 +3914,46 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     expect(writes).toMatchObject([{ position: 0, answer: earlier }]);
   });
 
+  if (process.env.PROFILE_READS === "1") {
+    test(`profile reads: ${comparisonMethod} turn`, async ({
+      page,
+      projectApi,
+    }) => {
+      await mockParticipantWorkspace(page);
+      const writes = await prepareOpenComparisons({
+        page,
+        projectApi,
+        initial: { ...comparisonBallot([]), next: earlier.set },
+      });
+      await page.route("**/participant/comparisons/report", (route) =>
+        route.fulfill({
+          json: {
+            kind: "report",
+            method: comparisonMethod,
+            isClosed: false,
+            checkpoints: [],
+          } satisfies PostApiV1ConversationParticipantComparisonsReportResponse,
+        }),
+      );
+      await openInteractivePage({ page, path: "/conversation/activity" });
+      const first = page.getByRole("radio", {
+        name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
+      });
+      await expect(first).toBeEnabled();
+      await observeApi({
+        page,
+        phase: `${comparisonMethod}/answer`,
+        async run() {
+          await first.click();
+          if (comparisonMethod === "bws")
+            await page.getByRole("radio", { name: /Least: Buses/ }).click();
+          await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+        },
+      });
+      expect(writes).toMatchObject([{ position: 0, answer: earlier }]);
+    });
+  }
+
   test(`${comparisonMethod} checks the same receipt after a lost reply without repeating the vote`, async ({
     page,
     projectApi,
@@ -5463,6 +5575,58 @@ async function mockMappingCounts({
   );
 }
 
+if (process.env.PROFILE_READS === "1") {
+  for (const checkpoint of [false, true]) {
+    const view = checkpoint ? "checkpoint" : "current";
+    test(`profile reads: Mapping ${view}`, async ({ page, projectApi }) => {
+      test.setTimeout(90_000);
+      projectApi.conversationType = "polis";
+      projectApi.mappingReportParticipants = 3;
+      projectApi.singleCard = true;
+      await mockMappingCounts({ page, opinionCount: 0, participantCount: 3 });
+      await page.route("**/participant/survey/report", (route) =>
+        route.fulfill({
+          json: {
+            kind: "report",
+            basis: "current",
+            hasSurvey: true,
+            suppressionThreshold: 5,
+            rows: [],
+          } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+        }),
+      );
+      const path = `/conversation/activity?tab=analysis${checkpoint ? "&checkpoint=checkpt1" : ""}`;
+      const participants = page.getByRole("button", {
+        name: checkpoint ? "Participants: 2" : "Participants: 3",
+      });
+      await observeApi({
+        page,
+        phase: `${view}/open`,
+        async run() {
+          await openInteractivePage({ page, path });
+          await expect(participants).toBeVisible();
+          await expect.poll(() => projectApi.streams.size).toBe(1);
+        },
+      });
+      // Sample real time so that fetch completions and SSE use the same clock.
+      await observeApi({
+        page,
+        phase: `${view}/idle-32s`,
+        run: () => wait(32_000),
+      });
+      await expect(participants).toBeVisible();
+      await openLink({ page, href: `/project/${listedAddress}` });
+      await expect.poll(() => projectApi.streams.size).toBe(0);
+      const away = await observeApi({
+        page,
+        phase: `${view}/away-17s`,
+        run: () => wait(17_000),
+      });
+      expect(away.has(mappingReportPath)).toBe(false);
+    });
+  }
+}
+
 test("Mapping Analysis keeps a paused frame while a live reader advances", async ({
   page,
   context,
@@ -6196,6 +6360,64 @@ async function mockGatheringCollection({
       );
   }
   return { cursors, checks, ids, delayed, wake, isSigned: () => signed };
+}
+
+if (process.env.PROFILE_READS === "1") {
+  test("profile reads: Gathering search and idle refresh", async ({
+    page,
+    projectApi,
+  }) => {
+    test.setTimeout(65_000);
+    const size = 1001;
+    await mockParticipantWorkspace(page);
+    await page.route("**/conversation/participant/gathering/read", (route) =>
+      route.fulfill({
+        json: {
+          canStart: true,
+          confirmed: false,
+        } satisfies PostApiV1ConversationParticipantGatheringReadResponse,
+      }),
+    );
+    await page.route("**/conversation/submission/read", (route) =>
+      route.fulfill({
+        json: {
+          approvalRequired: false,
+          submissions: [],
+        } satisfies PostApiV1ConversationSubmissionReadResponse,
+      }),
+    );
+    const { checks, cursors } = await mockGatheringCollection({
+      page,
+      projectApi,
+      size,
+      delayTail: false,
+    });
+    await openInteractivePage({
+      page,
+      path: "/conversation/activity?tab=analysis",
+    });
+    await expect(page.getByText(`Idea ${String(size)} v1`)).toBeVisible();
+    const search = page.getByRole("searchbox", {
+      name: en.authoring_search_responses,
+    });
+    await observeApi({
+      page,
+      phase: "gathering/search",
+      async run() {
+        await search.fill("Edited tail");
+        await expect(page.getByText("Edited tail 1")).toBeVisible();
+      },
+    });
+    cursors.length = 0;
+    await observeApi({
+      page,
+      phase: "gathering/idle-17s",
+      run: () => wait(17_000),
+    });
+    expect(checks).toContain(11);
+    expect(cursors).toEqual([]);
+    await expect(page.getByText("Edited tail 1")).toBeVisible();
+  });
 }
 
 test("Gathering refreshes only the requested window and searches all translated responses", async ({

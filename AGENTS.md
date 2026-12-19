@@ -299,7 +299,7 @@ When changing the support floor or tooling, update the shared browser targets, J
 Prefer `log.info()`, `log.warn()`, or `log.error()` for production-relevant events.
 
 Reserve Python `log.debug()` for development or high-frequency diagnostics.
-Keep [performance tracing](services/load-testing/PERFORMANCE.md) and database
+Keep [performance tracing](services/load-testing/README.md#profiling) and database
 diagnostics opt-in. Log only parameter counts for SQL queries, never values.
 
 **Required pattern for new TypeScript backend logs:**

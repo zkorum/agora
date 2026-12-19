@@ -144,7 +144,7 @@ in Docker for Vue and load testing. `make generate` runs both.
 
 ## Tools and research
 
-- [load-testing](load-testing/README.md): k6 scenarios, monitoring and [performance diagnostics](load-testing/PERFORMANCE.md).
+- [load-testing](load-testing/README.md): disposable workshops, k6 scenarios and profiling.
 - [x-analyzer](x-analyzer/README.md): X reply and quote analysis for import data (`make dev-x-analyzer`).
 - [llm](llm/README.md): prompt experiments and sample inputs.
 - [experiments](../experiments/README.md): research outside runtime services.
