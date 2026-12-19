@@ -282,6 +282,9 @@
   }
 
   const settings = $derived(variant === "settings");
+  const settingsConfirmation = $derived(
+    settings && active?.headingRole === "confirmation",
+  );
   const auth = $derived(variant === "auth");
   const help = $derived(variant === "help");
   const preview = $derived(variant === "preview");
@@ -485,9 +488,11 @@
             !frame && [
               "md:max-w-[calc(100vw-32px)]",
               !reader && "md:max-h-[calc(var(--dialog-height)-32px)]",
-              settings || wide ? "md:w-5xl" : "md:w-[594px]",
+              (settings || wide) && !settingsConfirmation
+                ? "md:w-5xl"
+                : "md:w-[594px]",
               auth || reader ? "bg-sky-white" : "bg-sky-lightest",
-              settings
+              settings && !settingsConfirmation
                 ? "md:h-[800px] md:rounded-xl md:px-8 md:pt-8 md:pb-4"
                 : auth
                   ? "md:rounded-xl md:p-8"
@@ -655,6 +660,8 @@
                   invisible absolute inset-0 h-(--editor-height) max-h-full
                   w-(--editor-width) max-w-full
                 `,
+              // Keep the measured editor outside the smaller confirmation's scroll area.
+              settingsConfirmation && "md:fixed",
               // If header and actions alone fill the visible viewport, let the
               // dialog scroll too rather than collapsing its body to zero.
               "min-w-0",
@@ -719,7 +726,7 @@
                 motion-safe:animate-[fade-in_120ms_ease-out]
               `,
               active !== view && "invisible absolute inset-0",
-              settings && "flex-1",
+              settings && !settingsConfirmation && "flex-1",
               fullScreen && "max-md:flex-1",
               sheet && "max-md:overscroll-y-auto",
             ]}

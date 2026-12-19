@@ -973,9 +973,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "Deletion and restricted case records",
-                            ],
+                            children: ["Deletion and restricted case records"],
                           },
                         ],
                       },
@@ -1110,9 +1108,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "p",
-            children: [
-              "Cleanup delays do not extend legal deadlines.",
-            ],
+            children: ["Cleanup delays do not extend legal deadlines."],
           },
           {
             tag: "p",
@@ -1272,7 +1268,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Project deletion covers its conversations, documents and exclusively owned results/inputs. Organization deletion requires solely owned projects to be transferred or separately deleted; co-owned projects survive with other owners. Deletion is not reversible archiving.",
+              "Before deleting a project, delete its published activities. Deleting the project also removes its drafts and documents. You can’t undo either action. You can only delete an organization when it owns no projects.",
             ],
           },
           {
@@ -2693,7 +2689,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Eine Projektlöschung umfasst die zugehörigen Diskussionen, Dokumente sowie die ausschließlich diesem Projekt gehörenden Ergebnisse und Eingaben. Vor der Löschung einer Organisation müssen ihre allein gehaltenen Projekte übertragen oder gesondert gelöscht werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern. Eine Löschung ist kein umkehrbares Archivieren.",
+              "Bevor Sie ein Projekt löschen, müssen Sie seine veröffentlichten Aktivitäten löschen. Mit dem Projekt werden auch seine Entwürfe und Dokumente entfernt. Beides lässt sich nicht rückgängig machen. Sie können eine Organisation erst löschen, wenn ihr keine Projekte mehr gehören.",
             ],
           },
           {
@@ -4086,7 +4082,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "परियोजना हटाने में उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले परिणाम व इनपुट शामिल हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली परियोजनाएँ हस्तांतरित या अलग से हटानी होती हैं; साझा परियोजनाएँ अन्य स्वामियों के साथ बनी रहती हैं। विलोपन वापस लिया जा सकने वाला संग्रहण नहीं है।",
+              "परियोजना हटाने से पहले उसकी प्रकाशित गतिविधियाँ हटाएँ। परियोजना हटाने पर उसके ड्राफ़्ट और दस्तावेज़ भी हट जाते हैं। इनमें से कोई भी कार्रवाई वापस नहीं ली जा सकती। आप किसी संगठन को तभी हटा सकते हैं जब उसके स्वामित्व में कोई परियोजना न हो।",
             ],
           },
           {
@@ -5169,9 +5165,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "سجلات الحذف والقضايا المقيّدة",
-                            ],
+                            children: ["سجلات الحذف والقضايا المقيّدة"],
                           },
                         ],
                       },
@@ -5460,7 +5454,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "يشمل حذف المشروع محادثاته ومستنداته والنتائج والمدخلات التي يملكها حصريًا. ويتطلب حذف المنظمة نقل مشاريعها المملوكة لها وحدها أو حذفها بصورة منفصلة؛ وتبقى المشاريع المشتركة مع مالكيها الآخرين. والحذف ليس أرشفة قابلة للعكس.",
+              "قبل حذف مشروع، احذف أنشطته المنشورة. عند حذف المشروع، تُحذف أيضًا مسوداته ومستنداته. لا يمكنك التراجع عن أيّ من الإجراءين. لا يمكنك حذف منظمة ما دامت تملك أي مشروع.",
             ],
           },
           {
@@ -6884,7 +6878,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La eliminación de un proyecto abarca sus conversaciones, documentos y resultados y datos de entrada de propiedad exclusiva. Eliminar una organización exige transferir o eliminar por separado sus proyectos de propiedad exclusiva; los proyectos compartidos subsisten con sus otros propietarios. La eliminación no es un archivado reversible.",
+              "Antes de eliminar un proyecto, elimina sus actividades publicadas. Al eliminar el proyecto, también se eliminan sus borradores y documentos. No puedes deshacer ninguna de estas acciones. Solo puedes eliminar una organización cuando ya no sea propietaria de ningún proyecto.",
             ],
           },
           {
@@ -8271,7 +8265,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "حذف پروژه شامل گفت‌وگوها، اسناد و نتایج/ورودی‌های تحت مالکیت انحصاری آن است. حذف سازمان مستلزم انتقال یا حذف جداگانهٔ پروژه‌های تحت مالکیت انحصاری آن است؛ پروژه‌های مشترک با مالکان دیگر باقی می‌مانند. حذف، بایگانیِ برگشت‌پذیر نیست.",
+              "پیش از حذف پروژه، فعالیت‌های منتشرشدهٔ آن را حذف کنید. با حذف پروژه، پیش‌نویس‌ها و اسناد آن هم حذف می‌شوند. هیچ‌یک از این دو کار بازگشت‌پذیر نیست. فقط زمانی می‌توانید سازمانی را حذف کنید که دیگر مالک هیچ پروژه‌ای نباشد.",
             ],
           },
           {
@@ -9708,7 +9702,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La suppression d’un projet couvre ses conversations, ses documents et les résultats ou données d’entrée dont il est l’unique propriétaire. La suppression d’une organisation exige que ses projets détenus exclusivement soient transférés ou supprimés séparément ; les projets détenus en commun subsistent avec les autres propriétaires. La suppression n’est pas un archivage réversible.",
+              "Avant de supprimer un projet, supprimez ses activités publiées. Supprimer le projet efface aussi ses brouillons et ses documents. Ces deux actions sont irréversibles. Vous ne pouvez supprimer une organisation que lorsqu’elle ne possède plus aucun projet.",
             ],
           },
           {
@@ -11087,7 +11081,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "מחיקת מיזם כוללת את שיחותיו, מסמכיו והתוצאות והקלט שבבעלותו הבלעדית. מחיקת ארגון מחייבת העברה או מחיקה נפרדת של מיזמים בבעלותו הבלעדית; מיזמים בבעלות משותפת נשארים עם הבעלים האחרים. מחיקה אינה העברה הפיכה לארכיון.",
+              "לפני מחיקת פרויקט יש למחוק את הפעילויות שפורסמו בו. מחיקת הפרויקט מסירה גם את הטיוטות והמסמכים שלו. אי אפשר לבטל אף אחת משתי הפעולות. אפשר למחוק ארגון רק כשאין עוד פרויקטים בבעלותו.",
             ],
           },
           {
@@ -12177,9 +12171,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "削除およびアクセス制限付きの事案記録",
-                            ],
+                            children: ["削除およびアクセス制限付きの事案記録"],
                           },
                         ],
                       },
@@ -12472,7 +12464,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "プロジェクトの削除は、その中の対話、文書、それが単独で所有する結果・入力を対象とします。組織の削除には、単独所有のプロジェクトの移転または別途の削除が必要です。共同所有のプロジェクトは他の所有者の下で存続します。削除は元に戻せるアーカイブではありません。",
+              "プロジェクトを削除する前に、公開済みのアクティビティを削除してください。プロジェクトを削除すると、その下書きや資料も削除されます。どちらの操作も取り消せません。組織を削除できるのは、所有するプロジェクトがなくなってからです。",
             ],
           },
           {
@@ -13883,7 +13875,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Долбоорду өчүрүү анын талкууларын, документтерин жана өзүнө гана таандык жыйынтыктарын/киргизүүлөрүн камтыйт. Уюмду өчүрүү үчүн жалгыз өзүнө таандык долбоорлор өткөрүлүшү же өзүнчө өчүрүлүшү керек; биргелешкен долбоорлор башка ээлеринде калат. Өчүрүү кайтарылуучу архивдөө эмес.",
+              "Долбоорду өчүрүүдөн мурун андагы жарыяланган иш-чараларды өчүрүңүз. Долбоорду өчүргөндө анын караламалары менен документтери да өчүрүлөт. Бул эки аракеттин бирин да артка кайтаруу мүмкүн эмес. Уюмга таандык бир да долбоор калбаганда гана аны өчүрө аласыз.",
             ],
           },
           {
@@ -15289,7 +15281,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Удаление проекта охватывает его обсуждения, документы и принадлежащие исключительно ему результаты и входные данные. Для удаления организации проекты, принадлежащие только ей, нужно передать или отдельно удалить; совместные проекты сохраняются у других владельцев. Удаление не является обратимым архивированием.",
+              "Перед удалением проекта удалите все опубликованные в нём активности. При удалении проекта его черновики и документы тоже удаляются. Оба действия необратимы. Организацию можно удалить, только когда ей больше не принадлежит ни один проект.",
             ],
           },
           {
@@ -16635,7 +16627,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "删除项目涵盖其对话、文档和独占拥有的结果/输入。删除组织要求先转移或单独删除其独自拥有的项目；共同拥有的项目继续由其他所有者持有。删除并非可撤销的归档。",
+              "删除项目前，请先删除已发布的活动。删除项目也会删除其中的草稿和文档。这两项操作都无法撤销。只有当组织不再拥有任何项目时，才能删除该组织。",
             ],
           },
           {
@@ -17984,7 +17976,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "專案刪除涵蓋其中的對話、文件及專屬結果／輸入。組織刪除要求先移轉或另行刪除其單獨擁有的專案；共同擁有的專案由其他擁有者繼續保有。刪除並非可還原的封存。",
+              "刪除專案前，請先刪除已發布的活動。刪除專案也會刪除其中的草稿和文件。這兩項操作都無法復原。只有當組織不再擁有任何專案時，才能刪除該組織。",
             ],
           },
           {

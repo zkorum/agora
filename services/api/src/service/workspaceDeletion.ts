@@ -63,10 +63,7 @@ function authorizedProject({
         .from(projectTable)
         .where(
             and(
-                eq(
-                    projectTable.slugId,
-                    target.projectSlugId,
-                ),
+                eq(projectTable.slugId, target.projectSlugId),
                 exists(
                     eligibleOwners({
                         db,
@@ -253,13 +250,12 @@ async function prepare({
             ),
         )
         .limit(1);
+    if (activeConversations.length) return { review: { kind: "blocked" } };
     const activeDrafts = await tx
-        .select({ id: draft.id })
+        .select({ draftId: draft.id, expectedRevision: draft.revision })
         .from(draft)
         .where(and(eq(draft.projectId, row.id), activeDraft))
-        .limit(1);
-    if (activeConversations.length || activeDrafts.length)
-        return { review: { kind: "blocked" } };
+        .orderBy(asc(draft.id));
     const owners = await tx
         .select({
             id: organizationTable.slugId,
@@ -289,10 +285,18 @@ async function prepare({
             kind: "project",
             title,
             owners: owners.map(({ name }) => name),
-            reviewToken: token(project.projectContentId, title, owners),
+            reviewToken: token(
+                project.projectContentId,
+                title,
+                owners,
+                activeDrafts,
+            ),
         },
-        apply: async () => {
-            // Retire only the locked, reviewed parent. Child history stays intact.
+        apply: async (discard) => {
+            // Discard needs the project's active ownership and also retires generation jobs.
+            for (const request of activeDrafts) {
+                await discard({ database: tx, userId, request });
+            }
             const now = new Date();
             await tx
                 .update(projectTable)

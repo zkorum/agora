@@ -222,6 +222,62 @@ test("long project descriptions can be read and followed without opening the edi
   ).toBeFocused();
 });
 
+test("project deletion warns before confirming and Escape cancels without deleting", async ({
+  page,
+}) => {
+  await setupProject(page);
+  await page.route("**/project/management/deletion/read", (route) =>
+    route.fulfill({
+      json: {
+        kind: "project",
+        title: projectTitle,
+        owners: [],
+        reviewToken: initialToken,
+      },
+    }),
+  );
+  let confirmations = 0;
+  await page.route("**/project/management/deletion/confirm", (route) => {
+    confirmations++;
+    return route.fulfill({ json: { kind: "removed" } });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const settings = page.getByRole("dialog", {
+    name: messages.project_detail_settings,
+  });
+  const remove = settings.getByRole("button", {
+    name: messages.project_delete_action,
+    exact: true,
+  });
+  await remove.click();
+  const dialog = page.getByRole("dialog", {
+    name: m.conversation_delete_title({ title: projectTitle }),
+  });
+  await expect(
+    dialog.getByRole("button", {
+      name: messages.project_create_cancel,
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  expect(confirmations).toBe(0);
+  await remove.click();
+  await expect(
+    dialog.getByText(messages.project_delete_description),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.workspace_delete_irreversible),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: messages.project_delete_action })
+    .click();
+  await expect(page).toHaveURL("/manage");
+  await expect(dialog).toHaveCount(0);
+  expect(confirmations).toBe(1);
+});
+
 test("mobile settings Back preserves drafts across survey privacy and Close exits the flow", async ({
   page,
 }) => {

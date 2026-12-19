@@ -68,6 +68,7 @@
     type GatheringVisibilityEdit,
     getGatheringDraftEdits,
   } from "$state/agora/gathering-draft-edits.svelte.js";
+  import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import GatheringResponseFormatSummary from "$ui/agora/gathering-response-format-summary.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -1273,23 +1274,34 @@
   closeLabel={m.workspace_dialog_close()}
   footer={discardFooter}
 >
-  <strong dir="auto">{discardTarget?.change.conversationTitle}</strong>
+  <DeletionConfirmationBody
+    targetTitle={discardTarget?.change.conversationTitle}
+    description={m.conversation_delete_draft()}
+  />
   {#if discardStatus === "failed" || discardStatus === "unknown"}
-    <p role="status">{m.authoring_action_failed()}</p>
+    <p class="mt-3" role="status">{m.authoring_action_failed()}</p>
   {/if}
 </EditorDialog>
 
 {#snippet discardFooter(close: () => void)}
-  <Button variant="neutral" disabled={discardBusy} onclick={close}
-    >{m.project_create_cancel()}</Button
+  <Button
+    variant="neutral"
+    size="control"
+    disabled={discardBusy}
+    onclick={close}
   >
+    {m.project_create_cancel()}
+  </Button>
   {#if discardStatus !== "failed"}
+    {@const checkOnly =
+      discardStatus === "unknown" || discardStatus === "checking"}
     <Button
-      variant="solid"
+      variant={checkOnly ? "neutral" : "danger"}
+      size="control"
       loading={discardBusy}
-      onclick={() => void discard(discardStatus === "unknown")}
+      onclick={() => void discard(checkOnly)}
     >
-      {discardStatus === "unknown" || discardStatus === "checking"
+      {checkOnly
         ? m.project_create_check_again()
         : m.participant_statement_draft_discard()}
     </Button>
