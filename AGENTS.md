@@ -19,7 +19,27 @@ Agora Citizen Network is a platform for collective deliberation and decision-mak
 SvelteKit uses the generated Fetch SDK; legacy Vue uses the generated Axios client.
 The [service directory](services/README.md) lists all workers, shared packages and development commands.
 
-Read the relevant service README for setup and implementation details. For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
+For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
+
+## Documentation
+
+- Before adding README content, identify what a developer could not do or
+  understand without it. Keep coding expectations in `AGENTS.md` and review
+  checks in the relevant skill. Explain framework practices only when a
+  project-specific constraint or convention makes them necessary.
+- Keep READMEs short and technical. State the purpose, then give the prerequisites
+  and commands to run, test, build and deploy as applicable. Specify where to run
+  them. Skip product walkthroughs, directory listings and implementation history.
+- Document each procedure once in the owning service or shared guide. Link to
+  it elsewhere. Add a page only for a distinct, recurring need. Use
+  [doc/](doc/README.md) for published user guides. Keep internal plans separate;
+  a fresh checkout must suffice to find build and deployment instructions.
+- Keep defaults and validation in code. Use tracked environment examples for
+  safe sample values. Explain only non-obvious setup constraints in prose, such
+  as settings that must agree across services. Keep warnings about costs,
+  irreversible actions and recovery next to the relevant steps.
+- Before finishing, [check documentation and configuration](.agents/skills/review-changes/SKILL.md#documentation-and-configuration).
+  Update affected instructions alongside the change. Leave accurate docs alone.
 
 ## Domain language and glossary
 
@@ -44,15 +64,16 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   user ID is `userId`, not a conversation-participant ID. Qualify local participant
   identifiers at mixed-scope boundaries; product roles such as participant or
   facilitator do not change the underlying global identity.
-- Naming refactors need source evidence and an explicit scope. Do not treat every
-  historical spelling as a defect or replace accurate mathematical/upstream
-  terminology. Keep temporary cleanup priorities in the local refactor inventory,
-  not in glossary definitions.
-- When already working on historical code, small, directly related naming
-  improvements toward the canonical terms are allowed when they improve clarity
-  and affected callers/tests can be updated safely. Do not make unrelated
-  historical cleanup a prerequisite for normal work. Aggressive, broad or
-  repository-wide renaming requires an explicit request.
+- Base renames on source evidence and the scope of the affected flow. Do not
+  treat every historical spelling as a defect or replace accurate mathematical
+  or upstream terminology. Keep temporary cleanup priorities in the local
+  refactor inventory, not in glossary definitions.
+- Whenever you work on a feature, fix or review, you may aggressively rename
+  related internal identifiers to use the glossary's canonical terms. Follow
+  the concept beyond the original diff and update definitions, callers and
+  tests together, even across services. This needs no separate refactoring
+  request or approval. Respect explicit scope limits and leave unrelated
+  cleanup for a separate task.
 - Update the glossary when an agreed decision changes a term's meaning or
   distinguishes it from another concept. Keep definitions short. Put detailed
   behavior, eligibility and retention rules, and edge cases in the owning
@@ -60,16 +81,30 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   proposed renames and implementation sequencing out of it. No
   terminology-specific lint rule is required.
 - A glossary update does not authorize bulk renaming of existing code, database
-  structures, API contracts, generated code or published URLs. Apply changes only
-  in deliberately scoped refactors; do not introduce parallel domain models
-  merely to match UI wording.
+  structures, API contracts, generated code or published URLs. Do not introduce
+  parallel domain models merely to match UI wording.
+
+## Privacy and compliance
+
+- Before the final response, check whether the work changed personal data flows,
+  providers, retention, safeguards or user rights. Skip routine reminders.
+- If relevant, check the [Privacy Policy](services/agora/src/pages/legal/privacy/index.i18n.ts),
+  Terms and in-product notices. Independently check the relevant records in
+  ZKorum's private compliance repository, even if public wording stays valid:
+  processing register, retention, providers and transfers, assessments or procedures.
+- Update affected documents within scope and authorized access. Otherwise
+  name the records that need review, including any notification or consent issues.
+  Ask only when a decision is needed. Keep internal records and legal advice private.
+- Verify deletion deadlines and exceptions against the API and workers. After
+  policy edits, align translations and run `pnpm test src/pages/legal/participationRetention.test.ts`
+  in `services/agora`.
 
 ## Development
 
 Use the root `make dev-*` targets: `dev-app` for SvelteKit, `dev-legacy` for Quasar and `dev-api` for Fastify. `make dev` defaults to SvelteKit. Use `FRONTEND=vue` for legacy development and [simulators](services/README.md#local-simulators). See [worker commands](services/README.md#background-workers).
 
-Use the Node.js version in [`.nvmrc`](.nvmrc). Follow each service README for
-prerequisites and environment setup. In Quasar, use the [typed environment
+Read the relevant service README before making changes. Follow its setup
+instructions and use the Node.js version in [`.nvmrc`](.nvmrc). In Quasar, use the [typed environment
 configuration](services/agora/README.md#environment-variables).
 
 ### Development logs
@@ -84,12 +119,31 @@ Run these from the applicable service directory. See the README or package scrip
 | Service | Commands |
 | --- | --- |
 | `agora` | `pnpm lint:fix`, `pnpm test` (see test lifecycle below) |
-| `app` | `pnpm lint:fix`, `pnpm check`, `pnpm test:unit`, `pnpm test:e2e` |
+| `app` | `pnpm lint:fix`, `pnpm check`, `pnpm test:unit`, `pnpm test:e2e`, `pnpm test:api-recovery` |
 | `api` | `pnpm lint`, `pnpm test` |
 | `conversation-email-update-worker` | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test` |
 | `math-updater`, `scoring-worker` | `make test`, `make lint`, `make typecheck` |
 
 When explicitly asked for `lint:fix`, run only that service's `lint:fix` unless the user requests broader verification.
+
+For changes to app reads, loading, permissions or module boundaries, or API
+controllers and service dependencies, run `pnpm check:architecture` in the
+affected service. For database reads in the API, workers or shared code, run
+`make check-database-loops` from the root. [make check-architecture](services/README.md#architecture-checks)
+runs all three checks. Errors fail the check. **Warnings are prompts for
+judgment and can be false positives.** Narrow or suppress confirmed false
+positives in the checker when the safe case can be identified reliably.
+Follow the [review guidance](.agents/skills/review-changes/SKILL.md#architecture-warnings)
+on affected paths. Verify suspected delays, duplicate reads and authorization
+issues with a focused probe or test. Never change correct behavior just to
+clear a warning.
+
+### Loading, navigation and recovery
+
+Before finishing changes to navigation, asynchronous UI, caching, sessions
+or user-visible API or worker behavior, [review the affected journey](.agents/skills/review-changes/SKILL.md#loading-navigation-and-recovery).
+Include backend-only changes. Verify the relevant slow, interrupted and
+failed paths with targeted checks and report material gaps.
 
 ### Test lifecycle
 
@@ -113,7 +167,7 @@ verify relevant changes to the Vue app.
 
 - Follow [Conventional Commits](https://www.conventionalcommits.org/). Aim for under 50 characters in the subject, with a hard limit of 72. Use a lowercase imperative description and omit the final period.
 - Explain the changes, motivation, important implementation details, and relevant issue or PR references in the body. Always include `Deploy: <service1>, <service2>, ...` or `Deploy: none` as applicable. Keep references to AI assistants and tools out of commit messages.
-- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, and debug code. Remove redundant or stale comments and unnecessary commented-out code. Use comments to explain why a choice was made. Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
+- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, and debug code. Remove redundant or stale comments and unnecessary commented-out code. Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
 
 ## Database and generated code
 
@@ -138,7 +192,7 @@ hash-pinned migrations. Run `make check-soft-deletes` to verify compliance.
 
 ### Database queries and routing
 
-The database supports direct connection strings and AWS Secrets Manager. See the service README for its connection and Valkey settings.
+The database supports direct connection strings and AWS Secrets Manager. Check the service's configuration schema for database and Valkey settings.
 
 - Use schema-backed Drizzle queries for application-table reads and writes. Use Drizzle helpers for schema predicates too, including partial-index predicates and check constraints. When no helper exists for a PostgreSQL expression such as `clock_timestamp()` or a filtered aggregate, keep the `sql` fragment small, use it inside a typed Drizzle query over a real schema table, map the result to its runtime type, and explain why it is needed. Do not fabricate a `VALUES` or `SELECT 1` source. Model missing rows explicitly without inventing a fallback value such as an application clock for a missing policy row.
 - Choose routing at service boundaries with the central accessors in `services/shared-backend/src/db.ts`. Drizzle v1's default handle uses the primary. Opt in to `getReplicaDatabase(db)` for ordinary display reads and accept `ReplicaDatabase` in query-only helpers that preserve the caller's reader. The accessor preserves an explicit primary or transaction. Do not recreate automatic SELECT routing.
@@ -188,6 +242,43 @@ recoverable if a queue message is lost. Do not use pg-boss.
 
 Explain any intentional exception to this guidance.
 
+### Decision ownership
+
+- Prefer the backend for eligibility, required steps and other rules that
+  must agree across clients. Return the decision with an existing read or
+  write when practical. Always enforce permissions and prerequisites on the
+  backend when the action runs, even if a previous response allowed it.
+- Keep presentation, navigation, draft editing and immediate feedback in the
+  frontend. For example, the [participation service](services/api/src/service/participationGate.ts)
+  decides whether onboarding is required and returns `nextStep` when it is.
+  The client chooses how to present that step and what Back should reopen.
+- Show public and authorized private content from cache immediately. Follow
+  the [app's session checks](services/app/README.md#sessions-and-recovery)
+  when restoring private pages. Refresh stale data in the background and load
+  missing sections independently where possible. Block only the action or
+  section that needs a fresh decision.
+
+### Inline comments and design
+
+Before adding a comment to explain how a block works, step back. Does the
+code mix responsibilities, hide a rule, or make the reader track too much
+state? Refactor at the level where the complexity originates. That may mean
+naming a decision, simplifying branches, moving responsibilities between
+modules, or redesigning a contract across its callers. Avoid narrating the
+steps or adding abstractions just to eliminate a comment.
+
+If the comment says a case is impossible or a caller must check something,
+ask whether the design can make invalid states unrepresentable. **Parse, don't
+validate:** at the boundary where a fact becomes known, return a value whose
+type preserves it and require that type downstream. For example, a successful
+result should carry its required data instead of pairing a boolean with an
+optional field. Recheck facts that can change, such as current permissions.
+
+Keep concise explanations of what the code alone cannot convey, such as why
+an operation must happen first, an external constraint, or the reasoning
+behind a non-obvious algorithm. Preserve useful API documentation and required
+tooling directives.
+
 ### TypeScript
 
 - Prefer types and constraints that make invalid states unrepresentable. Enforce expressible data invariants in the database, use API/schema validation for constraints awkward in SQL, and use TypeScript for in-process guarantees. Prefer discriminated unions and readonly data where practical. Reserve runtime guards for external boundaries, untyped or legacy integrations, and exceptional failures.
@@ -208,7 +299,7 @@ When changing the support floor or tooling, update the shared browser targets, J
 Prefer `log.info()`, `log.warn()`, or `log.error()` for production-relevant events.
 
 Reserve Python `log.debug()` for development or high-frequency diagnostics.
-Keep [performance tracing](services/load-testing/PERFORMANCE.md) and database
+Keep [performance tracing](services/load-testing/README.md#profiling) and database
 diagnostics opt-in. Log only parameter counts for SQL queries, never values.
 
 **Required pattern for new TypeScript backend logs:**
@@ -239,9 +330,24 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Use Svelte 5 runes and keep routes thin with the Routes → Components → UI hierarchy. Use `$ui`, `$components`, `$logic`, and `$state` aliases. Use explicit module extensions with native `#lib/*` package imports. Avoid barrel re-exports and keep imports within the app or its approved shared code. Never keep user data in module-level `$state()`.
 - Use generated Fetch SDK operations and response validators directly. Fix contract mismatches at the source; add a wrapper only when it owns behavior such as caching or recovery.
 - Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
-- Treat read-only POSTs as queries. Retry transient reads once, then offer Retry in the affected section. Preserve same-account content and drafts. Never automatically replay a submission; if its response is lost, check the outcome with a read.
-- [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): use [confirmWrite](services/app/src/lib/api/write-recovery.ts) with a reference known before sending. For immutable content, generate `newSourceVersion` and confirm that exact UUID through an authorized primary read.
-- Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
+- Aim for native-app responsiveness. Give immediate feedback on clicks, taps and keyboard actions. Prefer `<a href>` for internal navigation to use [SvelteKit’s built-in preloading](services/app/src/app.html). Show authorized cached data while refreshing in the background.
+- Follow the [loading and feedback conventions](services/app/src/lib/ui/README.md#loading-and-notifications) and [Back and Forward rules](services/app/src/routes/README.md#back-and-forward). Preserve authorized content and drafts during refresh.
+- Before adding a browser read, search `src/lib/api/` and callers for the SDK operation and reuse its TanStack Query options and key. Treat read-only POSTs as queries. Share options across observers, prefetch and invalidation; keep query state out of `$ui` and `$logic`.
+- Follow [feedHeadQueryOptions](services/app/src/lib/api/feed-head-query.ts): forward `signal` and spread [safeReadRetry](services/app/src/lib/api/safe-read-retry.ts) for at most one transient retry, then offer Retry in the affected section. Use `retry: false` when an underlying read handles retries.
+- [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): never automatically replay a submission. Keep a reference known before sending and check the exact outcome with an authorized primary read. For immutable content, generate `newSourceVersion` and confirm that UUID.
+- Check [shared controls](services/app/src/lib/ui/shared/) and their stories before adding a widget. Compose or extend the existing `$ui/` wrapper. Keep Bits UI imports inside wrappers and let the primitive handle keyboard interaction, focus and dismissal.
+- Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities.
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.
 - Test API recovery at the HTTP boundary so the real client handles delays, disconnects, and lost responses after writes.
+
+#### Localization
+
+- Follow the [localization guide](services/app/LOCALIZATION.md) for terminology,
+  tone, forms of address, typography and native-speaker decisions.
+- When a task changes user-facing copy or how it is used, run one final review
+  with an independent subagent per affected locale, in parallel where possible.
+  Include all locales for new source copy or changes in meaning. Review only
+  the affected messages in context, including unchanged translations.
+- Resolve confirmed issues, run the relevant localization checks and flag
+  uncertain editorial decisions. Avoid unrelated stylistic rewrites.

@@ -47,6 +47,7 @@ import type {
     reviewTarget,
 } from "@/shared/types/abuse-report.js";
 import { gatheringResponseEligibility } from "../gatheringEligibility.js";
+import { anyIdIn, moderationWriteBatches } from "../moderationBatches.js";
 import { hasConversationCapabilityBySlug } from "../organizationAuthorization.js";
 import type { Viewer } from "./submission.js";
 
@@ -157,7 +158,7 @@ export async function recordLocalAction({
 }: {
     tx: Tx;
     table: Contribution;
-    id: number;
+    id: number | number[];
     userId: string;
     action: "move" | "hide" | "restore";
 }) {
@@ -165,20 +166,21 @@ export async function recordLocalAction({
     const related = tx
         .select({ id: report.id })
         .from(report)
-        .where(eq(foreignKey(table), id));
+        .where(eq(foreignKey(table), Array.isArray(id) ? anyIdIn(id) : id));
     const rows = await tx
         .select({ reportId: review.reportId })
         .from(review)
         .where(inArray(review.reportId, related));
     if (!rows.length) return;
-    await tx.insert(history).values(
-        rows.map(({ reportId }) => ({
-            reportId,
-            decisionSlugId,
-            userId,
-            action,
-        })),
-    );
+    for (const batch of moderationWriteBatches(rows))
+        await tx.insert(history).values(
+            batch.map(({ reportId }) => ({
+                reportId,
+                decisionSlugId,
+                userId,
+                action,
+            })),
+        );
     if (action !== "restore")
         await tx
             .update(review)
@@ -229,7 +231,12 @@ interface Scope {
     table: Contribution;
     slugs: string[];
 }
-async function contributions({ tx, conversationId, table, slugs }: Scope) {
+export async function contributions({
+    tx,
+    conversationId,
+    table,
+    slugs,
+}: Scope) {
     const match = and(
         eq(table.conversationId, conversationId),
         inArray(table.slugId, slugs),
@@ -278,6 +285,7 @@ async function contributions({ tx, conversationId, table, slugs }: Scope) {
             .select({
                 ...selection,
                 sourceVersion: version.publicId,
+                moderation: response.moderation,
                 restricted: sql<boolean>`${response.moderation} is not null and (${latest}) is not false`,
             })
             .from(response)

@@ -239,7 +239,6 @@
           responseSlugId: row.id,
           sourceVersion: row.source.sourceVersion,
         }}
-        username={row.source.isSeed ? undefined : row.source.authorUsername}
         displayedText={fields.map((field) => field.value).join("\n")}
       />
     {/if}

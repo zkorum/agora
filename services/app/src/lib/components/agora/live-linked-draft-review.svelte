@@ -130,6 +130,15 @@
     return result.isSuccess ? result.data : undefined;
   }
 
+  async function confirmSelection(selection: PublishedSelection) {
+    const saved = await update({
+      action: "selection",
+      change: { kind: "selection", selection },
+    });
+    if (saved) closePicker();
+    return saved;
+  }
+
   async function check() {
     const confirmed = await refresh();
     if (!mounted || !confirmed) return false;
@@ -306,12 +315,16 @@
   }
 </script>
 
-{#if !confirming && !waitingForSource && showReadRetry(query)}
+{#snippet reviewRetry()}
   <ReadRetry
     message={m.authoring_action_failed()}
     loading={query.isFetching}
     retry={refresh}
   />
+{/snippet}
+
+{#if !(picking && source) && !confirming && !waitingForSource && showReadRetry(query)}
+  {@render reviewRetry()}
 {/if}
 {#if review && review.kind !== "none" && (targetType !== "gathering" || review.kind !== "selected")}
   <section
@@ -511,7 +524,7 @@
   />
 {/if}
 
-{#if picking && source && targetType !== "gathering" && !failed}
+{#if picking && source && targetType !== "gathering"}
   <LiveLinkedContributionPicker
     {projectSlugId}
     {targetType}
@@ -526,16 +539,12 @@
     requireChange={review?.kind === "selected" &&
       review.mappingGeneration?.status === "failed"}
     pending={busy || !!confirming}
-    onconfirm={async (selection: PublishedSelection) => {
-      const saved = await update({
-        action: "selection",
-        change: { kind: "selection", selection },
-      });
-      if (saved) closePicker();
-      return saved;
-    }}
+    onconfirm={failed ? undefined : confirmSelection}
     oncancel={closePicker}
   >
+    {#if failed}
+      {@render reviewRetry()}
+    {/if}
     {#if notice === "limited"}
       <p class="w-full" role="alert"
         >{m.linked_mapping_generation_rate_limit()}</p

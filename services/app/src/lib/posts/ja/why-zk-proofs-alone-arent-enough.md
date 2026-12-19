@@ -8,7 +8,7 @@ thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5
 image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
 ---
 
-[ゼロ知識証明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)は、プライバシーへの完全な答えとして語られることがあります。市民技術の文脈では、その約束はとくに魅力的です。人は、身分証明書の中身をすべて明かすことなく、参加資格があること、一意の人物であること、一定年齢以上であること、あるいは特定の地域の住民であることを証明できます。
+[ゼロ知識証明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)は、プライバシーへの完全な答えとして語られることがあります。市民技術の文脈では、その約束はとくに魅力的です。人は、個人情報を一切開示することなく、参加資格があること、一意の人物であること、一定年齢以上であること、あるいは特定の地域の住民であることを証明できます。
 
 この約束は本物です。ただし、聞こえ方よりも範囲は狭いです。
 
@@ -90,7 +90,7 @@ image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_
 
 ### 永続識別子
 
-同じ永続識別子が証明の周囲に現れるなら、ゼロ知識証明でもリンクされる可能性があります。ウォレットアドレス、DID、資格情報主体ID、デバイスID、安定したアカウントIDはいずれも相関の取っ手になります。
+同じ永続識別子が証明の周囲に現れるなら、ゼロ知識証明でもリンクされる可能性があります。ウォレットアドレス、DID、資格情報主体ID、デバイスID、安定したアカウントIDはいずれも情報を結び付ける手がかりになります。
 
 仮名性が必要なシステムでは、普遍的識別子ではなく、文脈ごとまたは相手ごとの識別子を使うべきです。ユーザーが関係のない市民空間の間で同じ痕跡を持ち歩くべきではありません。
 

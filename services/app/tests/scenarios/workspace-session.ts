@@ -1,6 +1,10 @@
 import { expect, type Page, type Request } from "@playwright/test";
 
-import type { PostApiV1AuthSessionResponse } from "#lib/api/generated/types.gen.js";
+import type {
+  PostApiV1AuthSessionResponse,
+  PostApiV1NotificationInboxResponse,
+  PostApiV1UserProfileGetResponse,
+} from "#lib/api/generated/types.gen.js";
 
 import type messages from "../../messages/en.json";
 import { provisionExistingDevice } from "./existing-device.js";
@@ -25,6 +29,30 @@ export async function mockSession({
 export async function provisionSignedInDevice(page: Page) {
   await provisionExistingDevice(page);
   await mockSession({ page, session: signedInSession });
+}
+
+// Make background reads succeed so their retries don't inflate request counts.
+export async function mockQuietWorkspace(page: Page) {
+  await page.route("**/api/v1/user/profile/get", (route) =>
+    route.fulfill({
+      json: {
+        activePostCount: 0,
+        createdAt: "2026-10-01T00:00:00Z",
+        username: "town_reader",
+        isSiteModerator: false,
+        isSiteOrgAdmin: false,
+        organizationList: [],
+      } satisfies PostApiV1UserProfileGetResponse,
+    }),
+  );
+  await page.route("**/api/v1/notification/inbox", (route) =>
+    route.fulfill({
+      json: {
+        notificationList: [],
+        stickyNotificationList: [],
+      } satisfies PostApiV1NotificationInboxResponse,
+    }),
+  );
 }
 
 export function expectBearerToken(request: Request) {

@@ -7,17 +7,19 @@
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
   import type { ModerationFeed } from "./moderation-feed.svelte.js";
+  import type { ModerationMethod } from "./participant-moderation.js";
+  import ParticipantModeration from "./participant-moderation.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SubmissionFilters from "./submission-filters.svelte";
   let {
     feed,
     conversationSlugId,
-    gatheringMode = false,
+    method,
     isQv = false,
   }: {
     feed: ModerationFeed;
     conversationSlugId: string;
-    gatheringMode?: boolean;
+    method: ModerationMethod;
     isQv?: boolean;
   } = $props();
   const session = getProjectManagementSession();
@@ -36,8 +38,9 @@
 </script>
 
 {#key `${conversationSlugId}:${session.userId}`}
+  <ParticipantModeration {feed} {conversationSlugId} {method} />
   <SubmissionFilters
-    gathering={gatheringMode}
+    gathering={method === "gathering"}
     {isQv}
     value={feed.filter}
     counts={feed.counts}

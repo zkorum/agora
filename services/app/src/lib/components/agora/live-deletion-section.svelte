@@ -12,7 +12,10 @@
   import Button from "$ui/shared/button.svelte";
 
   import { getProjectManagementSession } from "./project-management-session.js";
-  import { getDeletionDialog } from "./workspace-deletion-context.js";
+  import {
+    deletionDialogHost,
+    getDeletionDialog,
+  } from "./workspace-deletion-context.js";
 
   let {
     userId,
@@ -20,6 +23,7 @@
     disabled = false,
   }: { userId: string; target: DeletionTarget; disabled?: boolean } = $props();
   const dialog = getDeletionDialog();
+  deletionDialogHost.register();
   const session = getProjectManagementSession();
   const blockedReasonId = $props.id();
   const review = createQuery(() =>

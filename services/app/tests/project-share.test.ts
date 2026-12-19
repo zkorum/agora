@@ -231,9 +231,14 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   await expect(
     confirmation.getByText(messages.project_workspace_rename_warning),
   ).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
   await confirmation
-    .getByRole("button", { name: messages.project_create_cancel })
+    .getByRole("button", {
+      name: messages.project_detail_settings,
+      exact: true,
+    })
     .click();
+  await expect(rename).toBeFocused();
   await expect(input).toHaveValue("new-address");
   expect(changes).toHaveLength(3);
   await rename.click();

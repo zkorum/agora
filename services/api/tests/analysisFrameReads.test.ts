@@ -11,8 +11,14 @@ import {
 } from "../src/service/comment.js";
 import { requirePublicCommunityResults } from "../src/service/communityResultsVisibility.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
-import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
-import { readLinkedMappingOpinions } from "../src/service/linkedMappingOpinions.js";
+import {
+    getDescriptionTextsByGroupId,
+    getPolisRankingInputs,
+} from "../src/service/opinionGroupAnalysis.js";
+import {
+    readLinkedMappingCatalogue,
+    readLinkedMappingOpinions,
+} from "../src/service/linkedMappingOpinions.js";
 import {
     readMappingReport,
     readMappingReportLabels,
@@ -219,6 +225,42 @@ describe("published analysis frame reads", () => {
         };
     }
 
+    it("keeps each ranking source paired with its served view and eligible group set", async () => {
+        const ready = await publishedFrame();
+        const unscored = await publishedFrame();
+        const pending = await publishedFrame();
+        const assessment = schema.opinionGroupCandidateAssessmentTable;
+        await db
+            .update(assessment)
+            .set({ selectionScore: null })
+            .where(eq(assessment.candidateId, unscored.frameKey.candidateId));
+        const view = schema.conversationViewSnapshotTable;
+        await db
+            .update(view)
+            .set({ activatedAt: null })
+            .where(eq(view.id, pending.frameKey.conversationViewSnapshotId));
+
+        const { statements, measuredDb } = measuredReads();
+        const inputs = await getPolisRankingInputs({
+            db: measuredDb,
+            conversationIds: [pending, unscored, ready].map(
+                (frame) => frame.viewValues.conversationId,
+            ),
+        });
+        expect(inputs.get(ready.viewValues.conversationId)).toEqual({
+            viewSnapshotId: ready.frameKey.conversationViewSnapshotId,
+            candidateId: ready.frameKey.candidateId,
+            checkedPreferenceRevision: 0,
+        });
+        expect(inputs.get(unscored.viewValues.conversationId)).toEqual({
+            viewSnapshotId: unscored.frameKey.conversationViewSnapshotId,
+            candidateId: undefined,
+            checkedPreferenceRevision: 0,
+        });
+        expect(inputs.has(pending.viewValues.conversationId)).toBe(false);
+        expect(statements.length).toBeLessThanOrEqual(2);
+    });
+
     it("rechecks public report access on the primary after reopening", async () => {
         const { conversationSlugId } = await publishedFrame();
         const scope = {
@@ -350,7 +392,7 @@ describe("published analysis frame reads", () => {
         });
     });
 
-    it("keeps the complete Mapping catalogue and weighted rankings beyond 3,000 statements", async () => {
+    it("preserves the report's rankings and cutoff across 3,000 statements and subsequent edits", async () => {
         const size = 3002;
         const { conversationSlugId, frameKey, viewValues } =
             await publishedFrame(size);
@@ -440,6 +482,41 @@ describe("published analysis frame reads", () => {
         expect(divisive).toEqual({
             qualifiedOpinionIds: ["seed0002"],
             lowerRankedOpinionIds: ["seed0001"],
+        });
+        const picker = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (picker.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        expect(picker.opinions).toHaveLength(size);
+        expect(picker.outcomes).toEqual(report.frame.outcomes);
+
+        const mostDivisive = opinions[2];
+        const [edit] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: mostDivisive.id,
+                conversationContentId,
+                content: "New wording",
+            })
+            .returning();
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: edit.id })
+            .where(eq(schema.opinionTable.id, mostDivisive.id));
+        const afterEdit = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (afterEdit.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        expect(
+            afterEdit.opinions.find(
+                (row) => row.opinionSlugId === mostDivisive.slug,
+            ),
+        ).toMatchObject({ content: "New wording", voteCount: null });
+        expect(afterEdit.outcomes.divisive).toEqual({
+            qualifiedOpinionIds: [],
+            lowerRankedOpinionIds: divisive.lowerRankedOpinionIds,
         });
     });
 
@@ -727,6 +804,15 @@ describe("published analysis frame reads", () => {
                 status: "pending",
             },
         });
+        const inputs = await getPolisRankingInputs({
+            db,
+            conversationIds: [conversationId],
+        });
+        expect(inputs.get(conversationId)).toEqual({
+            viewSnapshotId: replacement.conversationViewSnapshotId,
+            candidateId: replacement.candidateId,
+            checkedPreferenceRevision: 0,
+        });
         await db.insert(schema.analysisWorkStateTable).values({
             conversationId,
             opinionGroupSpecId,
@@ -982,6 +1068,28 @@ describe("published analysis frame reads", () => {
             }
         }
         expect(page.next).toBeUndefined();
+        const catalogue = await db.transaction((tx) =>
+            readLinkedMappingCatalogue({ tx, conversationId }),
+        );
+        if (catalogue.kind !== "ranked")
+            throw new Error("Missing picker rankings");
+        const { approved } = catalogue.outcomes;
+        expect(approved.qualifiedOpinionIds).toEqual([
+            sources.get("Tie B")?.opinionSlugId,
+            sources.get("Tie A")?.opinionSlugId,
+            sources.get("Highest")?.opinionSlugId,
+        ]);
+        expect(approved.lowerRankedOpinionIds).toEqual([
+            sources.get("Low")?.opinionSlugId,
+        ]);
+        expect(catalogue.opinions.map((row) => row.content)).toEqual([
+            "New",
+            "Edited",
+            "Highest",
+            "Tie B",
+            "Tie A",
+            "Low",
+        ]);
     });
 
     it("redacts a hidden checkpoint representative without replacing its stored group description", async () => {

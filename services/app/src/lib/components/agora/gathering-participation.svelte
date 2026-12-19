@@ -1,10 +1,7 @@
 <script lang="ts">
   import { onDestroy, type Snippet, tick } from "svelte";
 
-  import type {
-    GatheringAnalysisResponse,
-    GatheringParticipantResponse,
-  } from "#lib/api/gathering-analysis.js";
+  import type { GatheringParticipantResponse } from "#lib/api/gathering-analysis.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
@@ -30,6 +27,10 @@
     countUnicodeCodePoints,
     isPostgresText,
   } from "../../../../../shared/src/shared.js";
+  import {
+    gatheringPreviewMessage,
+    type PreviewGatheringCollection,
+  } from "./activity-preview-input.js";
   import GatheringAnalysisReport from "./gathering-analysis-report.svelte";
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import type {
@@ -41,9 +42,8 @@
     format,
     approvalRequired = false,
     saved,
-    copied,
-    publicResponses,
-    collectionRestriction,
+    collection,
+    analysisFeedback,
     allowNewResponses,
     isAmendment,
     open,
@@ -58,36 +58,34 @@
     format: GatheringResponseFormat;
     approvalRequired?: boolean;
     saved: GatheringParticipantResponse | undefined;
-    copied?: GatheringParticipantResponse;
-    /** Undefined for a private Gathering; an empty list is public but has no responses. */
-    publicResponses: readonly GatheringAnalysisResponse[] | undefined;
-    collectionRestriction?: "while_closed";
+    collection: PreviewGatheringCollection;
+    analysisFeedback?: Snippet;
     allowNewResponses: boolean;
     isAmendment: boolean;
     open: boolean;
     tab?: ParticipantActivityTab;
     section?: GatheringAnalysisSection;
-    allowParticipation: (trigger?: HTMLElement | null) => boolean;
+    allowParticipation: (
+      trigger: HTMLElement | null,
+      resume: () => void,
+    ) => boolean;
     onsave: (answers: GatheringParticipantResponse["answers"]) => void;
     surveyActions?: Snippet<[string]>;
     surveyResults?: Snippet<[string]>;
     hasConfiguredSurvey: boolean;
   } = $props();
 
-  const own = $derived(saved ?? copied);
-  const canWrite = $derived(open && (own !== undefined || allowNewResponses));
-  const visibleResponses = $derived(
-    publicResponses && own && !(approvalRequired && saved)
-      ? [...publicResponses, own]
-      : publicResponses,
-  );
-  const counts = $derived(
-    visibleResponses && {
+  const canWrite = $derived(open && (saved !== undefined || allowNewResponses));
+  const counts = $derived.by(() => {
+    if (analysisFeedback || collection.visibility !== "everyone")
+      return undefined;
+    const { responses } = collection;
+    return {
       kind: "gathering" as const,
-      responseCount: visibleResponses.length,
-      participantCount: visibleResponses.filter((row) => !row.isSeed).length,
-    },
-  );
+      responseCount: responses.length,
+      participantCount: responses.filter((row) => !row.isSeed).length,
+    };
+  });
   const tabs = $derived([
     {
       value: "participate",
@@ -105,7 +103,7 @@
   const showingSaved = $derived(saved !== undefined && !editing);
   const baseline = $derived<Record<string, string>>(
     Object.fromEntries(
-      own?.answers.map(({ fieldId, value }) => [fieldId, value]) ?? [],
+      saved?.answers.map(({ fieldId, value }) => [fieldId, value]) ?? [],
     ),
   );
   let values = $derived(baseline);
@@ -156,6 +154,9 @@
   const changed = $derived(
     parsed?.some(({ fieldId, value }) => value !== (baseline[fieldId] ?? "")),
   );
+  const submission = $derived(
+    canWrite && !showingSaved && changed ? parsed : undefined,
+  );
   const formId = $props.id();
   const toastId = `${formId}-submitted`;
   onDestroy(() => {
@@ -188,11 +189,19 @@
       ?.focus();
   }
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!canWrite || !parsed || !changed || showingSaved) return;
-    if (!allowParticipation(event.submitter)) return;
-    onsave(parsed);
+    const answers = submission;
+    if (!answers) return;
+    const save = () => void saveResponse(answers);
+    if (allowParticipation(event.submitter, save)) save();
+  }
+
+  async function saveResponse(
+    answers: GatheringParticipantResponse["answers"],
+  ) {
+    if (submission !== answers) return;
+    onsave(answers);
     editing = false;
     showSuccessToast({
       id: toastId,
@@ -206,7 +215,7 @@
 </script>
 
 {#snippet ownAnswers(response: GatheringParticipantResponse)}
-  {#if approvalRequired && saved}<p class="mb-2 text-sm text-ink-light"
+  {#if approvalRequired}<p class="mb-2 text-sm text-ink-light"
       >{m.submission_pending()}</p
     >{/if}
   <ExpandableGatheringAnswers
@@ -218,8 +227,8 @@
 {/snippet}
 
 {#snippet me()}
-  {#if own}
-    {@render ownAnswers(own)}
+  {#if saved}
+    {@render ownAnswers(saved)}
   {:else}
     <p>{m.participant_gather_no_response()}</p>
     <Button
@@ -253,24 +262,22 @@
         [&_:is(input,textarea,button)]:scroll-mt-[calc(var(--analysis-sticky-top)+0.5rem)]
       "
     >
-      {#if active === "analysis"}
+      {#if active === "analysis" && analysisFeedback}
+        {@render analysisFeedback()}
+      {:else if active === "analysis"}
         <GatheringAnalysisReport
-          access={{
-            audience: "participant",
-            responses: visibleResponses,
-            collectionRestriction,
-            me,
-            surveyActions,
-          }}
+          {collection}
+          {me}
+          {surveyActions}
           responseFormat={format}
           {surveyResults}
           {hasConfiguredSurvey}
           bind:section
           emptyDescription={m.gathering_moderation_no_participant_responses()}
         />
-      {:else if own && (showingSaved || !open)}
+      {:else if saved && (showingSaved || !open)}
         <Panel>
-          {@render ownAnswers(own)}
+          {@render ownAnswers(saved)}
           <div class="mt-6 flex flex-wrap gap-3">
             {#if canWrite}
               <Button
@@ -287,7 +294,7 @@
         </Panel>
       {:else if !canWrite}
         <Panel
-          title={isAmendment && !own && open
+          title={isAmendment && !saved && open
             ? m.participant_gather_no_own()
             : undefined}
         >
@@ -304,10 +311,8 @@
         </Panel>
       {:else}
         <Panel
-          title={own ? m.participant_gather_amend() : undefined}
-          description={publicResponses === undefined
-            ? m.participant_gather_private()
-            : undefined}
+          title={saved ? m.participant_gather_amend() : undefined}
+          description={gatheringPreviewMessage(collection)}
         >
           <form
             id={formId}
@@ -381,10 +386,10 @@
                 kind: "submit",
                 label: approvalRequired
                   ? m.submission_send()
-                  : own
+                  : saved
                     ? m.conversation_settings_save()
                     : m.participant_gather_submit(),
-                disabled: !parsed || !changed,
+                disabled: !submission,
               }}
             />
           </form>

@@ -94,6 +94,7 @@
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
   import { managementConversationHref } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
   import MappingDraftPublication from "./mapping-draft-publication.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
@@ -787,7 +788,7 @@
     {:else if query.isError}
       <ActivityReadFeedback {query} />
     {:else}
-      <p role="status">{m.project_create_not_found()}</p>
+      <ManagementUnavailable />
     {/if}
   {:else if draft && setup && result?.kind === "draft"}
     <!-- Child queries can run after revocation clears the draft but before
@@ -846,7 +847,7 @@
           <h2
             id={`${formId}-seeds`}
             class="
-              flex flex-wrap items-center gap-3 text-title-sm font-semibold
+              flex flex-wrap items-center gap-3 text-panel-title font-semibold
             "
             tabindex="-1"
             {@attach (node: HTMLHeadingElement) => {
@@ -1124,7 +1125,7 @@
   {#if edit?.state === "refused"}
     <section class="grid gap-3 rounded-xl border border-sky-lighter p-4">
       <h2
-        class="text-title-sm font-semibold"
+        class="text-panel-title font-semibold"
         tabindex="-1"
         {@attach (node: HTMLHeadingElement) => {
           node.focus();

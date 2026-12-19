@@ -28,6 +28,7 @@
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import { membershipHref, roleLabel } from "./organization-links.js";
+  import OrganizationMembershipRole from "./organization-membership-role.svelte";
   import OrganizationTile from "./organization-tile.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -391,7 +392,7 @@
         </td>
         <td>
           <div class="flex flex-wrap items-center justify-between gap-1">
-            <span>{roleLabel[org.role]()}</span>
+            <OrganizationMembershipRole role={org.role} />
             {@render membershipActions(org)}
           </div>
         </td>
@@ -417,7 +418,7 @@
               >@{org.organizationHandle}</bdi
             >
           {/if}
-          <span>{m.org_your_role({ role: roleLabel[org.role]() })}</span>
+          <OrganizationMembershipRole role={org.role} />
           {#if defaultOwner?.organizationSlugId === org.organizationSlugId}
             <OrganizationDefaultBadge />
           {/if}

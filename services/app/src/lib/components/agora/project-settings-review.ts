@@ -17,7 +17,10 @@ import {
   type ProjectSurveyQuestion,
 } from "../../../../../shared/src/projectSurvey.js";
 import { normalizeEmail } from "../../../../../shared/src/types/zod-email.js";
-import { projectParticipationModeLabel } from "./project-presentation.js";
+import {
+  describeSurveyOption,
+  projectParticipationModeLabel,
+} from "./project-presentation.js";
 
 type Settings = ProjectManagementSettings;
 type ContactField = keyof NonNullable<Settings["contact"]>;
@@ -268,9 +271,12 @@ function describeSurvey({
           `${m.survey_response_privacy()}: ${toggle(question.isPublicAggregateSuppressionEnabled)}`,
           ...question.options.map((option) => {
             const prior = previous?.options.find(({ id }) => id === option.id);
-            return (option.semanticVersion ?? 1) > (prior?.semanticVersion ?? 1)
-              ? `• ${option.label} (${m.survey_invalidate_option()})`
-              : `• ${option.label}`;
+            return describeSurveyOption({
+              label: option.label,
+              allowsText: option.allowsText,
+              invalidatesAnswers:
+                (option.semanticVersion ?? 1) > (prior?.semanticVersion ?? 1),
+            });
           }),
         ].join("\n");
       })

@@ -194,9 +194,9 @@ uv run python scripts/evaluate_bws_quality.py --items 40 --participants 100 --se
 
 This measures the production BWS learner and aggregation with fixed, seeded task
 sets across unanimous, reversed, noisy, majority, polarized, and sparse cases.
-It does not access the database or exercise adaptive API routing. Use the k6
-strategies in `services/load-testing/PERFORMANCE.md` for end-to-end ranking
-evaluation. Polarized populations have no single reference order, so their
+It does not access the database or exercise adaptive API routing. Use the
+[k6 strategies](../load-testing/README.md#existing-local-fixtures) for end-to-end
+ranking evaluation. Polarized populations have no single reference order, so their
 recovery metrics are omitted. `--output <path>` saves the complete JSON report.
 
 ## Configuration

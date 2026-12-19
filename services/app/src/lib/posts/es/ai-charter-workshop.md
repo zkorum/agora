@@ -22,7 +22,7 @@ _El Modo Conversación muestra en qué coincide el grupo; el Modo Priorización 
 
 Una formación sobre IA suele seguir un guion conocido: charlas de expertos, una discusión animada y algunas notas adhesivas. Todos aprenden algo, pero no se decide nada. Las conclusiones se quedan en la sala, a menudo marcadas por quienes hablan más alto o tienen mayor rango.
 
-Para Leviathan, lo que estaba en juego era concreto. Los integrantes utilizaban herramientas de IA de distintas maneras y con distinta frecuencia, sin reglas compartidas. Algunas preguntas tenían que ver con los riesgos: ¿se pueden introducir los planos y parámetros de las máquinas de la empresa en un asistente de IA externo? Otras afectaban a su identidad: si la empresa promueve una reducción del 30% del consumo energético de sus máquinas, ¿hasta qué punto es coherente utilizar una IA que consume mucha energía?
+Para Leviathan, lo que estaba en juego era concreto. Los integrantes utilizaban herramientas de IA de distintas maneras y con distinta frecuencia, sin reglas compartidas. Algunas preguntas tenían que ver con los riesgos: ¿se pueden introducir los planos y parámetros de las máquinas de la empresa en un asistente de IA externo? Otras afectaban a su identidad: si la empresa promueve una reducción del 30 % del consumo energético de sus máquinas, ¿hasta qué punto es coherente utilizar una IA que consume mucha energía?
 
 El objetivo de la jornada era explícito: no solo sensibilizar, sino salir con un primer borrador de una carta de uso de la IA, escrita por el equipo y asumida como propia.
 
@@ -49,7 +49,7 @@ La conversación de Agora **«¿Cómo queremos utilizar la IA en nuestra empresa
 
 Se pidió a los participantes que:
 
-- Votaran «De acuerdo», «En desacuerdo» o «No estoy seguro» en cada propuesta
+- Votaran «De acuerdo», «En desacuerdo» o «No sé» en cada propuesta
 - Compartieran nuevas ideas
 - Volvieran periódicamente para votar las nuevas propuestas
 
@@ -65,10 +65,10 @@ Al finalizar la jornada, **25 participantes habían emitido 730 votos sobre 42 p
 
 Agora identificó **10 propuestas aprobadas por ambos grupos de opinión**. Los puntos en común formaban una base clara:
 
-- **Verificar:** utilizar la IA para la vigilancia científica y técnica solo si se vuelve a la fuente original. Con un 84% de acuerdo, fue la propuesta más apoyada del día.
-- **Declarar:** los documentos técnicos producidos con IA deben indicarlo (68%, sin votos en contra).
-- **Proteger:** no utilizar asistentes de IA externos para los planos, diagramas y parámetros de las máquinas de la empresa (68%, sin votos en contra). Cualquier dato de la empresa enviado a una IA debe contar con su aprobación (60%).
-- **Formar:** cada nueva incorporación aprende desde el primer día los usos de IA aprobados internamente (64%).
+- **Verificar:** utilizar la IA para la vigilancia científica y técnica solo si se vuelve a la fuente original. Con un 84 % de acuerdo, fue la propuesta más apoyada del día.
+- **Declarar:** los documentos técnicos producidos con IA deben indicarlo (68 %, sin votos en contra).
+- **Proteger:** no utilizar asistentes de IA externos para los planos, diagramas y parámetros de las máquinas de la empresa (68 %, sin votos en contra). La empresa debe aprobar el envío de cualquier dato suyo a una IA (60 %).
+- **Formar:** cada nueva incorporación aprende desde el primer día los usos de IA aprobados internamente (64 %).
 
 Destaca que **7 de las 10 propuestas de consenso las escribieron los participantes durante la jornada**, no los organizadores.
 
@@ -77,12 +77,12 @@ Destaca que **7 de las 10 propuestas de consenso las escribieron los participant
 - «Antes de preguntar a una IA, el personal debería comprobar si algún compañero con los conocimientos necesarios ya tiene la respuesta».
 - «¿Deberíamos desarrollar nuestra propia IA interna, específica de la empresa?».
 
-Sin embargo, el grupo no estaba dividido entre partidarios y detractores de la IA. Solo un 8% consideraba que la empresa no debería utilizarla en absoluto. Los desacuerdos se conservaron como preguntas abiertas para la carta, sin forzar un acuerdo.
+Sin embargo, el grupo no estaba dividido entre partidarios y detractores de la IA. Solo un 8 % consideraba que la empresa no debería utilizarla en absoluto. Los desacuerdos se conservaron como preguntas abiertas para la carta, sin forzar un acuerdo.
 
 ### Dos grupos de opinión
 
-- **Pragmáticos (15 personas, 60%):** ven la IA como una herramienta útil cuando se utiliza de forma responsable. Todos apoyaban su uso para la vigilancia técnica con verificación de fuentes y para automatizar tareas tediosas. Quieren proteger los datos personales y que la empresa pague las suscripciones de IA.
-- **Humanistas (6 personas, 24%):** dan prioridad a la experiencia y la interacción humanas. Un 83% considera que los costes sociales y ambientales de la IA generativa superan ampliamente sus beneficios para acelerar tareas, frente al 20% de los pragmáticos. Dos tercios creen que la IA nunca debería automatizar por completo un proceso que implique interacción humana.
+- **Pragmáticos (15 personas, 60 %):** ven la IA como una herramienta útil cuando se utiliza de forma responsable. Todos apoyaban su uso para la vigilancia técnica con verificación de fuentes y para automatizar tareas tediosas. Quieren proteger los datos personales y que la empresa pague las suscripciones de IA.
+- **Humanistas (6 personas, 24 %):** dan prioridad a la experiencia y la interacción humanas. Un 83 % considera que los costes sociales y ambientales de la IA generativa superan ampliamente sus beneficios para acelerar tareas, frente al 20 % de los pragmáticos. Dos tercios creen que la IA nunca debería automatizar por completo un proceso que implique interacción humana.
 
 **Los participantes sin grupo asignado (4 personas)** votaron sobre menos de 7 propuestas.
 

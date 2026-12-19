@@ -1052,6 +1052,10 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 statusCode: 403,
             });
             await moderate("move");
+            // The last completed publication remains readable during recalculation.
+            await expect(getComparisonResults(read)).resolves.toMatchObject(
+                historical,
+            );
             expect(await managedItems(moderatorId)).toMatchObject({
                 kind: "comparisons",
                 canEditConversation: false,
@@ -1085,16 +1089,28 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             expect((await history()).items).toMatchObject([
                 { action: "move", content: "<p>Retained document</p>" },
             ]);
-            await expect(
-                getComparisonResults(checkpoint),
-            ).resolves.toMatchObject({
-                rankings: [{ displayContent: null, avgRank: 1 }],
-            });
+            await expect(getComparisonResults(checkpoint)).resolves.toEqual(
+                historical,
+            );
             await db
                 .update(schema.userTable)
                 .set({ isSiteModerator: true })
                 .where(eq(schema.userTable.id, f.userId));
             await moderate("hide");
+            await expect(
+                getComparisonResults(checkpoint),
+            ).resolves.toMatchObject({
+                rankings: [
+                    {
+                        isDeleted: true,
+                        redactionReason: "hidden_by_moderation",
+                        displayContent: null,
+                        externalUrl: null,
+                        avgRank: 1,
+                        score: 0.7,
+                    },
+                ],
+            });
             expect(await managedItems(f.userId)).toMatchObject({ items: [] });
             expect((await history()).items).toEqual([]);
             expect((await history(f.userId)).items).toMatchObject([
@@ -1287,6 +1303,14 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             );
             await db
                 .update(schema.rankingItemTable)
+                .set({ moderation: "hide" })
+                .where(eq(schema.rankingItemTable.id, item.id));
+            const hidden = first((await getComparisonResults(read)).rankings);
+            expect(hidden.isDeleted && hidden.redactionReason).toBeUndefined();
+            expect(first((await getComparisonResults(checkpoint)).rankings))
+                .toMatchObject({ redactionReason: "hidden_by_moderation" });
+            await db
+                .update(schema.rankingItemTable)
                 .set({ currentContentId: null, deletedAt: new Date() })
                 .where(eq(schema.rankingItemTable.id, item.id));
             const { rankings } = await getComparisonResults(checkpoint);
@@ -1300,6 +1324,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 },
             ]);
             expect(first(rankings).score).toBeCloseTo(0.7);
+            const deleted = first(rankings);
+            expect(deleted.isDeleted && deleted.redactionReason).toBeUndefined();
             // Simulate the Closing publication pointer independently of the
             // worker. No replacement result acquires a second permanent link.
             await db

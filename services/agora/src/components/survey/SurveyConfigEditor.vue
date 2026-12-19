@@ -224,6 +224,15 @@
               </template>
             </q-input>
 
+            <SurveyWriteInToggle
+              v-model="option.allowsText"
+              :option-label="texts.optionLabel({ number: optionIndex + 1 })"
+              :previously-enabled="
+                getOriginalOption({ question, option })?.allowsText === true
+              "
+              :disabled="props.readOnly"
+              @update:model-value="clearSurveyValidationError"
+            />
             <div
               v-if="shouldShowOptionSemanticToggle({ question, option })"
               class="survey-config-editor__help-block survey-config-editor__help-block--nested"
@@ -269,6 +278,13 @@
                 threshold: largeOptionWarningThreshold,
               })
             "
+          />
+          <SurveyChoicePreview
+            v-if="
+              question.questionText.trim() &&
+              question.options.every((option) => option.optionText.trim())
+            "
+            :question="question"
           />
         </div>
       </div>
@@ -397,7 +413,9 @@ import {
 import { surveyTemplateTextTranslations } from "src/utils/survey/templates.i18n";
 import { computed, nextTick, ref } from "vue";
 
+import SurveyChoicePreview from "./SurveyChoicePreview.vue";
 import { surveyConfigEditorTranslations } from "./SurveyConfigEditor.i18n";
+import SurveyWriteInToggle from "./SurveyWriteInToggle.vue";
 
 interface SurveyConfigEditorTexts {
   title: string;

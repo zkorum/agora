@@ -42,7 +42,12 @@
   ]}
 >
   {#if variant === "title"}
-    <h1 class="text-title-sm font-semibold wrap-anywhere text-ink-darker">
+    <h1
+      class="
+        text-title-xs font-semibold wrap-anywhere text-ink-darker
+        md:text-title-sm
+      "
+    >
       {@render children()}
     </h1>
   {:else if variant !== "add" || !onedit}

@@ -10,6 +10,7 @@ import {
   type ProjectInvitationVisit,
   type StandaloneConversationVisit,
 } from "./local-participation-history.js";
+import { createParticipantDestinations } from "./participant-destinations.js";
 
 // Query scopes identify a tab-local History lifetime, not a user or address.
 let nextMatchScope = 0;
@@ -78,6 +79,7 @@ export function createParticipationHistoryScope({
       // The workspace remounts on activity navigation. Keep private view
       // state with the opening identity; Kit persists only an opaque key.
       views: new SvelteMap<string, HistoryView>(),
+      destinations: createParticipantDestinations(),
       claimVisit(projectIdentity: string | undefined) {
         if (
           recorded.includes(projectIdentity) ||
@@ -129,7 +131,7 @@ export function createParticipationHistoryScope({
 }
 
 interface HistoryView {
-  query: string;
+  query: string | undefined;
   filter: "all" | "visited" | "participated";
   pages: number;
   top: number;
@@ -196,6 +198,7 @@ export function createParticipationHistory({
       };
     });
     return {
+      destinations: active.destinations,
       rememberView({ key, view }: { key: string; view: HistoryView }) {
         views.set(key, view);
       },

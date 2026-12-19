@@ -1,7 +1,12 @@
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 
-import { getStaticValue } from "@eslint-community/eslint-utils";
+import {
+  getStaticValue,
+  ReferenceTracker,
+} from "@eslint-community/eslint-utils";
 import { resolve as resolveImport } from "eslint-import-resolver-typescript";
+
+import queryOptions from "./query-options.js";
 
 const appRoot = resolve(import.meta.dirname, "..");
 const sharedRoot = resolve(appRoot, "../shared/src");
@@ -107,6 +112,8 @@ const moduleBoundaries = {
       tooling:
         "Production source must not depend on test, story or lint tooling, including local test modules.",
       bits: "Only UI wrappers may import Bits UI. Compose $ui/ components instead.",
+      query:
+        "Keep TanStack Query in the feature, state or API layer. Pass data and callbacks to UI wrappers and plain values to pure logic.",
       stylesheet:
         "Keep component styling in Tailwind utilities. The application stylesheet is loaded once in the root layout.",
       vue: "This app is Svelte-only; do not import Vue or Quasar integrations.",
@@ -142,6 +149,11 @@ const moduleBoundaries = {
       }
       if (path === "bits-ui" || path.startsWith("bits-ui/")) {
         if (source?.layer !== "ui") context.report({ node, messageId: "bits" });
+        return true;
+      }
+      if (/^@tanstack\/(?:svelte-query|query-core)(?:\/|$)/.test(path)) {
+        if (production && (source?.layer === "ui" || source?.layer === "logic"))
+          context.report({ node, messageId: "query" });
         return true;
       }
       if (path === "runed/kit" || path.startsWith("runed/kit/")) {
@@ -303,6 +315,41 @@ const moduleBoundaries = {
 };
 
 /** @type {import("eslint").Rule.RuleModule} */
+const noGlobalFetch = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      fetch:
+        "Use a generated SDK operation with the configured API client. Pass fetch to the client factory when needed.",
+    },
+  },
+  create(context) {
+    return {
+      "Program:exit"(program) {
+        const tracker = new ReferenceTracker(
+          context.sourceCode.getScope(program),
+        );
+        for (const { node } of tracker.iterateGlobalReferences({
+          fetch: { [ReferenceTracker.CALL]: true },
+        })) {
+          // Only the pageview event bypasses the generated API client.
+          if (
+            context.filename ===
+              resolve(appRoot, "src/routes/+layout.svelte") &&
+            node.type === "CallExpression" &&
+            node.arguments[0]?.type === "Literal" &&
+            node.arguments[0].value === "https://plausible.io/api/event"
+          )
+            continue;
+          context.report({ node, messageId: "fetch" });
+        }
+      },
+    };
+  },
+};
+
+/** @type {import("eslint").Rule.RuleModule} */
 const noBarrelExports = {
   meta: {
     type: "problem",
@@ -377,6 +424,14 @@ function isStyleDirective(node) {
   return node.type === "SvelteStyleDirective";
 }
 
+/** @param {import("eslint").JSSyntaxElement} node @returns {node is import("svelte-eslint-parser").AST.SvelteAttribute} */
+function isAttribute(node) {
+  return node.type === "SvelteAttribute";
+}
+
+const widgetRole =
+  /^(tab|tablist|radio|radiogroup|switch|checkbox|combobox|listbox|option|menu|menuitem|dialog|slider)$/;
+
 /** @type {import("eslint").Rule.RuleModule} */
 const useDesignSystem = {
   meta: {
@@ -412,10 +467,26 @@ const useDesignSystem = {
           context.report({ node, messageId: "tailwind" });
       },
       /** @param {import("eslint").JSSyntaxElement} node */
-      "SvelteElement[kind=html][name.name=/^(button|input|textarea|select|dialog|details)$/] > SvelteStartTag, SvelteElement[kind=html] > SvelteStartTag > SvelteAttribute[key.name='role']:has(SvelteLiteral[value=/^(tab|tablist|radio|radiogroup|switch|checkbox|combobox|listbox|option|menu|menuitem|dialog|slider)$/])"(
+      "SvelteElement[kind=html][name.name=/^(button|input|textarea|select|dialog|details)$/] > SvelteStartTag"(
         node,
       ) {
         if (!inUi) context.report({ node, messageId: "control" });
+      },
+      /** @param {import("eslint").JSSyntaxElement} node */
+      "SvelteElement[kind=html] > SvelteStartTag > SvelteAttribute[key.name='role']"(
+        node,
+      ) {
+        if (inUi || !isAttribute(node) || node.value.length !== 1) return;
+        const part = node.value.at(0);
+        const role =
+          part?.type === "SvelteMustacheTag"
+            ? getStaticValue(
+                part.expression,
+                context.sourceCode.getScope(part.expression),
+              )?.value
+            : part?.value;
+        if (typeof role === "string" && widgetRole.test(role))
+          context.report({ node, messageId: "control" });
       },
     };
   },
@@ -426,6 +497,8 @@ export default {
   rules: {
     "use-design-system": useDesignSystem,
     "module-boundaries": moduleBoundaries,
+    "no-global-fetch": noGlobalFetch,
+    "query-options": queryOptions,
     "no-barrel-exports": noBarrelExports,
     "no-html-lint-directives": noHtmlLintDirectives,
   },

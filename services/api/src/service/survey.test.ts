@@ -4,7 +4,7 @@ import type {
     ActiveSurveyQuestionRecord,
     StoredSurveyAnswer,
     SurveyParticipantState,
-} from "./survey.js";
+} from "./surveyParticipation.js";
 
 process.env.NODE_ENV = "test";
 process.env.CORS_ORIGIN_LIST = "http://localhost:9000";
@@ -22,6 +22,7 @@ vi.mock("./participationGate.js", () => ({
 }));
 
 const surveyModulePromise = import("./survey.js");
+const participationModulePromise = import("./surveyParticipation.js");
 
 function createSurveyDbStub() {
     const db = drizzle.mock();
@@ -89,7 +90,7 @@ function createSurveyState({
 
 describe("survey eligibility and participant routing", () => {
     it("requires an explicit response even when every question is optional", async () => {
-        const { deriveSurveyGate } = await surveyModulePromise;
+        const { deriveSurveyGate } = await participationModulePromise;
         const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-question",
@@ -109,7 +110,7 @@ describe("survey eligibility and participant routing", () => {
     });
 
     it("routes to the first untouched optional question before later required questions", async () => {
-        const { deriveWalkthroughStatus } = await surveyModulePromise;
+        const { deriveWalkthroughStatus } = await participationModulePromise;
         const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-first",
@@ -137,7 +138,7 @@ describe("survey eligibility and participant routing", () => {
     });
 
     it("routes to the required question once the earlier optional question is passed", async () => {
-        const { deriveWalkthroughStatus } = await surveyModulePromise;
+        const { deriveWalkthroughStatus } = await participationModulePromise;
         const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-first",
@@ -173,7 +174,8 @@ describe("survey eligibility and participant routing", () => {
 
 describe("deriveSurveyQuestionFormItem", () => {
     it("does not require updates for optional answers after semantic changes", async () => {
-        const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
+        const { deriveSurveyQuestionFormItem } =
+            await participationModulePromise;
         const optionalQuestion = {
             ...createChoiceQuestion({
                 id: 1,
@@ -202,7 +204,8 @@ describe("deriveSurveyQuestionFormItem", () => {
     });
 
     it("keeps unanswered required questions required", async () => {
-        const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
+        const { deriveSurveyQuestionFormItem } =
+            await participationModulePromise;
         const requiredQuestion = createChoiceQuestion({
             id: 1,
             slugId: "required-question",
@@ -260,7 +263,7 @@ describe("saveSurveyAnswer", () => {
             userAgent: "Vitest",
             now: new Date("2026-01-01T00:00:00.000Z"),
             currentDisplayLanguage: "en",
-            requireCompletedSurvey: false,
+            action: "survey",
         });
         expect(transactionMock).not.toHaveBeenCalled();
     });

@@ -17,6 +17,7 @@
         "project_survey_question_identity"
     ],
     "conversation-finalization": [
+        "participant_moderation",
         "account_purge_task",
         "conversation_export_request",
         "survey_answer_option",
@@ -229,6 +230,7 @@
         "conversation_email_update_scope_safety_block"
     ],
     "conversation-seed-opinions": [
+        "participant_moderation",
         "activity_save_receipt",
         "mapping_setup_save",
         "conversation_draft",
@@ -296,6 +298,7 @@
         "content_translation_work"
     ],
     "survey-participation": [
+        "participant_moderation",
         "project_survey_question_translation",
         "conversation_participant",
         "content_translation_work",
@@ -344,6 +347,9 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "user",
+        "gathering_config",
+        "gathering_response",
         "project_organization_ownership",
         "media_asset",
         "content_translation_work",
@@ -455,6 +461,7 @@
     ],
     "security-add-email-backfill": ["user", "email", "phone", "zk_passport"],
     "auth-otp": [
+        "participant_moderation",
         "survey_answer_option",
         "guest_sign_in",
         "notification_contribution_decision",

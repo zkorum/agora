@@ -158,7 +158,6 @@
       [publicGatheringResponsesKey, conversationSlugId],
       ["conversation-page", conversationSlugId],
       ["published-preview-content", conversationSlugId],
-      ["published-preview-analysis", conversationSlugId],
       [projectManagementOverviewKey, userId, project],
       [projectManagementNavigationKey, userId, project],
       [linkedSourceCatalogKey, userId, project],

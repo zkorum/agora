@@ -40,6 +40,7 @@
     type PrioritizingDraftPatch,
   } from "$state/agora/prioritizing-draft-edits.svelte.js";
   import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
+  import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -72,6 +73,7 @@
     managementProjectSlugHref,
   } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import DraftPublication from "./mapping-draft-publication.svelte";
   import { practiceProject } from "./practice-project.js";
   import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
@@ -576,7 +578,7 @@
 {:else if result?.kind === "unavailable" && lookupFailure}
   <ActivityReadFeedback query={lookupFailure} />
 {:else if result?.kind === "discarded" || result?.kind === "unavailable"}
-  <p role="status">{m.project_draft_not_found()}</p>
+  <ManagementUnavailable />
 {:else if draftResult && draft}
   <!-- A query observer can outlive this branch for a tick when access is lost. -->
   {@const projectSlugId = untrack(() => draft.projectSlugId)}
@@ -803,22 +805,36 @@
     },
   }}
 >
-  <strong dir="auto">{currentDiscard?.draft.change.conversationTitle}</strong>
+  <DeletionConfirmationBody
+    targetTitle={currentDiscard?.draft.change.conversationTitle}
+    description={m.conversation_delete_draft()}
+  />
   {#if currentDiscard?.stage === "failed" || currentDiscard?.stage === "unknown"}
-    <p role="status">{m.authoring_action_failed()}</p>
+    <p class="mt-3" role="status">{m.authoring_action_failed()}</p>
   {/if}
 </EditorDialog>
 
 {#snippet discardFooter(close: () => void)}
-  <Button variant="neutral" disabled={discardBusy} onclick={close}
-    >{m.project_create_cancel()}</Button
+  <Button
+    variant="neutral"
+    size="control"
+    disabled={discardBusy}
+    onclick={close}
   >
+    {m.project_create_cancel()}
+  </Button>
   {#if currentDiscard && currentDiscard.stage !== "failed"}
-    <Button variant="solid" loading={discardBusy} onclick={discardDraft}
-      >{currentDiscard.stage === "unknown" ||
-      currentDiscard.stage === "checking"
-        ? m.project_create_check_again()
-        : m.participant_statement_draft_discard()}</Button
+    {@const checkOnly =
+      currentDiscard.stage === "unknown" || currentDiscard.stage === "checking"}
+    <Button
+      variant={checkOnly ? "neutral" : "danger"}
+      size="control"
+      loading={discardBusy}
+      onclick={discardDraft}
     >
+      {checkOnly
+        ? m.project_create_check_again()
+        : m.participant_statement_draft_discard()}
+    </Button>
   {/if}
 {/snippet}

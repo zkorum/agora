@@ -85,9 +85,12 @@ import {
     imagePathToUrl,
     managedMediaUrl,
     resolveOrganizationLogoUrl,
+    resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
+import type { ProjectBannerGradient } from "@/shared/types/project.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import { buildTranslationMetadata } from "./contentTranslationContent.js";
@@ -114,7 +117,10 @@ import {
     fetchConversationDisplayCountsByConversationId,
     type ConversationDisplayCounts,
 } from "./conversationDisplayCounts.js";
-import { fetchProjectPageDocuments } from "./projectDocument.js";
+import {
+    countProjectDocuments,
+    fetchProjectPageDocuments,
+} from "./projectDocumentReader.js";
 import {
     effectiveConversationIndexing,
     projectListedForDiscovery,
@@ -143,7 +149,8 @@ interface ProjectBaseRow {
     subtitle: string | null;
     bodyHtml: string | null;
     bannerPath: string | null;
-    bannerMediaAssetId: number | null;
+    bannerGradient: ProjectBannerGradient | null;
+    bannerAssetSlugId: string | null;
     bannerIsFullPath: boolean;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
@@ -346,7 +353,8 @@ async function fetchProjectBase({
             subtitle: projectContentTable.subtitle,
             bodyHtml: projectContentTable.body,
             bannerPath: projectContentTable.bannerPath,
-            bannerMediaAssetId: projectContentTable.bannerMediaAssetId,
+            bannerGradient: projectContentTable.bannerGradient,
+            bannerAssetSlugId: mediaAssetTable.slugId,
             bannerIsFullPath: projectContentTable.bannerIsFullPath,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
             sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
@@ -358,6 +366,10 @@ async function fetchProjectBase({
         .innerJoin(
             projectContentTable,
             eq(projectContentTable.id, projectTable.currentContentId),
+        )
+        .leftJoin(
+            mediaAssetTable,
+            eq(mediaAssetTable.id, projectContentTable.bannerMediaAssetId),
         )
         .where(
             and(
@@ -1104,7 +1116,7 @@ async function fetchProjectTranslationWorkStatus({
         : "not_requested";
 }
 
-async function fetchResolvedBannerImageUrl({
+export async function fetchResolvedBannerImageUrl({
     db,
     project,
     languageCodes,
@@ -1112,7 +1124,13 @@ async function fetchResolvedBannerImageUrl({
     mediaOrigin,
 }: {
     db: PostgresJsDatabase;
-    project: ProjectBaseRow;
+    project: Pick<
+        ProjectBaseRow,
+        | "projectContentId"
+        | "bannerPath"
+        | "bannerIsFullPath"
+        | "bannerAssetSlugId"
+    >;
     languageCodes: SupportedDisplayLanguageCodes[];
     baseImageServiceUrl: string;
     mediaOrigin?: string;
@@ -1143,29 +1161,22 @@ async function fetchResolvedBannerImageUrl({
     );
     for (const languageCode of languageCodes) {
         const row = rowsByLanguage.get(languageCode);
-        if (row !== undefined) {
-            return toImageUrl({
-                imagePath: row.bannerPath,
-                isFullImagePath: row.bannerIsFullPath,
-                baseImageServiceUrl,
-            });
-        }
+        if (!row) continue;
+        const url = resolvePublicImageUrl({
+            imagePath: row.bannerPath,
+            isFullImagePath: row.bannerIsFullPath,
+            baseImageServiceUrl,
+        });
+        if (url) return url;
     }
 
-    if (mediaOrigin !== undefined && project.bannerMediaAssetId !== null) {
-        const assets = await db
-            .select({ slugId: mediaAssetTable.slugId })
-            .from(mediaAssetTable)
-            .where(eq(mediaAssetTable.id, project.bannerMediaAssetId));
-        const asset = assets.at(0);
-        if (asset)
-            return managedMediaUrl({
-                origin: mediaOrigin,
-                assetSlugId: asset.slugId,
-            });
-    }
+    if (mediaOrigin !== undefined && project.bannerAssetSlugId !== null)
+        return managedMediaUrl({
+            origin: mediaOrigin,
+            assetSlugId: project.bannerAssetSlugId,
+        });
 
-    return toImageUrl({
+    return resolvePublicImageUrl({
         imagePath: project.bannerPath,
         isFullImagePath: project.bannerIsFullPath,
         baseImageServiceUrl,
@@ -1535,29 +1546,6 @@ async function localizeProjectActivityRows({
                   });
         return { row, translation: freshTranslation, translationPolicy };
     });
-}
-
-// The caller has authorized the project's current content in this transaction.
-export async function readProjectPracticeTitle({
-    db,
-    projectId,
-    displayLanguage,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-    displayLanguage: SupportedDisplayLanguageCodes;
-}) {
-    const project = await fetchProjectBase({
-        db,
-        predicate: eq(projectTable.id, projectId),
-    });
-    const { title } = await readManagedProjectPresentation({
-        db,
-        project,
-        displayLanguage,
-        conversationSlugIds: [],
-    });
-    return title;
 }
 
 // Internal projection for callers that already authorized this project.
@@ -2328,6 +2316,7 @@ async function buildProjectShellPayload({
         }),
         dynamicTranslationEnabled: project.dynamicTranslationEnabled,
         bannerVariant: "blue",
+        bannerGradient: resolveProjectBannerGradient(project),
         bannerImageUrl,
         participationCount: aggregateCounts.participationCount,
         voteCount: aggregateCounts.voteCount,
@@ -2712,11 +2701,15 @@ export async function readProjectPracticePresentation({
     projectId,
     displayLanguage,
     baseImageServiceUrl,
+    mediaOrigin,
+    includeAttributions,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
     displayLanguage: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
+    mediaOrigin: string;
+    includeAttributions: boolean;
 }) {
     const project = await fetchProjectBase({
         db,
@@ -2745,17 +2738,18 @@ export async function readProjectPracticePresentation({
             db,
             project,
             baseImageServiceUrl,
-            languageCodes: getDisplayLanguageFallbackChain({
-                languageCode: preferredContentLanguage,
-            }),
+            mediaOrigin,
+            languageCodes: [displayLanguage],
         }),
-        fetchProjectAttributions({
-            db,
-            projectId,
-            baseImageServiceUrl,
-            effectiveLanguageCode: preferredContentLanguage,
-            defaultLanguageCode,
-        }),
+        includeAttributions
+            ? fetchProjectAttributions({
+                  db,
+                  projectId,
+                  baseImageServiceUrl,
+                  effectiveLanguageCode: preferredContentLanguage,
+                  defaultLanguageCode,
+              })
+            : [],
     ]);
     const display = toProjectDisplayContent({
         content: content.localizedContent,
@@ -2769,6 +2763,7 @@ export async function readProjectPracticePresentation({
                 ? display.content.title
                 : project.projectTitle,
         bannerImageUrl,
+        bannerGradient: resolveProjectBannerGradient(project),
         attributions: attributions.map(
             ({ displayName, initials, imageUrl, role }) => ({
                 displayName,
@@ -2870,6 +2865,7 @@ export async function readParticipantProjectOverview({
                 ? display.content
                 : projectOriginalContent(project)),
             bannerImageUrl,
+            bannerGradient: resolveProjectBannerGradient(project),
             contact,
             attributions: attributions.map(
                 ({
@@ -2908,11 +2904,12 @@ export async function fetchParticipantProject({
                 spokenLanguages,
                 projectTranslationPolicy,
             } = await readParticipantProjectOverview({ db: tx, ...params });
-            const [conversationCount, page] = await Promise.all([
+            const [conversationCount, documentCount, page] = await Promise.all([
                 tx.$count(
                     conversationTable,
                     getProjectPageConversationWhereClause({ projectId }),
                 ),
+                countProjectDocuments({ db: tx, projectId }),
                 readParticipantProjectConversations({
                     db: tx,
                     projectId,
@@ -2921,7 +2918,14 @@ export async function fetchParticipantProject({
                     projectTranslationPolicy,
                 }),
             ]);
-            return { project: { ...project, conversationCount }, ...page };
+            return {
+                project: {
+                    ...project,
+                    conversationCount,
+                    documentCount: documentCount || undefined,
+                },
+                ...page,
+            };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );

@@ -48,7 +48,8 @@ export function matchesSurveyConfig({
             !!current &&
             (option.optionSlugId === undefined ||
               option.optionSlugId === current.optionSlugId) &&
-            option.optionText === current.optionText
+            option.optionText === current.optionText &&
+            (option.allowsText ?? false) === (current.allowsText ?? false)
           );
         },
       );
@@ -104,6 +105,7 @@ export function activitySurveyFromConfig({
         options: options.map(({ id, option }) => ({
           id,
           label: option.optionText,
+          allowsText: option.allowsText,
         })),
       };
       const field: ProjectSurveyQuestion =
@@ -183,6 +185,7 @@ export function activitySurveyToConfig({
           return {
             optionSlugId: originalOption?.optionSlugId,
             optionText: option.label,
+            allowsText: option.allowsText,
             displayOrder,
             textChangeIsSemantic:
               (option.semanticVersion ?? 1) > 1

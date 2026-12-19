@@ -6,7 +6,7 @@ import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
     buildQvAllocationItemsQuery,
@@ -24,18 +24,18 @@ import { updateConversation } from "../src/service/postEdit.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
 import { fetchQvResults } from "../src/service/qvResults.js";
 import {
-    getActiveSurveyConfigRecord,
     saveSurveyAnswer,
     setSurveyConfigForConversation,
     withdrawSurveyResponse,
 } from "../src/service/survey.js";
+import { getActiveSurveyConfigRecord } from "../src/service/surveyParticipation.js";
 import {
     getClosedVoteWithdrawalStatus,
     withdrawClosedVotes,
 } from "../src/service/closedVoteWithdrawal.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import { resolveConversationCreateTarget } from "../src/service/projectAccess.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import {
     loadQvSession,
     saveQvResponse,
@@ -57,15 +57,6 @@ function first<T>(rows: T[]): T {
     const row = rows.at(0);
     if (row === undefined) throw new Error("Missing QV fixture");
     return row;
-}
-
-function voteBuffer(): VoteBuffer {
-    return {
-        add: vi.fn(() => Promise.resolve(undefined)),
-        hasBlockingVotes: vi.fn(() => Promise.resolve(false)),
-        flush: vi.fn(() => Promise.resolve()),
-        shutdown: vi.fn(() => Promise.resolve()),
-    };
 }
 
 describe("QV explicit saved responses", () => {
@@ -388,6 +379,7 @@ describe("QV explicit saved responses", () => {
                     expect(
                         await updateConversation({
                             db,
+                            voteBuffer: createVoteBufferMock(),
                             userId: f.actor.userId,
                             data: {
                                 ...request,
@@ -405,6 +397,7 @@ describe("QV explicit saved responses", () => {
                 expect(
                     await updateConversation({
                         db,
+                        voteBuffer: createVoteBufferMock(),
                         userId: f.actor.userId,
                         data: request,
                     }),
@@ -436,7 +429,7 @@ describe("QV explicit saved responses", () => {
             db,
             conversationSlugId: f.conversation.slugId,
             valkey: undefined,
-            voteBuffer: voteBuffer(),
+            voteBuffer: createVoteBufferMock(),
         };
         const calculations = () =>
             db.select().from(schema.qvCalculationTable)
@@ -493,7 +486,7 @@ describe("QV explicit saved responses", () => {
                     db: tx,
                     conversationSlugId: f.conversation.slugId,
                     valkey: undefined,
-                    voteBuffer: voteBuffer(),
+                    voteBuffer: createVoteBufferMock(),
                 });
                 recordedQueries = queries;
                 const reading = Promise.allSettled([f.results()]);
@@ -530,7 +523,7 @@ describe("QV explicit saved responses", () => {
                 const params = {
                     db: withReplicas(db, [replicaSnapshot]),
                     conversationSlugId: f.conversation.slugId,
-                    voteBuffer: voteBuffer(),
+                    voteBuffer: createVoteBufferMock(),
                     valkey: undefined,
                 };
                 expect(await closeConversation(params)).toEqual({
@@ -693,7 +686,10 @@ describe("QV explicit saved responses", () => {
         const params = { db, conversationSlugId: f.conversation.slugId, valkey: undefined };
         await openConversation(params);
         expect(await f.results()).toEqual({ status: "open", generation: 2 });
-        await closeConversation({ ...params, voteBuffer: voteBuffer() });
+        await closeConversation({
+            ...params,
+            voteBuffer: createVoteBufferMock(),
+        });
         expect(await f.results()).toEqual({ status: "calculating", generation: 3 });
     });
 
@@ -1395,7 +1391,7 @@ describe("QV explicit saved responses", () => {
             db,
             conversationSlugId: f.conversation.slugId,
             valkey: undefined,
-            voteBuffer: voteBuffer(),
+            voteBuffer: createVoteBufferMock(),
         });
         const closed = { success: false, reason: "conversation_closed" };
         expect(await f.save()).toMatchObject(closed);

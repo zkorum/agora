@@ -6,7 +6,7 @@ import type {
 import * as m from "#lib/paraglide/messages.js";
 
 export type Report = PostApiV1AbuseReportSubmitData["body"];
-export type Target = Report["target"];
+export type Target = Exclude<Report["target"], { kind: "user" }>;
 export type Reason = Report["reason"];
 type Receipt = PostApiV1AbuseReportSubmitResponse;
 export const reportLabels = {
@@ -15,7 +15,6 @@ export const reportLabels = {
   gatheringResponse: m.abuse_response,
   conversation: m.abuse_activity,
   projectConversation: m.abuse_activity,
-  user: m.abuse_user,
   project: m.abuse_project,
   organization: m.abuse_organization,
 };

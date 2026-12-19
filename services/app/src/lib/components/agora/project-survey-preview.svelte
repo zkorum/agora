@@ -1,18 +1,26 @@
 <script lang="ts">
-  import { type Snippet, tick } from "svelte";
+  import type { Snippet } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import {
-    isProjectSurveyAnswerComplete,
-    useSurveyChoiceDropdown,
-  } from "$logic/agora/project-survey.js";
+    type ParticipantSurveyAnswer,
+    surveyAnswerIssue,
+    surveyOptionText,
+    surveyOptionTextLimit,
+    validSurveyOptionText,
+  } from "$logic/agora/participant-survey-answer.js";
+  import { useSurveyChoiceDropdown } from "$logic/agora/project-survey.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import { surveyAnswerEditor } from "$state/agora/survey-answer-editor.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
+  import Field from "$ui/shared/field.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
+  import type { ChoiceDisplays } from "./activity-survey-config.js";
   import SurveyPrivacyHint from "./survey-privacy-hint.svelte";
 
   let {
@@ -34,18 +42,24 @@
     dir: "ltr" | "rtl";
     onadvance: () => void;
     pending?: boolean;
-    response?: { selected: string[]; select: (selection: string[]) => void };
-    displays?: Record<string, "auto" | "list" | "dropdown">;
+    response?: ReturnType<typeof surveyAnswerEditor>;
+    displays?: ChoiceDisplays;
     translation?: Snippet;
   } = $props();
 
-  const previewAnswers = $state<Partial<Record<string, string[]>>>({});
+  const previewAnswers = new SvelteMap<string, ParticipantSurveyAnswer>();
+  const editor = $derived.by(() => {
+    if (response || !question) return response;
+    const { id } = question;
+    return surveyAnswerEditor({
+      question,
+      read: () =>
+        previewAnswers.get(id) ?? { selected: [], optionTextValues: {} },
+      write: (answer) => previewAnswers.set(id, answer),
+    });
+  });
   const display = $derived((question && displays?.[question.id]) ?? "auto");
-  const selected = $derived(
-    response?.selected ??
-      (question ? previewAnswers[question.id] : undefined) ??
-      [],
-  );
+  const selected = $derived(editor?.selected ?? []);
   const selectedIds = $derived(new Set(selected));
   const atMaximum = $derived(
     question?.multiple &&
@@ -87,53 +101,74 @@
       ? m.project_survey_optional_bounds({ instruction: selectionRule })
       : selectionRule,
   );
-  let attemptedQuestion = $state<string>();
-  const complete = $derived(
-    question !== undefined &&
-      isProjectSurveyAnswerComplete({
-        question,
-        selectedOptionIds: selected,
-      }),
-  );
-  const invalid = $derived(
-    question !== undefined && attemptedQuestion === question.id && !complete,
+  const issue = $derived(
+    question && editor
+      ? surveyAnswerIssue({ question, answer: editor })
+      : undefined,
   );
   const describedBy = $derived(`${id}-selection-hint`);
   function select(selection: string[]) {
     if (!question || pending) return;
-    if (response) response.select(selection);
-    else previewAnswers[question.id] = selection;
+    editor?.select(selection);
   }
 
-  async function submit(
-    event: SubmitEvent & { currentTarget: HTMLFormElement },
-  ) {
+  export function canAdvance() {
+    return !!question && !!editor && !pending && issue === undefined;
+  }
+
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!question || pending) return;
-    if (complete) {
-      attemptedQuestion = undefined;
-      onadvance();
-    } else {
-      const { currentTarget: form } = event;
-      const submittedQuestion = question;
-      attemptedQuestion = submittedQuestion.id;
-      await tick();
-      if (form.isConnected && question === submittedQuestion)
-        form
-          .querySelector<HTMLElement>(
-            '[role="combobox"]:enabled, [role="checkbox"]:enabled, input[type="radio"]:enabled',
-          )
-          ?.focus();
-    }
+    if (canAdvance()) onadvance();
   }
 </script>
+
+{#snippet optionText(option: ProjectSurveyQuestion["options"][number])}
+  {#if option.allowsText}
+    <div
+      aria-live="polite"
+      aria-relevant="additions"
+      class="
+        mb-2 min-w-0 wrap-anywhere [--field-textarea-min-height:4rem]
+        empty:sr-only
+      "
+    >
+      {#if selectedIds.has(option.id) && editor}
+        {@const text =
+          surveyOptionText({
+            id: option.id,
+            values: editor.optionTextValues,
+          }) ?? ""}
+        <Field
+          multiline
+          label={m.survey_option_text({ option: option.label })}
+          hint={m.survey_option_text_privacy()}
+          textareaProps={{
+            autocomplete: "off",
+            dir: "auto",
+            rows: 2,
+            maxlength: surveyOptionTextLimit,
+          }}
+          bind:value={
+            () => text,
+            (value: string) => {
+              if (!pending) editor.setOptionText({ id: option.id, value });
+            }
+          }
+          error={validSurveyOptionText(text)
+            ? undefined
+            : m.survey_text_invalid()}
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 {#if question}
   {@const questionId = question.id}
   <form id={`${id}-preview-form`} novalidate onsubmit={submit}>
     <fieldset
       disabled={pending}
-      class="grid min-w-0 gap-2"
+      class="grid min-w-0 gap-1.5"
       aria-describedby={describedBy}
     >
       <legend
@@ -141,27 +176,15 @@
         tabindex="-1"
         class="mb-1 text-base font-semibold wrap-anywhere"
       >
-        {formatExactAmount(pageOffset + page + 1)}. {question.prompt}
+        {formatExactAmount(pageOffset + page + 1)}. <bdi>{question.prompt}</bdi>
         {#if question.required}
           <span class="text-red-darkest" aria-hidden="true">*</span>
-          <span class="text-sm font-normal text-ink-light"
-            >{m.gathering_format_required()}</span
-          >
+          <span class="sr-only">{m.gathering_format_required()}</span>
         {/if}
       </legend>
       {@render translation?.()}
       <div class="flex items-center gap-1 text-ink-light">
-        {#if invalid}
-          <p id={describedBy} role="alert" class="font-medium text-red-darkest">
-            <span
-              class="icon-[lucide--circle-alert] align-middle"
-              aria-hidden="true"
-            ></span>
-            {instruction}
-          </p>
-        {:else}
-          <p id={describedBy}>{instruction}</p>
-        {/if}
+        <p id={describedBy}>{instruction}</p>
         {#if question.isPublicAggregateSuppressionEnabled}
           <SurveyPrivacyHint />
         {/if}
@@ -171,7 +194,6 @@
           {@const inputProps = {
             "aria-labelledby": `${id}-page-${page}`,
             "aria-describedby": describedBy,
-            "aria-invalid": invalid || undefined,
             "aria-required": question.required,
           }}
           {#if question.multiple}
@@ -202,22 +224,25 @@
             />
           {/if}
         {/key}
+        {#each question.options as option (`${questionId}-${option.id}`)}
+          {@render optionText(option)}
+        {/each}
       {:else}
-        {#each question.options as option (option.id)}
+        {#each question.options as option (`${questionId}-${option.id}`)}
           {#if question.multiple}
             <div
               class="
                 rounded-xl border border-sky-lighter px-4 text-ink-dark
-                [&_label]:flex-1 [&_label]:cursor-pointer [&_label]:py-4
+                [&_label]:cursor-pointer [&_label]:py-3 [&_label]:text-sm
                 [&_label]:wrap-anywhere
+                md:[&>div]:min-h-11
               "
             >
               <CheckboxField
                 label={option.label}
+                labelDir="auto"
                 checked={selectedIds.has(option.id)}
-                disabled={atMaximum && !selectedIds.has(option.id)}
-                aria-invalid={invalid || undefined}
-                aria-describedby={invalid ? describedBy : undefined}
+                disabled={pending || (atMaximum && !selectedIds.has(option.id))}
                 onCheckedChange={(checked) => {
                   select(
                     checked
@@ -231,7 +256,8 @@
             <div
               class="
                 [&_input]:order-first [&_input]:ms-0
-                [&_label]:justify-center [&_label]:py-4 [&_label]:wrap-anywhere
+                [&_label]:justify-center [&_label]:wrap-anywhere
+                max-md:[&_label]:min-h-12
               "
             >
               <SelectionCard
@@ -244,12 +270,12 @@
                   select([value]);
                 }}
                 required={question.required}
-                describedBy={invalid ? describedBy : undefined}
               >
-                {#snippet heading()}{option.label}{/snippet}
+                {#snippet heading()}<bdi>{option.label}</bdi>{/snippet}
               </SelectionCard>
             </div>
           {/if}
+          {@render optionText(option)}
         {/each}
         {#if !question.multiple && !question.required && selected.length > 0}
           <Button

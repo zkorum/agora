@@ -1,6 +1,6 @@
 ---
 title: "Encontrar puntos en común a gran escala: Agora Citizen Network en Devconnect Argentina 2025"
-description: "Yuting Jiang presenta Agora Citizen Network en Devconnect Argentina 2025 y muestra cómo la deliberación digital, el mapeo de opiniones, la identidad con privacidad y el broad listening pueden ayudar a las comunidades a encontrar puntos en común a gran escala."
+description: "Yuting Jiang presenta Agora Citizen Network en Devconnect Argentina 2025 y muestra cómo la deliberación digital, el mapeo de opiniones, la identidad basada en pruebas de conocimiento cero y el broad listening pueden ayudar a las comunidades a encontrar puntos en común a gran escala."
 author: "Yuting Jiang"
 date: "2025-11-01"
 type: "vision"
@@ -15,7 +15,7 @@ La charla conecta el aumento de la polarización con la necesidad de escalar el 
 ## Temas clave
 
 - **Encontrar puntos en común a gran escala** mediante deliberación en línea estructurada.
-- **Síntesis colectiva** en lugar de captura de engagement.
+- **Síntesis colectiva** en lugar de acumular interacciones.
 - **Pluralidad** en lugar de métricas de popularidad.
 - [**d/acc**](https://vitalik.eth.limo/general/2025/01/05/dacc2.html): aceleración diferencial defensiva, descentralizada y democrática.
 - Consultas comunitarias como [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout), donde Agora ayudó a manifestantes y facilitadores a identificar prioridades compartidas.
@@ -48,7 +48,7 @@ Por otro lado, existen herramientas de deliberación como [Polis](https://pol.is
 
 Estas fueron las ideas que nos guiaron para fundar Agora, y Europa resultó ser el lugar perfecto para ello.
 
-La Unión Europea está destinando miles de millones de euros a financiar tecnologías d/acc: tecnologías descentralizadas, democráticas y defensivas. [Next Generation Internet](https://www.ngi.eu/) en particular distribuye alrededor de 50 millones de euros para financiar proyectos de software open source.
+La Unión Europea está destinando miles de millones de euros a financiar tecnologías d/acc: tecnologías descentralizadas, democráticas y defensivas. [Next Generation Internet](https://www.ngi.eu/) en particular distribuye alrededor de 50 millones de euros para financiar proyectos de software de código abierto.
 
 Postulamos dos veces y nos rechazaron, pero cada vez recibimos comentarios que nos permitieron iterar y mejorar. La tercera vez recibimos una subvención. Luego recibimos otra, y después otra más del gobierno francés.
 
@@ -56,7 +56,7 @@ Así que, para todos los builders d/acc que están en Europa o están consideran
 
 Ahora volvamos a Agora. ¿Cómo funciona?
 
-En Agora, en lugar de dar like, votar a favor o votar en contra las publicaciones de otras personas, los usuarios pueden votar **de acuerdo**, **en desacuerdo** o **paso** sobre las opiniones de los demás.
+En Agora, en lugar de dar «Me gusta» o votar a favor o en contra de las publicaciones de otras personas, los usuarios pueden votar **«De acuerdo»**, **«En desacuerdo»** o **«Paso»** sobre las opiniones de los demás.
 
 Después ejecutamos un algoritmo de aprendizaje automático basado en [Polis](https://pol.is/), una herramienta de deliberación desarrollada por el [Computational Democracy Project](https://compdemocracy.org/) y ampliamente utilizada en tecnología cívica.
 
@@ -84,17 +84,17 @@ La huelga fue una respuesta a un posible recorte presupuestario propuesto por el
 
 Estaba claro que la gente estaba enojada, pero ¿qué quería proponer colectivamente?
 
-En esta consulta reunimos a más de 200 participantes, que enviaron más de 100 declaraciones y generaron más de 7.000 votos.
+En esta consulta reunimos a más de 200 participantes, que enviaron más de 100 afirmaciones y emitieron más de 7000 votos.
 
 Surgieron dos grupos de opinión. Un grupo proponía reformas más radicales, incluida la exigencia de renuncia del presidente Macron. Un grupo más pequeño no estaba de acuerdo. Sin embargo, a pesar de las diferencias entre los grupos, había consenso en torno a gravar a los ultrarricos, el 0,1 % más rico de la población.
 
-Estoy segura de que muchas personas aquí están de acuerdo, especialmente la gente cripto. Pero este consenso también reflejaba una encuesta oficial en Francia que mostraba apoyo transpartidista al [impuesto Zucman](https://www.agoracitizen.network/resources/bloquonstout). El impuesto propone un gravamen del 2 % sobre patrimonios superiores a 100 millones de euros, lo que afecta a unas 1.000 familias en Francia.
+Estoy segura de que muchas personas aquí están de acuerdo, especialmente la gente cripto. Pero este consenso también reflejaba una encuesta oficial en Francia que mostraba apoyo transpartidista al [impuesto Zucman](https://www.agoracitizen.network/resources/bloquonstout). El impuesto propone un gravamen del 2 % sobre patrimonios superiores a 100 millones de euros, lo que afecta a unas 1000 familias en Francia.
 
 El objetivo de la consulta era ayudar a las comunidades a ver qué piensa la gente dentro de su propia comunidad, y dónde está la alineación.
 
 Para Devconnect también estamos realizando una serie de consultas que van desde d/acc hasta la construcción de ciudades futuras y el papel de Ethereum en América Latina. Solo necesitan verificar su ticket con Zupass, y luego podrán participar.
 
-Todavía estamos en una etapa muy, muy temprana. Mi cofundador y yo estaremos por el venue. Nos encantará conversar con ustedes, escuchar sus comentarios e invitarles a unirse a la cocreación de la próxima plaza pública digital.
+Todavía estamos en una etapa muy, muy temprana. Mi cofundador y yo estaremos por el recinto. Nos encantará conversar con ustedes, escuchar sus comentarios e invitarles a unirse a la cocreación de la próxima plaza pública digital.
 
 Gracias.
 

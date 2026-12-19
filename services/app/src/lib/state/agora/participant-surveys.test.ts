@@ -151,6 +151,61 @@ const travelQuestion = {
   isPublicAggregateSuppressionEnabled: true,
 } satisfies ProjectSurveyQuestion;
 
+it("keeps per-choice text private to the draft and removes it on deselection or disabling", () => {
+  const surveys = createParticipantSurveys();
+  const forOptions = (options: ProjectSurveyQuestion["options"]) =>
+    surveys({
+      project: { projectSlug: "neighbourhood" },
+      conversation: {
+        id: "a",
+        settings: {
+          activitySurvey: {
+            questions: [{ ...travelQuestion, multiple: true, options }],
+          },
+        },
+      },
+    });
+  const options = travelQuestion.options.map((option) => ({
+    ...option,
+    allowsText: true,
+  }));
+  const flow = forOptions(options);
+  flow.beginVisit();
+  const response = flow.current;
+  if (!response) throw new Error("Missing survey");
+  response.select(["removed"]);
+  expect(flow.next()).toBe("question");
+  expect(flow.hasSavedAnswers).toBe(false);
+  response.select(["walk", "cycle"]);
+  response.setOptionText({ id: "walk", value: "short trips" });
+  response.setOptionText({ id: "cycle", value: "  commute  " });
+  response.select(["cycle"]);
+  response.select(["walk", "cycle"]);
+  expect(response.optionTextValues).toEqual({ cycle: "  commute  " });
+  expect(flow.next()).toBe("complete");
+  flow.beginSummary();
+  const travel = { scope: "activity", questionId: "travel" } as const;
+  flow.beginQuestion(travel);
+  expect(flow.current.optionTextValues).toEqual({ cycle: "commute" });
+  flow.current.setOptionText({ id: "cycle", value: "weekends" });
+  expect(flow.sections[0].questions[0].selectedOptions?.[1].text).toBe(
+    "commute",
+  );
+  expect(flow.next()).toBe("complete");
+  expect(flow.sections[0].questions[0].selectedOptions?.[1].text).toBe(
+    "weekends",
+  );
+  const revised = forOptions(travelQuestion.options);
+  expect(revised.required).toBe(false);
+  expect(
+    revised.sections[0].questions[0].selectedOptions?.[1].text,
+  ).toBeUndefined();
+  const restored = forOptions(options);
+  restored.beginSummary();
+  restored.beginQuestion(travel);
+  expect(restored.current?.optionTextValues).toEqual({});
+});
+
 it("keeps an edit private until saved and changes only the chosen question", () => {
   const project = {
     projectSlug: "neighbourhood",

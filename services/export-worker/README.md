@@ -25,10 +25,14 @@ exports still use the frozen totals. Survey rows are saved with their aggregate.
 Account unlinking, cleared answers and withdrawals are checked before publication. The worker scrubs
 superseded export-only links and answers once no active pin needs them.
 
-Export format version 2 removes the write-in column from **Survey answers**
-and `data/survey-answers.parquet`. The `answer` field holds the selected option
-label. See the [survey retirement rollout](../api/database/flyway/README.md#topics-and-survey-free-text-retirement)
-for how existing hosted owner files are handled.
+Export format version 3 adds **Write-in** to the owner-only **Survey answers**
+sheet and `write_in` to `data/survey-answers.parquet`. The `answer` field
+remains the selected option label. Project surveys contribute only write-ins
+from completed, counted respondents. Activity surveys retain their existing
+choice, skip and completion rows. The worker resolves each write-in against
+its pinned version, so an edit cannot disclose newer text in an older report.
+Public breakdowns and scoring use only choices. Already generated files do
+not change after an edit or withdrawal.
 
 The XLSX **Opinion groups** sheet and `data/groups.parquet` contain one row per
 exported opinion group. They include the original English AI label and summary,

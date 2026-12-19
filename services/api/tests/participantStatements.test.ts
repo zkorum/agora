@@ -33,6 +33,20 @@ import {
     approveContributionSubmission,
 } from "../src/service/contributionSubmissions.js";
 import { readModerationFeed } from "../src/service/moderationFeed.js";
+import {
+    applyModeration,
+    liftRestriction,
+    listRestrictions,
+    moderationOutcome,
+    previewModeration,
+} from "../src/service/participantModeration.js";
+import {
+    checkConversationParticipation,
+    resolveConversationParticipation,
+} from "../src/service/participationGate.js";
+import { conversationParticipationPolicy } from "../src/service/preModerationPolicy.js";
+import { createConversationViewSnapshotsFromCurrentState } from "../src/service/conversationViewSnapshot.js";
+import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import { readParticipantFeedback } from "../src/service/participantFeedback.js";
 import { getInbox } from "../src/service/notification.js";
 import { readNotificationDecision } from "../src/service/notificationDecision.js";
@@ -44,8 +58,9 @@ import {
     readReportOutcome,
     submitReport,
 } from "../src/service/abuseReport/submission.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { createTestPostgres } from "./testPostgres.js";
+import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
@@ -62,7 +77,8 @@ function barrier() {
 
 describe("participant statement policy", () => {
     afterEach(() => vi.restoreAllMocks());
-    const pg = createTestPostgres("participant_statements");
+    const databaseName = "participant_statements";
+    const pg = createTestPostgres(databaseName);
     let db: PostgresJsDatabase;
     beforeAll(async () => {
         const { client, connection } = await pg.start({
@@ -218,6 +234,7 @@ describe("participant statement policy", () => {
         ) =>
             updateConversation({
                 db,
+                voteBuffer: createVoteBufferMock(),
                 userId,
                 data: Dto.updateConversationRequest.parse({
                     conversationSlugId: conversation.slugId,
@@ -404,6 +421,7 @@ describe("participant statement policy", () => {
                 ids.push(submissionSlugId);
                 await saveContributionSubmission({
                     ...author.context,
+                    voteBuffer: createVoteBufferMock(),
                     request: {
                         conversationSlugId,
                         submissionSlugId,
@@ -462,6 +480,7 @@ describe("participant statement policy", () => {
             const save = (expectedRevision: number) =>
                 saveContributionSubmission({
                     ...f.context,
+                    voteBuffer: createVoteBufferMock(),
                     request: {
                         conversationSlugId,
                         submissionSlugId,
@@ -522,6 +541,7 @@ describe("participant statement policy", () => {
             const withdrawn = randomUUID().replaceAll("-", "").slice(0, 22);
             await saveContributionSubmission({
                 ...f.context,
+                voteBuffer: createVoteBufferMock(),
                 request: {
                     conversationSlugId,
                     submissionSlugId: withdrawn,
@@ -591,8 +611,10 @@ describe("participant statement policy", () => {
                     .set({ preModerationEnabledOverride: enabled })
                     .where(eq(schema.conversationTable.id, f.conversation.id));
             await policy(true);
+            const voteBuffer = createVoteBufferMock();
             await saveContributionSubmission({
                 ...f.context,
+                voteBuffer,
                 request: {
                     conversationSlugId,
                     submissionSlugId,
@@ -607,12 +629,6 @@ describe("participant statement policy", () => {
                 },
             });
             await policy(false);
-            const voteBuffer: VoteBuffer = {
-                add: vi.fn(async () => undefined),
-                flush: vi.fn(async () => {}),
-                hasBlockingVotes: vi.fn(async () => false),
-                shutdown: vi.fn(async () => {}),
-            };
             const approve = () =>
                 approveContributionSubmission({
                     ...reviewer.context,
@@ -730,6 +746,352 @@ describe("participant statement policy", () => {
             );
         },
     );
+
+    it("keeps prospective restrictions independent of bulk moves and lifting", async () => {
+        const f = await fixture("bws");
+        await f.edit({ expectedEnabled: false, enabled: true });
+        const moderator = await fixture("polis");
+        const viewer = { db, userId: moderator.userId };
+        const published = await f.submit();
+        if (!published.success) throw new Error("Missing statement");
+        const conversationSlugId = f.conversation.slugId;
+        const target = {
+            conversationSlugId,
+            contributionSlugId: published.itemSlugId,
+            scope: "project" as const,
+        };
+        const preview = () => previewModeration({ ...viewer, target });
+        await expect(preview()).rejects.toMatchObject({ statusCode: 404 });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: moderator.userId,
+            organizationId: f.organizationId,
+            role: "moderator",
+        });
+        const initial = await preview();
+        expect(initial.contributions).toMatchObject([
+            { text: "Improve public transit" },
+        ]);
+        const decisionSlugId = randomUUID();
+        const request = {
+            ...target,
+            decisionSlugId,
+            revision: initial.revision,
+            moveAll: false,
+            restriction: "contributions" as const,
+            reason: "spam" as const,
+            explanation: "Duplicate",
+        };
+        const apply = { ...viewer, valkey: undefined, request };
+        await applyModeration(apply);
+        expect(
+            await moderationOutcome({
+                ...viewer,
+                conversationSlugId,
+                decisionSlugId,
+            }),
+        ).toEqual({ confirmed: true });
+        await expect(f.submit()).rejects.toMatchObject({ statusCode: 403 });
+        await expect(
+            resolveConversationParticipation({
+                db,
+                conversationSlugId,
+                action: "contribution",
+                deviceStatus: {
+                    isKnown: true,
+                    isRegistered: true,
+                    isLoggedIn: false,
+                    userId: f.userId,
+                    credentials: { email: null, phone: null, rarimo: null },
+                },
+            }),
+        ).resolves.toMatchObject({ success: false, reason: "account_required" });
+        await db
+            .update(schema.projectTable)
+            .set({ preModerationEnabled: true })
+            .where(eq(schema.projectTable.id, f.conversation.projectId));
+        const policy = (readerId?: string) =>
+            conversationParticipationPolicy({
+                tx: db,
+                conversationId: f.conversation.id,
+                readerId,
+            });
+        expect(await policy(f.userId)).toEqual({
+            approvalRequired: true,
+            participationRestriction: "contributions",
+        });
+        expect((await policy()).participationRestriction).toBeUndefined();
+        expect(
+            (await policy(moderator.userId)).participationRestriction,
+        ).toBeUndefined();
+        await expect(
+            saveContributionSubmission({
+                ...f.context,
+                voteBuffer: createVoteBufferMock(),
+                request: {
+                    conversationSlugId,
+                    submissionSlugId: randomUUID()
+                        .replaceAll("-", "")
+                        .slice(0, 22),
+                    expectedRevision: 0,
+                    body: {
+                        kind: "prioritizationItem",
+                        content: "<p>Another suggestion</p>",
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            restriction: "contributions",
+        });
+        const queue = await readContributionSubmissions({
+            ...moderator.context,
+            request: { conversationSlugId, audience: "facilitator" },
+        });
+        expect(queue.submissions).toEqual([]);
+        const history = async () =>
+            await readParticipantFeedback({
+                db,
+                request: { conversationSlugId, view: "history" },
+                displayLanguage: "en",
+                userId: undefined,
+            });
+        expect((await history()).items).toEqual([]);
+        expect(
+            await checkConversationParticipation({
+                ...f.context,
+                action: "vote",
+            }),
+        ).toMatchObject({ success: true });
+        const after = await preview();
+        expect(after.contributions).toEqual(initial.contributions);
+        await expect(
+            applyModeration({
+                ...apply,
+                request: {
+                    ...request,
+                    decisionSlugId: randomUUID(),
+                    moveAll: true,
+                    restriction: "none",
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        await applyModeration({
+            ...apply,
+            request: {
+                ...request,
+                decisionSlugId: randomUUID(),
+                revision: after.revision,
+                moveAll: true,
+                restriction: "none",
+            },
+        });
+        expect(
+            (await listRestrictions({ ...viewer, conversationSlugId }))
+                .restrictions,
+        ).toMatchObject([
+            {
+                restrictionSlugId: decisionSlugId,
+                scope: "project",
+                restriction: "contributions",
+            },
+        ]);
+        const moved = (await history()).items;
+        expect(moved).toMatchObject([
+            { kind: "prioritizationItem", itemSlugId: published.itemSlugId },
+        ]);
+        await liftRestriction({
+            ...viewer,
+            request: {
+                conversationSlugId,
+                restrictionSlugId: decisionSlugId,
+                decisionSlugId: randomUUID(),
+            },
+        });
+        expect((await preview()).contributions).toEqual([]);
+        expect((await history()).items).toEqual(moved);
+        expect(
+            (await policy(f.userId)).participationRestriction,
+        ).toBeUndefined();
+        await db
+            .update(schema.projectTable)
+            .set({ preModerationEnabled: false })
+            .where(eq(schema.projectTable.id, f.conversation.projectId));
+        expect(
+            (await getInbox({ db, userId: f.userId, lastSlugId: undefined }))
+                .notificationList,
+        ).toMatchObject([
+            { type: "participant_moderation", restriction: "lifted" },
+            { type: "contribution_decision" },
+            { type: "participant_moderation", restriction: "contributions" },
+        ]);
+        expect((await f.submit()).success).toBe(true);
+    });
+
+    it("rejects a lift when the moderator loses access while waiting for the participant", async () => {
+        const f = await fixture("pairwise");
+        const { userId } = await fixture("polis");
+        const [membership] = await db
+            .insert(schema.organizationMembershipTable)
+            .values({ organizationId: f.organizationId, userId, role: "moderator" })
+            .returning({ id: schema.organizationMembershipTable.id });
+        const restrictionSlugId = randomUUID();
+        await db.insert(schema.participantModerationTable).values({
+            decisionSlugId: restrictionSlugId,
+            userId: f.userId,
+            moderatorId: userId,
+            projectId: f.conversation.projectId,
+            conversationId: f.conversation.id,
+            projectWide: false,
+            movedCount: 0,
+            restriction: "all",
+            reason: "spam",
+            explanation: "",
+        });
+        const { lift } = await db.transaction(async (tx) => {
+            await tx
+                .select({ id: schema.userTable.id })
+                .from(schema.userTable)
+                .where(eq(schema.userTable.id, f.userId))
+                .for("no key update");
+            const lift = liftRestriction({
+                db,
+                userId,
+                request: {
+                    conversationSlugId: f.conversation.slugId,
+                    restrictionSlugId,
+                    decisionSlugId: randomUUID(),
+                },
+            });
+            await waitForBlockedQueries({ db, databaseName });
+            await tx
+                .update(schema.organizationMembershipTable)
+                .set({ deletedAt: new Date() })
+                .where(eq(schema.organizationMembershipTable.id, membership.id));
+            return { lift };
+        });
+        await expect(lift).rejects.toMatchObject({ statusCode: 404 });
+        expect(
+            await conversationParticipationPolicy({
+                tx: db,
+                conversationId: f.conversation.id,
+                readerId: f.userId,
+            }),
+        ).toMatchObject({ participationRestriction: "all" });
+    });
+
+    it("carries a project exclusion into future QV activities and through guest sign-in", async () => {
+        const f = await fixture("polis");
+        await seedOpinionGroupSpecs({ db, keys: ["moderation"] });
+        await createConversationViewSnapshotsFromCurrentState({
+            db,
+            conversationId: f.conversation.id,
+            viewReason: "conversation_content_updated",
+        });
+        const moderator = await fixture("polis");
+        const viewer = { db, userId: moderator.userId };
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: moderator.userId,
+            organizationId: f.organizationId,
+            role: "moderator",
+        });
+        const voteBuffer = createVoteBufferMock();
+        for (const body of ["First", "Second"]) {
+            await postNewOpinion({
+                ...f.context,
+                isSeed: false,
+                commentBody: `<p>${body} proposal</p>`,
+                useGoogleLanguageDetection: false,
+                voteBuffer,
+            });
+        }
+        const statement = first(
+            await db
+                .select()
+                .from(schema.opinionTable)
+                .where(
+                    eq(schema.opinionTable.conversationId, f.conversation.id),
+                ),
+        );
+        const target = {
+            conversationSlugId: f.conversation.slugId,
+            contributionSlugId: statement.slugId,
+            scope: "project" as const,
+        };
+        const { revision, contributions } = await previewModeration({
+            ...viewer,
+            target,
+        });
+        expect(contributions).toHaveLength(2);
+        await applyModeration({
+            ...viewer,
+            valkey: undefined,
+            request: {
+                ...target,
+                revision,
+                decisionSlugId: randomUUID(),
+                moveAll: true,
+                restriction: "all",
+                reason: "spam",
+                explanation: "",
+            },
+        });
+        expect(
+            (await previewModeration({ ...viewer, target })).contributions,
+        ).toHaveLength(0);
+        const history = await readParticipantFeedback({
+            db,
+            request: {
+                conversationSlugId: target.conversationSlugId,
+                view: "history",
+            },
+            displayLanguage: "en",
+            userId: undefined,
+        });
+        expect(history.items).toMatchObject([
+            { kind: "opinion" },
+            { kind: "opinion" },
+        ]);
+        const qv = await fixture("qv");
+        const check = (action: "vote" | "survey" | "withdraw") =>
+            checkConversationParticipation({
+                ...qv.context,
+                action,
+                didWrite: f.context.didWrite,
+            });
+        expect((await check("vote")).success).toBe(true);
+        await db
+            .update(schema.conversationTable)
+            .set({ projectId: f.conversation.projectId })
+            .where(eq(schema.conversationTable.id, qv.conversation.id));
+        await expect(check("vote")).rejects.toMatchObject({
+            statusCode: 403,
+            restriction: "all",
+        });
+        await expect(check("survey")).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        expect((await check("withdraw")).success).toBe(true);
+        await db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId: f.userId,
+                verifiedUserId: qv.userId,
+                now: new Date(),
+                didWrite: f.context.didWrite,
+            }),
+        );
+        await expect(
+            checkConversationParticipation({ ...qv.context, action: "vote" }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(
+            (
+                await listRestrictions({
+                    ...viewer,
+                    conversationSlugId: qv.conversation.slugId,
+                })
+            ).restrictions,
+        ).toMatchObject([{ scope: "project", restriction: "all" }]);
+    });
 
     async function publishedSeed() {
         const f = await fixture("polis");
@@ -861,12 +1223,7 @@ describe("participant statement policy", () => {
                     await f.edit({ expectedEnabled: false, enabled: true }),
                 ).toMatchObject({ success: true });
             }
-            const voteBuffer: VoteBuffer = {
-                add: vi.fn(async () => undefined),
-                flush: vi.fn(async () => {}),
-                hasBlockingVotes: vi.fn(async () => false),
-                shutdown: vi.fn(async () => {}),
-            };
+            const voteBuffer = createVoteBufferMock();
             const submit =
                 family === "polis"
                     ? () =>
@@ -1391,16 +1748,7 @@ describe("participant statement policy", () => {
     });
 
     it("enforces policy and family through the real opinion-creation service without buffering a vote", async () => {
-        const voteBuffer = {
-            add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
-            hasBlockingVotes: vi
-                .fn<VoteBuffer["hasBlockingVotes"]>()
-                .mockResolvedValue(false),
-            flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
-            shutdown: vi
-                .fn<VoteBuffer["shutdown"]>()
-                .mockResolvedValue(undefined),
-        } satisfies VoteBuffer;
+        const voteBuffer = createVoteBufferMock();
         const f = await fixture("polis");
         await f.edit({ expectedEnabled: true, enabled: false });
         const result = await postNewOpinion({

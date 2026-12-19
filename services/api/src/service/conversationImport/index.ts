@@ -1,5 +1,5 @@
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import type { ImportBuffer } from "../importBuffer.js";
+import type { ImportBuffer, ImportSource } from "../importBuffer.js";
 import type { ImportRequest } from "../importQueueContract.js";
 import type {
     GetConversationImportStatusResponse,
@@ -8,7 +8,7 @@ import type {
 import type { RealtimeSSEManager } from "../realtimeSSE.js";
 import * as database from "./database.js";
 import { createImportStartedNotification } from "./notifications.js";
-import { validateImportCsvFiles, type CsvFiles } from "../csvImport.js";
+import { parseImportCsvFiles, type CsvFiles } from "../csvImport.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
@@ -33,8 +33,11 @@ export async function requestConversationImport({
 }: ImportParams & {
     files: CsvFiles;
 }): Promise<RequestConversationImportResult> {
-    await validateImportCsvFiles(files);
-    return enqueueImport({ ...params, source: { type: "csv", files } });
+    const checked = await parseImportCsvFiles(files);
+    return enqueueImport({
+        ...params,
+        source: { type: "csv", files: checked },
+    });
 }
 
 export function requestUrlImport({
@@ -56,9 +59,7 @@ async function enqueueImport({
     importBuffer,
     realtimeSSEManager,
 }: ImportParams & {
-    source:
-        | { type: "csv"; files: CsvFiles }
-        | { type: "url"; polisUrl: string };
+    source: ImportSource;
 }): Promise<RequestConversationImportResult> {
     const record = await database.createImportRecord({ db, userId });
 

@@ -4995,12 +4995,24 @@ export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraft
 }
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
     'participationMode': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectParticipationModeEnum;
 }
 
+export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum];
 export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -5181,6 +5193,44 @@ export interface ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf1Select
 export interface ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf1SelectionOneOfSelectedResponsesInner {
     'responseSlugId': string;
     'sourceVersion': string;
+}
+/**
+ * @type ApiV1ConversationDraftLinkedMappingCataloguePost200Response
+ */
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200Response = ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf | ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1;
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf {
+    'kind': ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum;
+    'opinions': Array<ApiV1ConversationDraftLinkedContributionsPost200ResponseOneOf1OpinionsInner>;
+}
+
+export const ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum = {
+    Unranked: 'unranked',
+} as const;
+
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum = typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum[keyof typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOfKindEnum];
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1 {
+    'kind': ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum;
+    'opinions': Array<ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1OpinionsInner>;
+    'outcomes': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomes;
+}
+
+export const ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum = {
+    Ranked: 'ranked',
+} as const;
+
+export type ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum = typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1KindEnum];
+
+export interface ApiV1ConversationDraftLinkedMappingCataloguePost200ResponseOneOf1OpinionsInner {
+    'opinionSlugId': string;
+    'sourceVersion': string;
+    'content': string;
+    'voteCount': number | null;
+}
+export interface ApiV1ConversationDraftLinkedMappingCataloguePostRequest {
+    'projectSlugId': string;
+    'sourceConversationSlugId': string;
 }
 export interface ApiV1ConversationDraftLinkedRetryMappingGenerationPost200Response {
     'id': string;
@@ -5743,12 +5793,25 @@ export type ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfParticipatio
 
 export interface ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
-    'bannerImageUrl'?: string;
     'attributions': Array<ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectAttributionsInner>;
 }
+
+export const ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum];
+
 export interface ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectAttributionsInner {
     'displayName': string;
     'initials': string;
@@ -6125,10 +6188,24 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChange 
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
 }
+
+export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum];
+
 /**
  * @type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner
  */
@@ -6138,17 +6215,21 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurve
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<string>;
+    'options': Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner>;
     'multiple': boolean;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf1 {
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<string>;
+    'options': Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner>;
     'multiple': boolean;
     'minSelections': number;
     'maxSelections'?: number;
+}
+export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner {
+    'label': string;
+    'allowsText'?: boolean;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettings {
     'preModerationEnabledOverride'?: boolean | null;
@@ -10337,6 +10418,124 @@ export const ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2Kin
 
 export type ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum = typeof ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum[keyof typeof ApiV1ConversationManagementModerationFeedPostRequestCursorOneOf2KindEnum];
 
+export interface ApiV1ConversationManagementModerationParticipantApplyPostRequest {
+    'conversationSlugId': string;
+    'contributionSlugId': string;
+    'scope': ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum;
+    'decisionSlugId': string;
+    'revision': string;
+    'moveAll': boolean;
+    'restriction': ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum;
+    'reason': ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum;
+    'explanation': string;
+}
+
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestScopeEnum];
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum = {
+    None: 'none',
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestRestrictionEnum];
+export const ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum = typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum[keyof typeof ApiV1ConversationManagementModerationParticipantApplyPostRequestReasonEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantLiftPostRequest {
+    'conversationSlugId': string;
+    'decisionSlugId': string;
+    'restrictionSlugId': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantListPost200Response {
+    'restrictions': Array<ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInner>;
+}
+export interface ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInner {
+    'restrictionSlugId': string;
+    'username': string;
+    'moderator'?: string;
+    'scope': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum;
+    'restriction': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum;
+    'reason': ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum;
+    'explanation': string;
+    'createdAt': string;
+}
+
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerScopeEnum];
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerRestrictionEnum];
+export const ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum = typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum[keyof typeof ApiV1ConversationManagementModerationParticipantListPost200ResponseRestrictionsInnerReasonEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantOutcomePostRequest {
+    'conversationSlugId': string;
+    'decisionSlugId': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantPreviewPost200Response {
+    'username': string;
+    'revision': string;
+    'contributions': Array<ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseContributionsInner>;
+    'activeRestriction'?: ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum;
+}
+
+export const ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum = typeof ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum[keyof typeof ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseActiveRestrictionEnum];
+
+export interface ApiV1ConversationManagementModerationParticipantPreviewPost200ResponseContributionsInner {
+    'conversationTitle': string;
+    'contributionSlugId': string;
+    'text': string;
+}
+export interface ApiV1ConversationManagementModerationParticipantPreviewPostRequest {
+    'conversationSlugId': string;
+    'contributionSlugId': string;
+    'scope': ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum;
+}
+
+export const ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum = typeof ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum[keyof typeof ApiV1ConversationManagementModerationParticipantPreviewPostRequestScopeEnum];
+
 export interface ApiV1ConversationManagementModerationReportsDismissPostRequest {
     'conversationSlugId': string;
     'contributionSlugId': string;
@@ -10772,6 +10971,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurve
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner {
     'id': string;
     'label': string;
+    'allowsText'?: boolean;
     'semanticVersion'?: number;
 }
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig {
@@ -10988,6 +11188,7 @@ export const ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = {
 export type ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum];
 
 export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
+    'participationRestriction'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum;
     'preModerationEnabled': boolean;
     'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
@@ -10996,8 +11197,28 @@ export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
     'isClosed': boolean;
     'projectTitle'?: string;
     'publicProjectSlug'?: string;
+    'bannerImageUrl'?: string;
+    'bannerGradient'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum;
     'displayContent': ApiV1ConversationContentFetchPost200Response;
 }
+
+export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum];
+
 /**
  * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements
  */
@@ -11624,6 +11845,22 @@ export const ApiV1ConversationParticipantGatheringReportPost200ResponseCollectio
 
 export type ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum = typeof ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum[keyof typeof ApiV1ConversationParticipantGatheringReportPost200ResponseCollectionRestrictionEnum];
 
+export interface ApiV1ConversationParticipantGatheringResponsesCheckPost200Response {
+    'status': ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum;
+}
+
+export const ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum = {
+    Current: 'current',
+    Changed: 'changed',
+    Restricted: 'restricted',
+} as const;
+
+export type ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum = typeof ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum[keyof typeof ApiV1ConversationParticipantGatheringResponsesCheckPost200ResponseStatusEnum];
+
+export interface ApiV1ConversationParticipantGatheringResponsesCheckPostRequest {
+    'conversationSlugId': string;
+    'pageVersions': Array<string>;
+}
 export interface ApiV1ConversationParticipantGatheringSavePostRequest {
     'conversationSlugId': string;
     'newSourceVersion': string;
@@ -13362,10 +13599,23 @@ export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInner {
     'sourceVersion': string;
     'createdAt': string;
     'imageUrl'?: string;
+    'bannerGradient'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum;
     'conversationCount': number;
     'weeklyParticipantCount'?: number;
     'credits': Array<ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInner>;
 }
+
+export const ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum = typeof ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum[keyof typeof ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum];
+
 export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInner {
     'role': ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInnerRoleEnum;
     'displayName': string;
@@ -13548,6 +13798,7 @@ export interface ApiV1GatheringResponsesHistoryPostRequest {
 export interface ApiV1GatheringResponsesListPost200Response {
     'responses': Array<ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOneOf2ResponsesInner>;
     'nextCursor'?: number;
+    'pageVersion'?: string;
     'accessibleCount': number;
     'participantResponseCount': number;
 }
@@ -14018,11 +14269,17 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInner {
     'conversationTitle': string;
     'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum;
     'cancellationReason': string;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget;
+    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum;
+    'title': string;
+    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum;
+    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum;
+    'explanation': string;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum = {
     ImportFailed: 'import_failed',
+    ParticipantModeration: 'participant_moderation',
     ContributionDecision: 'contribution_decision',
     OpinionUnavailable: 'opinion_unavailable',
 } as const;
@@ -14036,48 +14293,116 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureRe
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Lifted: 'lifted',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget;
+    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum;
+    'title': string;
+    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum;
+    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum;
+    'explanation': string;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = {
-    ContributionDecision: 'contribution_decision',
+    ParticipantModeration: 'participant_moderation',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum = {
+    Activity: 'activity',
+    Project: 'project',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfScopeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Lifted: 'lifted',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfReasonEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1 {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = {
-    OpinionUnavailable: 'opinion_unavailable',
+    ContributionDecision: 'contribution_decision',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum];
 
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTarget {
-    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum;
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Target {
+    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum;
     'conversationSlugId': string;
     'conversationTitle': string;
 }
 
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum = {
     Approved: 'approved',
     Rejected: 'rejected',
     Moved: 'moved',
     Restored: 'restored',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTargetDecisionEnum];
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TargetDecisionEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = {
+    OpinionUnavailable: 'opinion_unavailable',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum];
 
 /**
  * @type ApiV1OpinionCreatePost200Response
@@ -16812,8 +17137,32 @@ export interface ApiV1ProjectManagementAttributionsUploadPost200Response {
 export interface ApiV1ProjectManagementBannerReadPost200Response {
     'revision': string;
     'uploadsEnabled': boolean;
+    'automaticGradient': ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum;
+    'gradient'?: ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum;
     'banner'?: ApiV1ProjectManagementBannerReadPost200ResponseBanner;
 }
+
+export const ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum = typeof ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum[keyof typeof ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum];
+export const ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum = typeof ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum[keyof typeof ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum];
+
 export interface ApiV1ProjectManagementBannerReadPost200ResponseBanner {
     'url': string;
     'assetSlugId'?: string;
@@ -16821,8 +17170,34 @@ export interface ApiV1ProjectManagementBannerReadPost200ResponseBanner {
 export interface ApiV1ProjectManagementBannerSavePostRequest {
     'projectSlugId': string;
     'expectedRevision': string;
-    'change': ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChange;
+    'change': ApiV1ProjectManagementBannerSavePostRequestChange;
 }
+/**
+ * @type ApiV1ProjectManagementBannerSavePostRequestChange
+ */
+export type ApiV1ProjectManagementBannerSavePostRequestChange = ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf | ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf1 | ApiV1ProjectManagementBannerSavePostRequestChangeOneOf;
+
+export interface ApiV1ProjectManagementBannerSavePostRequestChangeOneOf {
+    'kind': ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum;
+    'gradient': ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum;
+}
+
+export const ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum = {
+    Gradient: 'gradient',
+} as const;
+
+export type ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum = typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum[keyof typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum];
+export const ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum = typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum[keyof typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum];
+
 export interface ApiV1ProjectManagementConversationOrderReadPost200Response {
     'revision': number;
     'conversations': Array<ApiV1ProjectManagementConversationOrderReadPost200ResponseConversationsInner>;
@@ -16919,13 +17294,14 @@ export interface ApiV1ProjectManagementCreateOptionsPost200Response {
 }
 export interface ApiV1ProjectManagementCreateOptionsPost200ResponseOrganizationsInner {
     'organizationSlugId': string;
+    'canManageOwners': boolean;
     'name': string;
     'organizationHandle'?: string;
     'imageUrl'?: string;
 }
 export interface ApiV1ProjectManagementCreatePostRequest {
     'projectSlugId': string;
-    'ownerOrganizationSlugId': string;
+    'ownerOrganizationSlugIds': Array<string>;
     'projectTitle': string;
     'body'?: string;
     'participationMode': ApiV1ProjectManagementCreatePostRequestParticipationModeEnum;
@@ -17070,10 +17446,12 @@ export interface ApiV1ProjectManagementListPost200Response {
 export interface ApiV1ProjectManagementListPost200ResponseProjectsInner {
     'access': ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum;
     'projectSlugId': string;
+    'sourceVersion'?: string;
     'title': string;
     'description'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'coverImageUrl'?: string;
+    'bannerGradient'?: ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum;
     'directoryVisibility': ApiV1ProjectManagementListPost200ResponseProjectsInnerDirectoryVisibilityEnum;
     'managingOrganizationNames': Array<string>;
     'managementOrganizationSlugIds': Array<string>;
@@ -17087,6 +17465,16 @@ export const ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum = 
 } as const;
 
 export type ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum = typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum[keyof typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum];
+export const ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum = typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum[keyof typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum];
 export const ApiV1ProjectManagementListPost200ResponseProjectsInnerDirectoryVisibilityEnum = {
     Listed: 'listed',
     Unlisted: 'unlisted',
@@ -17849,6 +18237,7 @@ export interface ApiV1ProjectPageFetchPost200ResponseProject {
     'displayContent': ApiV1ProjectContentFetchPost200Response;
     'dynamicTranslationEnabled': boolean;
     'bannerVariant': ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum;
+    'bannerGradient'?: ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum;
     'bannerImageUrl'?: string;
     'participationCount': number;
     'voteCount': number;
@@ -17865,6 +18254,16 @@ export const ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum = {
 } as const;
 
 export type ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum = typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum[keyof typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum];
+export const ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum = typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum[keyof typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum];
 
 export interface ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInner {
     'role': ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnum;
@@ -17976,6 +18375,90 @@ export interface ApiV1ProjectParticipantPageConversationsFetchPostRequest {
     'cursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
     'search'?: string;
 }
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200Response {
+    'projectSlug': string;
+    'documents': Array<ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInner>;
+    'nextCursor'?: string;
+}
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInner {
+    'documentId': string;
+    'languageCode': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum;
+    'name': string;
+    'versions': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersions;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum = {
+    En: 'en',
+    Ar: 'ar',
+    ZhHans: 'zh-Hans',
+    ZhHant: 'zh-Hant',
+    Fr: 'fr',
+    De: 'de',
+    He: 'he',
+    Hi: 'hi',
+    Ja: 'ja',
+    Ky: 'ky',
+    Fa: 'fa',
+    Ru: 'ru',
+    Es: 'es',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerLanguageCodeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersions {
+    'participant': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipant;
+    'owner'?: ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwner;
+}
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwner {
+    'audience': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum;
+    'contentType': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum;
+    'byteSize': number;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum = {
+    Owner: 'owner',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerAudienceEnum];
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum = {
+    TextHtml: 'text/html',
+    ApplicationPdf: 'application/pdf',
+    TextPlain: 'text/plain',
+    TextMarkdown: 'text/markdown',
+    TextCsv: 'text/csv',
+    ApplicationJson: 'application/json',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsOwnerContentTypeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipant {
+    'audience': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum;
+    'contentType': ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum;
+    'byteSize': number;
+}
+
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum = {
+    Participant: 'participant',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantAudienceEnum];
+export const ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum = {
+    TextHtml: 'text/html',
+    ApplicationPdf: 'application/pdf',
+    TextPlain: 'text/plain',
+    TextMarkdown: 'text/markdown',
+    TextCsv: 'text/csv',
+    ApplicationJson: 'application/json',
+} as const;
+
+export type ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum = typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum[keyof typeof ApiV1ProjectParticipantPageDocumentsFetchPost200ResponseDocumentsInnerVersionsParticipantContentTypeEnum];
+
+export interface ApiV1ProjectParticipantPageDocumentsFetchPostRequest {
+    'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'expectedIdentity': string;
+    'cursor'?: string;
+    'search'?: string;
+}
 export interface ApiV1ProjectParticipantPageFetchPost200Response {
     'conversations': Array<ApiV1ProjectParticipantPageFetchPost200ResponseConversationsInner>;
     'nextCursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
@@ -18045,10 +18528,24 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'bodyHtml'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'bannerImageUrl'?: string;
+    'bannerGradient'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum;
     'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
     'attributions': Array<ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner>;
     'conversationCount': number;
+    'documentCount'?: number;
 }
+
+export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum[keyof typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum];
+
 export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner {
     'displayName': string;
     'description'?: string;
@@ -18345,6 +18842,7 @@ export interface ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1 {
     'participantCount': number;
     'lifecycleStatus': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum;
     'isDeleted': boolean;
+    'redactionReason'?: ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum;
     'displayContent': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1DisplayContentEnum | null;
     'externalUrl': ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1ExternalUrlEnum | null;
 }
@@ -18357,6 +18855,11 @@ export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleSt
 } as const;
 
 export type ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum = typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum[keyof typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1LifecycleStatusEnum];
+export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum = {
+    HiddenByModeration: 'hidden_by_moderation',
+} as const;
+
+export type ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum = typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum[keyof typeof ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1RedactionReasonEnum];
 export const ApiV1RankingBwsResultsPost200ResponseRankingsInnerOneOf1DisplayContentEnum = {
 } as const;
 
@@ -18664,6 +19167,7 @@ export interface ApiV1SurveyAnswerSavePostRequest {
 }
 export interface ApiV1SurveyAnswerSavePostRequestAnswer {
     'questionType': ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum;
+    'optionTextValues'?: { [key: string]: string; };
     'optionSlugIds': Array<ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId>;
 }
 
@@ -18728,6 +19232,7 @@ export type ApiV1SurveyConfigUpdatePostRequestSurveyConfigQuestionsInnerChoiceDi
 export interface ApiV1SurveyConfigUpdatePostRequestSurveyConfigQuestionsInnerOptionsInner {
     'optionSlugId'?: string;
     'optionText': string;
+    'allowsText'?: boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
 }
@@ -18814,6 +19319,7 @@ export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraintsTyp
 
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer {
     'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum;
+    'optionTextValues'?: { [key: string]: string; };
     'optionSlugIds': Array<ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId>;
 }
 
@@ -18886,6 +19392,7 @@ export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner {
     'optionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
     'optionText': string;
+    'allowsText'?: boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
 }
@@ -24419,6 +24926,45 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationDraftLinkedMappingCataloguePost: async (apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationDraftLinkedMappingCataloguePostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationDraftLinkedMappingCataloguePost', 'apiV1ConversationDraftLinkedMappingCataloguePostRequest', apiV1ConversationDraftLinkedMappingCataloguePostRequest)
+            const localVarPath = `/api/v1/conversation/draft/linked/mapping-catalogue`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationDraftLinkedMappingCataloguePostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -28219,6 +28765,196 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantApplyPost: async (apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantApplyPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantApplyPost', 'apiV1ConversationManagementModerationParticipantApplyPostRequest', apiV1ConversationManagementModerationParticipantApplyPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/apply`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantApplyPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantLiftPost: async (apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantLiftPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantLiftPost', 'apiV1ConversationManagementModerationParticipantLiftPostRequest', apiV1ConversationManagementModerationParticipantLiftPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/lift`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantLiftPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantListPost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantListPost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/list`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantOutcomePost: async (apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantOutcomePostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantOutcomePost', 'apiV1ConversationManagementModerationParticipantOutcomePostRequest', apiV1ConversationManagementModerationParticipantOutcomePostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/outcome`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantOutcomePostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantPreviewPost: async (apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationManagementModerationParticipantPreviewPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationManagementModerationParticipantPreviewPost', 'apiV1ConversationManagementModerationParticipantPreviewPostRequest', apiV1ConversationManagementModerationParticipantPreviewPostRequest)
+            const localVarPath = `/api/v1/conversation/management/moderation/participant/preview`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementModerationParticipantPreviewPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -29200,6 +29936,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantGatheringResponsesCheckPost: async (apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationParticipantGatheringResponsesCheckPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationParticipantGatheringResponsesCheckPost', 'apiV1ConversationParticipantGatheringResponsesCheckPostRequest', apiV1ConversationParticipantGatheringResponsesCheckPostRequest)
+            const localVarPath = `/api/v1/conversation/participant/gathering/responses/check`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -33037,6 +33811,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageDocumentsFetchPost: async (apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ProjectParticipantPageDocumentsFetchPostRequest' is not null or undefined
+            assertParamExists('apiV1ProjectParticipantPageDocumentsFetchPost', 'apiV1ProjectParticipantPageDocumentsFetchPostRequest', apiV1ProjectParticipantPageDocumentsFetchPostRequest)
+            const localVarPath = `/api/v1/project/participant/page/documents/fetch`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectParticipantPageDocumentsFetchPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ProjectParticipantPageFetchPostRequest} apiV1ProjectParticipantPageFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -35320,6 +36132,19 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationDraftLinkedMappingCataloguePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationDraftLinkedMappingCataloguePost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -36533,6 +37358,66 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantApplyPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantLiftPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementModerationParticipantListPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantListPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantOutcomePost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementModerationParticipantPreviewPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementModerationParticipantPreviewPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -36842,6 +37727,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantGatheringReportPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantGatheringResponsesCheckPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantGatheringResponsesCheckPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -38069,6 +38966,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectParticipantPageDocumentsFetchPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ProjectParticipantPageDocumentsFetchPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ProjectParticipantPageFetchPostRequest} apiV1ProjectParticipantPageFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -39226,6 +40135,16 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @summary List copyable Mapping statements and their current rankings
+         * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationDraftLinkedMappingCataloguePost200Response> {
+            return localVarFp.apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
          * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
          * @param {*} [options] Override http request option.
@@ -40139,6 +41058,51 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementModerationParticipantListPost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AuthSessionsLogoutAllOutcomePost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementModerationParticipantPreviewPost200Response> {
+            return localVarFp.apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -40371,6 +41335,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantGatheringReportPost200Response> {
             return localVarFp.apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantGatheringResponsesCheckPost200Response> {
+            return localVarFp.apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -41291,6 +42264,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest: ApiV1ProjectParticipantPageConversationsFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageConversationsFetchPost200Response> {
             return localVarFp.apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageDocumentsFetchPost200Response> {
+            return localVarFp.apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -42425,6 +43407,17 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
+     * @summary List copyable Mapping statements and their current rankings
+     * @param {ApiV1ConversationDraftLinkedMappingCataloguePostRequest} apiV1ConversationDraftLinkedMappingCataloguePostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest: ApiV1ConversationDraftLinkedMappingCataloguePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationDraftLinkedMappingCataloguePost(apiV1ConversationDraftLinkedMappingCataloguePostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @param {ApiV1ConversationDraftLinkedRetryMappingGenerationPostRequest} apiV1ConversationDraftLinkedRetryMappingGenerationPostRequest 
      * @param {string} [xTurnstileToken] Fresh gathering_to_mapping token only after HTTP 428.
      * @param {*} [options] Override http request option.
@@ -43438,6 +44431,56 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
+     * @param {ApiV1ConversationManagementModerationParticipantApplyPostRequest} apiV1ConversationManagementModerationParticipantApplyPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest: ApiV1ConversationManagementModerationParticipantApplyPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantApplyPost(apiV1ConversationManagementModerationParticipantApplyPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantLiftPostRequest} apiV1ConversationManagementModerationParticipantLiftPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest: ApiV1ConversationManagementModerationParticipantLiftPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantLiftPost(apiV1ConversationManagementModerationParticipantLiftPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantListPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantOutcomePostRequest} apiV1ConversationManagementModerationParticipantOutcomePostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest: ApiV1ConversationManagementModerationParticipantOutcomePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantOutcomePost(apiV1ConversationManagementModerationParticipantOutcomePostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationManagementModerationParticipantPreviewPostRequest} apiV1ConversationManagementModerationParticipantPreviewPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest: ApiV1ConversationManagementModerationParticipantPreviewPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationManagementModerationParticipantPreviewPost(apiV1ConversationManagementModerationParticipantPreviewPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @param {ApiV1ConversationManagementModerationReportsDismissPostRequest} apiV1ConversationManagementModerationReportsDismissPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -43695,6 +44738,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationParticipantGatheringReportPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ConversationParticipantGatheringResponsesCheckPostRequest} apiV1ConversationParticipantGatheringResponsesCheckPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest: ApiV1ConversationParticipantGatheringResponsesCheckPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationParticipantGatheringResponsesCheckPost(apiV1ConversationParticipantGatheringResponsesCheckPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -44716,6 +45769,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest: ApiV1ProjectParticipantPageConversationsFetchPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageConversationsFetchPost(apiV1ProjectParticipantPageConversationsFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ProjectParticipantPageDocumentsFetchPostRequest} apiV1ProjectParticipantPageDocumentsFetchPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest: ApiV1ProjectParticipantPageDocumentsFetchPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageDocumentsFetchPost(apiV1ProjectParticipantPageDocumentsFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

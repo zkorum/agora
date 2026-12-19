@@ -3,6 +3,7 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { surveyAnswerIssue } from "$logic/agora/participant-survey-answer.js";
   import {
     type PracticeVerificationMethod,
     practiceVerificationMethods,
@@ -24,11 +25,12 @@
   import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
   import type { ChoiceDisplays } from "./activity-survey-config.js";
   import ParticipantOnboardingVerification from "./participant-onboarding-verification.svelte";
+  import ParticipantSurveyActions from "./participant-survey-actions.svelte";
   import { participantSurveyHeading } from "./participant-survey-heading.js";
   import type { ParticipantSurveyNavigation } from "./participant-survey-navigation.js";
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
-  import ProjectSurveyNavigation from "./project-survey-navigation.svelte";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
+  import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import type { BeginParticipantSurvey } from "./view-types.js";
 
   let {
@@ -114,8 +116,9 @@
 
   type SurveyScreen = Pick<
     DialogProps,
-    "title" | "description" | "headingRole" | "children" | "footer"
+    "title" | "description" | "headingRole" | "progress" | "children" | "footer"
   > & {
+    variant?: "survey-question";
     back?: { label: string; onclick: () => void };
     focus: () => boolean;
   };
@@ -206,16 +209,16 @@
       };
     if (stage) {
       const editing = flow.editingQuestion;
-      const { title, intro } = participantSurveyHeading({
-        scope: stage.scope,
-        isFirstQuestion: stage.isFirstQuestion && !editing,
-      });
       return {
-        title,
-        description: intro,
+        ...participantSurveyHeading({
+          number: stage.pageOffset + stage.page + 1,
+          isFirstQuestion: stage.isFirstQuestion && !editing,
+        }),
+        variant: "survey-question",
+        progress: editing ? undefined : questionProgress,
         back: report ? summaryBack : undefined,
         children: questionBody,
-        footer: editing ? editActions : questionNavigation,
+        footer: questionActions,
         focus: () => focusFirst([`${id}-page-${stage.page}`]),
       };
     }
@@ -513,6 +516,12 @@
   </div>
 {/snippet}
 
+{#snippet questionProgress()}
+  {#if stage}
+    <ProjectSurveyProgress completed={stage.page} total={stage.total} />
+  {/if}
+{/snippet}
+
 {#snippet questionBody()}
   {#if stage}
     {#key stage.scope}
@@ -534,27 +543,18 @@
   {/if}
 {/snippet}
 
-{#snippet editActions()}
-  <Button variant="neutral" size="control" onclick={returnToSummary}
-    >{m.project_create_cancel()}</Button
-  >
-  <Button
-    type="submit"
-    form={`${id}-preview-form`}
-    variant="solid"
-    size="control">{m.conversation_settings_save()}</Button
-  >
-{/snippet}
-
-{#snippet questionNavigation()}
+{#snippet questionActions()}
   {#if stage}
-    <ProjectSurveyNavigation
+    <ParticipantSurveyActions
       form={`${id}-preview-form`}
-      page={stage.page}
-      total={stage.total}
-      backLabel={m.participant_activity_back()}
-      allowFirstBack
-      onprevious={() => void navigate("back")}
+      editing={flow.editingQuestion}
+      disabled={surveyAnswerIssue({
+        question: stage.question,
+        answer: stage,
+      }) !== undefined}
+      onprevious={flow.editingQuestion
+        ? returnToSummary
+        : () => void navigate("back")}
     />
   {/if}
 {/snippet}
@@ -566,13 +566,14 @@
       if (!next) close();
     }
   }
-  variant="survey"
+  variant={screen?.variant ?? "survey"}
   backAction={screen?.back ? backButton : undefined}
   children={screen?.children}
   footer={screen?.footer}
   headingRole={screen?.headingRole ?? "compact"}
   title={screen?.title ?? ""}
   description={screen?.description}
+  progress={screen?.progress}
   closeLabel={m.participant_activity_close_survey()}
   {dir}
   contentProps={{
@@ -597,6 +598,7 @@
         !flow.required
       ) {
         event.preventDefault();
+        focusOpener(opener);
         previous.resume();
         return;
       }

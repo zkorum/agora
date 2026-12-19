@@ -157,7 +157,6 @@
     {#if sent}<p role="status">{m.abuse_sent()}</p>
     {:else}
       <p>{shared(target) ? m.abuse_shared() : m.abuse_private()}</p>
-      {#if target.kind === "user"}<bdi>{target.username}</bdi>{/if}
       {#if !owner}
         <a class="underline" href="mailto:legal@zkorum.com">{m.abuse_email()}</a
         >

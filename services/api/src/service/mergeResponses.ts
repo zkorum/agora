@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
     and,
     eq,
@@ -10,7 +11,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { scheduleQvStatsRefresh } from "@/shared-backend/qvStatsRefresh.js";
-import { softDeleteSurveyResponseAnswers } from "./survey.js";
+import { softDeleteSurveyResponseAnswers } from "./surveyAnswerOptions.js";
 import {
     comparisonAnswerTable as answer,
     comparisonResponseTable as comparison,
@@ -42,6 +43,7 @@ export async function reconcilePrivateResponses({
             questionId: project.questionId,
             semanticVersion: project.semanticVersion,
             selectedOptionIds: project.selectedOptionIds,
+            optionTextValues: project.optionTextValues,
         })
         .from(project)
         .where(
@@ -66,15 +68,20 @@ export async function reconcilePrivateResponses({
         await db
             .insert(project)
             .values(
-                projects
-                    .slice(offset, offset + 500)
-                    .map((row) => ({ ...row, userId: verifiedUserId })),
+                projects.slice(offset, offset + 500).map((row) => ({
+                    ...row,
+                    userId: verifiedUserId,
+                    // A guest checkpoint must never resolve to the new account.
+                    writeInVersion: row.optionTextValues ? randomUUID() : null,
+                })),
             )
             .onConflictDoUpdate({
                 target: [project.projectId, project.userId, project.questionId],
                 set: {
                     semanticVersion: sql`excluded.semantic_version`,
                     selectedOptionIds: sql`excluded.selected_option_ids`,
+                    optionTextValues: sql`excluded.option_text_values`,
+                    writeInVersion: sql`excluded.write_in_version`,
                     deletedAt: null,
                 },
                 setWhere: isNotNull(project.deletedAt),
@@ -84,7 +91,12 @@ export async function reconcilePrivateResponses({
     if (projectIds.length) {
         await db
             .update(project)
-            .set({ deletedAt: now, selectedOptionIds: [] })
+            .set({
+                deletedAt: now,
+                selectedOptionIds: [],
+                optionTextValues: null,
+                writeInVersion: null,
+            })
             .where(
                 and(
                     eq(project.userId, guestUserId),
@@ -144,22 +156,14 @@ export async function reconcilePrivateResponses({
             .where(eq(survey.id, row.id));
     }
     const target = alias(comparison, "target_session");
+    const verifiedSession = and(
+        eq(target.conversationId, comparison.conversationId),
+        eq(target.participantId, verifiedUserId),
+    );
     const sessions = await db
-        .select({
-            id: comparison.id,
-            to: target.id,
-            comparisons: comparison.comparisons,
-            ranking: comparison.ranking,
-            isComplete: comparison.isComplete,
-        })
+        .select({ id: comparison.id })
         .from(comparison)
-        .innerJoin(
-            target,
-            and(
-                eq(target.conversationId, comparison.conversationId),
-                eq(target.participantId, verifiedUserId),
-            ),
-        )
+        .innerJoin(target, verifiedSession)
         .where(
             and(
                 eq(comparison.participantId, guestUserId),
@@ -179,61 +183,74 @@ export async function reconcilePrivateResponses({
                 ),
             ),
         );
-    for (const { id, to, ...progress } of sessions) {
+    for (let offset = 0; offset < sessions.length; offset += 500) {
+        const ids = sessions.slice(offset, offset + 500).map(({ id }) => id);
+        const liveScores = and(
+            inArray(score.comparisonResponseId, ids),
+            isNull(score.deletedAt),
+        );
+        const excluded = alias(score, "excluded");
+        await db
+            .insert(score)
+            .select(
+                db
+                    .select({
+                        comparisonResponseId: target.id,
+                        entitySlugId: score.entitySlugId,
+                        score: score.score,
+                        displayScore: score.displayScore,
+                        uncertaintyLeft: score.uncertaintyLeft,
+                        uncertaintyRight: score.uncertaintyRight,
+                        deletedAt: score.deletedAt,
+                    })
+                    .from(score)
+                    .innerJoin(
+                        comparison,
+                        eq(comparison.id, score.comparisonResponseId),
+                    )
+                    .innerJoin(target, verifiedSession)
+                    .where(liveScores),
+            )
+            .onConflictDoUpdate({
+                target: [score.comparisonResponseId, score.entitySlugId],
+                set: {
+                    deletedAt: null,
+                    score: excluded.score,
+                    displayScore: excluded.displayScore,
+                    uncertaintyLeft: excluded.uncertaintyLeft,
+                    uncertaintyRight: excluded.uncertaintyRight,
+                },
+            });
+        await db.update(score).set({ deletedAt: now }).where(liveScores);
         await db
             .update(answer)
-            .set({ comparisonResponseId: to })
+            .set({ comparisonResponseId: target.id })
+            .from(comparison)
+            .innerJoin(target, verifiedSession)
             .where(
                 and(
-                    eq(answer.comparisonResponseId, id),
+                    inArray(comparison.id, ids),
+                    eq(answer.comparisonResponseId, comparison.id),
                     isNull(answer.deletedAt),
                 ),
             );
-        const scores = await db
-            .select({
-                entitySlugId: score.entitySlugId,
-                score: score.score,
-                displayScore: score.displayScore,
-                uncertaintyLeft: score.uncertaintyLeft,
-                uncertaintyRight: score.uncertaintyRight,
-            })
-            .from(score)
-            .where(
-                and(
-                    eq(score.comparisonResponseId, id),
-                    isNull(score.deletedAt),
-                ),
-            );
-        if (scores.length) {
-            await db
-                .insert(score)
-                .values(
-                    scores.map((row) => ({ ...row, comparisonResponseId: to })),
-                )
-                .onConflictDoUpdate({
-                    target: [score.comparisonResponseId, score.entitySlugId],
-                    set: {
-                        deletedAt: null,
-                        score: sql`excluded.score`,
-                        displayScore: sql`excluded.display_score`,
-                        uncertaintyLeft: sql`excluded.uncertainty_left`,
-                        uncertaintyRight: sql`excluded.uncertainty_right`,
-                    },
-                });
-            await db
-                .update(score)
-                .set({ deletedAt: now })
-                .where(
-                    and(
-                        eq(score.comparisonResponseId, id),
-                        isNull(score.deletedAt),
-                    ),
-                );
-        }
+        const source = alias(comparison, "guest_session");
         await db
             .update(comparison)
-            .set({ ...progress, updatedAt: now })
-            .where(eq(comparison.id, to));
+            .set({
+                comparisons: source.comparisons,
+                ranking: source.ranking,
+                isComplete: source.isComplete,
+                updatedAt: now,
+            })
+            .from(source)
+            .where(
+                and(
+                    inArray(source.id, ids),
+                    eq(source.conversationId, comparison.conversationId),
+                    eq(comparison.participantId, verifiedUserId),
+                ),
+            );
         await db
             .update(comparison)
             .set({
@@ -242,7 +259,7 @@ export async function reconcilePrivateResponses({
                 isComplete: false,
                 updatedAt: now,
             })
-            .where(eq(comparison.id, id));
+            .where(inArray(comparison.id, ids));
     }
     if (!projectIds.length) return [];
     const qv = await db

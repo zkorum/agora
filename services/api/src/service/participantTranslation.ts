@@ -31,7 +31,7 @@ import {
     prepareContentTranslationWork,
     type TranslationWorkInput,
 } from "./contentTranslation.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { resolveManagementProject } from "./draftManagementAccess.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import { fetchConversationLink, resolveProjectLink } from "./projectLinks.js";
 import { projectTranslationRevision } from "./readingTranslation.js";

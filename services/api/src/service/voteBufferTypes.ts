@@ -33,10 +33,25 @@ export function parseBufferedVote(payload: string): BufferedVote | undefined {
     return result.success ? result.data : undefined;
 }
 
+export function voteBufferScope({
+    epoch,
+    previousEpoch,
+    sequence,
+}: {
+    epoch: string;
+    previousEpoch: string | null;
+    sequence: number | null;
+}) {
+    return {
+        epoch,
+        minimumSequence: previousEpoch === epoch ? (sequence ?? 0) : 0,
+    };
+}
+
 export type VoteBufferInput = Omit<
     BufferedVote,
     "voteBufferEpoch" | "bufferSequence"
 > & {
-    scope?: { epoch: string; minimumSequence: number };
+    scope: ReturnType<typeof voteBufferScope>;
     clientAction?: { sessionId: string; sequence: number };
 };

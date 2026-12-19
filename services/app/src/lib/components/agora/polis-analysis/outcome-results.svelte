@@ -8,11 +8,9 @@
     PolisOpinion,
     PolisOutcome,
   } from "$logic/agora/polis-analysis.js";
-  import { formatSignedAmount } from "$logic/shared/format-amount.js";
-  import CheckboxField from "$ui/shared/checkbox-field.svelte";
+  import MappingOutcomeDivider from "$ui/agora/mapping-outcome-divider.svelte";
 
   import AnalysisList from "../analysis-list.svelte";
-  import { analysisListReading } from "../analysis-navigation.js";
   import OpinionResult from "./opinion-result.svelte";
   import VoteLegend from "./vote-legend.svelte";
 
@@ -33,8 +31,6 @@
     outcome: PolisOutcome;
     summary: boolean;
   } = $props();
-  const getReading = analysisListReading();
-  const reading = $derived(getReading(summary));
   const groups = $derived(candidate?.groups ?? []);
   const ranking = $derived(candidate?.outcomes[outcome]);
   interface RankedOpinion {
@@ -83,26 +79,10 @@
         : m.polis_analysis_divisive_help()}</p
   >
 {/if}
-{#if lowerRanked.length}
-  <div class="text-sm text-ink-base">
-    <CheckboxField
-      label={`${m.polis_analysis_lower_ranked()} (${formatSignedAmount(lowerRanked.length)})`}
-      bind:checked={
-        () => reading.includeLowerRanked,
-        (checked: boolean) => {
-          reading.includeLowerRanked = checked;
-          reading.expanded = undefined;
-        }
-      }
-    />
-  </div>
-{/if}
 <AnalysisList
-  rows={reading.includeLowerRanked ? allRanked : qualified}
-  searchRows={allRanked}
+  rows={allRanked}
   text={({ opinion }: RankedOpinion) => opinion.text}
   compact={summary}
-  resetKey={reading.includeLowerRanked ? "all" : "qualified"}
 >
   {#snippet empty()}
     <p class="text-sm text-ink-base">{m.polis_analysis_empty_outcome()}</p>
@@ -115,14 +95,7 @@
       <VoteLegend />
       {#each visible as { opinion, rank }, index (opinion.id)}
         {#if index === firstLower}
-          <h3
-            class="
-              mt-2 border-t border-sky-lighter pt-3 text-sm font-medium
-              text-ink-base
-            "
-          >
-            {m.polis_analysis_lower_ranked()}
-          </h3>
+          <MappingOutcomeDivider />
         {/if}
         <OpinionResult
           {participant}

@@ -9,7 +9,6 @@ import { enableNewProjectEmailUpdates } from "../conversationEmailUpdate.js";
 import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
 import {
     authorizeProjectManagement,
-    organizationsWithCapability,
     requireProjectCapabilityBySlug,
     requireProjectCreation,
 } from "../organizationAuthorization.js";
@@ -32,7 +31,6 @@ import {
     conversationTable,
     conversationTranslationTargetLanguageTable,
     organizationTable,
-    organizationMembershipTable,
     projectContentBannerLocalizationTable,
     projectContentTranslationTable,
     projectContactTable,
@@ -1002,7 +1000,7 @@ export async function createProject({
     data: CreateProjectRequest;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     management?: {
-        organization: OrganizationRecord & { slugId: string };
+        organizations: readonly OrganizationRecord[];
         projectSlugId: string;
         enableEmailUpdates: boolean;
     };
@@ -1040,9 +1038,9 @@ export async function createProject({
     > = management
         ? {
               success: true,
-              organizationsBySlug: new Map([
-                  [management.organization.slug, management.organization],
-              ]),
+              organizationsBySlug: new Map(
+                  management.organizations.map((owner) => [owner.slug, owner]),
+              ),
           }
         : await getListedOrganizationsBySlug({
               db,
@@ -1056,6 +1054,12 @@ export async function createProject({
         return organizationLookup;
     }
 
+    const ownerOrganizationIds = ownerOrganizationSlugs.map((slug) =>
+        getOrganizationId({
+            organizationsBySlug: organizationLookup.organizationsBySlug,
+            slug,
+        }),
+    );
     const attributions = buildAttributions({
         requestedAttributions: data.attributions,
         organizationsBySlug: organizationLookup.organizationsBySlug,
@@ -1115,32 +1119,17 @@ export async function createProject({
             tx: PostgresTransaction,
         ): Promise<CreateProjectServiceResponse> => {
             await lockActor({ db: tx, userId });
-            if (management) {
-                await tx
-                    .select({ id: organizationTable.id })
-                    .from(organizationTable)
-                    .where(eq(organizationTable.id, management.organization.id))
-                    .for("update");
-                const owners = await organizationsWithCapability({
-                    db: tx,
-                    userId,
-                    organizationSlugId: management.organization.slugId,
-                    capability: "project_create",
-                }).for("share", { of: organizationMembershipTable });
-                if (
-                    !owners.some(
-                        (owner) => owner.id === management.organization.id,
-                    )
-                )
-                    throw httpErrors.forbidden("Project owner is unavailable");
-            } else if (
+            if (
                 !(await lockListedProjectOrganizations({
                     db: tx,
+                    requireListed: !management,
                     organizationIds: [
                         ...organizationLookup.organizationsBySlug.values(),
                     ].map((organization) => organization.id),
                 }))
             ) {
+                if (management)
+                    throw httpErrors.forbidden("Project owner is unavailable");
                 return {
                     success: false,
                     reason: "unknown_organization_slug",
@@ -1150,13 +1139,13 @@ export async function createProject({
                 };
             }
             if (
-                !management &&
+                management ||
                 !(await isSiteOrgAdminAccount({ db: tx, userId }))
             )
                 await requireProjectCreation({
                     db: tx,
                     userId,
-                    ownerOrganizationSlugs,
+                    ownerOrganizationIds,
                 });
             const { insertedProject, insertedContent } =
                 await insertOwnedProject({
@@ -1183,13 +1172,7 @@ export async function createProject({
                             projectLanguageMetadata,
                         ),
                     },
-                    ownerOrganizationIds: ownerOrganizationSlugs.map((slug) =>
-                        getOrganizationId({
-                            organizationsBySlug:
-                                organizationLookup.organizationsBySlug,
-                            slug,
-                        }),
-                    ),
+                    ownerOrganizationIds,
                 });
             // Only a caller choosing an address reserves it. Managed creation
             // supplies an internal UUID placeholder until first publication.
@@ -3118,6 +3101,7 @@ async function editProject({
                 ...(bannerChanged
                     ? {
                           bannerPath: data.bannerPath ?? null,
+                          bannerGradient: null,
                           bannerIsFullPath: data.bannerIsFullPath,
                           bannerMediaAssetId: null,
                       }

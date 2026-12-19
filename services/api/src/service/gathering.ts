@@ -73,6 +73,7 @@ import {
     readGatheringFormat,
     loadGatheringContext,
     gatheringPublicCollectionRestriction,
+    gatheringListCondition,
     gatheringResponseVisibilityCondition,
 } from "./gatheringAccess.js";
 import { buildGatheringDisplayContent } from "./gatheringTranslationDisplay.js";
@@ -84,6 +85,8 @@ import {
 import { resolveConversationTranslationDisplayPreferences } from "./conversationTranslationDisplay.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { gatheringSourceVisibility } from "./communityResultsVisibility.js";
+import { GATHERING_RESPONSE_PAGE_SIZE } from "@/shared/gatheringLimits.js";
+import { publicGatheringPageVersion } from "./gatheringWindow.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
 
@@ -127,22 +130,32 @@ async function displayResponse({
     return displayed;
 }
 
-async function displayResponses({
+async function displayResponses(
+    params: Parameters<typeof readResponsePage>[0],
+) {
+    return (await readResponsePage(params)).responses;
+}
+
+async function readResponsePage({
     tx,
     versions,
     userId,
     conversationSlugId,
     displayPreferences = originalContentDisplayRequest,
     permitsTranslation = false,
+    publicCount,
 }: {
     tx: PostgresTransaction;
     versions: { response: Response; contentId: number }[];
+    publicCount?: number;
     userId: string | undefined;
     conversationSlugId: string;
     displayPreferences?: ContentDisplayRequest;
     permitsTranslation?: boolean;
-}): Promise<z.infer<typeof Dto.gatheringResponse>[]> {
-    if (versions.length === 0) return [];
+}): Promise<
+    Pick<z.infer<typeof Dto.gatheringListResponse>, "responses" | "pageVersion">
+> {
+    if (versions.length === 0) return { responses: [] };
     const contentIds = [
         ...new Set(
             versions.flatMap(({ response, contentId }) =>
@@ -216,7 +229,7 @@ async function displayResponses({
             };
         }),
     });
-    return versions.map(({ response, contentId }) => {
+    const responses = versions.map(({ response, contentId }) => {
         const content = contentsById.get(contentId);
         if (content?.responseId !== response.id)
             throw httpErrors.notFound("Response not found");
@@ -254,6 +267,19 @@ async function displayResponses({
                       },
         };
     });
+    if (publicCount === undefined) return { responses };
+    return {
+        responses,
+        pageVersion: publicGatheringPageVersion({
+            rows: versions.map(({ response }, index) => ({
+                ...response,
+                authorUsername: responses[index].authorUsername ?? null,
+            })),
+            accessibleCount: publicCount,
+            preferences,
+            translations: display.translations,
+        }),
+    };
 }
 
 export async function loadGathering(
@@ -481,27 +507,18 @@ export async function listGatheringResponses({
         didWrite: request.view === "public" ? undefined : didWrite,
         conversationSlugId: request.conversationSlugId,
         read: async ({ tx, conversation, userId }) => {
-            const access = await getGatheringPermissions({
+            const conditions = await gatheringListCondition({
                 tx,
+                conversation,
                 userId,
-                projectId: conversation.projectId,
+                view: request.view,
             });
-            const conditions = and(
-                gatheringResponseVisibilityCondition({
-                    conversation,
-                    userId,
-                    access,
-                    tx,
-                }),
-                request.view === "own"
-                    ? gatheringOwnResponseCondition(userId)
-                    : undefined,
-                request.view === "moderation"
-                    ? isNotNull(gatheringResponseTable.moderation)
-                    : request.view === "own"
-                      ? undefined
-                      : isNull(gatheringResponseTable.moderation),
-            );
+            if (!conditions)
+                return {
+                    responses: [],
+                    accessibleCount: 0,
+                    participantResponseCount: 0,
+                };
             const rows = await tx
                 .select()
                 .from(gatheringResponseTable)
@@ -545,8 +562,14 @@ export async function listGatheringResponses({
                     "Gathering counts unavailable",
                 );
             const page = rows.slice(0, request.limit);
-            const responses = await displayResponses({
+            const displayed = await readResponsePage({
                 tx,
+                publicCount:
+                    request.view === "public" &&
+                    request.limit === GATHERING_RESPONSE_PAGE_SIZE &&
+                    counts.accessibleCount > GATHERING_RESPONSE_PAGE_SIZE
+                        ? counts.accessibleCount
+                        : undefined,
                 conversationSlugId: request.conversationSlugId,
                 userId,
                 displayPreferences,
@@ -559,7 +582,7 @@ export async function listGatheringResponses({
                 ),
             });
             return {
-                responses,
+                ...displayed,
                 ...counts,
                 nextCursor:
                     rows.length > request.limit ? page.at(-1)?.id : undefined,
@@ -1303,6 +1326,7 @@ export async function saveGatheringResponse({
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const now = new Date();
         const admission = {
+            action: "contribution" as const,
             db: tx,
             didWrite,
             conversationSlugId: request.conversationSlugId,
@@ -1699,6 +1723,8 @@ async function recordGatheringModeration({
         "action" | "reason"
     >;
 }) {
+    if (!siteDecision && request.action === "hide")
+        throw httpErrors.forbidden();
     if (
         !siteDecision &&
         current !== null &&

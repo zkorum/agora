@@ -1,11 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
-import type { PostApiV1ConversationManagementSurveyGetResponse } from "../src/lib/api/generated/types.gen.js";
+import type {
+  PostApiV1ConversationDraftLinkedSourcesResponse,
+  PostApiV1ConversationManagementModerationFeedResponse,
+  PostApiV1ConversationManagementQvSetupResponse,
+  PostApiV1ConversationManagementSurveyGetResponse,
+  PostApiV1ProjectManagementNavigationResponse,
+} from "../src/lib/api/generated/types.gen.js";
 import messages from "../messages/en.json" with { type: "json" };
+import { observeApi } from "./scenarios/observe-api.js";
 import {
   expectBearerToken,
   mockManagedProject,
+  mockQuietWorkspace,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -30,7 +39,7 @@ const publishedSetup = {
   isClosed: false,
   itemSet: { revision: 1, editing: { allowed: true }, items: [] },
   surveyConfig: null,
-};
+} satisfies PostApiV1ConversationManagementQvSetupResponse;
 
 function participation(isIndexed: boolean) {
   return {
@@ -56,6 +65,22 @@ function participation(isIndexed: boolean) {
   };
 }
 
+function moderationFeed(revision?: string) {
+  return {
+    isQv: true,
+    isClosed: false,
+    reviews: [],
+    submissions: [],
+    changes: revision ? { revision } : undefined,
+    published: {
+      kind: "comparisons",
+      title: publishedSetup.conversationTitle,
+      canEditConversation: true,
+      items: [],
+    },
+  } satisfies PostApiV1ConversationManagementModerationFeedResponse;
+}
+
 test.beforeEach(async ({ page }) => {
   // Keep unrelated workspace requests off the network; an actual 404 on
   // project navigation would revoke this synthetic manager's access.
@@ -69,46 +94,78 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ json: { count: 0, reported: 0 } }),
   );
   await page.route("**/management/moderation/feed", (route) =>
-    route.fulfill({
-      json: {
-        isQv: true,
-        isClosed: false,
-        reviews: [],
-        submissions: [],
-        published: {
-          kind: "comparisons",
-          title: "Park improvements",
-          canEditConversation: true,
-          items: [],
-        },
-      },
-    }),
+    route.fulfill({ json: moderationFeed() }),
   );
   await page.route(setupReadPath, (route) =>
     route.fulfill({ json: publishedSetup }),
   );
 });
 
+if (process.env.PROFILE_READS === "1") {
+  for (const section of ["setup", "moderation"]) {
+    test(`profile reads: QV ${section}`, async ({ page }) => {
+      test.setTimeout(65_000);
+      await mockQuietWorkspace(page);
+      await page.route("**/management/moderation/feed", (route) =>
+        route.fulfill({ json: moderationFeed("revision1") }),
+      );
+      await page.route("**/management/moderation/changes", (route) =>
+        route.fulfill({ json: { count: 0, reported: 0, changed: false } }),
+      );
+      await page.route("**/api/v1/project/management/navigation", (route) =>
+        route.fulfill({
+          json: {
+            access: "managing",
+            title: "Town planning",
+            conversations: [
+              {
+                conversationSlugId,
+                conversationType: "prioritizing",
+                prioritizationMethod: "qv",
+                status: "open",
+                title: publishedSetup.conversationTitle,
+              },
+            ],
+          } satisfies PostApiV1ProjectManagementNavigationResponse,
+        }),
+      );
+      await page.route("**/api/v1/conversation/draft/linked/sources", (route) =>
+        route.fulfill({
+          json: {
+            sources: [],
+          } satisfies PostApiV1ConversationDraftLinkedSourcesResponse,
+        }),
+      );
+      await observeApi({
+        page,
+        phase: `${section}/open`,
+        async run() {
+          await page.goto(
+            section === "setup" ? setupPath : `${setupPath}/moderation`,
+          );
+          await expect(
+            page.getByRole("button", { name: messages.refresh, exact: true }),
+          ).toBeEnabled();
+        },
+      });
+      const reads = await observeApi({
+        page,
+        phase: `${section}/idle-32s`,
+        run: () => wait(32_000),
+      });
+      expect(reads.has("/api/v1/conversation/management/qv/results")).toBe(
+        false,
+      );
+    });
+  }
+}
+
 test("manual Moderation refresh replaces the revision and resumes change checks", async ({
   page,
 }) => {
   let reads = 0;
   await page.route("**/management/moderation/feed", (route) =>
-    route.fulfill({
-      json: {
-        isQv: true,
-        isClosed: false,
-        reviews: [],
-        submissions: [],
-        changes: { revision: `revision${String(++reads)}` },
-        published: {
-          kind: "comparisons",
-          title: "Park improvements",
-          canEditConversation: true,
-          items: [],
-        },
-      },
-    }),
+    route.fulfill({ json: moderationFeed(`revision${String(++reads)}`) }),
   );
   await page.route("**/management/moderation/changes", (route) => {
     const { sinceRevision } = z
@@ -243,9 +300,17 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await page.route("**/prioritization/items/fetch", (route) =>
     route.fulfill({ json: { items: [] } }),
   );
-  await page.route("**/participant/qv/results", (route) =>
-    route.fulfill({ json: { status: "restricted", reason: "while_closed" } }),
-  );
+  const reports: string[] = [];
+  await page.route("**/participant/{qv/results,survey/report}", (route) => {
+    const request = route.request();
+    expect(request.frame()).toBe(page.mainFrame());
+    expect(request.headers().authorization).toBeUndefined();
+    reports.push(new URL(request.url()).pathname);
+    if (reports.length === 1) return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: { status: "restricted", reason: "while_closed" },
+    });
+  });
   await page.goto(setupPath);
   await page
     .getByRole("button", { name: messages.activity_preview_title, exact: true })
@@ -258,6 +323,23 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   const originalFrame = page
     .frames()
     .find((entry) => entry.url().endsWith("/activity-preview"));
+  expect(reports).toEqual([]);
+  await practice
+    .getByRole("tab", { name: messages.draft_preview_analysis })
+    .click();
+  const retry = practice.getByRole("button", {
+    name: messages.auth_retry,
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  const resultsPath = "/api/v1/conversation/participant/qv/results";
+  expect(reports).toEqual([resultsPath]);
+  await retry.click();
+  await expect(
+    practice.getByText(messages.comparison_report_waiting_for_close),
+  ).toBeVisible();
+  expect(reports).toEqual([resultsPath, resultsPath]);
+  expect(originalFrame?.isDetached()).toBe(false);
   const refresh = () =>
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   delayed = true;
@@ -282,6 +364,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await page.route(contextPath, (route) => route.fulfill({ status: 403 }));
   await refresh();
   await expect(frame).toHaveCount(0);
+  expect(reports).toEqual([resultsPath, resultsPath]);
 });
 
 test("activity Share confirms the live status by read and links only to the standalone activity", async ({
@@ -292,6 +375,12 @@ test("activity Share confirms the live status by read and links only to the stan
   const writes: string[] = [];
   let isClosed = false;
   let offline = false;
+  let visibilityUnavailable = true;
+  await page.route("**/management/qv/results-visibility/get", (route) =>
+    visibilityUnavailable
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { visibility: "facilitators_only" } }),
+  );
   await page.route(setupReadPath, (route) =>
     offline
       ? route.fulfill({ status: 503 })
@@ -329,6 +418,28 @@ test("activity Share confirms the live status by read and links only to the stan
   await expect(accepting).toBeFocused();
   await expect(accepting).toBeChecked();
   await accepting.press("Space");
+  const confirmation = page.getByRole("dialog", {
+    name: messages.project_conversation_close_title,
+  });
+  const confirm = confirmation.getByRole("button", {
+    name: messages.project_conversation_actions_close,
+    exact: true,
+  });
+  await expect(
+    confirmation.getByText(publishedSetup.conversationTitle),
+  ).toBeVisible();
+  await expect(
+    confirmation.getByText(messages.project_conversation_visibility_error),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  expect(writes).toEqual([]);
+  visibilityUnavailable = false;
+  await confirmation.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(confirm).toBeEnabled();
+  await expect(
+    confirmation.getByText(messages.project_conversation_close_results),
+  ).toHaveCount(0);
+  await confirm.click();
   await expect(share).toBeFocused();
   await expect(notices).toContainText(messages.settings_change_unconfirmed);
   await share.press("Enter");
@@ -361,6 +472,22 @@ test("activity Share confirms the live status by read and links only to the stan
   );
   await share.click();
   await accepting.click();
+  const reopen = page.getByRole("dialog", {
+    name: messages.project_conversation_reopen_title,
+  });
+  await reopen
+    .getByRole("button", { name: messages.project_create_cancel })
+    .click();
+  await expect(share).toBeFocused();
+  expect(writes).toEqual(["close"]);
+  await share.click();
+  await accepting.click();
+  await reopen
+    .getByRole("button", {
+      name: messages.project_conversation_actions_reopen,
+      exact: true,
+    })
+    .click();
   await expect(share).toBeFocused();
   await expect(notices).toContainText(
     messages.project_conversation_actions_reopened,
@@ -585,7 +712,9 @@ for (const denied of ["section", "setup"]) {
         .click();
     else await refresh();
     await expect(
-      page.getByText(messages.participant_conversation_not_found),
+      page.getByRole("heading", {
+        name: messages.management_unavailable_title,
+      }),
     ).toBeVisible();
     await expect(staged).toBeHidden();
     await expect(open).toBeHidden();

@@ -455,6 +455,13 @@ declare module 'vue-router/auto-routes' {
       { token: ParamValue<false> },
       | never
     >,
+    '/legal/': RouteRecordInfo<
+      '/legal/',
+      '/legal',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/legal/guidelines/': RouteRecordInfo<
       '/legal/guidelines/',
       '/legal/guidelines',
@@ -1136,6 +1143,12 @@ declare module 'vue-router/auto-routes' {
     'src/pages/email-updates/unsubscribe/[token].vue': {
       routes:
         | '/email-updates/unsubscribe/[token]'
+      views:
+        | never
+    }
+    'src/pages/legal/index.vue': {
+      routes:
+        | '/legal/'
       views:
         | never
     }

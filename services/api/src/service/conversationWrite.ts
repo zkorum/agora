@@ -53,7 +53,7 @@ export function createConversationWriteService({
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     valkeyRef: ValkeyRef;
     realtimeSSEManager: RealtimeSSEManager;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
     assertComparisonGitHubAllowed: ReturnType<
         typeof createComparisonGitHubAccess
     >["assertComparisonGitHubAllowed"];

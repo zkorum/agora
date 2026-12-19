@@ -2,6 +2,7 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
+  import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { isUncertainWrite } from "#lib/api/api-request-error.js";
   import { postApiV1ConversationManagementComparisonsModerationList } from "#lib/api/generated/sdk.gen.js";
   import {
@@ -11,6 +12,7 @@
   } from "#lib/api/published-comparison.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -19,6 +21,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import HighlightedRichText from "./highlighted-rich-text.svelte";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -46,12 +49,27 @@
   let selected = $state.raw<{
     account: NonNullable<typeof account>;
     item: ComparisonModerationItem;
+    sourceVersion: string;
     opener: HTMLElement;
     action: ComparisonModerationChange["action"];
   }>();
   const selection = $derived(
     selected?.account === account && rows ? selected : undefined,
   );
+  const currentReview = $derived.by(() => {
+    if (!selection) return false;
+    const { item, sourceVersion } = selection;
+    const review = feed.review(item.itemSlugId);
+    const row = rows?.items.find((row) => row.itemSlugId === item.itemSlugId);
+    return (
+      review?.canModerate &&
+      review.sourceVersion === sourceVersion &&
+      row?.content === item.content &&
+      row.state.kind === item.state.kind &&
+      (row.state.kind !== "moved" ||
+        (item.state.kind === "moved" && row.state.reason === item.state.reason))
+    );
+  });
   let reason = $state("");
   let stage = $state<"review" | "saving" | "checking" | "unknown" | "failed">(
     "review",
@@ -64,11 +82,8 @@
   const busy = $derived(stage === "saving" || stage === "checking");
 
   function onCloseAutoFocus(event: Event) {
-    const opener = selection?.opener;
-    if (opener?.isConnected) {
-      event.preventDefault();
-      opener.focus({ preventScroll: true });
-    }
+    event.preventDefault();
+    feed.restoreFocus(selection?.opener);
   }
 
   function show({
@@ -76,25 +91,22 @@
     opener,
   }: {
     item: ComparisonModerationItem;
-    opener: EventTarget | null;
+    opener: HTMLElement;
   }) {
-    if (
-      !account ||
-      !(opener instanceof HTMLElement) ||
-      query.isFetching ||
-      query.isError
-    )
+    const review = feed.review(item.itemSlugId);
+    if (!account || !review?.canModerate || query.isFetching || query.isError)
       return;
     if (stage !== "unknown" || selection?.item.itemSlugId !== item.itemSlugId) {
       selected = {
         account,
         item,
+        sourceVersion: review.sourceVersion,
         opener,
         action: item.state.kind === "moved" ? "restore" : "move",
       };
       stage = "review";
       reason = "";
-    }
+    } else selected = { ...selection, opener };
     open = true;
   }
 
@@ -107,6 +119,7 @@
       !client ||
       !note ||
       !open ||
+      (stage === "review" && !currentReview) ||
       (stage !== "review" && stage !== "unknown")
     )
       return;
@@ -117,7 +130,7 @@
       owner === account &&
       selected === reviewed &&
       open &&
-      queryKey === feed.queryKey;
+      !feed.denied;
     let checking = stage === "unknown";
     stage = checking ? "checking" : "saving";
     try {
@@ -167,6 +180,12 @@
       void cache.invalidateQueries({
         queryKey: ["conversation-page", conversationSlugId],
       });
+      void refreshActivityReports({
+        cache,
+        conversationSlugId,
+        method: "comparisons",
+        mode: "invalidate",
+      });
     } catch (error) {
       if (!active()) return;
       feed.reportError(error);
@@ -192,15 +211,25 @@
     <WorkspacePageHeading title={rows.title} onrefresh={feed.showNew} />
   {/if}
   {#if feed.denied || (result && !rows)}
-    <p role="status">{m.participant_conversation_not_found()}</p>
+    <ManagementUnavailable />
   {:else if account}
-    <ModerationFeedControls {feed} {conversationSlugId} {isQv} />
+    <ModerationFeedControls
+      {feed}
+      {conversationSlugId}
+      {isQv}
+      method="comparisons"
+    />
     {#if rows}
       {#each rows.items as item (item.itemSlugId)}
         {@const review = feed.review(item.itemSlugId)}
-        <article class="grid gap-3 rounded-xl border border-sky-lighter p-4">
+        <article
+          class="
+            grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
+            wrap-anywhere
+          "
+        >
           {#if review?.isSeed}<span class="text-sm text-ink-light"
-              >{m.gathering_analysis_seed()}</span
+              >{m.participant_seed_item()}</span
             >{/if}
           <HighlightedRichText source={item.content} search={feed.search}>
             <PrioritizationItemContent content={item.content} />
@@ -208,7 +237,7 @@
           {#if item.state.kind === "moved"}
             <p>
               <strong>{m.moderation_moderated()}</strong>
-              {#if item.state.reason}· {item.state.reason}{/if}
+              {#if item.state.reason}· <bdi>{item.state.reason}</bdi>{/if}
             </p>
           {/if}
           {#if review?.hasHistory}<FacilitatorReports
@@ -217,19 +246,21 @@
               onError={feed.reportError}
               refresh={feed.refresh}
             />{/if}
-          {#if review?.canModerate && !isQv}<Button
-              class="justify-self-start"
-              variant="neutral"
-              aria-haspopup="dialog"
-              disabled={query.isError || query.isFetching}
-              onclick={(event: MouseEvent) => {
-                show({ item, opener: event.currentTarget });
-              }}
-            >
-              {item.state.kind === "moved"
-                ? m.moderation_undo()
-                : m.moderation_moderate()}
-            </Button>{/if}
+          {#if review && !review.isSeed && !isQv}
+            <ContributionReviewActions
+              dir={getTextDirection()}
+              {...feed.contributionActions(item.itemSlugId)}
+              actionDisabled={query.isError || query.isFetching}
+              action={review.canModerate
+                ? {
+                    kind: item.state.kind === "moved" ? "undo" : "moderate",
+                    onopen: (opener: HTMLElement) => {
+                      show({ item, opener });
+                    },
+                  }
+                : undefined}
+            />
+          {/if}
         </article>
       {/each}
       <InfiniteScroll {...feed.pager} />
@@ -240,9 +271,8 @@
 {#if selection}
   <EditorDialog
     bind:open
-    dirty={false}
+    dirty={stage === "unknown" || (stage === "review" && !!reason.trim())}
     {busy}
-    guardNavigation={false}
     dir={getTextDirection()}
     headingRole="confirmation"
     title={selection.action === "restore"
@@ -263,7 +293,11 @@
         readonly={stage !== "review"}
         inputProps={{ maxlength: 1000, required: true, dir: "auto" }}
       />
-      {#if stage === "unknown" || stage === "failed"}
+      {#if stage === "unknown"}
+        <p role="status">{m.settings_change_unconfirmed()}</p>
+      {:else if stage === "review" && !currentReview}
+        <p role="alert">{m.participant_moderation_changed()}</p>
+      {:else if stage === "failed"}
         <p role="status">{m.authoring_action_failed()}</p>
       {/if}
     </div>
@@ -271,14 +305,15 @@
 {/if}
 
 {#snippet footer(close: () => void)}
-  <Button variant="neutral" disabled={busy} onclick={close}
+  <Button size="control" variant="neutral" disabled={busy} onclick={close}
     >{m.project_create_cancel()}</Button
   >
   {#if stage !== "failed"}
     <Button
+      size="control"
       variant="solid"
       loading={busy}
-      disabled={stage === "review" && !reason.trim()}
+      disabled={stage === "review" && (!reason.trim() || !currentReview)}
       onclick={moderate}
     >
       {stage === "unknown" || stage === "checking"

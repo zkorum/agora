@@ -5,9 +5,28 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 import { createPublicConversationPageClient } from "./conversation-page-query.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { GatheringAnalysisResponse } from "./gathering-analysis.js";
-import { readPublicGatheringResponses } from "./gathering-participant-read.js";
+import {
+  checkPublicGatheringWindow,
+  publicGatheringRefreshInterval,
+  readPublicGatheringCollection,
+} from "./gathering-participant-read.js";
 import { postApiV1ConversationParticipantGatheringReport } from "./generated/sdk.gen.js";
+import type { PostApiV1ConversationParticipantGatheringReportResponse } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
+
+type AmendmentPreview =
+  | {
+      kind: "restricted";
+      restriction: NonNullable<
+        PostApiV1ConversationParticipantGatheringReportResponse["collectionRestriction"]
+      >;
+    }
+  | { kind: "changed" }
+  | {
+      kind: "public";
+      responses: GatheringAnalysisResponse[];
+      pageVersions: string[] | undefined;
+    };
 
 export function gatheringAmendmentPreviewOptions({
   sourceConversationSlugId,
@@ -31,10 +50,29 @@ export function gatheringAmendmentPreviewOptions({
     ...safeReadRetry,
     gcTime: 0,
     refetchOnReconnect: true,
-    refetchInterval: 15000,
+    refetchInterval: publicGatheringRefreshInterval,
     queryFn:
       client && sourceConversationSlugId
-        ? async ({ signal }) => {
+        ? async ({
+            signal,
+            client: cache,
+            queryKey,
+          }): Promise<AmendmentPreview> => {
+            const scope = {
+              client,
+              conversationSlugId: sourceConversationSlugId,
+              locale,
+              signal,
+            };
+            const previous = cache.getQueryData<AmendmentPreview>(queryKey);
+            if (
+              previous?.kind === "public" &&
+              (await checkPublicGatheringWindow({
+                ...scope,
+                pageVersions: previous.pageVersions,
+              })) === "current"
+            )
+              return previous;
             const readVisibility = async () => {
               const { data } =
                 await postApiV1ConversationParticipantGatheringReport({
@@ -47,18 +85,12 @@ export function gatheringAmendmentPreviewOptions({
               return data.collectionRestriction;
             };
             const restriction = await readVisibility();
-            if (restriction)
-              return { kind: "restricted", restriction } as const;
-            const rows = await readPublicGatheringResponses({
-              client,
-              conversationSlugId: sourceConversationSlugId,
-              locale,
-              signal,
-            });
+            if (restriction) return { kind: "restricted", restriction };
+            const { responses: rows, pageVersions } =
+              await readPublicGatheringCollection(scope);
             // A paginated read can straddle a change of source visibility.
             const latest = await readVisibility();
-            if (latest)
-              return { kind: "restricted", restriction: latest } as const;
+            if (latest) return { kind: "restricted", restriction: latest };
             // Publication copies the whole linked source in ascending response
             // order; for an explicit selection it preserves the pinned order.
             const ordered = selection ? [] : rows.reverse();
@@ -69,7 +101,7 @@ export function gatheringAmendmentPreviewOptions({
               for (const pin of selection) {
                 const row = bySlug.get(pin.responseSlugId);
                 if (row?.sourceVersion !== pin.sourceVersion)
-                  return { kind: "changed" } as const;
+                  return { kind: "changed" };
                 ordered.push(row);
               }
             }
@@ -81,7 +113,7 @@ export function gatheringAmendmentPreviewOptions({
                 responseSlugId: `source-response-${index}`,
               }),
             );
-            return { kind: "public", responses } as const;
+            return { kind: "public", responses, pageVersions };
           }
         : skipToken,
   });

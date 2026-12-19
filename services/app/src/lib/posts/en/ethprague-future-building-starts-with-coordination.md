@@ -1,6 +1,6 @@
 ---
 title: "Future Building Starts With Coordination: Broad Listening at ETHPrague"
-description: "Yuting Jiang presents Agora Citizen Network at ETHPrague, arguing that the hardest problem is not intelligence but coordination, and that broad listening can help communities turn  shared attention to shared decisions."
+description: "Yuting Jiang presents Agora Citizen Network at ETHPrague, arguing that the hardest problem is not intelligence but coordination, and that broad listening can help communities turn shared attention into shared decisions."
 author: "Yuting Jiang"
 date: "2026-05-01"
 type: "vision"

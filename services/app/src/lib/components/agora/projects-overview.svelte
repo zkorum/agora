@@ -284,6 +284,7 @@
         directoryVisibility: project.directoryVisibility,
         organization: namesFormat.format(project.managingOrganizationNames),
         coverImageSrc: project.coverImageUrl,
+        bannerGradient: project.bannerGradient,
         conversationCount: project.conversationCount,
       } satisfies ProjectView,
       href: managementProjectSlugHref(project.projectSlugId),
@@ -520,8 +521,15 @@
       <ProjectCreateDialog
         api={creationApi}
         oncreated={enterCreatedProject}
-        onnoowner={(refreshOwners: () => void) => {
-          state.createOpen = false;
+        onnoowner={({
+          refreshOwners,
+          opener,
+        }: {
+          refreshOwners: () => void;
+          opener?: HTMLElement;
+        }) => {
+          if (opener) organizationReturnFocus = opener;
+          else state.createOpen = false;
           state.projectDraft.refreshOwners = refreshOwners;
           state.organizationOpen = true;
         }}

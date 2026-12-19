@@ -4,7 +4,11 @@ import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
 import { activityPreviewInput } from "./activity-preview-input.js";
-import { previewVotingReportInput } from "./preview-report-input.js";
+import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
+import {
+  type PreviewAnalysisInput,
+  previewVotingReportInput,
+} from "./preview-report-input.js";
 
 const project: ParticipantProject = {
   projectSlug: "garden",
@@ -30,6 +34,29 @@ const settings: ConversationEditorSettings = {
   },
 };
 
+const gathering = {
+  settings,
+  project,
+  content: {
+    format: [],
+    statements: [],
+    responses: [
+      {
+        id: "seed",
+        answers: [{ fieldId: "prompt", value: "Seed answer" }],
+      },
+    ],
+  },
+  linkedSource: {
+    id: "source",
+    responseVisibility: "everyone",
+    conversationType: "gathering",
+  },
+  manualStatementCount: undefined,
+  closed: false,
+  dir: "ltr",
+} satisfies Parameters<typeof activityPreviewInput>[0];
+
 test.each([
   { id: "source", responseVisibility: "facilitators", visible: false },
   { id: "different-source", responseVisibility: "everyone", visible: false },
@@ -39,38 +66,102 @@ test.each([
   "projects response data only for its public source ($id, $responseVisibility)",
   ({ id, responseVisibility, visible }) => {
     const input = activityPreviewInput({
-      settings,
-      content: {
-        format: [],
-        statements: [],
+      ...gathering,
+      draftCollection: {
+        visibility: "everyone",
         responses: [
           {
-            id: "seed",
-            answers: [{ fieldId: "prompt", value: "Seed answer" }],
+            isSeed: false,
+            responseSlugId: "accepted",
+            savedAt: "2026-12-11T00:00:00Z",
+            answers: [{ fieldId: "prompt", value: "Public source copy" }],
           },
         ],
       },
-      project,
-      publicSourceResponses: [
-        {
-          isSeed: false,
-          responseSlugId: "accepted",
-          savedAt: "2026-12-11T00:00:00Z",
-          answers: [{ fieldId: "prompt", value: "Public source copy" }],
-        },
-      ],
-      closed: false,
-      dir: "ltr",
-      manualStatementCount: undefined,
-      linkedSource: { id, responseVisibility, conversationType: "gathering" },
+      linkedSource: { ...gathering.linkedSource, id, responseVisibility },
     });
     // Assert what is actually handed to the iframe, including any nested editor data.
     const snapshot = JSON.stringify(input);
     expect(snapshot).not.toContain("Rejected wording");
+    expect(input.activity.collection?.visibility).toBe(
+      visible ? "everyone" : "facilitators_only",
+    );
     expect(snapshot.includes("Seed answer")).toBe(visible);
     expect(snapshot.includes("Public source copy")).toBe(visible);
   },
 );
+
+test.each([
+  {
+    source: "draft",
+    draftCollection: { visibility: "while_closed" },
+    publishedRestriction: undefined,
+  },
+  {
+    source: "published",
+    draftCollection: undefined,
+    publishedRestriction: "while_closed",
+  },
+] as const)(
+  "$source Gathering withholds staged answers until close without reporting them as private",
+  ({ draftCollection, publishedRestriction }) => {
+    const input = activityPreviewInput({
+      ...gathering,
+      draftCollection,
+      publishedRestriction,
+    });
+    expect(input.activity.collection).toEqual({ visibility: "while_closed" });
+    expect(JSON.stringify(input)).not.toContain("Seed answer");
+  },
+);
+
+test("an empty public Gathering is still visible", () => {
+  const input = activityPreviewInput({
+    ...gathering,
+    content: { ...gathering.content, responses: [] },
+    draftCollection: { visibility: "everyone", responses: [] },
+  });
+  expect(input.activity.collection).toEqual({
+    visibility: "everyone",
+    responses: [],
+  });
+});
+
+test("checkpoint denial retires the timeline and a late frame cannot restore it", async () => {
+  const current = previewVotingReportInput({
+    kind: "comparisons",
+    current: {
+      kind: "report",
+      method: "pairwise",
+      isClosed: false,
+      checkpoints: ["checkpt1", "checkpt2"].map((checkpointSlugId) => ({
+        checkpointSlugId,
+        createdAt: "2026-12-11T00:00:00Z",
+        reasons: [],
+      })),
+    },
+    survey: { kind: "unavailable", reason: "no_capture" },
+  });
+  if (current.kind !== "comparisons") throw new Error("Missing timeline");
+  expect(JSON.stringify(current)).not.toContain("checkpt");
+  const [first, second] = current.checkpoints;
+  const late = Promise.withResolvers<PreviewAnalysisInput>();
+  const reads = createPreviewAnalysisReads(async (id) => {
+    if (id === undefined) return current;
+    if (id === first.id) return late.promise;
+    return { kind: "restricted", reason: "facilitators_only" };
+  });
+  await reads.load();
+  const pending = reads.load(first.id);
+  await reads.load(second.id);
+  late.resolve({ kind: "checkpoint", frame: {} });
+  await pending;
+  expect(reads.voting).toEqual({
+    kind: "restricted",
+    reason: "facilitators_only",
+  });
+  expect(reads.checkpoint(first.id)).toBeUndefined();
+});
 
 test("voting previews receive report choices, not the editor's source pins", () => {
   const conversationId = crypto.randomUUID();

@@ -211,6 +211,7 @@ export function privateOrganizationEntry(
 
 const organizationBackSources = new Map<RouteId, OrganizationOrigin["source"]>([
   ["/(agora)/history", "history"],
+  ["/(agora)/project/[projectAddress]", "project"],
   ["/(agora)/manage", "projects"],
   ["/(agora)/home", "home"],
   ["/(agora)/notifications", "notifications"],

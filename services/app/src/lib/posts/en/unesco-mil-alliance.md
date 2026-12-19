@@ -43,7 +43,7 @@ As one attendee later reflected:
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <p style="margin-bottom: 10px; font-style: italic;">"Agora made the event feel lively and interactive with participants actively sharing thoughts and reacting in real time, while the live analytics allowed trends to emerge clearly. It really brought the conversation to life and fostered a collaborative and inclusive atmosphere."</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Event Attendee, UN Department of Political and Peacebuilding Affairs</p>
+  <p style="margin: 0;"><strong>— Nicholas Adegboyega</strong>, Event Attendee, UN Department of Political and Peacebuilding Affairs</p>
 </div>
 
 For organizers, instead of a long list of qualitative feedback to be interpreted later, the outcome was a structured map of perspectives: areas of alignment, areas of divergence, and topics that warranted further discussion.

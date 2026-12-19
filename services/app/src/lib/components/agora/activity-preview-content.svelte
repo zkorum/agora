@@ -10,7 +10,7 @@
   import ParticipantSetupPreview from "./participant-setup-preview.svelte";
   import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
 
-  let { input, exit }: ActivityPreviewSession = $props();
+  let { input, exit, readAnalysis }: ActivityPreviewSession = $props();
   let pane = $state.raw<HTMLElement | null>(null);
   let compactPage = $state.raw<WorkspacePageIdentity>();
   provideWorkspaceTitleObserver({
@@ -42,6 +42,6 @@
   {#snippet header()}
     <LanguageSelect value={getLocale()} variant="header" />
   {/snippet}
-  <ParticipantSetupPreview {...input} />
+  <ParticipantSetupPreview {...input} {readAnalysis} />
 </AppShell>
 <Toaster dir={input.dir} />

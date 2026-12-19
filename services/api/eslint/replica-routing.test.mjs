@@ -2,9 +2,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
-import { noReplicaRowLocks } from "./replica-routing.mjs";
+import {
+    noControllerDatabaseAccess,
+    noReplicaRowLocks,
+} from "./replica-routing.mjs";
 
-test("replica locking rule follows reader aliases and saved builders but allows primary exceptions", () => {
+test("database boundaries follow typed handles, aliases and saved builders", () => {
     const tester = new RuleTester({
         languageOptions: {
             parser: tseslint.parser,
@@ -28,6 +31,43 @@ test("replica locking rule follows reader aliases and saved builders but allows 
         declare const renamedReader: DisplayReader;
         declare const mixedReader: ReplicaDatabase | PostgresJsDatabase;
     `;
+    tester.run("no-controller-access", noControllerDatabaseAccess, {
+        valid: [
+            {
+                filename: "eslint/routing-fixture.ts",
+                code: `${imports}
+                register({ db, reader });
+                service.select({ db: getPrimaryDatabase(db) });
+                const cache = new Map();
+                cache.get("key");
+                declare const tagged: PostgresJsDatabase & { region: string };
+                const { region } = tagged;
+                register({ db: tagged, region: tagged.region, tagged: db.tagged });
+                const widget = { select() {}, selectDistinct() {}, $count() {} };
+                widget.select();`,
+            },
+        ],
+        invalid: [
+            {
+                filename: "eslint/routing-fixture.ts",
+                code: `${imports}
+                const alias = reader;
+                alias.select().from(table);
+                getPrimaryDatabase(db).transaction(fn);
+                mixedReader["$count"](table);
+                const { execute } = tx;
+                const narrow: Pick<PostgresJsDatabase, "select"> = db;
+                narrow.select();
+                const method = "transaction";
+                db[method](fn);
+                const relations = db.query;
+                db.$with("items");`,
+                errors: Array.from({ length: 8 }, () => ({
+                    messageId: "serviceRequired",
+                })),
+            },
+        ],
+    });
     tester.run("no-replica-row-locks", noReplicaRowLocks, {
         valid: [
             {

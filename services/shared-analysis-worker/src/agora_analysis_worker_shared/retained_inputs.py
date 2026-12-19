@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 import zstandard as zstd
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
+from pydantic.dataclasses import dataclass as validated_dataclass
 from sqlalchemy import select
+from sqlalchemy.orm import aliased
 
 from agora_analysis_worker_shared.generated_models import (
     AnalysisInputBaseline,
@@ -28,7 +30,7 @@ from agora_analysis_worker_shared.input_snapshot import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Set
+    from collections.abc import Mapping, Sequence, Set
 
     from sqlalchemy.orm import Session
 
@@ -39,8 +41,8 @@ class _OpinionPayload(BaseModel):
     opinion_content_id: StrictInt
 
 
-class _VotePayload(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+@validated_dataclass(config=ConfigDict(extra="forbid"), frozen=True, slots=True)
+class _VotePayload:
     participant_index: StrictInt
     opinion_index: StrictInt
     vote: Annotated[StrictInt, Field(ge=-1, le=1)]
@@ -115,6 +117,12 @@ def project_closing_analysis_input(
     moderated_opinion_ids: Set[int],
 ) -> ClosingAnalysisProjection:
     """Project moderation only; live account/survey eligibility is not an input."""
+    if not moderated_opinion_ids:
+        return ClosingAnalysisProjection(
+            inputs=replace(inputs, data_generation=data_generation),
+            participant_indices=tuple(range(inputs.participant_count)),
+            opinion_indices=tuple(range(len(inputs.opinions))),
+        )
     opinions = tuple(
         opinion for opinion in inputs.opinions if opinion.opinion_id not in moderated_opinion_ids
     )
@@ -340,6 +348,24 @@ def resolve_retained_analysis_baseline(
     )
     effective = session.get(AnalysisInputSnapshot, certificate.input_snapshot_id)
     complete = session.get(AnalysisInputSnapshot, certificate.baseline_input_snapshot_id)
+    return _validate_retained_baseline(
+        publication=publication,
+        certificate=certificate,
+        complete_certificate=complete_certificate,
+        effective=effective,
+        complete=complete,
+    )
+
+
+def _validate_retained_baseline(
+    *,
+    publication: AnalysisSnapshot,
+    certificate: AnalysisInputBaseline,
+    complete_certificate: AnalysisInputBaseline | None,
+    effective: AnalysisInputSnapshot | None,
+    complete: AnalysisInputSnapshot | None,
+) -> AvailableAnalysisBaseline | UnsupportedAnalysisBaseline:
+    conversation_id = publication.conversation_id
     if (
         complete_certificate is None
         or complete_certificate.baseline_input_snapshot_id != certificate.baseline_input_snapshot_id
@@ -372,8 +398,8 @@ def resolve_retained_analysis_baseline(
         if (
             len(participants) != effective_input.participant_count
             or len(opinions) != len(effective_input.opinions)
-            or len(set(participants)) != len(participants)
-            or len(set(opinions)) != len(opinions)
+            or len(participant_set) != len(participants)
+            or len(opinion_set) != len(opinions)
             or any(not 0 <= index < complete_input.participant_count for index in participants)
             or any(not 0 <= index < len(complete_input.opinions) for index in opinions)
             or complete_certificate.participant_indices
@@ -390,21 +416,22 @@ def resolve_retained_analysis_baseline(
                 original.opinion_content_id,
             ):
                 return UnsupportedAnalysisBaseline(reason="invalid_numerical_evidence")
-        projected = {
-            (vote.local_participant_index, vote.local_opinion_index): vote.vote
-            for vote in complete_input.votes
-            if vote.local_participant_index in participant_set
-            and vote.local_opinion_index in opinion_set
-        }
-        effective_votes = {
-            (
-                participants[vote.local_participant_index],
-                opinions[vote.local_opinion_index],
-            ): vote.vote
-            for vote in effective_input.votes
-        }
-        if effective_votes != projected:
-            return UnsupportedAnalysisBaseline(reason="invalid_numerical_evidence")
+        if complete.id != effective.id:
+            projected = {
+                (vote.local_participant_index, vote.local_opinion_index): vote.vote
+                for vote in complete_input.votes
+                if vote.local_participant_index in participant_set
+                and vote.local_opinion_index in opinion_set
+            }
+            for vote in effective_input.votes:
+                key = (
+                    participants[vote.local_participant_index],
+                    opinions[vote.local_opinion_index],
+                )
+                if projected.pop(key, None) != vote.vote:
+                    return UnsupportedAnalysisBaseline(reason="invalid_numerical_evidence")
+            if projected:
+                return UnsupportedAnalysisBaseline(reason="invalid_numerical_evidence")
     except ValueError:
         return UnsupportedAnalysisBaseline(reason="invalid_numerical_evidence")
     return AvailableAnalysisBaseline(
@@ -434,26 +461,38 @@ class PreparedClosingAnalysisInput:
         )
 
 
-def prepare_closing_analysis_input(
+@dataclass(frozen=True)
+class _ClosingSource:
+    view: ConversationViewSnapshot
+    publication: AnalysisSnapshot
+    certificate: AnalysisInputBaseline
+    complete_certificate: AnalysisInputBaseline
+
+
+@dataclass(frozen=True)
+class ClosingAnalysisEvidence:
+    sources: Mapping[int, _ClosingSource]
+    snapshots: Mapping[int, AnalysisInputSnapshot]
+    moderations: Mapping[int, Mapping[int, OpinionModerationAction]]
+
+
+def load_closing_analysis_evidence(
     *,
     session: Session,
-    conversation_id: int,
-    opinion_group_spec_id: int,
-    source_view_snapshot_id: int,
-    data_generation: int,
-) -> PreparedClosingAnalysisInput:
-    """Resolve numerical provenance, not authority to publish after finalization.
-
-    Counts must be provable from certified evidence. A legacy catalogue missing
-    unvoted opinions cannot be completed from today's potentially erased sources.
-    """
+    source_view_snapshot_ids: Sequence[int],
+    capture_ids: Sequence[int] = (),
+) -> ClosingAnalysisEvidence:
+    """Keep compressed evidence together but decode only one projection at a time."""
+    view = ConversationViewSnapshot
+    certificate = AnalysisInputBaseline
+    complete = aliased(AnalysisInputBaseline)
     closing_checkpoint = (
         select(ConversationViewSnapshotCheckpointReason.id)
         .where(
-            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id
-            == ConversationViewSnapshot.id,
-            ConversationViewSnapshotCheckpointReason.conversation_id == conversation_id,
-            ConversationViewSnapshotCheckpointReason.opinion_group_spec_id == opinion_group_spec_id,
+            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id == view.id,
+            ConversationViewSnapshotCheckpointReason.conversation_id == view.conversation_id,
+            ConversationViewSnapshotCheckpointReason.opinion_group_spec_id
+            == view.opinion_group_spec_id,
             ConversationViewSnapshotCheckpointReason.reason
             == ConversationViewSnapshotCheckpointReasonEnum.conversation_closed,
         )
@@ -462,31 +501,81 @@ def prepare_closing_analysis_input(
     native_result = (
         select(AnalysisSnapshotResult.id)
         .where(
-            AnalysisSnapshotResult.analysis_snapshot_id
-            == ConversationViewSnapshot.analysis_snapshot_id,
-            AnalysisSnapshotResult.conversation_id == conversation_id,
-            AnalysisSnapshotResult.opinion_group_spec_id == opinion_group_spec_id,
+            AnalysisSnapshotResult.analysis_snapshot_id == view.analysis_snapshot_id,
+            AnalysisSnapshotResult.conversation_id == view.conversation_id,
+            AnalysisSnapshotResult.opinion_group_spec_id == view.opinion_group_spec_id,
         )
         .exists()
     )
-    view = session.scalars(
-        select(ConversationViewSnapshot).where(
-            ConversationViewSnapshot.id == source_view_snapshot_id,
-            ConversationViewSnapshot.conversation_id == conversation_id,
-            ConversationViewSnapshot.opinion_group_spec_id == opinion_group_spec_id,
-            ConversationViewSnapshot.is_closed.is_(True),
-            ConversationViewSnapshot.activated_at.is_not(None),
-            ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
+    rows = session.execute(
+        select(view, AnalysisSnapshot, certificate, complete)
+        .select_from(view)
+        .join(AnalysisSnapshot, AnalysisSnapshot.id == view.analysis_snapshot_id)
+        .join(certificate, certificate.input_snapshot_id == AnalysisSnapshot.input_snapshot_id)
+        .join(complete, complete.input_snapshot_id == certificate.baseline_input_snapshot_id)
+        .where(
+            view.id.in_(source_view_snapshot_ids),
+            AnalysisSnapshot.conversation_id == view.conversation_id,
+            view.is_closed.is_(True),
+            view.activated_at.is_not(None),
             closing_checkpoint,
             native_result,
         )
-    ).one_or_none()
-    if view is None or view.analysis_snapshot_id is None:
+    ).tuples()
+    sources: dict[int, _ClosingSource] = {}
+    snapshot_ids = set(capture_ids)
+    for checkpoint, publication, effective, baseline in rows:
+        sources[checkpoint.id] = _ClosingSource(checkpoint, publication, effective, baseline)
+        snapshot_ids.update((effective.input_snapshot_id, baseline.input_snapshot_id))
+    snapshots = {
+        row.id: row
+        for row in session.scalars(
+            select(AnalysisInputSnapshot).where(AnalysisInputSnapshot.id.in_(snapshot_ids))
+        )
+    }
+    # Moderation still applies after text/account removal, independently of live eligibility.
+    moderations: dict[int, dict[int, OpinionModerationAction]] = {}
+    for conversation_id, opinion_id, action in session.execute(
+        select(
+            Opinion.conversation_id,
+            OpinionModeration.opinion_id,
+            OpinionModeration.moderation_action,
+        )
+        .join(Opinion, Opinion.id == OpinionModeration.opinion_id)
+        .where(
+            Opinion.conversation_id.in_(
+                {source.view.conversation_id for source in sources.values()}
+            ),
+            OpinionModeration.deleted_at.is_(None),
+        )
+    ).tuples():
+        moderations.setdefault(conversation_id, {})[opinion_id] = action
+    return ClosingAnalysisEvidence(sources, snapshots, moderations)
+
+
+def prepare_closing_analysis_input(
+    *,
+    evidence: ClosingAnalysisEvidence,
+    conversation_id: int,
+    opinion_group_spec_id: int,
+    source_view_snapshot_id: int,
+    data_generation: int,
+) -> PreparedClosingAnalysisInput:
+    """Resolve numerical provenance, not authority to publish after finalization."""
+    source = evidence.sources.get(source_view_snapshot_id)
+    if (
+        source is None
+        or source.view.conversation_id != conversation_id
+        or source.view.opinion_group_spec_id != opinion_group_spec_id
+    ):
         raise ValueError("Closing source is not an activated closing analysis in this scope")
-    baseline = resolve_retained_analysis_baseline(
-        session=session,
-        conversation_id=conversation_id,
-        analysis_snapshot_id=view.analysis_snapshot_id,
+    view = source.view
+    baseline = _validate_retained_baseline(
+        publication=source.publication,
+        certificate=source.certificate,
+        complete_certificate=source.complete_certificate,
+        effective=evidence.snapshots.get(source.certificate.input_snapshot_id),
+        complete=evidence.snapshots.get(source.certificate.baseline_input_snapshot_id),
     )
     if baseline.status != "available":
         raise ValueError("Closing source requires certified complete numerical evidence")
@@ -512,18 +601,9 @@ def prepare_closing_analysis_input(
         raise ValueError("Closing source counts are not covered by its certified catalogue")
 
     opinion_ids = {opinion.opinion_id for opinion in complete.opinions}
-    # Moderation still applies to retained numerical columns after text/account
-    # removal. Do not route this through current-source or account eligibility.
     moderations = {
         opinion_id: action
-        for opinion_id, action in session.execute(
-            select(OpinionModeration.opinion_id, OpinionModeration.moderation_action)
-            .join(Opinion, Opinion.id == OpinionModeration.opinion_id)
-            .where(
-                Opinion.conversation_id == conversation_id,
-                OpinionModeration.deleted_at.is_(None),
-            )
-        ).tuples()
+        for opinion_id, action in evidence.moderations.get(conversation_id, {}).items()
         if opinion_id in opinion_ids
     }
     projected = project_closing_analysis_input(
@@ -550,19 +630,25 @@ def prepare_closing_analysis_input(
     )
 
 
-def prepare_closing_analysis_result_input(
+def verified_closing_view_counters(
     *,
-    session: Session,
+    evidence: ClosingAnalysisEvidence,
+    source: ClosingAnalysisResultInput,
+    capture_id: int,
     conversation_id: int,
     opinion_group_spec_id: int,
-    source_view_snapshot_id: int,
     data_generation: int,
-) -> tuple[ClosingAnalysisResultInput, AnalysisViewCounters]:
+) -> AnalysisViewCounters:
+    captured = evidence.snapshots.get(capture_id)
+    if captured is None or parse_retained_analysis_input(captured) != source.numerical:
+        raise ValueError("Closing result does not match its stored capture")
     prepared = prepare_closing_analysis_input(
-        session=session,
+        evidence=evidence,
         conversation_id=conversation_id,
         opinion_group_spec_id=opinion_group_spec_id,
-        source_view_snapshot_id=source_view_snapshot_id,
+        source_view_snapshot_id=source.source_view_snapshot_id,
         data_generation=data_generation,
     )
-    return prepared.result_input, prepared.counters
+    if prepared.result_input != source:
+        raise ValueError("Closing result does not match its current certified projection")
+    return prepared.counters

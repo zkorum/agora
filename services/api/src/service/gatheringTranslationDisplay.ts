@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
@@ -135,22 +135,17 @@ export function assembleGatheringResponseTranslation({
     };
 }
 
-/** Sources must already have passed Gathering's viewer-scoped authorization boundary. */
-export async function buildGatheringDisplayContent({
+export async function readGatheringTranslations({
     tx,
-    fields = [],
-    responses = [],
+    fieldIds = [],
+    contentIds,
     preferences,
 }: {
     tx: PostgresTransaction;
-    fields?: { fieldId: string; label: string }[];
-    responses?: GatheringResponseDisplaySource[];
+    fieldIds?: string[];
+    contentIds: number[];
     preferences: ContentDisplayPreferences;
 }) {
-    const fieldIds = fields.map(({ fieldId }) => fieldId);
-    const contentIds = responses
-        .filter(({ permitsTranslation }) => permitsTranslation)
-        .map(({ contentId }) => contentId);
     const labels =
         preferences.translationAllowed && fieldIds.length > 0
             ? await tx
@@ -169,6 +164,8 @@ export async function buildGatheringDisplayContent({
                       ),
                   )
             : [];
+    // Bind the entire window once, including any amendment baselines.
+    const selected = sql`ANY(${sql.param(contentIds)}::integer[])`;
     const answers =
         preferences.translationAllowed && contentIds.length > 0
             ? await tx
@@ -176,9 +173,9 @@ export async function buildGatheringDisplayContent({
                   .from(gatheringAnswerTranslationTable)
                   .where(
                       and(
-                          inArray(
+                          eq(
                               gatheringAnswerTranslationTable.contentId,
-                              contentIds,
+                              selected,
                           ),
                           eq(
                               gatheringAnswerTranslationTable.displayLanguageCode,
@@ -223,9 +220,9 @@ export async function buildGatheringDisplayContent({
                                             contentTranslationWorkTable.sourceKind,
                                             "gathering_response",
                                         ),
-                                        inArray(
+                                        eq(
                                             contentTranslationWorkTable.gatheringResponseContentId,
-                                            contentIds,
+                                            selected,
                                         ),
                                     )
                                   : undefined,
@@ -253,7 +250,33 @@ export async function buildGatheringDisplayContent({
                 : [[row.contentId, row.status] as const],
         ),
     );
+    return { labelsById, answersByContentId, fieldWork, responseWork };
+}
+
+/** Sources must already have passed Gathering's viewer-scoped authorization boundary. */
+export async function buildGatheringDisplayContent({
+    tx,
+    fields = [],
+    responses = [],
+    preferences,
+}: {
+    tx: PostgresTransaction;
+    fields?: { fieldId: string; label: string }[];
+    responses?: GatheringResponseDisplaySource[];
+    preferences: ContentDisplayPreferences;
+}) {
+    const translations = await readGatheringTranslations({
+        tx,
+        preferences,
+        fieldIds: fields.map(({ fieldId }) => fieldId),
+        contentIds: responses
+            .filter(({ permitsTranslation }) => permitsTranslation)
+            .map(({ contentId }) => contentId),
+    });
+    const { labelsById, answersByContentId, fieldWork, responseWork } =
+        translations;
     return {
+        translations,
         fields: new Map(
             fields.map((field) => {
                 const translation = labelsById.get(field.fieldId);

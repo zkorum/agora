@@ -10,16 +10,16 @@ image: "/images/facilitation-guide-thumbnail.jpg"
 
 Agora no reemplaza las reuniones presenciales, asambleas, talleres o eventos en línea. Los complementa.
 
-La pregunta más importante no es solo "¿Qué herramienta debemos usar?", sino "¿Qué tipo de proceso de participación estamos diseñando?" Agora puede apoyar distintos momentos de ese proceso: escuchar, mapear desacuerdos, identificar puntos en común, recopilar ideas colectivamente o priorizar propuestas.
+La pregunta más importante no es solo «¿Qué herramienta debemos usar?», sino «¿Qué tipo de proceso de participación estamos diseñando?». Agora puede apoyar distintos momentos de ese proceso: escuchar, mapear desacuerdos, identificar puntos en común, recopilar ideas colectivamente o priorizar propuestas.
 
 Una forma sencilla de empezar es preguntarse si se está usando Agora para un evento o para un proyecto de deliberación más largo. Cada caso requiere una configuración ligeramente distinta.
 
 La versión breve:
 
-- **Prepara la conversación** con algunas declaraciones claras que los participantes puedan aceptar o rechazar.
-- **Recoge perspectivas** mientras los participantes votan las declaraciones y añaden las suyas.
+- **Prepara la conversación** con algunas afirmaciones claras con las que los participantes puedan estar de acuerdo o en desacuerdo.
+- **Recoge perspectivas** mientras los participantes votan sobre las afirmaciones y añaden las suyas.
 - **Mapea el panorama** observando los grupos de opinión y los puntos de desacuerdo.
-- **Encuentra puntos en común** identificando declaraciones puente entre grupos.
+- **Encuentra puntos en común** identificando afirmaciones que unan a los grupos.
 - **Convierte los aprendizajes en acción** con informes, resúmenes y el Modo Priorización cuando el grupo necesite una lista ordenada de propuestas.
 
 Elige tu ruta:
@@ -37,19 +37,19 @@ Funciona especialmente bien para paneles, conferencias, talleres, transmisiones 
 
 Puedes usar Agora antes, durante o después de un evento.
 
-Para ver un ejemplo real de evento, consulta [Mapeando el consenso sobre blockchain en la conservación](https://www.agoracitizen.network/resources/tech4nature), donde Agora se usó durante el Blockchain Innovation Challenge Workshop de Tech4Nature para mapear las perspectivas de los participantes en tiempo real, mostrar áreas de consenso e identificar las preguntas que merecían una discusión más profunda.
+Para ver un ejemplo real de evento, consulta [Mapeo del consenso sobre blockchain en la conservación](https://www.agoracitizen.network/resources/tech4nature), donde Agora se usó durante el Blockchain Innovation Challenge Workshop de Tech4Nature para mapear las perspectivas de los participantes en tiempo real, mostrar áreas de consenso e identificar las preguntas que merecían una discusión más profunda.
 
 ### Antes del evento
 
-Prepara algunas declaraciones iniciales sobre el tema del evento. Estas declaraciones deben representar distintas perspectivas que los participantes podrían tener.
+Prepara algunas afirmaciones iniciales sobre el tema del evento. Estas afirmaciones deben representar distintas perspectivas que los participantes podrían tener.
 
-Si tu evento tiene ponentes, puedes usar algunos de sus argumentos como declaraciones iniciales. Esto ayuda a conectar la interacción de la audiencia directamente con el contenido del evento.
+Si tu evento tiene ponentes, puedes usar algunos de sus argumentos como afirmaciones iniciales. Esto ayuda a conectar la interacción de la audiencia directamente con el contenido del evento.
 
-Las buenas declaraciones iniciales son:
+Las buenas afirmaciones iniciales son:
 
-- Fáciles de aceptar o rechazar
+- Fáciles de valorar con «De acuerdo» o «En desacuerdo»
 - Claras y específicas
-- Centradas en una sola opinión por declaración
+- Centradas en una sola opinión por afirmación
 - Lo bastante diversas para revelar distintos puntos de vista
 - Escritas como afirmaciones, no como preguntas
 
@@ -57,19 +57,19 @@ Por ejemplo, en lugar de preguntar:
 
 "¿Qué piensas sobre la IA en la educación?"
 
-Usa declaraciones como:
+Usa afirmaciones como:
 
 - "Las escuelas deberían permitir que los estudiantes usen herramientas de IA si explican claramente cómo las usaron."
 - "Las herramientas de IA deberían prohibirse en trabajos escritos calificados."
 - "Todo estudiante debería aprender a evaluar información generada por IA."
 
-Cada declaración expresa una opinión a la que los participantes pueden responder.
+Cada afirmación expresa una opinión a la que los participantes pueden responder.
 
 ### Durante el evento
 
 Invita a los participantes a unirse a la conversación de Agora mediante un enlace o un código QR. A medida que las personas votan y agregan sus propias opiniones, Agora empieza a mapear patrones de acuerdo y desacuerdo.
 
-Los facilitadores pueden usar la pestaña de Análisis para mostrar dónde los participantes están ampliamente de acuerdo, dónde las opiniones se dividen en distintos grupos, qué declaraciones generan la divergencia más fuerte y qué ideas podrían convertirse en el foco de una discusión posterior.
+Los facilitadores pueden usar la pestaña de Análisis para mostrar dónde los participantes están ampliamente de acuerdo, dónde las opiniones se dividen en distintos grupos, qué afirmaciones generan los mayores desacuerdos y qué ideas podrían convertirse en el foco de una discusión posterior.
 
 <figure style="margin: 1.5rem auto; max-width: 320px;">
   <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Pestaña de Análisis de Agora que muestra grupos de opinión y el resumen de un grupo" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
@@ -99,11 +99,11 @@ Para ver un ejemplo de proyecto de deliberación, consulta [Transformar la frust
 
 Usa el Modo Conversación cuando el objetivo sea recopilar opiniones, mapear perspectivas y recoger ideas colectivamente.
 
-Esto es útil cuando el tema aún está abierto y quieres entender qué piensa la gente antes de reducir las propuestas. Los participantes pueden responder a declaraciones iniciales, aportar sus propias opiniones y ver cómo sus puntos de vista se relacionan con los de otras personas.
+Esto es útil cuando el tema aún está abierto y quieres entender qué piensa la gente antes de acotar la lista de propuestas. Los participantes pueden responder a las afirmaciones iniciales, aportar sus propias opiniones y ver cómo sus puntos de vista se relacionan con los de otras personas.
 
 El Modo Conversación es especialmente útil para consultas públicas, participación comunitaria, asambleas ciudadanas, diálogos con partes interesadas, debates tempranos sobre políticas públicas e identificación de desacuerdos antes de una reunión.
 
-Por ejemplo, un proyecto de consulta podría comenzar con entrevistas cualitativas realizadas por sociólogos. Los aprendizajes de esas entrevistas pueden convertirse luego en declaraciones iniciales para una conversación abierta en Agora. Esto permite que miles de partes interesadas respondan, agreguen matices y ayuden a escalar el proceso de escucha.
+Por ejemplo, un proyecto de consulta podría comenzar con entrevistas cualitativas realizadas por sociólogos. Los aprendizajes de esas entrevistas pueden convertirse luego en afirmaciones iniciales para una conversación abierta en Agora. Esto permite que miles de partes interesadas respondan, agreguen matices y ayuden a escalar el proceso de escucha.
 
 Agora también puede usarse antes de asambleas locales. Los participantes aportan sus puntos de vista con antelación, y los facilitadores usan el mapa de opiniones para identificar los puntos más importantes para la discusión presencial.
 
@@ -120,10 +120,10 @@ Usa el Modo Priorización cuando el consenso ya haya emergido más o menos, o cu
 En este modo, los participantes comparan propuestas y expresan cuánto prefieren una opción frente a otra. Esto ayuda al grupo a pasar de una discusión abierta a prioridades colectivas más claras.
 
 <figure style="margin: 1.5rem auto; max-width: 640px;">
-  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Interfaz del Modo Priorización de Agora para seleccionar las declaraciones más y menos importantes" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Interfaz del Modo Priorización de Agora para seleccionar la afirmación más importante y la menos importante" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
-Para la votación por ranking, Agora usa [Solidago](https://solidago.tournesol.app/). También implementamos [COCM](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507) para prevenir la colusión cuando la priorización se combina con una encuesta demográfica o con los datos de grupos de opinión de un proceso abierto en Modo Conversación.
+Para calcular la clasificación a partir de los votos, Agora usa [Solidago](https://solidago.tournesol.app/). También implementamos [COCM](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507) para prevenir la colusión cuando la priorización se combina con una encuesta demográfica o con los datos de grupos de opinión de un proceso abierto en Modo Conversación.
 
 El Modo Priorización es especialmente útil hacia el final de un proceso, cuando los facilitadores quieren entender qué propuestas tienen el mayor apoyo.
 
@@ -141,12 +141,12 @@ Agora también colabora con otras soluciones, por lo que puede formar parte de u
 
 Antes de lanzar tu conversación en Agora, aclara:
 
-- ¿Qué decisión o discusión informará este proceso?
+- ¿Qué decisión o debate ayudará a orientar este proceso?
 - ¿Estás usando Agora para un evento o para un proyecto de deliberación más largo?
 - ¿Deberías usar el Modo Conversación o el Modo Priorización?
-- ¿Qué declaraciones iniciales ayudarán a revelar diferencias significativas?
-- ¿Las declaraciones son fáciles de aceptar o rechazar?
-- ¿Cada declaración contiene una sola opinión?
+- ¿Qué afirmaciones iniciales ayudarán a revelar diferencias significativas?
+- ¿Es fácil indicar si estás de acuerdo o en desacuerdo con cada afirmación?
+- ¿Cada afirmación contiene una sola opinión?
 - ¿Cuándo mostrarás la pestaña de Análisis?
 - ¿Debería pausarse la conversación mientras se presentan los resultados?
 - ¿Cómo se usarán los resultados después del evento o la consulta?
@@ -157,6 +157,6 @@ Antes de lanzar tu conversación en Agora, aclara:
 
 Agora funciona mejor cuando está integrada en un proceso bien diseñado. El diseño del recorrido de participación importa más que la herramienta en sí.
 
-Si quieres apoyo especializado para elegir el formato adecuado, curar declaraciones iniciales, combinar Agora con otras herramientas o diseñar un proceso completo de deliberación, contáctanos.
+Si quieres apoyo especializado para elegir el formato adecuado, seleccionar afirmaciones iniciales, combinar Agora con otras herramientas o diseñar un proceso completo de deliberación, contáctanos.
 
 [Contáctanos](mailto:hello@zkorum.com)

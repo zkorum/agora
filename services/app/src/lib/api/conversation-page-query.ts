@@ -5,6 +5,7 @@ import {
 } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
+import { browser } from "$app/env";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
@@ -21,6 +22,7 @@ export type ConversationPage = Omit<
   PostApiV1ConversationPageFetchResponse,
   "displayContent"
 > & {
+  readStartedAt: number;
   displayContent: Extract<
     PostApiV1ConversationPageFetchResponse["displayContent"],
     { status: "available" }
@@ -78,6 +80,8 @@ export async function fetchConversationPage({
   locale: Locale;
   signal: AbortSignal;
 }): Promise<Exclude<ConversationPageRead, { kind: "initial-failure" }>> {
+  // The server snapshot predates every browser read, regardless of clock skew.
+  const readStartedAt = browser ? performance.now() : 0;
   try {
     const options = {
       client,
@@ -113,7 +117,11 @@ export async function fetchConversationPage({
     }
     return {
       kind: "available",
-      conversation: { ...data, displayContent: data.displayContent },
+      conversation: {
+        ...data,
+        displayContent: data.displayContent,
+        readStartedAt,
+      },
     };
   } catch (error) {
     if (!hasHttpStatus(error, [400, 401, 403, 404, 410])) throw error;
@@ -143,6 +151,7 @@ export function conversationPageQueryOptions({
     : [...addressKey, locale];
   return {
     queryKey,
+    meta: { privateResultsUserId: userId },
     staleTime: 30_000,
     refetchOnReconnect: true,
     ...safeReadRetry,

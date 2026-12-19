@@ -3,9 +3,10 @@ import { projectSurveySchema } from "@/shared/projectSurvey.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { projectSurveyRevisionTable } from "@/shared-backend/schema.js";
 import { readProjectPracticePresentation } from "./projectPage.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { readProjectSurveyTranslations } from "./projectSurveyTranslation.js";
 
-export async function readPracticeProjectSurvey({
+async function readPracticeProjectSurvey({
     db,
     projectId,
     displayLanguage,
@@ -45,9 +46,10 @@ export async function readPracticeProjectSurvey({
             required: question.required,
             isPublicAggregateSuppressionEnabled:
                 question.isPublicAggregateSuppressionEnabled,
-            options: question.options.map(
-                ({ id, label }) => bundle?.translatedOptions[id] ?? label,
-            ),
+            options: question.options.map(({ id, label, allowsText }) => ({
+                label: bundle?.translatedOptions[id] ?? label,
+                allowsText,
+            })),
             ...(question.multiple
                 ? {
                       multiple: true as const,
@@ -61,7 +63,7 @@ export async function readPracticeProjectSurvey({
 
 export type PracticePresentationOptions = Pick<
     Parameters<typeof readProjectPracticePresentation>[0],
-    "displayLanguage" | "baseImageServiceUrl"
+    "displayLanguage" | "baseImageServiceUrl" | "mediaOrigin"
 >;
 
 /** Call only after authorizing the editor in this same transaction. */
@@ -70,6 +72,7 @@ export async function readPracticeProject({
     project,
     conversationSlugId,
     presentationOptions,
+    includeAttributions = true,
 }: {
     db: PostgresTransaction;
     conversationSlugId: string | undefined;
@@ -81,13 +84,22 @@ export async function readPracticeProject({
         emailUpdatesEnabled: boolean;
     };
     presentationOptions: PracticePresentationOptions;
+    includeAttributions?: boolean;
 }) {
     const [presentation, survey] = await Promise.all([
         project.currentContentId === null
-            ? { title: project.title, attributions: [] }
+            ? {
+                  title: project.title,
+                  bannerImageUrl: undefined,
+                  bannerGradient: resolveProjectBannerGradient({
+                      projectId: project.id,
+                  }),
+                  attributions: [],
+              }
             : readProjectPracticePresentation({
                   db,
                   projectId: project.id,
+                  includeAttributions,
                   ...presentationOptions,
               }),
         readPracticeProjectSurvey({

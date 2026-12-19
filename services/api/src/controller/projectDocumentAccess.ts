@@ -31,6 +31,7 @@ export const projectDocumentAccessRoutes: FastifyPluginCallbackZod<
         method: "POST",
         url: "/access",
         schema: {
+            security: [{ BearerAuth: [] }, {}],
             body: Dto.accessProjectDocumentRequest,
             response: {
                 200: Dto.accessProjectDocumentResponse,

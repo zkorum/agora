@@ -110,8 +110,11 @@ export function exploreOrganizationHref(organizationSlug: string) {
   );
 }
 
-export function historyHref() {
-  return localizeHref(resolve("/(agora)/history"));
+type HistoryTab = "activities" | "projects";
+
+export function historyHref(tab: HistoryTab = "activities") {
+  const href = localizeHref(resolve("/(agora)/history"));
+  return tab === "projects" ? `${href}?tab=projects` : href;
 }
 
 export function participantProjectHref(projectAddress: string) {
@@ -136,6 +139,24 @@ export function participantConversationHref({
       : resolve(conversationRoute, { conversationSlugId }),
     { locale },
   );
+}
+
+export function participantHistoryTarget({
+  conversationSlugId,
+  projectAddress,
+}: {
+  conversationSlugId?: string;
+  projectAddress?: string;
+}): { tab: HistoryTab; href: string } | undefined {
+  // Branded conversations also have a project address. History always
+  // identifies the conversation by its standalone link.
+  if (conversationSlugId)
+    return {
+      tab: "activities",
+      href: participantConversationHref({ conversationSlugId }),
+    };
+  if (projectAddress)
+    return { tab: "projects", href: participantProjectHref(projectAddress) };
 }
 
 export function participantOpinionHref({

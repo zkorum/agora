@@ -124,6 +124,7 @@
            staged changes temporarily replace Share in the header. -->
       <PublishedActivityLifecycle
         {conversationSlugId}
+        title={setup.conversationTitle}
         isClosed={setup.isClosed}
         method={visibilityMethod}
         {readFresh}

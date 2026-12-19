@@ -148,6 +148,7 @@
 {#if !open}{@render translation?.()}{/if}
 {#if hasStatementReader}
   <Dialog
+    internal
     bind:open
     variant="reader"
     headingRole="compact"

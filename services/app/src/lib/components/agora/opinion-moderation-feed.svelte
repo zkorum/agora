@@ -6,7 +6,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { contentAuthorName } from "$logic/agora/content-author.js";
   import { submittedStatementAuthor } from "$logic/agora/statement-identity.js";
-  import OpinionReviewActions from "$ui/agora/opinion-review-actions.svelte";
+  import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import OpinionVoteBar from "$ui/agora/opinion-vote-bar.svelte";
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import type { OpinionReviewAction } from "$ui/agora/view-types.js";
@@ -15,9 +15,9 @@
   import Panel from "$ui/shared/panel.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
-  import type { SelectItem } from "$ui/shared/view-types.js";
 
   import {
+    localizedOptions,
     type ModerationOpinion,
     moderationReasons as reasons,
     type OpinionMove,
@@ -36,6 +36,7 @@
     filter: selectedFilter,
     pending = false,
     externalFilter,
+    onreturnfocus,
     reports,
     canModerate,
     search: highlightSearch,
@@ -59,17 +60,14 @@
     filter?: "review" | "history";
     pending?: boolean;
     externalFilter?: "all" | "visible" | "moderated" | "reported";
+    onreturnfocus?: (target: {
+      opinionSlugId: string;
+      opener: HTMLElement;
+    }) => void;
     reports?: Snippet<[string]>;
     canModerate?: (slug: string) => boolean;
     search?: string;
   } = $props();
-  function localizedOptions<Value extends string>(
-    labels: Record<Value, () => string>,
-  ): SelectItem<Value>[] {
-    const items: SelectItem<Value>[] = [];
-    for (const value in labels) items.push({ value, label: labels[value]() });
-    return items;
-  }
   const reasonItems = $derived(localizedOptions(reasons));
   const filterLabels = {
     review: m.moderation_statement_review,
@@ -168,7 +166,11 @@
     }
   }
   let search: HTMLInputElement | null = $state(null);
-  function restoreFocus(opener: HTMLElement) {
+  function restoreFocus({ opener, opinion }: ActionRequest) {
+    if (onreturnfocus) {
+      onreturnfocus({ opener, opinionSlugId: opinion.opinionSlugId });
+      return;
+    }
     (opener.isConnected ? opener : search)?.focus({ preventScroll: true });
   }
 </script>
@@ -215,10 +217,12 @@
             search={highlightSearch}
           >
             {#snippet actions()}
-              <OpinionReviewActions
+              <ContributionReviewActions
                 text={opinion.text}
+                link={opinion.link}
                 {dir}
                 action={reviewAction(opinion)}
+                onModerateParticipant={opinion.onModerateParticipant}
               />
             {/snippet}
           </StatementCardHeader>
@@ -258,7 +262,7 @@
         if (request === target) request = undefined;
       }}
       returnFocus={() => {
-        restoreFocus(target.opener);
+        restoreFocus(target);
       }}
     />
   {/key}

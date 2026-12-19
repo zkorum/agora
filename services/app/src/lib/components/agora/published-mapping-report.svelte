@@ -307,6 +307,7 @@
               }
             : undefined,
           opinions: report.opinions,
+          servedInputMode: report.servedInputMode,
           liveOpinions: paused ? allowedReport?.opinions : undefined,
           selectedText,
           checkpoint: checkpointSlugId !== undefined,

@@ -22,11 +22,12 @@ import {
   isObsoleteSurveyResult,
   markSurveyResultQueriesStale,
   type SurveyWriteResponse,
+  type SurveyWriteSource,
 } from "./surveyCache";
 
 interface SurveyWriteContext {
   readonly conversationSlugId: string;
-  readonly sourceSurveyConfigId: number | undefined;
+  readonly source: SurveyWriteSource | undefined;
   readonly projectOnlyId: number | undefined;
   readonly viewerScope: ViewerQueryScope;
   readonly isViewerCurrent: () => boolean;
@@ -90,7 +91,10 @@ export function useSurveyWriteContext(
     });
     const context: SurveyWriteContext = {
       conversationSlugId: slugId,
-      sourceSurveyConfigId: form?.surveyConfigId,
+      source: form && {
+        surveyConfigId: form.surveyConfigId,
+        projectSurvey: form.projectSurvey,
+      },
       projectOnlyId: form?.questions.every((q) => q.scope === "project")
         ? form.projectSurvey?.projectId
         : undefined,
@@ -144,7 +148,7 @@ export function useSurveyWriteContext(
         conversationSlugId: context.conversationSlugId,
         viewerScope: ownerScope(context),
         response,
-        sourceSurveyConfigId: context.sourceSurveyConfigId,
+        source: context.source,
       })
     );
   }

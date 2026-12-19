@@ -22,6 +22,7 @@ export default defineConfig({
     env: {
       AGORA_PLAYWRIGHT: "true",
       VITE_API_ORIGIN: `http://127.0.0.1:${String(port + 1)}`,
+      VITE_PROJECT_DOCUMENT_ORIGIN: "https://documents.example.test",
       VITE_SENTRY_ENABLED: "false",
     },
   },

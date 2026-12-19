@@ -28,7 +28,11 @@ import type {
   PostApiV1ProjectManagementOwnershipReadResponse,
   PostApiV1ProjectManagementOwnershipReviewResponse,
 } from "./generated/types.gen.js";
-import { isTransientReadFailure, safeReadRetry } from "./safe-read-retry.js";
+import {
+  isTransientReadFailure,
+  safeReadRetry,
+  waitForRead,
+} from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
 export const projectOwnershipKey = "project-ownership";
@@ -364,7 +368,7 @@ export function searchProjectOwnershipOptions(
         : async (options) => {
             // TanStack cancels the previous term as the input changes. Let it
             // settle before asking the API to search localized names and handles.
-            await new Promise<void>((resolve) => setTimeout(resolve, 250));
+            await waitForRead({ delayMs: 250, signal: options.signal });
             throwIfAborted(options.signal);
             return await postApiV1ProjectManagementOwnershipSearch({
               ...options,

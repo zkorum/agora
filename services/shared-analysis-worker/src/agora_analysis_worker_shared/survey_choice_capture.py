@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 class ProjectOption(BaseModel):
     id: UUID
     label: str
+    allows_text: bool = Field(default=False, alias="allowsText")
 
 
 class ProjectChoiceQuestion(BaseModel):

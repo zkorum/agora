@@ -18,16 +18,17 @@
   import Field from "$ui/shared/field.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import RequiredFieldsNote from "$ui/shared/required-fields-note.svelte";
+  import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
-  import OrganizationPicker from "./organization-picker.svelte";
   import ProjectAccessFields from "./project-access-fields.svelte";
   import {
     getNativeEmailTypeMismatch,
     validateProjectForm,
   } from "./project-form-validation.js";
   import ProjectLanguageFields from "./project-language-fields.svelte";
+  import ProjectOwnerSelection from "./project-owner-selection.svelte";
   import { getProjectBodyEditorFeedback } from "./project-presentation.js";
   import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import ProjectValidationSummary from "./project-validation-summary.svelte";
@@ -43,20 +44,22 @@
   }: {
     api: ProjectCreationApi<Project>;
     oncreated: (project: Project) => Promise<void> | void;
-    onnoowner?: (refreshOwners: () => void) => void;
+    onnoowner?: (request: {
+      refreshOwners: () => void;
+      opener?: HTMLElement;
+    }) => void;
     recovery?: { checking: boolean; check: () => void; stop?: () => void };
     dir?: "ltr" | "rtl";
     open?: boolean;
   } = $props();
 
   const id = $props.id();
-  const defaultTitle = m.project_create_default_name();
-  let projectTitle = $state(defaultTitle);
+  let projectTitle = $state("");
   let body = $state("");
   const bodyStatus = $derived(getProjectBodyStatus(body));
   let attempted = $state(false);
-  let selectedOwner = $state("");
-  let initialOwner = $state("");
+  let selectedOwners = $state.raw<readonly string[]>([]);
+  let initialOwner = $state<string>();
   let ownerItems = $state.raw<readonly ProjectCreationOrganization[]>([]);
   let authentication = $state<CreateProjectInput["authentication"]>("guest");
   let emailUpdates = $state<CreateProjectInput["emailUpdates"]>("off");
@@ -69,6 +72,7 @@
   );
   const email = $derived(emailUpdates === "ask" ? contactEmail : undefined);
   const input = $derived({
+    owners: selectedOwners,
     projectTitle,
     body,
     authentication,
@@ -77,8 +81,9 @@
     languageSettings: { targetLanguageCodes, dynamicTranslationEnabled },
   });
   const dirty = $derived(
-    projectTitle !== defaultTitle ||
-      selectedOwner !== initialOwner ||
+    projectTitle !== "" ||
+      selectedOwners.length > 1 ||
+      selectedOwners[0] !== initialOwner ||
       bodyStatus.html !== "" ||
       bodyStatus.failure !== undefined ||
       authentication !== "guest" ||
@@ -135,24 +140,44 @@
     },
   });
 
-  async function loadOptions(keepSelection = false): Promise<void> {
+  function requestOrganization(opener?: HTMLElement) {
+    onnoowner?.({
+      opener,
+      refreshOwners: () => {
+        void loadOptions();
+        if (opener)
+          void focusField({ section: "details", targetId: `${id}-name` });
+      },
+    });
+  }
+
+  async function loadOptions(): Promise<void> {
     optionsStatus = optionsStatus === "error" ? "retrying" : "loading";
     try {
       const options = await api.getCreationOptions();
       if (retired) return;
-      if (options.organizations.length === 0 && onnoowner) {
-        onnoowner(() => {
-          void loadOptions();
-        });
+      if (!options.organizations.length && onnoowner && !dirty) {
+        requestOrganization();
         return;
       }
       ownerItems = options.organizations;
-      const nextOwner = keepSelection ? selectedOwner : options.defaultOwner;
-      selectedOwner =
-        options.organizations.find(
-          ({ organizationSlugId }) => organizationSlugId === nextOwner,
-        )?.organizationSlugId ?? "";
-      if (!keepSelection) initialOwner = selectedOwner;
+      if (!selectedOwners.length) {
+        initialOwner = ownerItems.find(
+          ({ organizationSlugId }) =>
+            organizationSlugId === options.defaultOwner,
+        )?.organizationSlugId;
+        selectedOwners = initialOwner ? [initialOwner] : [];
+      } else {
+        const eligible = new Set(
+          ownerItems
+            .filter((org) => selectedOwners.length === 1 || org.canManageOwners)
+            .map((org) => org.organizationSlugId),
+        );
+        // Never substitute the default or silently submit a subset after a denial.
+        if (!selectedOwners.every((owner) => eligible.has(owner))) {
+          selectedOwners = [];
+        }
+      }
       optionsStatus = "ready";
     } catch {
       optionsStatus = "error";
@@ -162,6 +187,26 @@
   onMount(() => {
     void loadOptions();
   });
+
+  function focusNameOnOpen(event: Event) {
+    if (
+      attempted ||
+      fieldsDisabled ||
+      !window.matchMedia(`${desktopMediaQueries.md} and (pointer: fine)`)
+        .matches
+    )
+      return;
+    const name = document.getElementById(`${id}-name`);
+    if (!name) return;
+    event.preventDefault();
+    name.focus({ preventScroll: true });
+  }
+
+  async function refreshOwners() {
+    await loadOptions();
+    if (optionsStatus === "ready" && ownerItems.length)
+      failure = { input, message: m.project_create_organization_error() };
+  }
 
   async function focusField(target: {
     section: NavigationSection;
@@ -174,7 +219,8 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (fieldsDisabled || optionsStatus !== "ready" || !selectedOwner) return;
+    if (fieldsDisabled || optionsStatus !== "ready" || !selectedOwners.length)
+      return;
     failure = undefined;
     emailTypeMismatch = getNativeEmailTypeMismatch(event.currentTarget);
     attempted = true;
@@ -185,32 +231,30 @@
     const submittedInput = input;
     try {
       submitting = true;
-      const result = await api.create({
-        ...submittedInput,
-        owner: selectedOwner,
-      });
+      const result = await api.create(submittedInput);
       if (retired) return;
       if (!result.success) {
-        if (result.reason === "check") return;
-        failure = {
-          input: submittedInput,
-          message:
-            result.reason === "organization_not_allowed"
-              ? m.project_create_organization_error()
-              : m.project_create_slug_error(),
-        };
+        if (result.reason === "organization_not_allowed") await refreshOwners();
+        else if (result.reason === "project_slug_already_exists")
+          failure = {
+            input: submittedInput,
+            message: m.project_create_slug_error(),
+          };
         return;
       }
       open = false;
       await oncreated(result.project);
     } catch (error) {
-      if (hasHttpStatus(error, 403)) await loadOptions(true);
-      failure = { input: submittedInput, message: m.project_create_error() };
+      if (retired) return;
+      if (hasHttpStatus(error, 403)) await refreshOwners();
+      else
+        failure = { input: submittedInput, message: m.project_create_error() };
     } finally {
       submitting = false;
-      if (error) {
+      if (!retired && open && !recovery) {
         await tick();
-        document.getElementById(`${id}-save-error`)?.focus();
+        const target = error ? "save-error" : "owner-action";
+        document.getElementById(`${id}-${target}`)?.focus();
       }
     }
   }
@@ -229,6 +273,7 @@
   description={m.project_create_description()}
   variant="settings"
   closeLabel={m.project_create_close()}
+  contentProps={{ onOpenAutoFocus: focusNameOnOpen }}
   dir={direction}
   bind:open
 >
@@ -276,24 +321,9 @@
           {m.project_create_details()}
         </h2>
         <RequiredFieldsNote />
-        {#if optionsStatus === "loading"}
-          <div class="flex min-h-20 items-center">
-            <LoadingStatus label={m.project_create_options_loading()} />
-          </div>
-        {:else if optionsStatus === "ready" && ownerItems.length}
-          <OrganizationPicker
-            dir={direction}
-            label={m.org_managing()}
-            placeholder={m.project_create_choose_organization()}
-            hint={m.org_owner_hint()}
-            organizations={ownerItems}
-            bind:value={selectedOwner}
-            disabled={fieldsDisabled}
-            required
-          />
-        {/if}
         <Field
           label={m.project_create_name()}
+          placeholder={m.project_create_name_placeholder()}
           bind:value={projectTitle}
           error={validation?.errors.get(`${id}-name`)}
           inputProps={{
@@ -302,6 +332,33 @@
             maxlength: projectTitleSchema.maxLength ?? undefined,
           }}
         />
+        {#if optionsStatus === "loading"}
+          <div class="flex min-h-20 items-center">
+            <LoadingStatus label={m.project_create_options_loading()} />
+          </div>
+        {:else if optionsStatus === "ready" && ownerItems.length}
+          <ProjectOwnerSelection
+            dir={direction}
+            organizations={ownerItems}
+            bind:value={selectedOwners}
+            disabled={fieldsDisabled}
+          />
+        {:else if optionsStatus === "ready" && onnoowner}
+          <Button
+            id={`${id}-owner-action`}
+            variant="neutral"
+            size="control"
+            class="self-start whitespace-normal"
+            disabled={fieldsDisabled}
+            onclick={(
+              event: MouseEvent & { currentTarget: HTMLButtonElement },
+            ) => {
+              requestOrganization(event.currentTarget);
+            }}
+          >
+            {m.org_create()}
+          </Button>
+        {/if}
         <RichTextEditor
           id={`${id}-body`}
           label={m.project_create_body()}
@@ -391,13 +448,14 @@
           {m.project_create_options_error()}
         </p>
         <Button
+          id={`${id}-owner-action`}
           variant="neutral"
           size="control"
           class="self-end"
           loading={optionsStatus === "retrying"}
           onclick={() => loadOptions()}>{m.project_create_retry()}</Button
         >
-      {:else if optionsStatus === "ready" && !selectedOwner}
+      {:else if optionsStatus === "ready" && !selectedOwners.length}
         <p class="m-0 text-base leading-[1.4] text-ink-light" role="status">
           {ownerItems.length
             ? m.project_create_choose_organization()
@@ -419,7 +477,7 @@
           loading={creating}
           disabled={fieldsDisabled ||
             optionsStatus !== "ready" ||
-            !selectedOwner}
+            !selectedOwners.length}
         >
           {creating ? m.project_create_submitting() : m.project_create_submit()}
         </Button>

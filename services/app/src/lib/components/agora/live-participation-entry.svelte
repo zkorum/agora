@@ -33,6 +33,7 @@
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
   import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
 
@@ -41,6 +42,7 @@
   import { createOnboardingNavigation } from "./onboarding-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SignInDialog from "./sign-in-dialog.svelte";
+  import type { LiveSurveyQuestion } from "./view-types.js";
 
   let {
     conversationSlugId,
@@ -48,6 +50,7 @@
     locale,
     viewerId,
     isClosed,
+    confirmActivity,
     onBlocked,
   }: {
     conversationSlugId: string;
@@ -55,6 +58,7 @@
     locale: Locale;
     viewerId: string | undefined;
     isClosed: boolean;
+    confirmActivity: () => Promise<boolean>;
     onBlocked: () => void;
   } = $props();
 
@@ -68,6 +72,8 @@
     initialViewerId: string | undefined;
     viewerId: string | undefined;
     controller: AbortController;
+    blocked?: boolean;
+    resumesAction?: boolean;
     settle?: (result: ParticipationResult) => void;
     focusFallback?: () => HTMLElement | null;
   }
@@ -116,7 +122,7 @@
   let confirmingGuest = $state(false);
   let authenticatedUserId = $state<string>();
   const readyToastId = $props.id();
-  let failed = $state(false);
+  let failure = $state<"request" | "guest">();
   let uncertainConsent = $state.raw<{
     scope: ConsentScope;
     enabled: boolean;
@@ -125,7 +131,14 @@
     status?.status === "onboarding_required" ? status.nextStep : undefined,
   );
   const consent = $derived(
-    !isClosed && !failed && step?.kind === "email_updates" ? step : undefined,
+    !isClosed && !failure && step?.kind === "email_updates" ? step : undefined,
+  );
+  const surveyFailure = $derived(
+    !isClosed && step?.kind === "survey" && !!failure,
+  );
+  let survey = $state.raw<LiveSurveyQuestion>();
+  const surveyScreen = $derived(
+    step?.kind === "survey" ? survey?.screen() : undefined,
   );
   // The first question may follow a login or consent step on the same entry.
   // Only a distinct shallow entry has a previous question to return to.
@@ -136,6 +149,8 @@
       visitToken !== firstEntry,
   );
   const title = $derived.by(() => {
+    if (step?.kind === "survey")
+      return surveyScreen?.title ?? m.polis_analysis_survey();
     if (step?.kind === "email_updates")
       return m.participant_email_updates_title();
     if (step?.kind === "account" && step.purpose === "login") return loginLabel;
@@ -177,7 +192,7 @@
     confirmingGuest = false;
     authenticatedUserId = undefined;
     status = undefined;
-    failed = false;
+    failure = undefined;
     uncertainConsent = undefined;
   }
   onDestroy(() => {
@@ -203,7 +218,7 @@
           // Ignore any later completion from the question we just left.
           visit = { ...visit };
           working = false;
-          failed = false;
+          failure = undefined;
           status = {
             status: "onboarding_required",
             nextStep: {
@@ -232,6 +247,7 @@
       dismissToast(readyToastId);
       // Reopening must not revive an initial click whose check was in flight.
       untrack(() => {
+        if (visit) visit.blocked = true;
         if (visit && !status && !showLogin) reset();
       });
     }
@@ -256,13 +272,37 @@
   }
   $effect(releaseParticipationStatus);
 
-  function close(result?: Exclude<ParticipationResult, { kind: "ready" }>) {
+  function close(result?: ParticipationResult) {
     navigation.leave(() => void finishClose(result));
   }
 
-  async function finishClose(
-    result?: Exclude<ParticipationResult, { kind: "ready" }>,
-  ) {
+  function previousQuestion() {
+    if (working) return;
+    if (hasPreviousQuestion) navigation.back();
+    else close();
+  }
+
+  function focusRetry(node: HTMLElement) {
+    // A recovered answer can remount and focus its legend in the same turn.
+    const frame = requestAnimationFrame(() => {
+      node.querySelector("button")?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }
+
+  async function finishClose(result?: ParticipationResult) {
+    if (result?.kind === "ready") {
+      // The viewer or activity can change during the history traversal.
+      if (!visit || !isCurrent(visit) || isClosed || visit.blocked)
+        result = undefined;
+      else if (!visit.resumesAction)
+        showSuccessToast({
+          id: readyToastId,
+          message: m.participant_onboarding_ready_notice(),
+        });
+    }
     const opener = visit?.opener;
     const focusFallback = visit?.focusFallback;
     const currentViewer = viewerId;
@@ -291,29 +331,27 @@
   }
 
   async function present(next: ParticipationStatus) {
-    if (next.status !== "ready") {
-      const current = visit;
-      const resolution =
-        next.status === "onboarding_required" && next.nextStep.kind === "survey"
-          ? next.nextStep.routeResolution
-          : undefined;
-      await navigation.enter(
-        resolution?.kind === "question" ? resolution.questionSlugId : undefined,
-      );
-      if (!current || !isCurrent(current)) return;
-      firstEntry ??= visitToken;
-    }
-    status = next;
+    const current = visit;
+    if (!current) return;
     if (next.status === "ready") {
-      if (!isClosed)
-        showSuccessToast({
-          id: readyToastId,
-          message: m.participant_onboarding_ready_notice(),
-        });
-      // Only a check that was already ready on the original click can permit
-      // a write. Completing onboarding always requires a second click.
-      close({ kind: "returned", viewerId, completed: true });
-    } else if (next.status === "blocked") {
+      const ready = await confirmActivity();
+      if (!isCurrent(current)) return;
+      close(ready ? { kind: "ready", viewerId, onboarded: true } : undefined);
+      return;
+    }
+    const resolution =
+      next.status === "onboarding_required" && next.nextStep.kind === "survey"
+        ? next.nextStep.routeResolution
+        : undefined;
+    await navigation.enter(
+      resolution?.kind === "question" ? resolution.questionSlugId : undefined,
+    );
+    if (!isCurrent(current)) return;
+    firstEntry ??= visitToken;
+    failure = undefined;
+    status = next;
+    if (next.status === "blocked") {
+      current.blocked = true;
       onBlocked();
     } else if (
       next.nextStep.kind === "account" &&
@@ -331,7 +369,7 @@
     const client = session.client;
     if (!client || !isCurrent(current) || working) return;
     working = true;
-    failed = false;
+    if (!surveyFailure) failure = undefined;
     const timer = window.setTimeout(() => {
       // Votes already show the selection, and active editors own their feedback.
       if (
@@ -342,6 +380,11 @@
         slowCheck = true;
     }, 250);
     try {
+      if (failure === "guest") {
+        const reader = await confirmSurveyViewer(current);
+        if (!reader) return;
+        current = reader;
+      }
       const active = await readSessionForLogin({ client, queryClient: cache });
       if (!isCurrent(current)) return;
       const confirmedId =
@@ -362,7 +405,7 @@
       );
       if (!isCurrent(current)) return;
       if (initial && next.status === "ready" && !isClosed) {
-        reset({ kind: "ready", viewerId });
+        reset({ kind: "ready", viewerId, onboarded: false });
         return;
       }
       if (isClosed) {
@@ -375,8 +418,9 @@
       if (isCurrent(current)) {
         initial?.onpresent?.();
         session.reportSessionError(error);
-        await navigation.enter();
-        if (isCurrent(current)) failed = true;
+        // Entering without a question would erase the current Back destination.
+        if (!status) await navigation.enter();
+        if (isCurrent(current)) failure = "request";
       }
     } finally {
       window.clearTimeout(timer);
@@ -399,6 +443,7 @@
           initialViewerId: viewerId,
           viewerId,
           controller: new AbortController(),
+          resumesAction: request.action !== "survey",
           settle,
           focusFallback: request.focusFallback,
         };
@@ -460,7 +505,7 @@
     const client = session.client;
     if (!current || !choice || !client || !isCurrent(current) || working)
       return;
-    failed = false;
+    failure = undefined;
     working = true;
     const { signal } = current.controller;
     try {
@@ -513,7 +558,7 @@
     )
       return;
     working = true;
-    failed = false;
+    failure = undefined;
     try {
       const { data } =
         await postApiV1ConversationParticipantOnboardingConsentSave({
@@ -530,12 +575,12 @@
         data.participationStatus.nextStep.kind === "email_updates" &&
         data.participationStatus.nextStep.scope === scope
       )
-        failed = true;
+        failure = "request";
     } catch (error) {
       if (isCurrent(current)) {
         session.reportSessionError(error);
         if (isUncertainWrite(error)) uncertainConsent = { scope, enabled };
-        else failed = true;
+        else failure = "request";
       }
     } finally {
       if (isCurrent(current)) working = false;
@@ -562,11 +607,11 @@
         visit = { ...current, viewerId: confirmed.userId };
         return visit;
       }
-      failed = true;
+      failure = "guest";
     } catch (error) {
       if (visit === current) {
         session.reportSessionError(error);
-        failed = true;
+        failure = "guest";
       }
     } finally {
       if (visit === current || visit?.controller === current.controller)
@@ -624,8 +669,17 @@
     }}
     onclose={() => void finishLogin()}
   />
-{:else if visit && owned && (status !== undefined || failed)}
+{:else if visit && owned && (status !== undefined || failure)}
   {@const current = visit}
+  {#snippet surveyRetry()}
+    <div class="w-full" {@attach !working && focusRetry}>
+      <ReadRetry
+        message={m.participant_conversation_load_error()}
+        loading={working}
+        retry={() => void check(current)}
+      />
+    </div>
+  {/snippet}
   {#snippet emailUpdateActions()}
     {#if consent}
       {@const scope = consent.scope}
@@ -641,7 +695,7 @@
     <div class="grid gap-3">
       {#if isClosed || status?.status === "blocked"}
         <p role="status">{m.moderation_submissions_closed()}</p>
-        {#if !isClosed && !failed}
+        {#if !isClosed && !failure}
           <Button
             variant="neutral"
             disabled={working}
@@ -652,13 +706,15 @@
       {#if step?.kind === "survey" && session.client}
         {#key step.routeResolution.kind === "question" ? step.routeResolution.questionSlugId : step.routeResolution.kind}
           <LiveParticipationSurvey
+            bind:this={survey}
             client={session.client}
             {conversationSlugId}
             {locale}
             {viewerId}
-            disabled={isClosed || working || failed}
+            disabled={isClosed || working || !!failure}
             resolution={step.routeResolution}
             forwardToQuestion={navigation.forwardToQuestion}
+            onprevious={previousQuestion}
             onstatus={(result: {
               saved: boolean;
               participationStatus: ParticipationStatus;
@@ -673,7 +729,7 @@
           />
         {/key}
       {/if}
-      {#if !isClosed && failed}
+      {#if !isClosed && failure && !surveyFailure}
         <p role="status">{m.participant_conversation_load_error()}</p>
         <Button
           variant="neutral"
@@ -747,13 +803,28 @@
   {/snippet}
   <Dialog
     open
-    variant={consent ? "survey" : "participant-action"}
-    headingRole="compact"
+    variant={step?.kind === "survey"
+      ? "survey-question"
+      : consent
+        ? "survey"
+        : "participant-action"}
+    headingRole={step?.kind === "survey"
+      ? (surveyScreen?.headingRole ?? "hidden")
+      : "compact"}
     {title}
-    backAction={hasPreviousQuestion ? back : undefined}
-    description={consent ? emailUpdateDescription(consent.scope) : undefined}
+    backAction={hasPreviousQuestion && (!surveyScreen || surveyFailure)
+      ? back
+      : undefined}
+    description={consent
+      ? emailUpdateDescription(consent.scope)
+      : surveyScreen?.description}
+    progress={surveyScreen?.progress}
     children={consent && !uncertainConsent ? undefined : body}
-    footer={consent && !uncertainConsent ? emailUpdateActions : undefined}
+    footer={consent && !uncertainConsent
+      ? emailUpdateActions
+      : surveyFailure
+        ? surveyRetry
+        : surveyScreen?.footer}
     closeLabel={m.workspace_dialog_close()}
     {dir}
     closeDisabled={working}

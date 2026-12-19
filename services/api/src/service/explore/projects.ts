@@ -27,6 +27,7 @@ import {
 } from "@/utils/organizationLogic.js";
 import { ZodSupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { getImplicitDefaultDisplayLanguage } from "../projectLanguage.js";
+import { resolveProjectBannerGradient } from "../projectBannerGradient.js";
 import { readProjectReadingSummaries } from "../projectReadingSummaries.js";
 import { discoverableProjectConversation } from "./activity.js";
 import { matchesPublicCredit, readProjectCredits } from "./organizations.js";
@@ -150,6 +151,7 @@ export async function readExploreProjects({
             sourceVersion: content.publicId,
             title,
             bannerPath: content.bannerPath,
+            bannerGradient: content.bannerGradient,
             isFullImagePath: content.bannerIsFullPath,
             bannerAssetSlugId: mediaAsset.slugId,
             createdAt: project.createdAt,
@@ -185,6 +187,7 @@ export async function readExploreProjects({
         description: summaries.get(row.projectId)?.description,
         translation: summaries.get(row.projectId)?.translation,
         createdAt: row.createdAt,
+        bannerGradient: resolveProjectBannerGradient(row),
         imageUrl: row.bannerAssetSlugId
             ? managedMediaUrl({
                   origin: mediaOrigin,

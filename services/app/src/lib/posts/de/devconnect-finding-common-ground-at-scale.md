@@ -18,7 +18,7 @@ Angesichts zunehmender Polarisierung fragt der Vortrag, wie sich Gespräche mit 
 - **Kollektive Sinnstiftung** statt Engagement-Farming.
 - **Pluralität** statt Popularitätsmetriken.
 - [**d/acc**](https://vitalik.eth.limo/general/2025/01/05/dacc2.html): dezentralisiert und demokratisch, differentielle defensive Beschleunigung
-- Gemeinschaftskonsultationen wie [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout), bei denen Agora Protestierenden und Moderationsleitungen half, gemeinsame Prioritäten zu identifizieren.
+- Gemeinschaftskonsultationen wie [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout), bei denen Agora Protestierenden und Moderierenden half, gemeinsame Prioritäten zu identifizieren.
 
 <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 28px 0; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(9, 15, 83, 0.16);">
   <iframe src="https://www.youtube.com/embed/phw1AlQs8DY" title="Agora Citizen Network - Auch in großen Gruppen Gemeinsamkeiten finden - Devconnect Argentinien 2025" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
@@ -34,7 +34,7 @@ Ich freue mich sehr, hier zu sein, um unsere Reise beim Aufbau von Agora und ein
 
 Wir haben das Projekt vor etwa zwei Jahren, vor 2024, dem Jahr der Wahlen, begonnen, als rund vier Milliarden Menschen weltweit wahlberechtigt waren, fast die Hälfte der Weltbevölkerung.
 
-Einige nannten es ein Jahr der Demokratie. Obwohl in einigen Gesellschaften das, was wir sahen, fast das Gegenteil eines demokratischen Aufblühens war. Wir sahen eine zunehmende Polarisierung und einen schrumpfenden Raum für sinnvolle Dialoge.
+Einige nannten es ein Jahr der Demokratie. Dabei sahen wir in manchen Gesellschaften fast das Gegenteil eines demokratischen Aufblühens. Wir sahen eine zunehmende Polarisierung und einen schrumpfenden Raum für sinnvolle Dialoge.
 
 Das ist ein Problem, denn in Systemen, in denen Menschen wählen, aber selten miteinander sprechen, werden die Menschen gespalten. Es wird für zentralisierte Macht einfacher, die öffentliche Meinung zu manipulieren und die Kontrolle zu übernehmen. Deshalb brauchen wir auch die Skalierung des Dialogs.
 
@@ -56,17 +56,17 @@ Also, an alle d/acc-Entwickler da draußen, die in Europa sind oder einen Umzug 
 
 Nun zurück zu Agora. Wie funktioniert es?
 
-Auf Agora können Teilnehmende anstelle davon, Beiträge gegenseitig zu liken, hochzustimmen oder runterzustimmen, ihre Meinungen gegenseitig **zustimmen**, **nicht zustimmen** oder **unsicher** sein lassen.
+Auf Agora können Teilnehmende zu den Aussagen anderer **Stimme zu**, **Stimme nicht zu** oder **Unsicher** wählen, statt Beiträge zu liken, auf- oder abzuwerten.
 
-Anschließend führen wir einen maschinellen Lernalgorithmus basierend auf [Polis](https://pol.is/), einem Diskussionswerkzeug, das vom [Computational Democracy Project](https://compdemocracy.org/) entwickelt wurde und in der Bürgertechnologie weit verbreitet ist. durch.
+Anschließend setzen wir einen Algorithmus für maschinelles Lernen ein. Er basiert auf [Polis](https://pol.is/), einem Diskussionswerkzeug, das vom [Computational Democracy Project](https://compdemocracy.org/) entwickelt wurde und in der digitalen Bürgerbeteiligung weit verbreitet ist.
 
-Was es tut, ist Meinungsclusterbildung. Im Grunde gruppiert es Menschen, die dazu neigen, ähnliche Muster zu wählen. Was nützlich ist, ist, dass wir dann sehen können, welche Ideen die Gruppen voneinander unterscheiden und welche Ideen jede Gruppe teilt.
+Der Algorithmus bildet Meinungsgruppen. Im Grunde fasst er Menschen zusammen, die ähnlich abstimmen. Das ist nützlich, weil wir dann sehen können, welche Ideen die Gruppen voneinander unterscheiden und welche Ideen alle Gruppen teilen.
 
 Wir versuchen, ein System zu schaffen, das nicht Engagement belohnt, das zu Polarisierung führt, sondern **brückenbildende Meinungen**: Ideen, die einen verborgenen Konsens über das gesamte Meinungsspektrum aufdecken.
 
 Eine weitere große Herausforderung bei der Entwicklung von Agora ist, wie wir mit Identität und Daten umgehen. Wie können wir Datenschutz, Zensurresistenz und Handlungsfähigkeit der Nutzer gewährleisten? Welches Protokoll sollten wir verwenden: Farcaster, AT Protocol oder ActivityPub?
 
-Wir haben keine einzige Antwort darauf, also haben wir entschieden, die Nutzer in den Mittelpunkt zu stellen. Wie wäre es, wenn Menschen die API für die Dienste nutzen, die sie verwenden?
+Wir haben darauf keine eindeutige Antwort, also haben wir entschieden, die Nutzer in den Mittelpunkt zu stellen. Wie wäre es, wenn die Menschen selbst die API für die Dienste wären, die sie nutzen?
 
 Anstatt die Teilnehmenden zu bitten, traditionelle Konten zu erstellen, wie beispielsweise bei Twitter, generieren wir dezentrale Identifikatoren für sie und verankern diese Identifikatoren mit **Nullwissen-Beweisen**.
 
@@ -78,7 +78,7 @@ Wenn sie möchten, dass ihre Daten an ein dezentrales Protokoll wie Farcaster ge
 
 Wir haben mit dem Aufbau dieses Systems letzten Sommer begonnen und haben es diesen Sommer endlich eingeführt.
 
-Im September wurde Agora in Frankreich von einem Team von Moderationsexperten während des nationalen Streiks verwendet [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout), was wörtlich "lasst uns alles blockieren" bedeutet.
+Im September nutzte ein Moderationsteam in Frankreich Agora während des landesweiten Streiks [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout), was wörtlich „Lasst uns alles blockieren“ bedeutet.
 
 Der Streik war eine Reaktion auf einen möglichen Haushaltskürzungsvorschlag des Premierministers, der öffentliche Ausgaben kürzen wollte. Er trat schnell zurück, aber die Frustration war sehr hoch. Die Moderationsexperten wollten herausfinden, wo unter den Demonstranten derzeit eine Übereinstimmung bestand.
 
@@ -86,15 +86,15 @@ Es war klar, dass die Menschen wütend waren, aber was wollten sie kollektiv vor
 
 In dieser Konsultation haben wir über 200 Teilnehmende zusammengebracht, die über 100 Aussagen eingereicht und mehr als 7.000 Stimmen generiert haben.
 
-Es haben sich zwei Meinungsgruppen herausgebildet. Eine Gruppe forderte radikalere Reformen, einschließlich des Rücktritts von Präsident Macron. Eine kleinere Gruppe war mit diesem Vorschlag nicht einverstanden. Dennoch gab es trotz der Unterschiede zwischen den Gruppen einen Konsens bezüglich der Besteuerung der Ultrareichen, der obersten 0,1 % der Bevölkerung.
+Es haben sich zwei Meinungsgruppen herausgebildet. Eine Gruppe forderte radikalere Reformen, einschließlich des Rücktritts von Präsident Macron. Eine kleinere Gruppe war mit diesem Vorschlag nicht einverstanden. Dennoch gab es trotz der Unterschiede zwischen den Gruppen einen Konsens bezüglich der Besteuerung der Ultrareichen, der obersten 0,1 % der Bevölkerung.
 
-Ich bin sicher, viele von Ihnen stimmen zu, insbesondere die Krypto-Enthusiasten. Dieser Konsens spiegelte jedoch auch eine offizielle Umfrage in Frankreich wider, die eine transparteiliche Unterstützung für die [Zucman-Steuer](https://www.agoracitizen.network/resources/bloquonstout) zeigte. Diese Steuer sieht eine 2 %ige Steuer auf Vermögen über 100 Millionen Euro vor, was etwa 1.000 Familien in Frankreich betrifft.
+Ich bin sicher, viele von Ihnen stimmen zu, insbesondere die Krypto-Enthusiasten. Dieser Konsens spiegelte jedoch auch eine offizielle Umfrage in Frankreich wider, die eine parteiübergreifende Unterstützung für die [Zucman-Steuer](https://www.agoracitizen.network/resources/bloquonstout) zeigte. Sie sieht eine Abgabe von 2 % auf Vermögen über 100 Millionen Euro vor, was etwa 1.000 Familien in Frankreich betrifft.
 
 Ziel der Konsultation war es, den Teilnehmenden zu helfen, zu sehen, was die Menschen in ihrer Gemeinschaft denken und wo eine Übereinstimmung besteht.
 
 Für Devconnect führen wir auch eine Reihe von Konsultationen durch, die von d/acc bis hin zum Aufbau zukünftiger Städte und der Rolle von Ethereum in Lateinamerika reichen. Sie müssen lediglich Ihr Ticket über Zupass verifizieren, und dann können Sie teilnehmen.
 
-Wir befinden uns noch in einem sehr, sehr frühen Stadium. Mein Mitbegründer und ich werden in der Veranstaltung sein. Wir freuen uns sehr, mit Ihnen zu sprechen, Ihr Feedback zu hören und Sie einzuladen, bei der Mitgestaltung des nächsten digitalen Stadtplatzes dabei zu sein.
+Wir befinden uns noch in einem sehr, sehr frühen Stadium. Mein Mitbegründer und ich werden auf der Veranstaltung sein. Wir freuen uns sehr, mit Ihnen zu sprechen, Ihr Feedback zu hören und Sie einzuladen, bei der Mitgestaltung des nächsten digitalen Stadtplatzes dabei zu sein.
 
 Vielen Dank.
 

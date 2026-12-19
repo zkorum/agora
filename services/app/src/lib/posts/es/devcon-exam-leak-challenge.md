@@ -39,7 +39,7 @@ Las dos afirmaciones pusieron de relieve una tensión que puede pasar inadvertid
 
 Usamos las dos afirmaciones como punto de partida. Mis compañeros facilitadores ayudaron a los equipos a convertirlas en propuestas concretas. PreeGee, analista del sector de las criptomonedas en Bombay, trabajó con el equipo Bóveda. Nicolas Gimenez, director de tecnología de Agora, trabajó con el equipo Biblioteca.
 
-1. **Primera votación.** Desde el móvil, los participantes votaron sobre las afirmaciones iniciales en Agora con las opciones «De acuerdo», «En desacuerdo» y «No seguro». El primer mapa mostró dos grupos que coincidían a grandes rasgos con los enfoques de partida. Los partidarios de la supervisión se inclinaban por la Bóveda y los tecnólogos por la Biblioteca.
+1. **Primera votación.** Desde el móvil, los participantes votaron sobre las afirmaciones iniciales en Agora con las opciones «De acuerdo», «En desacuerdo» y «No sé». El primer mapa mostró dos grupos que coincidían a grandes rasgos con los enfoques de partida. Los partidarios de la supervisión se inclinaban por la Bóveda y los tecnólogos por la Biblioteca.
 
    <figure>
      <a href="/images/resources/devcon-exam-leak-first-vote.png"><img src="/images/resources/devcon-exam-leak-first-vote.png" alt="Mapa de opiniones de la primera votación. Los partidarios de la supervisión (10 participantes, 56 %) preferían preparar el examen de antemano y supervisar al personal de forma transparente. Los tecnólogos (7 participantes, 39 %) preferían garantías técnicas como las preguntas generadas con IA y la transparencia de la cadena de bloques." width="736" height="681" loading="lazy" decoding="async" /></a>

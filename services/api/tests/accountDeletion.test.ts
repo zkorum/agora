@@ -14,6 +14,8 @@ import { deleteUserAccount } from "../src/service/account.js";
 import { hashWithSalt } from "../src/crypto.js";
 import { base64Decode, base64Encode } from "../src/shared-app-api/base64.js";
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { fenceAccountRestore } from "../src/service/accountRestoreFence.js";
+import { reconcilePrivateResponses } from "../src/service/mergeResponses.js";
 
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
@@ -191,6 +193,174 @@ describe("account deletion and guest participation", () => {
             configId: config.id,
         };
     }
+    it("checks restore coverage in pages and replays only present accounts", async () => {
+        const { userId } = await seed();
+        const acceptedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+        const inventory = new Map<
+            string,
+            { acceptedAt: Date; journalEntryId: string }
+        >();
+        for (let i = 0; i < 501; i++) {
+            inventory.set(randomUUID(), {
+                acceptedAt,
+                journalEntryId: randomUUID(),
+            });
+        }
+        let reads = 0;
+        const instrumented = drizzle({
+            client,
+            logger: {
+                logQuery: () => {
+                    reads++;
+                },
+            },
+        });
+        await fenceAccountRestore({
+            db: instrumented,
+            inventory,
+            mode: "verify",
+        });
+        expect(reads).toBeLessThanOrEqual(3);
+        inventory.set(userId, { acceptedAt, journalEntryId: randomUUID() });
+        await expect(
+            fenceAccountRestore({ db, inventory, mode: "verify" }),
+        ).rejects.toThrow("still present");
+        await expect(
+            fenceAccountRestore({ db, inventory, mode: "check-source" }),
+        ).rejects.toThrow("Conflicting");
+        await fenceAccountRestore({ db, inventory, mode: "replay" });
+        await fenceAccountRestore({ db, inventory, mode: "replay" });
+        await fenceAccountRestore({ db, inventory, mode: "check-source" });
+        await expect(
+            fenceAccountRestore({ db, inventory, mode: "verify" }),
+        ).rejects.toThrow("still present");
+        inventory.delete(userId);
+        await expect(
+            fenceAccountRestore({ db, inventory, mode: "verify" }),
+        ).rejects.toThrow("Unjournaled");
+    });
+
+    it("moves only live comparison scores to empty verified sessions", async () => {
+        const { userId: guestUserId, projectId } = await seed("guest_device");
+        const verifiedUserId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: verifiedUserId, username: "verified" });
+        const scores = schema.comparisonUserEntityScoreTable;
+        const destinations: number[] = [];
+        const withHistory: number[] = [];
+        for (const [i, occupied] of [false, false, true].entries()) {
+            const config = first(
+                await db
+                    .insert(schema.rankingConversationConfigTable)
+                    .values({ rankingMode: "pairwise" })
+                    .returning(),
+            );
+            const conversation = first(
+                await db
+                    .insert(schema.conversationTable)
+                    .values({
+                        slugId: `merget0${i}`,
+                        projectId,
+                        rankingConfigId: config.id,
+                        conversationType: "prioritizing",
+                        prioritizationType: "comparisons",
+                    })
+                    .returning(),
+            );
+            const history = [
+                {
+                    best: "winner01",
+                    worst: "loser001",
+                    set: ["winner01", "loser001"],
+                },
+            ];
+            const from = first(
+                await db
+                    .insert(schema.comparisonResponseTable)
+                    .values({
+                        participantId: guestUserId,
+                        conversationId: conversation.id,
+                        comparisons: history,
+                    })
+                    .returning(),
+            );
+            const to = first(
+                await db
+                    .insert(schema.comparisonResponseTable)
+                    .values({
+                        participantId: verifiedUserId,
+                        conversationId: conversation.id,
+                        comparisons: occupied ? history : [],
+                    })
+                    .returning(),
+            );
+            await db.insert(schema.comparisonAnswerTable).values({
+                comparisonResponseId: from.id,
+                position: 0,
+                bestSlugId: "winner01",
+                worstSlugId: "loser001",
+                candidateSet: ["winner01", "loser001"],
+            });
+            destinations.push(occupied ? from.id : to.id);
+            if (occupied) withHistory.push(from.id);
+            withHistory.push(to.id);
+            const row = {
+                comparisonResponseId: from.id,
+                entitySlugId: "winner01",
+                score: i,
+                uncertaintyLeft: 0.1,
+                uncertaintyRight: 0.3,
+            };
+            await db.insert(scores).values([
+                row,
+                { ...row, entitySlugId: "loser001", deletedAt: new Date() },
+                {
+                    ...row,
+                    comparisonResponseId: to.id,
+                    score: 99,
+                    deletedAt: new Date(),
+                },
+            ]);
+        }
+        const queries: string[] = [];
+        const instrumented = drizzle({
+            client,
+            logger: { logQuery: (q) => queries.push(q) },
+        });
+        await instrumented.transaction((tx) =>
+            reconcilePrivateResponses({
+                db: tx,
+                guestUserId,
+                verifiedUserId,
+                now: new Date(),
+            }),
+        );
+        const rows = await db.select().from(scores).orderBy(scores.score);
+        expect(
+            rows.filter((r) => !r.deletedAt).map((r) => r.comparisonResponseId),
+        ).toEqual(destinations);
+        const answers = await db.select().from(schema.comparisonAnswerTable);
+        expect(answers.map((a) => a.comparisonResponseId).sort()).toEqual(
+            destinations.toSorted(),
+        );
+        const responses = await db
+            .select()
+            .from(schema.comparisonResponseTable);
+        expect(
+            responses
+                .filter(
+                    (r) => Array.isArray(r.comparisons) && r.comparisons.length,
+                )
+                .map((r) => r.id)
+                .sort(),
+        ).toEqual(withHistory.sort());
+        const writes = queries.filter(
+            (q) => q.startsWith("update") || q.startsWith("insert"),
+        );
+        expect(writes.length).toBeLessThanOrEqual(5);
+    });
+
     it("moves whole guest project responses into empty slots without reviving withdrawn answers", async () => {
         const guest = await seed("guest_device");
         const userId = randomUUID();
@@ -208,6 +378,8 @@ describe("account deletion and guest participation", () => {
                 .returning(),
         );
         const moved = { projectId: guest.projectId, questionId: randomUUID() };
+        const choice = randomUUID();
+        const guestVersion = randomUUID();
         const withheld = { projectId: other.id, questionId: randomUUID() };
         const withdrawn = { projectId: other.id, questionId: randomUUID() };
         await db
@@ -219,7 +391,9 @@ describe("account deletion and guest participation", () => {
                 ...moved,
                 userId: guest.userId,
                 semanticVersion: 1,
-                selectedOptionIds: [],
+                selectedOptionIds: [choice],
+                optionTextValues: { [choice]: "By train" },
+                writeInVersion: guestVersion,
             },
             {
                 ...withheld,
@@ -256,6 +430,33 @@ describe("account deletion and guest participation", () => {
             .from(schema.projectSurveyAnswerTable)
             .where(eq(schema.projectSurveyAnswerTable.userId, userId));
         expect(answers).toHaveLength(3);
+        const movedAnswers = await db
+            .select()
+            .from(schema.projectSurveyAnswerTable)
+            .where(
+                eq(
+                    schema.projectSurveyAnswerTable.questionId,
+                    moved.questionId,
+                ),
+            );
+        expect(movedAnswers).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    userId: guest.userId,
+                    optionTextValues: null,
+                    writeInVersion: null,
+                }),
+                expect.objectContaining({
+                    userId,
+                    selectedOptionIds: [choice],
+                    optionTextValues: { [choice]: "By train" },
+                    writeInVersion: expect.any(String),
+                }),
+            ]),
+        );
+        expect(movedAnswers.map((row) => row.writeInVersion)).not.toContain(
+            guestVersion,
+        );
         expect(answers).toEqual(
             expect.arrayContaining([
                 { questionId: moved.questionId, deletedAt: null },

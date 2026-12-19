@@ -44,10 +44,8 @@ import {
 import { deleteAllConversationExports } from "@/service/conversationExport/index.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import {
-    getSurveyParticipationStatus,
-    setSurveyConfigForConversation,
-} from "@/service/survey.js";
+import { setSurveyConfigForConversation } from "@/service/survey.js";
+import { getSurveyParticipationStatus } from "./surveyParticipation.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import { finalizeCurrentRankingConversation } from "./conversationFinalization.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
@@ -114,7 +112,7 @@ interface CreateNewPostProps {
     valkey: Valkey | undefined;
     claimDraftPublication?: ClaimDraftPublication;
     linkedItemCount?: number;
-    voteBuffer?: VoteBuffer;
+    voteBuffer: VoteBuffer;
     preparedProjectLanguageSettings?: InheritableProjectLanguageSettingsInput;
 }
 
@@ -989,7 +987,20 @@ export async function closeConversationInTransaction({
     };
 }
 
-export async function finishConversationClose({
+export async function flushVotesAfterPolisClose(voteBuffer: VoteBuffer) {
+    try {
+        await voteBuffer.flush();
+    } catch (error) {
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "vote_buffer", voteBufferOperation: "flush" },
+            error,
+        });
+    }
+}
+
+async function finishConversationClose({
     transitioned,
     voteBuffer,
     valkey,
@@ -998,22 +1009,11 @@ export async function finishConversationClose({
         Awaited<ReturnType<typeof closeConversationInTransaction>>,
         { transitioned: true }
     >;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
     valkey: Valkey | undefined;
 }): Promise<void> {
-    if (transitioned.presentation.conversationType === "polis") {
-        try {
-            await voteBuffer?.flush();
-        } catch (error) {
-            // The close is committed. Periodic flushing recovers its drain.
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
-            });
-        }
-    }
+    if (transitioned.presentation.conversationType === "polis")
+        return flushVotesAfterPolisClose(voteBuffer);
     if (
         transitioned.presentation.conversationType === "prioritizing" &&
         transitioned.presentation.prioritizationType === "comparisons" &&

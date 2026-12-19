@@ -5,6 +5,7 @@ import {
 } from "./polisCsvParser.js";
 import { CSV_UPLOAD_FIELD_NAMES } from "@/shared-app-api/csvUpload.js";
 import type { ValidateCsvResponse } from "@/shared/types/dto.js";
+import { httpErrors } from "@fastify/sensible";
 import { z } from "zod";
 
 export const zodCsvFiles = z.strictObject({
@@ -24,31 +25,34 @@ const validators = [
     { field: CSV_UPLOAD_FIELD_NAMES.VOTES_FILE, validate: validateVotesCsv },
 ];
 
-// Imports fail before admission on the first invalid file, whereas the upload
-// preview below reports each supplied file independently.
-export async function validateImportCsvFiles(files: CsvFiles): Promise<void> {
-    if (validators.some(({ field }) => files[field].trim().length === 0)) {
-        throw new Error(
-            "One or more CSV files are empty. Please ensure all files contain valid data.",
-        );
-    }
-    try {
-        for (const { field, validate } of validators) {
-            await validate(files[field]);
+const importCsvFiles = zodCsvFiles
+    .refine(async (files) => {
+        try {
+            for (const { field, validate } of validators) {
+                await validate(files[field]);
+            }
+            return true;
+        } catch {
+            return false;
         }
-    } catch (error) {
-        const message =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(
-            `CSV validation failed: ${message}. Please ensure your CSV files match the required format.`,
-        );
-    }
+    })
+    .readonly()
+    .brand<"ImportCsvFiles">();
+
+export type ImportCsvFiles = z.output<typeof importCsvFiles>;
+
+export async function parseImportCsvFiles(
+    files: CsvFiles,
+): Promise<ImportCsvFiles> {
+    const parsed = await importCsvFiles.safeParseAsync(files);
+    if (!parsed.success) throw httpErrors.badRequest("Invalid CSV files");
+    return parsed.data;
 }
 
 export async function validateIndividualCsvFiles({
     files,
 }: {
-    files: Partial<Record<string, string>>;
+    files: Partial<CsvFiles>;
 }): Promise<ValidateCsvResponse> {
     const result: ValidateCsvResponse = {};
 

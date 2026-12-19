@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { and, eq, gt, or, isNotNull } from "drizzle-orm";
+import { and, eq, gt, inArray, or, isNotNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { deletionRestoreJournalEntrySchema } from "@/shared-backend/deletionRestoreJournal.js";
@@ -131,26 +131,36 @@ export async function fenceAccountRestore({
     mode: "check-source" | "replay" | "verify";
 }) {
     await checkCoverage({ db, inventory });
-    for (const [userId, replay] of inventory) {
-        const row = (
-            await db
-                .select({
-                    deleted: account.isDeleted,
-                    reason: account.deletionReason,
-                })
-                .from(account)
-                .where(eq(account.id, userId))
-        ).at(0);
-        if (!row) continue;
-        if (mode === "verify")
+    // Writers are frozen. Replay still checks governance under the account
+    // locks in inventory order, since each deletion may change memberships.
+    const entries = [...inventory];
+    for (let offset = 0; offset < entries.length; offset += 500) {
+        const page = entries.slice(offset, offset + 500);
+        const rows = await db
+            .select({
+                id: account.id,
+                deleted: account.isDeleted,
+                reason: account.deletionReason,
+            })
+            .from(account)
+            .where(
+                inArray(
+                    account.id,
+                    page.map(([id]) => id),
+                ),
+            );
+        if (mode === "verify" && rows.length)
             throw new Error("Restored deletion still present");
-        if (row.deleted && row.reason === "account_deletion") continue;
-        if (row.deleted || mode !== "replay")
-            throw new Error("Conflicting account history");
-        // In an older backup a replacement Admin may not exist yet. Fail
-        // closed; do not override governance or silently expose the account.
-        const result = await deleteUserAccount({ db, userId, replay });
-        if (!result.success)
-            throw new Error("Restore requires governance reconciliation");
+        const accounts = new Map(rows.map((row) => [row.id, row]));
+        for (const [userId, replay] of page) {
+            const row = accounts.get(userId.toLowerCase());
+            if (!row || (row.deleted && row.reason === "account_deletion"))
+                continue;
+            if (row.deleted || mode !== "replay")
+                throw new Error("Conflicting account history");
+            const result = await deleteUserAccount({ db, userId, replay });
+            if (!result.success)
+                throw new Error("Restore requires governance reconciliation");
+        }
     }
 }

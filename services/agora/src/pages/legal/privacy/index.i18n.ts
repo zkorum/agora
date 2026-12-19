@@ -1,5 +1,7 @@
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
+import type { PrivacyTopic } from "./topics";
+
 export type PrivacyPolicyTag =
   | "section"
   | "p"
@@ -20,6 +22,7 @@ export type PrivacyPolicyTag =
 
 export interface PrivacyPolicyElement {
   tag: Exclude<PrivacyPolicyTag, "a">;
+  id?: PrivacyTopic;
   children: readonly PrivacyPolicyNode[];
 }
 
@@ -258,7 +261,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizers with owner-level permission. "],
                   },
-                  "If the report counted one of your votes, organizers can link your username to your statements, opinion groups and saved survey responses. Even if you did not finish an optional survey, they can see your selected options and which optional questions were recorded as skipped. Continuing past a blank optional question records a skip. Going back or closing the survey does not save changes to the question you are viewing. If Agora recorded that you completed the survey, organizers can see that even when no answers remain. They can also see survey totals without the public limits on small counts. If the organizer requests individual votes, the export includes the votes counted in that report. Each entry identifies the statement, your choice (agree, disagree or unsure) and, when available, when it was recorded.",
+                  "If the report counted your vote, organizers can link your username to statements, opinion groups and survey answers, including optional text. For project questions, this applies across project activities. Public breakdowns show counts by option, never your text. ",
+                  "Organizers see choices and skips even for unfinished activity surveys, recorded completion even after answers are cleared, and totals including small counts. Continuing past a blank optional question records a skip. Going back or closing the survey does not save changes to the current question. Organizers can request individual votes counted in the report, including the statement, choice (agree, disagree or unsure) and available timestamp.",
                 ],
               },
             ],
@@ -299,6 +303,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Third-party services"],
           },
           {
@@ -973,9 +978,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "Deletion and restricted case records",
-                            ],
+                            children: ["Deletion and restricted case records"],
                           },
                         ],
                       },
@@ -1088,6 +1091,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. How long do we keep your personal data?"],
           },
           {
@@ -1099,7 +1103,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Accepted account deletion disables access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and existing translations without identifying the author; numerical inputs and saved results remain unchanged. Open results refresh asynchronously. We can begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance. This is not a period in which you can undo deletion. ",
+              " 4.2. Acceptance immediately ends access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and translations without your username or profile link. Numerical inputs and saved results remain unchanged. Open results refresh asynchronously. We permanently delete your account and private account data from live systems within 15 days of acceptance. Deletion can start immediately and cannot be undone. ",
             ],
           },
           {
@@ -1110,9 +1114,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "p",
-            children: [
-              "Cleanup delays do not extend legal deadlines.",
-            ],
+            children: ["Cleanup delays do not extend legal deadlines."],
           },
           {
             tag: "p",
@@ -1184,6 +1186,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Your rights regarding your personal data"],
           },
           {
@@ -1272,7 +1275,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Project deletion covers its conversations, documents and exclusively owned results/inputs. Organization deletion requires solely owned projects to be transferred or separately deleted; co-owned projects survive with other owners. Deletion is not reversible archiving.",
+              "Before deleting a project, delete its published activities. Deleting the project also removes its drafts and documents. You can’t undo either action. You can only delete an organization when it owns no projects.",
             ],
           },
           {
@@ -1650,7 +1653,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organisatoren mit Eigentümerberechtigung. "],
                   },
-                  "Wenn eine Ihrer Stimmen im Bericht gezählt wurde, können diese Organisatoren Ihren Benutzernamen Ihren Aussagen, Meinungsgruppen und gespeicherten Umfrageantworten zuordnen. Sie sehen ausgewählte Optionen und freiwillige Fragen, die als übersprungen gespeichert wurden, auch wenn Sie eine freiwillige Umfrage nicht beendet haben. Wenn Sie bei einer freiwilligen Frage ohne Antwort weitergehen, wird sie als übersprungen gespeichert. Wenn Sie zurückgehen oder die Umfrage schließen, werden Änderungen an der aktuellen Frage nicht gespeichert. Ein erfasster Umfrageabschluss bleibt auch ohne gespeicherte Antworten sichtbar. Für diese Organisatoren werden kleine Fallzahlen nicht ausgeblendet. Auf Wunsch enthält der Export die im Bericht gezählten Einzelstimmen. Jeder Eintrag enthält die Aussage, Ihre Stimmabgabe („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und, falls verfügbar, den Erfassungszeitpunkt.",
+                  "Wenn eine Ihrer Stimmen im Bericht gezählt wurde, können diese Organisatoren Ihren Benutzernamen Ihren Aussagen, Meinungsgruppen und gespeicherten Umfrageantworten einschließlich optionaler Texte zuordnen. Bei Projektfragen gilt dies für alle Aktivitäten des Projekts. Öffentliche Auswertungen zeigen nur, wie oft die jeweilige Antwortoption gewählt wurde, nie Ihren Text. ",
+                  "Sie sehen ausgewählte Optionen und freiwillige Fragen, die als übersprungen gespeichert wurden, auch wenn Sie die Umfrage der Aktivität nicht beendet haben. Wenn Sie bei einer freiwilligen Frage ohne Antwort weitergehen, wird sie als übersprungen gespeichert. Wenn Sie zurückgehen oder die Umfrage schließen, werden Änderungen an der aktuellen Frage nicht gespeichert. Ein erfasster Umfrageabschluss bleibt auch ohne gespeicherte Antworten sichtbar. Für diese Organisatoren werden kleine Fallzahlen nicht ausgeblendet. Auf Wunsch enthält der Export die im Bericht gezählten Einzelstimmen. Jeder Eintrag enthält die Aussage, Ihre Stimmabgabe („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und, falls verfügbar, den Erfassungszeitpunkt.",
                 ],
               },
             ],
@@ -1691,6 +1695,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Dienstleister Dritter"],
           },
           {
@@ -2501,6 +2506,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. Wie lange speichern wir Ihre personenbezogenen Daten?",
             ],
@@ -2514,7 +2520,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Wird der Antrag auf Kontolöschung angenommen, endet der Zugriff und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne die Verfassenden zu nennen; numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Wir können private Kontodaten sofort endgültig löschen und schließen die Löschung innerhalb von 15 Tagen nach Annahme des Antrags ab. Die Löschung kann auch innerhalb dieser 15 Tage nicht rückgängig gemacht werden. ",
+              " 4.2. Wird der Antrag auf Kontolöschung angenommen, endet der Zugriff sofort und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen enthalten, jedoch weder Ihren Benutzernamen noch einen Link zu Ihrem Profil. Numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Wir löschen Ihr Konto und Ihre privaten Kontodaten innerhalb von 15 Tagen nach Annahme des Antrags endgültig aus den Live-Systemen. Die Löschung kann sofort beginnen und lässt sich nicht rückgängig machen. ",
             ],
           },
           {
@@ -2601,6 +2607,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: [
               "6. Ihre Rechte bezüglich Ihrer personenbezogenen Daten",
             ],
@@ -2693,7 +2700,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Eine Projektlöschung umfasst die zugehörigen Diskussionen, Dokumente sowie die ausschließlich diesem Projekt gehörenden Ergebnisse und Eingaben. Vor der Löschung einer Organisation müssen ihre allein gehaltenen Projekte übertragen oder gesondert gelöscht werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern. Eine Löschung ist kein umkehrbares Archivieren.",
+              "Bevor Sie ein Projekt löschen, müssen Sie seine veröffentlichten Aktivitäten löschen. Mit dem Projekt werden auch seine Entwürfe und Dokumente entfernt. Beides lässt sich nicht rückgängig machen. Sie können eine Organisation erst löschen, wenn ihr keine Projekte mehr gehören.",
             ],
           },
           {
@@ -3072,7 +3079,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["स्वामी-स्तर की अनुमति वाले आयोजक। "],
                   },
-                  "अगर रिपोर्ट में आपका कोई मत गिना गया है, तो ये आयोजक आपके उपयोगकर्ता नाम को आपके कथनों, मत समूहों और सर्वेक्षण के सहेजे गए उत्तरों से जोड़ सकते हैं। आपने वैकल्पिक सर्वेक्षण पूरा न किया हो, तब भी वे चुने हुए विकल्प और वे वैकल्पिक प्रश्न देख सकते हैं जो छोड़े गए के रूप में दर्ज हैं। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न में किए गए बदलाव सहेजे नहीं जाते। यदि Agora ने सर्वेक्षण पूरा होना दर्ज किया है, तो कोई उत्तर शेष न रहने पर भी आयोजक यह देख सकते हैं। वे कम संख्या वाले आँकड़ों पर लागू सार्वजनिक सीमाओं के बिना कुल आँकड़े भी देख सकते हैं। आयोजक के अनुरोध पर रिपोर्ट में गिने गए सभी व्यक्तिगत मत शामिल किए जाते हैं। हर रिकॉर्ड में कथन, आपका चयन (सहमत, असहमत या तय नहीं) और उपलब्ध होने पर उसके दर्ज होने का समय होता है।",
+                  "अगर रिपोर्ट में आपका कोई मत गिना गया है, तो ये आयोजक आपके उपयोगकर्ता नाम को आपके कथनों, मत समूहों और सर्वेक्षण के सहेजे गए उत्तरों (वैकल्पिक टेक्स्ट सहित) से जोड़ सकते हैं। परियोजना के प्रश्नों के लिए यह बात परियोजना की सभी गतिविधियों पर लागू होती है। सार्वजनिक नतीजों में सिर्फ़ यह दिखता है कि हर विकल्प कितनी बार चुना गया, आपका टेक्स्ट कभी नहीं दिखता। ",
+                  "आपने गतिविधि का सर्वेक्षण पूरा न किया हो, तब भी वे चुने हुए विकल्प और वे वैकल्पिक प्रश्न देख सकते हैं जो छोड़े गए के रूप में दर्ज हैं। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न में किए गए बदलाव सहेजे नहीं जाते। यदि Agora ने सर्वेक्षण पूरा होना दर्ज किया है, तो कोई उत्तर शेष न रहने पर भी आयोजक यह देख सकते हैं। वे कम संख्या वाले आँकड़ों पर लागू सार्वजनिक सीमाओं के बिना कुल आँकड़े भी देख सकते हैं। आयोजक के अनुरोध पर रिपोर्ट में गिने गए सभी व्यक्तिगत मत शामिल किए जाते हैं। हर रिकॉर्ड में कथन, आपका चयन (सहमत, असहमत या तय नहीं) और उपलब्ध होने पर उसके दर्ज होने का समय होता है।",
                 ],
               },
             ],
@@ -3113,6 +3121,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["तृतीय-पक्ष सेवाएँ"],
           },
           {
@@ -3902,6 +3911,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. हम आपका व्यक्तिगत डेटा कितने समय तक रखते हैं?"],
           },
           {
@@ -3913,7 +3923,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. खाता हटाने का अनुरोध स्वीकार होने पर पहुँच बंद हो जाती है और भागीदारी नई लाइव गणनाओं के लिए अपात्र हो जाती है। निजी कथन लाइव दृश्य से छिप जाते हैं। सुरक्षित किए गए चरणों और स्नैपशॉट में अनुमत कथनों का पाठ और उनके मौजूदा अनुवाद लेखक की पहचान बताए बिना रखे जा सकते हैं; संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम अलग से अपडेट होते हैं। अनुरोध स्वीकार होते ही हम खाते का निजी डेटा स्थायी रूप से मिटाना शुरू कर सकते हैं और यह काम स्वीकृति के 15 दिनों के भीतर पूरा करते हैं। इन 15 दिनों में भी खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। ",
+              " 4.2. खाता हटाने का अनुरोध स्वीकार होते ही आपकी पहुँच बंद हो जाती है और नई लाइव गणनाओं में आपकी भागीदारी को शामिल नहीं किया जाता। निजी कथन लाइव दृश्य से छिप जाते हैं। सहेजे गए चेकपॉइंट और स्नैपशॉट में आपका उपयोगकर्ता नाम या आपकी प्रोफ़ाइल का लिंक शामिल किए बिना अनुमत कथनों का पाठ और उनके अनुवाद रखे जा सकते हैं। संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम पृष्ठभूमि में अपडेट होते हैं। अनुरोध स्वीकार होने के 15 दिनों के भीतर हम आपका खाता और खाते का निजी डेटा दोनों लाइव सिस्टम से स्थायी रूप से हटा देते हैं। हटाने की प्रक्रिया तुरंत शुरू हो सकती है और इसे पूर्ववत नहीं किया जा सकता। ",
             ],
           },
           {
@@ -3998,6 +4008,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. आपके व्यक्तिगत डेटा के संबंध में आपके अधिकार"],
           },
           {
@@ -4086,7 +4097,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "परियोजना हटाने में उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले परिणाम व इनपुट शामिल हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली परियोजनाएँ हस्तांतरित या अलग से हटानी होती हैं; साझा परियोजनाएँ अन्य स्वामियों के साथ बनी रहती हैं। विलोपन वापस लिया जा सकने वाला संग्रहण नहीं है।",
+              "परियोजना हटाने से पहले उसकी प्रकाशित गतिविधियाँ हटाएँ। परियोजना हटाने पर उसके ड्राफ़्ट और दस्तावेज़ भी हट जाते हैं। इनमें से कोई भी कार्रवाई वापस नहीं ली जा सकती। आप किसी संगठन को तभी हटा सकते हैं जब उसके स्वामित्व में कोई परियोजना न हो।",
             ],
           },
           {
@@ -4459,7 +4470,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["المنظّمون الذين يتمتعون بصلاحيات المالك. "],
                   },
-                  "إذا احتُسب لك صوت في التقرير، يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي التي تنتمي إليها وإجاباتك المحفوظة عن الاستبيانات. ويمكنهم رؤية الخيارات التي حدّدتها والأسئلة الاختيارية التي سُجّلت على أنها متخطّاة، حتى إن لم تكمل الاستبيان الاختياري. إذا تابعت من دون الإجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يحفظ أي تغيير في إجابتك عن السؤال الحالي. وإذا سجّلت Agora إكمال الاستبيان، يمكن للمنظّمين رؤية ذلك حتى إن لم تبقَ أي إجابة. ويمكنهم الاطّلاع على الإجماليات من دون القيود المطبّقة على عرض الأعداد الصغيرة للعموم. وبطلب من المنظّم، يتضمّن الملف الأصوات الفردية التي احتُسبت في التقرير. ويبيّن كل سجل المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت تسجيله إن كان متاحًا.",
+                  "إذا احتُسب لك صوت في التقرير، يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي التي تنتمي إليها وإجاباتك المحفوظة عن الاستبيانات، بما فيها النصوص الاختيارية. وبالنسبة إلى أسئلة المشروع، ينطبق ذلك على جميع أنشطة المشروع. تعرض النتائج العامة عدد من اختاروا كل خيار فقط، ولا تعرض نصّك أبدًا. ",
+                  "ويمكنهم رؤية الخيارات التي حدّدتها والأسئلة الاختيارية التي سُجّلت على أنها متخطّاة، حتى إن لم تكمل استبيان النشاط. إذا تابعت من دون الإجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يحفظ أي تغيير في إجابتك عن السؤال الحالي. وإذا سجّلت Agora إكمال الاستبيان، يمكن للمنظّمين رؤية ذلك حتى إن لم تبقَ أي إجابة. ويمكنهم الاطّلاع على الإجماليات من دون القيود المطبّقة على عرض الأعداد الصغيرة للعموم. وبطلب من المنظّم، يتضمّن الملف الأصوات الفردية التي احتُسبت في التقرير. ويبيّن كل سجل المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت تسجيله إن كان متاحًا.",
                 ],
               },
             ],
@@ -4500,6 +4512,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["خدمات الأطراف الثالثة"],
           },
           {
@@ -5169,9 +5182,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "سجلات الحذف والقضايا المقيّدة",
-                            ],
+                            children: ["سجلات الحذف والقضايا المقيّدة"],
                           },
                         ],
                       },
@@ -5280,6 +5291,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. كم من الوقت نحتفظ ببياناتك الشخصية؟"],
           },
           {
@@ -5291,7 +5303,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. يعطّل حذف الحساب المقبول الوصول ويستبعد المشاركة من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بالنص المسموح بعرضه وترجماته الموجودة دون الكشف عن هوية صاحبه؛ وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتتحدّث النتائج المفتوحة بصورة غير متزامنة. يمكننا البدء بحذف بيانات الحساب الخاصة نهائيًا فور قبول الطلب، ونُتمّ الحذف خلال 15 يومًا من القبول. ولا يمكنك التراجع عن الحذف خلال هذه المدة. ",
+              " 4.2. فور قبول طلب حذف حسابك، ينتهي وصولك إلى الحساب وتُستبعد مشاركتك من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بنصوص المقترحات المسموح بعرضها وترجماتها دون اسم المستخدم الخاص بك أو رابط ملفك الشخصي. وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتُحدَّث النتائج المفتوحة بصورة غير متزامنة. نحذف حسابك وبيانات الحساب الخاصة نهائيًا من الأنظمة الحية خلال 15 يومًا من قبول الطلب. وقد يبدأ الحذف فورًا ولا يمكن التراجع عنه. ",
             ],
           },
           {
@@ -5376,6 +5388,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. حقوقك المتعلقة ببياناتك الشخصية"],
           },
           {
@@ -5460,7 +5473,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "يشمل حذف المشروع محادثاته ومستنداته والنتائج والمدخلات التي يملكها حصريًا. ويتطلب حذف المنظمة نقل مشاريعها المملوكة لها وحدها أو حذفها بصورة منفصلة؛ وتبقى المشاريع المشتركة مع مالكيها الآخرين. والحذف ليس أرشفة قابلة للعكس.",
+              "قبل حذف مشروع، احذف أنشطته المنشورة. عند حذف المشروع، تُحذف أيضًا مسوداته ومستنداته. لا يمكنك التراجع عن أيّ من الإجراءين. لا يمكنك حذف منظمة ما دامت تملك أي مشروع.",
             ],
           },
           {
@@ -5841,7 +5854,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizadores con permisos de propietario. "],
                   },
-                  "Si el informe contabilizó alguno de sus votos, estos organizadores pueden relacionar su nombre de usuario con sus enunciados, sus grupos de opinión y sus respuestas guardadas a las encuestas. Pueden ver las opciones elegidas y las preguntas opcionales que figuran como omitidas, aunque no haya terminado una encuesta opcional. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, no se guardan los cambios en la pregunta actual. Si Agora registró que terminó la encuesta, los organizadores pueden verlo incluso cuando ya no queda ninguna respuesta. También pueden consultar los totales sin las restricciones públicas sobre los recuentos pequeños. Si el organizador los solicita, se incluyen los votos individuales contabilizados en el informe. Cada registro indica el enunciado, su elección (de acuerdo, en desacuerdo o con dudas) y, si está disponible, el momento en que se registró.",
+                  "Si el informe contabilizó alguno de sus votos, estos organizadores pueden relacionar su nombre de usuario con sus enunciados, sus grupos de opinión y sus respuestas guardadas a las encuestas, incluido el texto opcional. En el caso de las preguntas del proyecto, esto se aplica a todas las actividades del proyecto. Los desgloses públicos solo muestran los recuentos por opción, nunca el texto que haya añadido. ",
+                  "Pueden ver las opciones elegidas y las preguntas opcionales que figuran como omitidas, aunque no haya terminado la encuesta de la actividad. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, no se guardan los cambios en la pregunta actual. Si Agora registró que terminó la encuesta, los organizadores pueden verlo incluso cuando ya no queda ninguna respuesta. También pueden consultar los totales sin las restricciones públicas sobre los recuentos pequeños. Si el organizador los solicita, se incluyen los votos individuales contabilizados en el informe. Cada registro indica el enunciado, su elección (de acuerdo, en desacuerdo o con dudas) y, si está disponible, el momento en que se registró.",
                 ],
               },
             ],
@@ -5882,6 +5896,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Servicios de terceros"],
           },
           {
@@ -6696,6 +6711,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. ¿Durante cuánto tiempo conservamos sus datos personales?",
             ],
@@ -6709,7 +6725,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La eliminación aceptada de la cuenta deshabilita el acceso y excluye la participación de nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas conservados pueden mantener el texto permitido y sus traducciones existentes sin identificar a su autor; los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Podemos comenzar a borrar definitivamente los datos privados de la cuenta de inmediato y completamos el borrado en un plazo máximo de 15 días desde la aceptación de la solicitud. Este plazo no permite deshacer la eliminación. ",
+              " 4.2. En cuanto se acepta la solicitud de eliminación de la cuenta, se pierde el acceso y la participación deja de tenerse en cuenta en los nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas que se conservan pueden incluir el texto permitido de las proposiciones y sus traducciones, sin el nombre de usuario del autor ni un enlace a su perfil. Los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Eliminamos definitivamente de los sistemas en producción la cuenta y sus datos privados en un plazo máximo de 15 días desde la aceptación de la solicitud. La eliminación puede comenzar de inmediato y no se puede deshacer. ",
             ],
           },
           {
@@ -6794,6 +6810,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Sus derechos en relación con sus datos personales"],
           },
           {
@@ -6884,7 +6901,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La eliminación de un proyecto abarca sus conversaciones, documentos y resultados y datos de entrada de propiedad exclusiva. Eliminar una organización exige transferir o eliminar por separado sus proyectos de propiedad exclusiva; los proyectos compartidos subsisten con sus otros propietarios. La eliminación no es un archivado reversible.",
+              "Antes de eliminar un proyecto, elimina sus actividades publicadas. Al eliminar el proyecto, también se eliminan sus borradores y documentos. No puedes deshacer ninguna de estas acciones. Solo puedes eliminar una organización cuando ya no sea propietaria de ningún proyecto.",
             ],
           },
           {
@@ -7264,7 +7281,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["برگزارکنندگانی که دسترسی در سطح مالک دارند. "],
                   },
-                  "اگر رأی شما در گزارش شمرده شده باشد، این برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌هایتان، گروه‌های نظری که در آن‌ها عضو هستید و پاسخ‌های ذخیره‌شدهٔ شما به نظرسنجی پیوند دهند. حتی اگر نظرسنجی اختیاری را تمام نکرده باشید، می‌توانند گزینه‌هایی را که انتخاب کرده‌اید و پرسش‌های اختیاری‌ای را که ردشده ثبت شده‌اند ببینند. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، آن پرسش ردشده ثبت می‌شود. اگر به عقب برگردید یا نظرسنجی را ببندید، تغییرات پاسخ فعلی ذخیره نمی‌شود. اگر Agora پایان نظرسنجی را ثبت کرده باشد، حتی وقتی پاسخی باقی نمانده باشد این موضوع برای برگزارکنندگان قابل مشاهده است. آن‌ها آمار کلی را نیز بدون محدودیت‌های نمایش عمومیِ گروه‌های کوچک می‌بینند. به درخواست برگزارکننده، رأی‌های فردی شمرده‌شده در گزارش در فایل می‌آیند. هر ردیف شامل گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و در صورت موجود بودن، زمان ثبت آن است.",
+                  "اگر رأی شما در گزارش شمرده شده باشد، این برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌هایتان، گروه‌های نظری که در آن‌ها عضو هستید و پاسخ‌های ذخیره‌شدهٔ شما به نظرسنجی، از جمله متن اختیاری، پیوند دهند. برای پرسش‌های پروژه، این موضوع شامل همهٔ فعالیت‌های پروژه می‌شود. در نتایج عمومی فقط تعداد انتخاب‌های هر گزینه نمایش داده می‌شود و متن شما هرگز نمایش داده نمی‌شود. ",
+                  "حتی اگر نظرسنجی فعالیت را تمام نکرده باشید، می‌توانند گزینه‌هایی را که انتخاب کرده‌اید و پرسش‌های اختیاری‌ای را که ردشده ثبت شده‌اند ببینند. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، آن پرسش ردشده ثبت می‌شود. اگر به عقب برگردید یا نظرسنجی را ببندید، تغییرات پاسخ فعلی ذخیره نمی‌شود. اگر Agora پایان نظرسنجی را ثبت کرده باشد، حتی وقتی پاسخی باقی نمانده باشد این موضوع برای برگزارکنندگان قابل مشاهده است. آن‌ها آمار کلی را نیز بدون محدودیت‌های نمایش عمومیِ گروه‌های کوچک می‌بینند. به درخواست برگزارکننده، رأی‌های فردی شمرده‌شده در گزارش در فایل می‌آیند. هر ردیف شامل گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و در صورت موجود بودن، زمان ثبت آن است.",
                 ],
               },
             ],
@@ -7305,6 +7323,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["خدمات اشخاص ثالث"],
           },
           {
@@ -8091,6 +8110,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. داده‌های شخصی شما را چه مدت نگه می‌داریم؟"],
           },
           {
@@ -8102,7 +8122,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. پذیرش حذف حساب، دسترسی را غیرفعال و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز و ترجمه‌های موجود را بدون مشخص کردن هویت نویسنده نگه دارند؛ ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. می‌توانیم حذف دائمی داده‌های خصوصی حساب را بلافاصله آغاز کنیم و آن را حداکثر ظرف 15 روز از پذیرش درخواست به پایان می‌رسانیم. در این مدت امکان لغو حذف وجود ندارد. ",
+              " 4.2. به‌محض پذیرش درخواست حذف حساب، دسترسی شما قطع می‌شود و مشارکت شما دیگر در محاسبات زندهٔ جدید لحاظ نمی‌شود. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز گزاره‌ها و ترجمه‌های آن‌ها را بدون نام کاربری شما یا پیوند به نمایه‌تان نگه دارند. ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. حساب شما و داده‌های خصوصی آن را حداکثر ظرف 15 روز پس از پذیرش درخواست، برای همیشه از سامانه‌های عملیاتی حذف می‌کنیم. فرایند حذف ممکن است بلافاصله آغاز شود و برگشت‌پذیر نیست. ",
             ],
           },
           {
@@ -8187,6 +8207,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. حقوق شما دربارهٔ داده‌های شخصی‌تان"],
           },
           {
@@ -8271,7 +8292,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "حذف پروژه شامل گفت‌وگوها، اسناد و نتایج/ورودی‌های تحت مالکیت انحصاری آن است. حذف سازمان مستلزم انتقال یا حذف جداگانهٔ پروژه‌های تحت مالکیت انحصاری آن است؛ پروژه‌های مشترک با مالکان دیگر باقی می‌مانند. حذف، بایگانیِ برگشت‌پذیر نیست.",
+              "پیش از حذف پروژه، فعالیت‌های منتشرشدهٔ آن را حذف کنید. با حذف پروژه، پیش‌نویس‌ها و اسناد آن هم حذف می‌شوند. هیچ‌یک از این دو کار بازگشت‌پذیر نیست. فقط زمانی می‌توانید سازمانی را حذف کنید که دیگر مالک هیچ پروژه‌ای نباشد.",
             ],
           },
           {
@@ -8655,7 +8676,8 @@ export const privacyPolicyContent = {
                       "Organisateurs disposant des droits de propriétaire. ",
                     ],
                   },
-                  "Si l’un de vos votes a été comptabilisé dans le rapport, ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses enregistrées aux questionnaires. Ils peuvent voir les options choisies et les questions facultatives enregistrées comme sautées, même si vous n’avez pas terminé un questionnaire facultatif. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme sautée. Si vous revenez en arrière ou fermez le questionnaire, les modifications apportées à votre réponse en cours ne sont pas enregistrées. Si Agora a enregistré que vous avez terminé le questionnaire, cette information reste visible même s’il ne reste aucune réponse. Ces organisateurs ont également accès aux totaux sans masquage des petits effectifs. À la demande de l’organisateur, le fichier inclut les votes individuels comptabilisés dans le rapport. Chaque ligne indique la proposition, votre choix (« d’accord », « pas d’accord » ou « incertain ») et, si elle est disponible, l’heure de son enregistrement.",
+                  "Si l’un de vos votes a été comptabilisé dans le rapport, ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses enregistrées aux questionnaires, y compris le texte facultatif. Pour les questions du projet, cela vaut pour toutes les activités du projet. Les résultats publics indiquent uniquement le nombre de réponses par option, jamais votre texte. ",
+                  "Ils peuvent voir les options choisies et les questions facultatives enregistrées comme sautées, même si vous n’avez pas terminé le questionnaire de l’activité. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme sautée. Si vous revenez en arrière ou fermez le questionnaire, les modifications apportées à votre réponse en cours ne sont pas enregistrées. Si Agora a enregistré que vous avez terminé le questionnaire, cette information reste visible même s’il ne reste aucune réponse. Ces organisateurs ont également accès aux totaux sans masquage des petits effectifs. À la demande de l’organisateur, le fichier inclut les votes individuels comptabilisés dans le rapport. Chaque ligne indique la proposition, votre choix (« d’accord », « pas d’accord » ou « incertain ») et, si elle est disponible, l’heure de son enregistrement.",
                 ],
               },
             ],
@@ -8696,6 +8718,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Services tiers"],
           },
           {
@@ -9516,6 +9539,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: [
               "4. Combien de temps conservons-nous vos données à caractère personnel ?",
             ],
@@ -9529,7 +9553,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La suppression acceptée du compte désactive l’accès et exclut la participation des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent garder les textes autorisés et leurs traductions existantes sans identifier l’auteur ; les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Nous pouvons commencer immédiatement à effacer définitivement les données privées du compte et terminons cet effacement dans les 15 jours suivant l’acceptation de la demande. Ce délai ne permet pas d’annuler la suppression. ",
+              " 4.2. Dès que votre demande de suppression est acceptée, vous perdez l’accès à votre compte et votre participation est exclue des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent contenir le texte des propositions dont la conservation est autorisée et leurs traductions, sans mention de votre nom d’utilisateur ni lien vers votre profil. Les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Dans les 15 jours suivant l’acceptation de votre demande, votre compte et les données privées qui y sont associées sont définitivement supprimés de nos systèmes en production. La suppression peut commencer immédiatement et ne peut pas être annulée. ",
             ],
           },
           {
@@ -9616,6 +9640,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: [
               "6. Vos droits concernant vos données à caractère personnel",
             ],
@@ -9708,7 +9733,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La suppression d’un projet couvre ses conversations, ses documents et les résultats ou données d’entrée dont il est l’unique propriétaire. La suppression d’une organisation exige que ses projets détenus exclusivement soient transférés ou supprimés séparément ; les projets détenus en commun subsistent avec les autres propriétaires. La suppression n’est pas un archivage réversible.",
+              "Avant de supprimer un projet, supprimez ses activités publiées. Supprimer le projet efface aussi ses brouillons et ses documents. Ces deux actions sont irréversibles. Vous ne pouvez supprimer une organisation que lorsqu’elle ne possède plus aucun projet.",
             ],
           },
           {
@@ -10088,7 +10113,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["מארגנים בעלי הרשאות ברמת הבעלים. "],
                   },
-                  "אם אחת מההצבעות שלכם נספרה בדוח, מארגנים אלה יכולים לקשר בין שם המשתמש שלכם לבין ההיגדים שפרסמתם, קבוצות הדעה שאליהן אתם משתייכים והתשובות השמורות שלכם בסקר. הם יכולים לראות אפשרויות שבחרתם ושאלות רשות שסומנו כשאלות שדילגתם עליהן, גם אם לא סיימתם סקר רשות. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. אם תחזרו לאחור או תסגרו את הסקר, השינויים בתשובה הנוכחית לא יישמרו. אם Agora תיעדה את השלמת הסקר, המארגנים יכולים לראות זאת גם כשלא נותרו תשובות. הם יכולים לראות גם סיכומים ללא המגבלות החלות על הצגת נתונים של קבוצות קטנות לציבור. לבקשת המארגן, הייצוא כולל את ההצבעות הבודדות שנספרו בדוח. בכל רשומה מופיעים ההיגד, הבחירה שלכם (הסכמה, אי־הסכמה או חוסר ודאות) והמועד שבו תועדה, אם הוא זמין.",
+                  "אם אחת מההצבעות שלכם נספרה בדוח, מארגנים אלה יכולים לקשר בין שם המשתמש שלכם לבין ההיגדים שפרסמתם, קבוצות הדעה שאליהן אתם משתייכים והתשובות השמורות שלכם בסקר, כולל טקסט שהוספתם לפי בחירה. בשאלות ברמת הפרויקט, הדבר חל על כל פעילויות הפרויקט. בפירוט התוצאות לציבור מוצג רק מספר הבחירות בכל אפשרות, והטקסט שלכם לעולם אינו מוצג. ",
+                  "הם יכולים לראות אפשרויות שבחרתם ושאלות רשות שסומנו כשאלות שדילגתם עליהן, גם אם לא סיימתם את סקר הפעילות. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. אם תחזרו לאחור או תסגרו את הסקר, השינויים בתשובה הנוכחית לא יישמרו. אם Agora תיעדה את השלמת הסקר, המארגנים יכולים לראות זאת גם כשלא נותרו תשובות. הם יכולים לראות גם סיכומים ללא המגבלות החלות על הצגת נתונים של קבוצות קטנות לציבור. לבקשת המארגן, הייצוא כולל את ההצבעות הבודדות שנספרו בדוח. בכל רשומה מופיעים ההיגד, הבחירה שלכם (הסכמה, אי־הסכמה או חוסר ודאות) והמועד שבו תועדה, אם הוא זמין.",
                 ],
               },
             ],
@@ -10129,6 +10155,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["שירותי צדדים שלישיים"],
           },
           {
@@ -10907,6 +10934,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. למשך כמה זמן אנו שומרים את נתוניכם האישיים?"],
           },
           {
@@ -10918,7 +10946,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. מחיקת חשבון שאושרה משביתה גישה ומוציאה את ההשתתפות מקלט לחישובים חיים חדשים. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לשמור נוסחי הצהרות שמותר להציג ותרגומים קיימים שלהן, בלי לזהות את מי שכתבו אותן; הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. אנו יכולים להתחיל מיד במחיקה לצמיתות של נתוני החשבון הפרטיים ומשלימים אותה בתוך 15 ימים מאישור הבקשה. פרק זמן זה אינו מאפשר לבטל את המחיקה. ",
+              " 4.2. עם אישור הבקשה למחיקת החשבון, הגישה לחשבון נפסקת מיד וההשתתפות שלכם לא תיכלל עוד בחישובים חדשים בזמן אמת. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לכלול נוסחי הצהרות שמותר להציג ואת תרגומיהן, ללא שם המשתמש שלכם או קישור לפרופיל שלכם. הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. אנו מוחקים לצמיתות את החשבון שלכם ואת נתוני החשבון הפרטיים שלכם מהמערכות הפעילות בתוך 15 ימים מאישור הבקשה. המחיקה עשויה להתחיל מיד ואי אפשר לבטל אותה. ",
             ],
           },
           {
@@ -11003,6 +11031,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. זכויותיכם בנוגע לנתוניכם האישיים"],
           },
           {
@@ -11087,7 +11116,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "מחיקת מיזם כוללת את שיחותיו, מסמכיו והתוצאות והקלט שבבעלותו הבלעדית. מחיקת ארגון מחייבת העברה או מחיקה נפרדת של מיזמים בבעלותו הבלעדית; מיזמים בבעלות משותפת נשארים עם הבעלים האחרים. מחיקה אינה העברה הפיכה לארכיון.",
+              "לפני מחיקת פרויקט יש למחוק את הפעילויות שפורסמו בו. מחיקת הפרויקט מסירה גם את הטיוטות והמסמכים שלו. אי אפשר לבטל אף אחת משתי הפעולות. אפשר למחוק ארגון רק כשאין עוד פרויקטים בבעלותו.",
             ],
           },
           {
@@ -11467,7 +11496,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["所有者権限を持つ主催者："],
                   },
-                  "あなたの投票がレポートに集計された場合、主催者は、ユーザー名を、その方の意見文、所属する意見グループ、保存済みのアンケート回答と結び付けられます。任意のアンケートを完了していなくても、選んだ項目、スキップとして記録された任意の質問を確認できます。任意の質問に回答せず先へ進むと、スキップとして記録されます。前の画面に戻ったりアンケートを閉じたりした場合、その質問への回答の変更は保存されません。Agora に完了が記録されていれば、回答が一つも残っていなくても主催者には完了したことが分かります。また、公開時の少人数集計の制限なしに集計値を閲覧できます。主催者が希望した場合、レポートで集計された個々の投票が含まれます。各行には意見文、選んだ回答（「同意」「同意しない」「わからない」）、および記録日時（残っている場合）が含まれます。",
+                  "あなたの投票がレポートに集計された場合、主催者は、ユーザー名を、その方の意見文、所属する意見グループ、保存済みのアンケート回答（任意で追加したテキストを含む）と結び付けられます。プロジェクトの質問については、プロジェクト内のすべてのアクティビティが対象です。公開されるのは選択肢ごとの集計値のみで、追加したテキストは表示されません。",
+                  "アクティビティのアンケートを完了していなくても、選んだ項目、スキップとして記録された任意の質問を確認できます。任意の質問に回答せず先へ進むと、スキップとして記録されます。前の画面に戻ったりアンケートを閉じたりした場合、その質問への回答の変更は保存されません。Agora に完了が記録されていれば、回答が一つも残っていなくても主催者には完了したことが分かります。また、公開時の少人数集計の制限なしに集計値を閲覧できます。主催者が希望した場合、レポートで集計された個々の投票が含まれます。各行には意見文、選んだ回答（「同意」「同意しない」「わからない」）、および記録日時（残っている場合）が含まれます。",
                 ],
               },
             ],
@@ -11508,6 +11538,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三者のサービス"],
           },
           {
@@ -12177,9 +12208,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "削除およびアクセス制限付きの事案記録",
-                            ],
+                            children: ["削除およびアクセス制限付きの事案記録"],
                           },
                         ],
                       },
@@ -12292,6 +12321,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 個人データはどのくらいの期間保持しますか？"],
           },
           {
@@ -12303,7 +12333,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. アカウント削除が受理されると、アクセスが無効になり、参加情報は新たな稼働中の計算の対象外になります。個人の意見文は現在の表示から非表示になります。保持されたチェックポイントやスナップショットには、表示が認められる意見文の本文と既存の翻訳が、投稿者を特定できる情報を示さずに残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。削除要求の受理直後から非公開のアカウントデータの恒久的な消去を開始でき、受理から15日以内に完了します。この15日間は、アカウントの削除を取り消せる期間ではありません。 ",
+              " 4.2. アカウントの削除要求が受理されると、直ちにアクセスできなくなり、参加情報は稼働中のシステムで新たに行う計算の対象外になります。個人の意見文は現在の画面に表示されなくなります。保持されたチェックポイントやスナップショットには、表示が認められる意見文の本文と翻訳が、ユーザー名やプロフィールへのリンクを伴わずに残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。削除要求の受理から15日以内に、アカウントと非公開のアカウントデータを稼働中のシステムから恒久的に削除します。削除は受理直後に始まる場合があり、取り消すことはできません。 ",
             ],
           },
           {
@@ -12388,6 +12418,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 個人データに関する利用者の権利"],
           },
           {
@@ -12472,7 +12503,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "プロジェクトの削除は、その中の対話、文書、それが単独で所有する結果・入力を対象とします。組織の削除には、単独所有のプロジェクトの移転または別途の削除が必要です。共同所有のプロジェクトは他の所有者の下で存続します。削除は元に戻せるアーカイブではありません。",
+              "プロジェクトを削除する前に、公開済みのアクティビティを削除してください。プロジェクトを削除すると、その下書きや資料も削除されます。どちらの操作も取り消せません。組織を削除できるのは、所有するプロジェクトがなくなってからです。",
             ],
           },
           {
@@ -12852,7 +12883,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Ээсинин укуктары берилген уюштуруучулар. "],
                   },
-                  "Отчётто добушуңуз эсептелсе, бул уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоодо сакталган жоопторуңуз менен байланыштыра алышат. Милдеттүү эмес сурамжылоону аягына чыгарбасаңыз да, алар белгилеген варианттарыңызды жана өткөрүп жиберилди деп белгиленген милдеттүү эмес суроолорду көрө алышат. Милдеттүү эмес суроого жооп бербей улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы жоопко киргизген өзгөртүүлөрүңүз сакталбайт. Agora сурамжылоону аяктаганыңызды каттаса, бир да жооп калбаган күндө да уюштуруучулар муну көрө алышат. Алар чакан топтор боюнча ачык маалыматка коюлган чектөөлөрсүз жалпы жыйынтыктарды да көрүшөт. Уюштуруучу сураса, отчётто эсептелген жеке добуштар файлга кирет. Ар бир жазууда кайсы билдирүүгө добуш бергениңиз, тандооңуз (макулмун, макул эмесмин же так билбейм) жана сакталган болсо, ал катталган убакыт көрсөтүлөт.",
+                  "Отчётто добушуңуз эсептелсе, бул уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоодо сакталган жоопторуңуз, анын ичинде каалооңуз боюнча кошкон текстиңиз менен байланыштыра алышат. Долбоордун суроолору үчүн бул долбоордогу бардык иш-чараларга тиешелүү. Жалпыга ачык жыйынтыктарда ар бир вариантты тандагандардын саны гана көрсөтүлөт, кошкон текстиңиз эч качан көрсөтүлбөйт. ",
+                  "Иш-чаранын сурамжылоосун аягына чыгарбасаңыз да, алар белгилеген варианттарыңызды жана өткөрүп жиберилди деп белгиленген милдеттүү эмес суроолорду көрө алышат. Милдеттүү эмес суроого жооп бербей улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы жоопко киргизген өзгөртүүлөрүңүз сакталбайт. Agora сурамжылоону аяктаганыңызды каттаса, бир да жооп калбаган күндө да уюштуруучулар муну көрө алышат. Алар чакан топтор боюнча ачык маалыматка коюлган чектөөлөрсүз жалпы жыйынтыктарды да көрүшөт. Уюштуруучу сураса, отчётто эсептелген жеке добуштар файлга кирет. Ар бир жазууда кайсы билдирүүгө добуш бергениңиз, тандооңуз (макулмун, макул эмесмин же так билбейм) жана сакталган болсо, ал катталган убакыт көрсөтүлөт.",
                 ],
               },
             ],
@@ -12893,6 +12925,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Үчүнчү тараптын кызматтары"],
           },
           {
@@ -13699,6 +13732,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. Жеке маалыматтарыңызды канча убакыт сактайбыз?"],
           },
           {
@@ -13710,7 +13744,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Аккаунтту өчүрүү өтүнүчү кабыл алынганда аккаунтка кирүү токтотулуп, катышуу учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө билдирүүлөрдүн көрсөтүүгө уруксат берилген тексти жана мурдагы котормолору автору көрсөтүлбөстөн калышы мүмкүн; сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Өтүнүч кабыл алынары менен аккаунттун купуя маалыматтарын биротоло өчүрө баштай алабыз жана өчүрүүнү өтүнүч кабыл алынгандан тартып 15 күндүн ичинде аяктайбыз. Бул мөөнөт өчүрүүнү жокко чыгаруу үчүн берилбейт. ",
+              " 4.2. Аккаунтуңузду өчүрүү өтүнүчүңүз кабыл алынары менен аккаунтуңузга кирүү мүмкүнчүлүгүңүз токтотулуп, катышууңуз учурдагы маалыматтар боюнча жаңы эсептөөлөрдө эске алынбай калат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө билдирүүлөрдүн көрсөтүүгө уруксат берилген тексти жана котормолору калышы мүмкүн, бирок колдонуучу атыңыз да, профилиңизге шилтеме да көрсөтүлбөйт. Сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Өтүнүчүңүз кабыл алынгандан тартып 15 күндүн ичинде аккаунтуңузду жана андагы купуя маалыматтарды иштеп турган системалардан биротоло өчүрөбүз. Өчүрүү дароо башталышы мүмкүн жана аны артка кайтарууга болбойт. ",
             ],
           },
           {
@@ -13795,6 +13829,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Жеке маалыматтарыңызга байланыштуу укуктарыңыз"],
           },
           {
@@ -13883,7 +13918,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Долбоорду өчүрүү анын талкууларын, документтерин жана өзүнө гана таандык жыйынтыктарын/киргизүүлөрүн камтыйт. Уюмду өчүрүү үчүн жалгыз өзүнө таандык долбоорлор өткөрүлүшү же өзүнчө өчүрүлүшү керек; биргелешкен долбоорлор башка ээлеринде калат. Өчүрүү кайтарылуучу архивдөө эмес.",
+              "Долбоорду өчүрүүдөн мурун андагы жарыяланган иш-чараларды өчүрүңүз. Долбоорду өчүргөндө анын караламалары менен документтери да өчүрүлөт. Бул эки аракеттин бирин да артка кайтаруу мүмкүн эмес. Уюмга таандык бир да долбоор калбаганда гана аны өчүрө аласыз.",
             ],
           },
           {
@@ -14258,7 +14293,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Организаторы с правами владельца. "],
                   },
-                  "Если хотя бы один ваш голос учтён в отчёте, эти организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и сохранёнными ответами на вопросы анкет. Они видят выбранные варианты и необязательные вопросы, отмеченные как пропущенные, даже если вы не закончили необязательный опрос. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, изменения в текущем ответе не сохранятся. Если Agora зафиксировала завершение опроса, организаторы видят это, даже когда не осталось ни одного ответа. Они также могут просматривать итоги без ограничений, установленных для малых значений в публичных результатах. По запросу организатора в файл включаются отдельные голоса, учтённые в отчёте. В каждой записи указаны утверждение, ваш выбор («согласен», «не согласен» или «не уверен») и время его регистрации, если оно доступно.",
+                  "Если хотя бы один ваш голос учтён в отчёте, эти организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и сохранёнными ответами на вопросы анкет, включая необязательный текст. Для вопросов проекта это касается всех активностей проекта. В общедоступных результатах указано только количество ответов по каждому варианту. Ваш текст не публикуется. ",
+                  "Они видят выбранные варианты и необязательные вопросы, отмеченные как пропущенные, даже если вы не закончили опрос активности. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, изменения в текущем ответе не сохранятся. Если Agora зафиксировала завершение опроса, организаторы видят это, даже когда не осталось ни одного ответа. Они также могут просматривать итоги без ограничений, установленных для малых значений в публичных результатах. По запросу организатора в файл включаются отдельные голоса, учтённые в отчёте. В каждой записи указаны утверждение, ваш выбор («согласен», «не согласен» или «не уверен») и время его регистрации, если оно доступно.",
                 ],
               },
             ],
@@ -14299,6 +14335,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["Сторонние сервисы"],
           },
           {
@@ -15103,6 +15140,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. Как долго мы храним ваши персональные данные?"],
           },
           {
@@ -15114,7 +15152,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Принятый запрос на удаление учётной записи отключает доступ и исключает участие из новых текущих расчётов. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут содержать тексты утверждений, которые разрешено показывать, и их существующие переводы без указания автора; числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. Мы можем начать окончательное удаление непубличных данных учётной записи сразу и завершаем его в течение 15 дней с момента принятия запроса. Отменить удаление в этот период нельзя. ",
+              " 4.2. Как только запрос на удаление учётной записи принят, вы сразу теряете доступ к ней, а ваше участие больше не учитывается при новых расчётах в реальном времени. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут содержать тексты утверждений, которые разрешено показывать, и их переводы без указания вашего имени пользователя и без ссылки на ваш профиль. Числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. В течение 15 дней с момента принятия запроса мы безвозвратно удаляем из рабочих систем вашу учётную запись и её непубличные данные. Удаление может начаться сразу, и отменить его нельзя. ",
             ],
           },
           {
@@ -15201,6 +15239,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. Ваши права в отношении персональных данных"],
           },
           {
@@ -15289,7 +15328,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Удаление проекта охватывает его обсуждения, документы и принадлежащие исключительно ему результаты и входные данные. Для удаления организации проекты, принадлежащие только ей, нужно передать или отдельно удалить; совместные проекты сохраняются у других владельцев. Удаление не является обратимым архивированием.",
+              "Перед удалением проекта удалите все опубликованные в нём активности. При удалении проекта его черновики и документы тоже удаляются. Оба действия необратимы. Организацию можно удалить, только когда ей больше не принадлежит ни один проект.",
             ],
           },
           {
@@ -15658,7 +15697,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["具有所有者权限的组织者："],
                   },
-                  "如果报告计入了您的投票，这些组织者可以将您的用户名与您的陈述、所属意见群组及已保存的问卷回答关联起来。即使您未完成选填问卷，他们也能看到您选中的选项以及标为已跳过的选答题。如果您不作答就继续，该选答题会被标为已跳过。返回上一页或关闭问卷不会保存您对当前答案的修改。如果 Agora 已记录您完成问卷，即使没有留下任何答案，组织者也能看到这项记录。他们还可以查看不受公开结果的小样本限制的问卷统计。应组织者要求，文件会包含计入该报告的逐条投票记录。每条记录列出对应的陈述、您的选择（同意、不同意或不确定）及记录时间（如有）。",
+                  "如果报告计入了您的投票，这些组织者可以将您的用户名与您的陈述、所属意见群组及已保存的问卷回答（包括选填的补充说明）关联起来。对于项目问卷中的问题，这适用于该项目的所有活动。公开统计仅显示各选项的人数，不会显示您填写的补充说明。",
+                  "即使您未完成活动问卷，他们也能看到您选中的选项以及标为已跳过的选答题。如果您不作答就继续，该选答题会被标为已跳过。返回上一页或关闭问卷不会保存您对当前答案的修改。如果 Agora 已记录您完成问卷，即使没有留下任何答案，组织者也能看到这项记录。他们还可以查看不受公开结果的小样本限制的问卷统计。应组织者要求，文件会包含计入该报告的逐条投票记录。每条记录列出对应的陈述、您的选择（同意、不同意或不确定）及记录时间（如有）。",
                 ],
               },
             ],
@@ -15699,6 +15739,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三方服务"],
           },
           {
@@ -16459,6 +16500,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 我们保留您的个人数据多久？"],
           },
           {
@@ -16470,7 +16512,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 账户删除请求获接受后，访问被禁用，相关参与记录不再纳入新的实时计算。个人陈述会从当前视图中隐藏。保留的检查点和快照可以继续保留允许保留的陈述文本及现有译文，但不会标明作者身份；数值输入和已保存结果保持不变。开放活动的结果异步更新。删除请求获接受后，我们可立即开始永久清除账户的私密数据，并在请求获接受之日起15天内完成清除。这15天并非可撤销删除的期限。 ",
+              " 4.2. 账户删除请求一经接受，你将立即失去访问权限，相关参与记录也不再纳入新的实时计算。个人陈述会从当前视图中隐藏。留存的检查点和快照中可能仍包含获准保留的陈述文本及译文，但不包含你的用户名或个人资料链接。数值输入和已保存的结果保持不变。开放活动的结果会异步更新。我们会在接受删除请求之日起15天内，从线上系统中永久删除你的账户及账户中的私密数据。删除操作可能立即开始，且无法撤销。 ",
             ],
           },
           {
@@ -16555,6 +16597,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 您对个人数据享有的权利"],
           },
           {
@@ -16635,7 +16678,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "删除项目涵盖其对话、文档和独占拥有的结果/输入。删除组织要求先转移或单独删除其独自拥有的项目；共同拥有的项目继续由其他所有者持有。删除并非可撤销的归档。",
+              "删除项目前，请先删除已发布的活动。删除项目也会删除其中的草稿和文档。这两项操作都无法撤销。只有当组织不再拥有任何项目时，才能删除该组织。",
             ],
           },
           {
@@ -17007,7 +17050,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["具有擁有者權限的主辦者："],
                   },
-                  "若報告計入了您的投票，這些主辦者可以將您的使用者名稱與您的陳述、所屬意見群組及已儲存的問卷回答連結起來。即使您未完成選填問卷，他們也能看到您勾選的選項以及標示為已略過的選答題。若您未作答就繼續，該選答題會標示為已略過。返回上一頁或關閉問卷不會儲存您對目前答案所做的變更。如果 Agora 已記錄您完成問卷，即使沒有留下任何答案，主辦者也能看到這項紀錄。他們也可以查閱不受公開結果的小樣本限制的問卷統計。應主辦者要求，檔案會包含計入該報告的逐筆投票紀錄。每筆紀錄列出對應的陳述、您的選擇（同意、不同意或不確定）及記錄時間（如有）。",
+                  "若報告計入了您的投票，這些主辦者可以將您的使用者名稱與您的陳述、所屬意見群組及已儲存的問卷回答（包括選填的補充說明）連結起來。若是專案問卷中的問題，專案內各項活動的匯出檔案都可能包含上述資料。公開統計明細只會顯示選項及其統計數字，不會顯示您填寫的補充說明。",
+                  "即使您未完成活動問卷，他們也能看到您勾選的選項以及標示為已略過的選答題。若您未作答就繼續，該選答題會標示為已略過。返回上一頁或關閉問卷不會儲存您對目前答案所做的變更。如果 Agora 已記錄您完成問卷，即使沒有留下任何答案，主辦者也能看到這項紀錄。他們也可以查閱不受公開結果的小樣本限制的問卷統計。應主辦者要求，檔案會包含計入該報告的逐筆投票紀錄。每筆紀錄列出對應的陳述、您的選擇（同意、不同意或不確定）及記錄時間（如有）。",
                 ],
               },
             ],
@@ -17048,6 +17092,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "h3",
+            id: "providers",
             children: ["第三方服務"],
           },
           {
@@ -17806,6 +17851,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "retention",
             children: ["4. 我們保留您的個人資料多久？"],
           },
           {
@@ -17817,7 +17863,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 帳戶刪除請求獲接受後，會停用存取，並使參與資料不再符合新的即時計算資格。個人陳述會從目前檢視中隱藏。保留的檢查點與快照可以保留獲准保留的陳述文字及既有翻譯，但不標示作者身分；數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。刪除請求獲接受後，我們可立即開始永久清除帳戶的私人資料，並在請求獲接受之日起 15 天內完成清除。這 15 天並非可撤銷刪除的期間。 ",
+              " 4.2. 帳戶刪除請求一經接受，您便立即失去帳戶存取權，您的參與資料也不再納入新的即時計算。個人陳述會從目前檢視中隱藏。留存的檢查點與快照可能包含獲准保留的陳述文字及其翻譯，但不會包含您的使用者名稱或個人檔案連結。數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。我們會在刪除請求獲接受之日起 15 天內，從正式運作中的系統永久刪除您的帳戶及帳戶中的私人資料。刪除作業可能立即開始，且無法撤銷。 ",
             ],
           },
           {
@@ -17902,6 +17948,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
+            id: "rights",
             children: ["6. 您對個人資料享有的權利"],
           },
           {
@@ -17984,7 +18031,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "專案刪除涵蓋其中的對話、文件及專屬結果／輸入。組織刪除要求先移轉或另行刪除其單獨擁有的專案；共同擁有的專案由其他擁有者繼續保有。刪除並非可還原的封存。",
+              "刪除專案前，請先刪除已發布的活動。刪除專案也會刪除其中的草稿和文件。這兩項操作都無法復原。只有當組織不再擁有任何專案時，才能刪除該組織。",
             ],
           },
           {

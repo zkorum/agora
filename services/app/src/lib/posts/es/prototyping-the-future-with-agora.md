@@ -1,5 +1,5 @@
 ---
-title: "Prototipar El Futuro Con Agora"
+title: "Prototipar el futuro con Agora"
 description: "Cómo RadicalxChange Foundation y Learning Planet Institute usaron Agora para hacer visible la inteligencia colectiva en un taller de imaginación de futuros."
 author: "Yuting Jiang"
 date: "2026-03-01"
@@ -21,9 +21,9 @@ Ahí es donde entra Agora.
   <p class="mt-2" style="font-size: 14px; color: #818992; font-style: italic;">El taller en París reunió a participantes para prototipar mejores futuros mediante investigación compartida y colaboración estructurada.</p>
 </div>
 
-## Inteligencia Colectiva Con Agora
+## Inteligencia colectiva con Agora
 
-Antes del debrief final, usamos Agora para realizar una consulta colectiva con la sala.
+Antes de la puesta en común final, usamos Agora para consultar a todo el grupo.
 
 Las personas participantes reaccionaron a afirmaciones sobre identidad planetaria, ciudadanía, tecnología, colaboración y la velocidad de la innovación. Agora mapeó dónde había acuerdo, desacuerdo y agrupamientos alrededor de estas ideas.
 
@@ -38,7 +38,7 @@ Esto ayudó a convertir un taller de una noche en una deliberación real: no sol
 
 Varios puntos en común destacaron:
 
-- La tecnología debería servir necesidades colectivas, no solo intereses individuales o corporativos.
+- La tecnología debería responder a las necesidades colectivas, no solo a intereses individuales o corporativos.
 - Muchas personas se identificaron como ciudadanas planetarias.
 - Las personas participantes se sentían más motivadas por colaborar con otras que por actuar solas.
 - La polarización fue vista como una barrera importante para el progreso.
@@ -49,7 +49,7 @@ La afirmación más divisiva fue:
 
 Un buen prototipo no lo resuelve todo. Hace que la siguiente pregunta sea más clara.
 
-## Por Qué Importa
+## Por qué importa
 
 Agora está diseñado para el diálogo cívico, la consulta pública y la toma de decisiones participativa. Ayuda a las comunidades a mapear desacuerdos, identificar puntos en común y pasar de opiniones dispersas a inteligencia colectiva.
 
@@ -69,9 +69,9 @@ Como herramienta de inteligencia colectiva, Agora ayuda a los grupos a navegar e
   <p class="mt-2" style="font-size: 14px; color: #818992; font-style: italic;">Un resumen visual generado del proceso del taller y sus resultados prototipados.</p>
 </div>
 
-## De Red Social A Red Ciudadana
+## De red social a red ciudadana
 
-El futuro no es solo algo que predecimos. Es algo que aprendemos a co-crear.
+El futuro no es solo algo que predecimos. Es algo que aprendemos a cocrear.
 
 Eso empieza con espacios donde las personas pueden escuchar, discrepar, deliberar y aun así encontrar lo que comparten. Esto es lo que estamos construyendo con Agora Citizen Network: no otra red social, sino una red ciudadana para la inteligencia colectiva y la innovación democrática.
 

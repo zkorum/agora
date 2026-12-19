@@ -6,14 +6,14 @@
     $props();
 </script>
 
-<div role="status" class="grid min-w-0 grid-cols-1 gap-4">
+<div role="status" class="@container grid min-w-0 grid-cols-1 gap-4">
   <span class="sr-only">
     {view === "activities"
       ? m.participant_conversation_loading()
       : m.project_create_loading()}
   </span>
   {#if view === "participant"}
-    <Skeleton class="aspect-878/170 h-auto min-h-20 w-full rounded-md" />
+    <Skeleton class="aspect-project-banner h-auto w-full rounded-md" />
   {/if}
   {#if view === "management"}
     <div class="grid min-w-0 gap-3 border-b border-sky-lighter pb-4">
@@ -52,9 +52,19 @@
       <Skeleton class="h-28 w-full rounded-xl" />
     </div>
   {:else if view === "participant"}
-    <div class="flex items-center justify-between gap-4">
-      <Skeleton class="h-9 w-1/2" />
-      <Skeleton class="h-10 w-1/4" />
+    <div
+      class="
+        flex flex-col-reverse gap-1
+        @min-[37rem]:flex-row @min-[37rem]:items-center
+      "
+    >
+      <Skeleton
+        class="
+          h-7 w-3/4
+          @min-[37rem]:h-9 @min-[37rem]:w-1/2
+        "
+      />
+      <Skeleton class="ms-auto h-10 w-36 max-w-full" />
     </div>
     <Skeleton class="w-2/3" />
     <Skeleton class="mt-2 h-7 w-40 max-w-full" />

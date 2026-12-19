@@ -204,6 +204,14 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.{js,ts,mjs,mts,cjs,cts,jsx,tsx,svelte}"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "app-policy/query-options": "error",
+      "app-policy/no-global-fetch": "error",
+    },
+  },
+  {
     files: ["src/lib/components/shared/display-language-navigation.ts"],
     rules: {
       // Paraglide switches the locale on the already resolved document URL.

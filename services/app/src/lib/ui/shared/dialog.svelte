@@ -22,6 +22,7 @@
     title,
     headerSummary,
     description,
+    progress,
     open = $bindable(false),
     children,
     footer,
@@ -33,15 +34,17 @@
     contentRef = $bindable(null),
     variant,
     headingRole,
-    closeLabel = "Close dialog",
+    closeLabel = m.workspace_dialog_close(),
     closeDisabled = false,
     backAction,
     internal = false,
+    host,
     registerContent,
     viewGuard,
     reopen,
   }: DialogProps = $props();
-  const parent = getDialogViews();
+  const enclosing = getDialogViews();
+  const parent = $derived(host ?? enclosing);
   const history = getDialogHistory();
   const hosted = $derived(internal && !!parent);
   const visiting = $derived(hosted && open);
@@ -53,7 +56,11 @@
   const visibleTitle = $derived(active?.title ?? title);
   const back = $derived(active ? active.back : backAction);
   const hasBack = $derived(!!active || !!back);
-  const locked = $derived(closeDisabled || stack.some((view) => view.disabled));
+  const locked = $derived(
+    active?.navigation === "decision"
+      ? !!active.disabled
+      : closeDisabled || stack.some((view) => view.disabled),
+  );
   let backRef = $state.raw<HTMLElement | null>(null);
   let editorBody: HTMLDivElement | undefined;
   let editorSize = $state.raw<{ width: number; height: number }>();
@@ -106,9 +113,12 @@
     const reopen = visit.reopen;
     return history?.track({
       owner: id,
-      guarded: () => locked || !!visit.guarded?.(),
+      guarded: () =>
+        locked || active?.navigation === "decision" || !!visit.guarded?.(),
       dismiss: () => {
-        if (!locked) visit.dismiss();
+        if (locked) return;
+        if (active?.navigation === "decision") active.dismiss();
+        else visit.dismiss();
       },
       reopen:
         reopen &&
@@ -130,8 +140,11 @@
     }
     const host = contentRef;
     const opener = document.activeElement;
+    const previous = active;
     views.add(view);
-    const leave = trackVisit(view);
+    // A prompt must not change the history delta of a pending navigation.
+    // A routed view already has its own entry.
+    const leave = view.navigation ? undefined : trackVisit(view);
     void focusView(view);
     return () => {
       views.delete(view);
@@ -140,9 +153,18 @@
       const resume = async () => {
         await tick();
         if (!host?.isConnected || !open) return;
-        if (exiting) requestOpen(false);
-        else if (view.restore) view.restore();
-        else if (opener instanceof HTMLElement && opener.isConnected)
+        if (active !== previous) return;
+        const event = new Event("closeAutoFocus", { cancelable: true });
+        view.restore?.(event);
+        if (exiting) {
+          requestOpen(false);
+          return;
+        }
+        if (
+          !event.defaultPrevented &&
+          opener instanceof HTMLElement &&
+          opener.isConnected
+        )
           opener.focus({ preventScroll: true });
       };
       if (leave) leave(() => void resume());
@@ -155,6 +177,7 @@
     if (!parent || !visiting) return;
     return parent({
       id,
+      navigation: typeof internal === "string" ? internal : undefined,
       get title() {
         return title;
       },
@@ -204,13 +227,7 @@
           };
         }),
       get restore() {
-        const restore = contentProps.onCloseAutoFocus;
-        return (
-          restore &&
-          (() => {
-            restore(new Event("closeAutoFocus", { cancelable: true }));
-          })
-        );
+        return contentProps.onCloseAutoFocus;
       },
     });
   }
@@ -242,6 +259,10 @@
     if (!next && locked) return;
     if (!next && active) {
       const view = active;
+      if (view.navigation) {
+        view.dismiss();
+        return;
+      }
       const finish = () => {
         exitFrom = view;
       };
@@ -262,7 +283,8 @@
     // by the nested dialog that supplied the Back action.
     if (typeof back === "object") {
       if (!history?.back(active?.id ?? id)) back.dismiss();
-    } else if (active && !history?.back(id)) active.dismiss();
+    } else if (active && (active.navigation || !history?.back(id)))
+      active.dismiss();
   }
 
   function escape(event: KeyboardEvent) {
@@ -282,39 +304,52 @@
   }
 
   const settings = $derived(variant === "settings");
+  const settingsConfirmation = $derived(
+    settings && active?.headingRole === "confirmation",
+  );
   const auth = $derived(variant === "auth");
   const help = $derived(variant === "help");
   const preview = $derived(variant === "preview");
   const frame = $derived(typeof variant === "object" ? variant : undefined);
   const composer = $derived(variant === "composer");
   const survey = $derived(variant === "survey");
+  const surveyQuestion = $derived(variant === "survey-question");
   const reader = $derived(variant === "reader");
   const participantAction = $derived(variant === "participant-action");
   const menu = $derived(variant === "participant-menu");
   const headingClasses = {
-    standard: "text-title-sm",
+    standard: "text-title-xs md:text-title-sm",
     compact: "text-lg tracking-ui",
     confirmation: "text-xl tracking-ui",
+    hidden: "sr-only",
   };
   const effectiveHeadingRole = $derived(
     active?.headingRole ??
-      headingRole ??
+      (active && headingRole === "hidden" ? undefined : headingRole) ??
       (participantAction || composer || preview ? "compact" : "standard"),
   );
+  const hiddenTitle = $derived(effectiveHeadingRole === "hidden");
   // Settings and wide authoring forms need the whole phone screen. Wide help
   // is still a sheet; the two preview variants own their frame.
   const fullScreen = $derived(settings || variant === "editor");
   const sheet = $derived(!fullScreen && !preview && !frame);
   const participantSheet = $derived(
-    composer || survey || participantAction || menu,
+    composer || survey || surveyQuestion || participantAction || menu,
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
   const mobileSheet = $derived(sheet && !desktop.current);
+  let shortViewport = $state(false);
   const scrollTitle = $derived(
-    !frame && (hasBack || (mobileSheet && auth && !!children)),
+    !frame &&
+      (hasBack ||
+        (mobileSheet && auth && !!children) ||
+        (surveyQuestion && shortViewport && !hiddenTitle)),
   );
   const headerClasses = $derived([
-    "flex shrink-0 items-center justify-between",
+    "flex shrink-0 items-center",
+    hiddenTitle || (surveyQuestion && scrollTitle)
+      ? "justify-end"
+      : "justify-between",
     frame &&
       `
         flex-wrap gap-y-3 border-b border-sky-lighter bg-sky-white px-3 py-2
@@ -335,6 +370,7 @@
     const viewport = window.visualViewport;
     if (!viewport) return;
     const update = () => {
+      shortViewport = viewport.height < 384;
       dialog.style.setProperty("--dialog-top", `${viewport.offsetTop}px`);
       dialog.style.setProperty("--dialog-height", `${viewport.height}px`);
       dialog.style.setProperty(
@@ -361,12 +397,16 @@
 
 {#snippet heading()}
   <div
-    {@attach hasBack ? observeHeading : undefined}
-    class={scrollTitle
-      ? "mb-4 min-w-0 border-b border-sky-lighter pb-3"
-      : mobileSheet
-        ? headerClasses
-        : "contents"}
+    {@attach hasBack && !hiddenTitle ? observeHeading : undefined}
+    class={hiddenTitle
+      ? "contents"
+      : scrollTitle
+        ? surveyQuestion
+          ? "mb-2 min-w-0"
+          : "mb-4 min-w-0 border-b border-sky-lighter pb-3"
+        : mobileSheet
+          ? headerClasses
+          : "contents"}
   >
     <Dialog.Title
       class={!active && (headerSummary || frame)
@@ -472,6 +512,13 @@
               md:max-h-[min(55rem,calc(var(--dialog-height)-2rem))]
               md:max-w-[min(64rem,calc(100vw-2rem))] md:rounded-xl md:p-8
             `,
+          surveyQuestion &&
+            `
+              bg-sky-white
+              md:max-h-[min(55rem,calc(var(--dialog-height)-2rem))]
+              md:max-w-[min(56rem,calc(100vw-2rem))] md:rounded-xl md:px-6
+              md:pt-5 md:pb-4
+            `,
           composer &&
             `
               bg-sky-lightest [--composer-height:var(--dialog-height)]
@@ -485,9 +532,11 @@
             !frame && [
               "md:max-w-[calc(100vw-32px)]",
               !reader && "md:max-h-[calc(var(--dialog-height)-32px)]",
-              settings || wide ? "md:w-5xl" : "md:w-[594px]",
+              (settings || wide) && !settingsConfirmation
+                ? "md:w-5xl"
+                : "md:w-[594px]",
               auth || reader ? "bg-sky-white" : "bg-sky-lightest",
-              settings
+              settings && !settingsConfirmation
                 ? "md:h-[800px] md:rounded-xl md:px-8 md:pt-8 md:pb-4"
                 : auth
                   ? "md:rounded-xl md:p-8"
@@ -528,7 +577,7 @@
                     items-center justify-end bg-inherit
                   `
                   : "contents",
-                hasBack && !mobileSheet && "mb-2",
+                hasBack && !mobileSheet && !surveyQuestion && "mb-2",
                 hasBack && mobileSheet && "pt-5 pb-1",
               ]}
             >
@@ -623,10 +672,11 @@
               ? "sr-only"
               : [
                   "mt-2 shrink-0 wrap-anywhere text-ink-light",
-                  children && "mb-5",
+                  children && !surveyQuestion && "mb-5",
                 ]}>{description}</Dialog.Description
           >
         {/if}
+        {#if !active}{@render progress?.()}{/if}
         {#if children !== undefined || ((help || reader) && !!description) || backAction}
           <div
             data-dialog-scroll-body
@@ -655,6 +705,8 @@
                   invisible absolute inset-0 h-(--editor-height) max-h-full
                   w-(--editor-width) max-w-full
                 `,
+              // Keep the measured editor outside the smaller confirmation's scroll area.
+              settingsConfirmation && "md:fixed",
               // If header and actions alone fill the visible viewport, let the
               // dialog scroll too rather than collapsing its body to zero.
               "min-w-0",
@@ -680,6 +732,7 @@
                   after:block after:h-[max(0.75rem,env(safe-area-inset-bottom))]
                 `,
               composer && "mt-2 overscroll-contain p-1",
+              surveyQuestion && "overscroll-contain px-1 py-2",
               (survey || participantAction) && !description && "mt-2",
               (survey || participantAction) &&
                 `
@@ -698,7 +751,12 @@
                than one input's height for the form at larger text sizes. -->
             {#if scrollTitle && !active}{@render heading()}{/if}
             {#if !active && (help || reader || scrollTitle) && description}
-              <Dialog.Description class="mb-4 wrap-anywhere text-ink-light">
+              <Dialog.Description
+                class={[
+                  "wrap-anywhere text-ink-light",
+                  surveyQuestion ? "mb-2" : "mb-4",
+                ]}
+              >
                 {description}
               </Dialog.Description>
             {/if}
@@ -719,7 +777,7 @@
                 motion-safe:animate-[fade-in_120ms_ease-out]
               `,
               active !== view && "invisible absolute inset-0",
-              settings && "flex-1",
+              settings && !settingsConfirmation && "flex-1",
               fullScreen && "max-md:flex-1",
               sheet && "max-md:overscroll-y-auto",
             ]}

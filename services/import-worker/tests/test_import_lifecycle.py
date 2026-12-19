@@ -195,6 +195,50 @@ def test_cleanup_times_out_abandoned_ingestion(session: Session) -> None:
     assert len(session.scalars(select(Notification)).all()) == 1
 
 
+def test_timeout_checks_recipients_once_and_skips_deleted_users(
+    engine: Engine, session: Session
+) -> None:
+    for slug in ("active01", "active02", "deleted1"):
+        seed_import(session, slug_id=slug, age=timedelta(hours=24))
+    session.execute(
+        update(User)
+        .where(
+            User.id
+            == select(ConversationImport.user_id)
+            .where(ConversationImport.slug_id == "deleted1")
+            .scalar_subquery()
+        )
+        .values(is_deleted=True)
+    )
+    session.commit()
+    reads = 0
+
+    def count_reads(_connection: object, _cursor: object, statement: str, *_args: object) -> None:
+        nonlocal reads
+        if statement.startswith("SELECT"):
+            reads += 1
+
+    event.listen(engine, "before_cursor_execute", count_reads)
+    try:
+        events = cleanup_stale_imports(session, stale_threshold_ms=300_000)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_reads)
+    assert sorted(item.import_slug_id for item in events) == ["active01", "active02"]
+    links = session.execute(
+        select(Notification.slug_id, Notification.user_id, NotificationImport.import_id).join(
+            NotificationImport, NotificationImport.notification_id == Notification.id
+        )
+    ).all()
+    assert sorted((slug, str(user), import_id) for slug, user, import_id in links) == sorted(
+        (item.notification_slug_id, str(item.user_id), item.import_id) for item in events
+    )
+    owners = dict(
+        session.execute(select(ConversationImport.id, ConversationImport.user_id)).tuples().all()
+    )
+    assert all(owners[import_id] == user for _, user, import_id in links)
+    assert reads <= 1
+
+
 def test_writer_verification_rejects_a_read_only_connection(engine: Engine) -> None:
     url = engine.url.update_query_dict({"options": "-c default_transaction_read_only=on"})
     with pytest.raises(ValueError, match="read-only"):

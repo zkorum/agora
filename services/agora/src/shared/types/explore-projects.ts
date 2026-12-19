@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readingTranslation } from "./reading-translation.js";
 import { organizationHandle } from "./organization-handles.js";
 import { publicProjectSlugSchema } from "./project-links.js";
+import { projectBannerGradientValues } from "./project.js";
 
 export const explorePreviewSize = z.union([z.literal(2), z.literal(4)]);
 export const exploreProjectSearch = z.string().max(200).trim().min(1);
@@ -40,6 +41,7 @@ const card = z.strictObject({
     sourceVersion: z.uuid(),
     createdAt: z.iso.datetime(),
     imageUrl: z.string().optional(),
+    bannerGradient: z.enum(projectBannerGradientValues).optional(),
     conversationCount: z.int().nonnegative(),
     weeklyParticipantCount: z.int().positive().optional(),
     credits: z.array(

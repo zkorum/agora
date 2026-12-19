@@ -351,6 +351,9 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.46.0))
+      '@types/estree':
+        specifier: 1.0.10
+        version: 1.0.10
       '@types/html-to-text':
         specifier: 9.0.4
         version: 9.0.4

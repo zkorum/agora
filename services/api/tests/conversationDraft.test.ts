@@ -38,7 +38,7 @@ import {
     setOrganizationMembershipRole,
 } from "../src/service/projectAccess.js";
 import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { createGatheringToPolisWorker } from "../src/gathering-to-polis-worker/worker.js";
 import { expireGenerationWork } from "../src/gathering-to-polis-worker/lease.js";
 import type { GatheringToPolisLogEvent } from "../src/shared-backend/logPrivacy.js";
@@ -88,7 +88,7 @@ describe("project conversation drafts", () => {
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: realtime,
-            voteBuffer: undefined,
+            voteBuffer: createVoteBufferMock(),
             assertComparisonGitHubAllowed: () => undefined,
             enqueueTranslationWork: () => Promise.resolve(),
         });
@@ -112,6 +112,7 @@ describe("project conversation drafts", () => {
                 },
             },
             baseImageServiceUrl: "https://images.example.com",
+            mediaOrigin: "https://api.example.com",
         });
         await server.ready();
         expect(server.swagger()).toHaveProperty([
@@ -197,6 +198,7 @@ describe("project conversation drafts", () => {
             | "gathering/publish"
             | "linked/create"
             | "linked/sources"
+            | "linked/mapping-catalogue"
             | "linked/review"
             | "linked/save"
             | "duplicate"
@@ -226,6 +228,56 @@ describe("project conversation drafts", () => {
             payload: JSON.stringify(payload),
         });
     }
+
+    it("previews the saved banner with language-specific artwork even without a text translation", async () => {
+        const { userId, projectId, projectSlugId } = await project();
+        const draftSlugId = randomBytes(5).toString("base64url");
+        await post({
+            action: "comparisons/create",
+            userId,
+            payload: { projectSlugId, draftSlugId, conversationTitle: "Ideas" },
+        });
+        const slugId = randomBytes(16).toString("base64url");
+        const [image] = await db
+            .insert(schema.mediaAssetTable)
+            .values({
+                slugId,
+                projectId,
+                uploadedByUserId: userId,
+                expiresAt: new Date(Date.now() + 60_000),
+                readyAt: new Date(),
+                attachedAt: new Date(),
+            })
+            .returning({ id: schema.mediaAssetTable.id });
+        const [content] = await db
+            .update(schema.projectContentTable)
+            .set({ bannerMediaAssetId: image.id })
+            .where(eq(schema.projectContentTable.projectId, projectId))
+            .returning({ id: schema.projectContentTable.id });
+        await db.insert(schema.projectContentBannerLocalizationTable).values({
+            projectContentId: content.id,
+            languageCode: "fr",
+            bannerPath: "/fr.jpg",
+        });
+
+        async function preview(language: string) {
+            const response = await post({
+                action: "comparisons/resolve",
+                userId,
+                language,
+                payload: { draftSlugId },
+            });
+            return Dto.resolveComparisonDraftResponse.parse(response.json());
+        }
+        expect(await preview("en")).toMatchObject({
+            project: {
+                bannerImageUrl: `https://api.example.com/api/v1/media/images/${slugId}`,
+            },
+        });
+        expect(await preview("fr")).toMatchObject({
+            project: { bannerImageUrl: "https://images.example.com/fr.jpg" },
+        });
+    });
 
     it("keeps a follow-up attached to the exact source draft until that source starts", async () => {
         const { userId, projectSlugId, organizationId } = await project();
@@ -938,6 +990,16 @@ describe("project conversation drafts", () => {
                     })
                 ).json(),
             ).opinions;
+        const catalogue = (viewer: string) => post({
+            action: "linked/mapping-catalogue",
+            userId: viewer,
+            payload: { projectSlugId, sourceConversationSlugId: mappingSlug },
+        });
+        expect((await catalogue(userId)).json()).toEqual({
+            kind: "unranked",
+            opinions: [{ opinionSlugId, sourceVersion, content: "Mapping idea" }],
+        });
+        expect((await catalogue(await createUser())).statusCode).toBe(404);
         const mapping = {
             sourceType: "polis",
             sourceConversationSlugId: mappingSlug,
@@ -3484,6 +3546,7 @@ describe("project conversation drafts", () => {
                     conversationSlugId,
                     displayLanguage: "en",
                     baseImageServiceUrl: "https://images.example.com",
+                    mediaOrigin: "https://api.example.com",
                 });
                 expect(
                     Dto.publishedPreviewContext.parse(preview).linkedGathering,
@@ -4741,12 +4804,7 @@ describe("project conversation drafts", () => {
         });
 
         const lifecycle = { db, conversationSlugId: outcome.conversationSlugId, valkey: undefined };
-        const voteBuffer: VoteBuffer = {
-            add: () => Promise.resolve(undefined),
-            hasBlockingVotes: () => Promise.resolve(false),
-            flush: () => Promise.resolve(),
-            shutdown: () => Promise.resolve(),
-        };
+        const voteBuffer = createVoteBufferMock();
         expect(await closeConversation({ ...lifecycle, voteBuffer })).toEqual({ success: true });
         expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
             kind: "rejected", reason: "closed",

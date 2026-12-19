@@ -2,6 +2,7 @@ import {
   isChunkLoadError,
   reloadForChunkError,
 } from "src/utils/error/chunkError";
+import { getHeaderHeight } from "src/utils/html/scroll";
 import { getConversationRouteContextFromRoute } from "src/utils/router/conversationRouteContext";
 import { useRouterGuard } from "src/utils/router/guard";
 import { withOnboardingAliases } from "src/utils/router/onboardingAliases";
@@ -107,6 +108,13 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 
       if (savedPosition) {
         return { left: 0, top: savedPosition.top };
+      }
+      if (to.name === "/legal/privacy/" && to.hash) {
+        const heading = document.getElementById(to.hash.slice(1));
+        if (heading?.closest("#privacy-policy-content")) {
+          heading.focus({ preventScroll: true });
+          return { el: heading, top: getHeaderHeight() };
+        }
       }
       // WeChat fallback: replaceState fails in WeChat's WKWebView, so scroll
       // positions are saved to sessionStorage by the embeddedBrowserGuard patch

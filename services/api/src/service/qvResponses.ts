@@ -674,13 +674,14 @@ async function mutateQvResponse({
         return await getPrimaryDatabase(db).transaction(
             async (tx): Promise<MutationResponse> => {
                 const admissionContext = {
+                    action: command.action === "withdraw" ? "withdraw" : "vote",
                     db: tx,
                     conversationSlugId: command.request.conversationSlugId,
                     didWrite,
                     userAgent,
                     now,
                     currentDisplayLanguage,
-                };
+                } satisfies Parameters<typeof checkConversationParticipation>[0];
                 const observedIdentity = await observeDeviceIdentity({
                     tx,
                     didWrite,

@@ -26,7 +26,8 @@
         prompt: string;
         required: boolean;
         stale?: boolean;
-        selectedOptions: { id: string; label: string }[] | undefined;
+        selectedOptions:
+          { id: string; label: string; text: string | undefined }[] | undefined;
       }[];
     }[];
     reading?: SurveyQuestionReading;
@@ -82,6 +83,27 @@
                   <p class="text-sm text-ink-light"
                     >{m.participant_survey_stale()}</p
                   >
+                {:else if question.selectedOptions?.some(({ text }) => text)}
+                  <ul
+                    class="
+                      grid min-w-0 gap-2 text-sm wrap-anywhere text-ink-dark
+                    "
+                  >
+                    {#each question.selectedOptions as option (option.id)}
+                      <li>
+                        <p dir="auto"
+                          >{labels?.options.get(option.id) ?? option.label}</p
+                        >
+                        {#if option.text}
+                          <p
+                            dir="auto"
+                            class="whitespace-pre-wrap text-ink-light"
+                            >{option.text}</p
+                          >
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
                 {:else if question.selectedOptions?.length}
                   <p dir="auto" class="text-sm wrap-anywhere text-ink-dark"
                     >{list.format(

@@ -141,12 +141,12 @@ export async function readMappingReport({
                     hasSurvey: configuredSurvey || undefined,
                 };
 
-            const { checkpoints, checkpointViewSnapshotId } =
-                await readMappingTimeline({
-                    db: tx,
-                    conversationSlugId,
-                    checkpointSlugId,
-                });
+            const { checkpoints, target } = await readMappingTimeline({
+                db: tx,
+                conversationSlugId,
+                isClosed,
+                checkpointSlugId,
+            });
 
             const scope = {
                 db: tx,
@@ -154,26 +154,18 @@ export async function readMappingReport({
                 displayLanguage,
                 personalizationUserId: audience.userId,
             };
-            const { manifest, surveySource } = await readAnalysisFrameManifest({
-                ...scope,
-                analysisView,
-                checkpointViewSnapshotId,
-            });
+            const { manifest, surveySource, frameMode } =
+                await readAnalysisFrameManifest({
+                    ...scope,
+                    analysisView,
+                    target,
+                });
             const view = manifest.analysisViewResolution;
             const snapshot = manifest.conversationViewSnapshot;
-            const live = !isClosed && checkpointViewSnapshotId === undefined;
+            const live = !isClosed && target.kind === "current";
             const hasSurvey =
                 configuredSurvey ||
-                ((checkpointViewSnapshotId !== undefined ||
-                    manifest.closedAnalysisSelection?.servedInputMode ===
-                        "closing") &&
-                    snapshot !== undefined &&
-                    surveySource !== undefined &&
-                    (await hasRetainedMappingSurvey({
-                        db: tx,
-                        viewSnapshotId: snapshot.conversationViewSnapshotId,
-                        surveySource,
-                    })));
+                (await hasRetainedMappingSurvey({ db: tx, surveySource }));
             const report = {
                 kind: "report",
                 isClosed,
@@ -220,10 +212,7 @@ export async function readMappingReport({
                         source: snapshot
                             ? {
                                   snapshotId: snapshot.analysisSnapshotId,
-                                  frameMode:
-                                      checkpointViewSnapshotId === undefined
-                                          ? "live"
-                                          : "checkpoint",
+                                  frameMode,
                               }
                             : { conversationId },
                     }),

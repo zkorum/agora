@@ -50,7 +50,9 @@
                   @display-state-changed="updateItemDisplayState"
                 />
                 <span v-else class="deleted-statement">{{
-                  tSource("unavailableStatement")
+                  item.redactionReason === "hidden_by_moderation"
+                    ? tSource("moderatedStatement")
+                    : tSource("deletedStatement")
                 }}</span>
                 <div v-if="item.score !== null" class="item-meta">
                   <div class="score-bar-container">
@@ -94,6 +96,7 @@ import type { ComparisonItemListDisplayState } from "./ComparisonItemListContent
 import ComparisonItemListContent from "./ComparisonItemListContent.vue";
 
 export interface ComparisonListItem {
+  redactionReason?: "hidden_by_moderation";
   participantSubmitted?: boolean;
   slugId: string;
   displayContent: RankingItemDisplayedContent | undefined;

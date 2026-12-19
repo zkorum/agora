@@ -72,14 +72,14 @@ import { validateSeedOpinionAdditions } from "../src/shared/utils/seedOpinions.j
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
 import type { GoogleCloudCredentials } from "../src/shared-backend/googleCloudAuth.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { GlideClient } from "@valkey/valkey-glide";
 import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";
 import {
     loadComparisonSession,
     saveComparisonResponse,
 } from "../src/service/comparison.js";
-import { syncComparisonAnswers } from "../src/service/comparisonHistory.js";
+import { saveComparisonHistory } from "../src/service/comparisonHistory.js";
 import { buildComparisonAppearanceCountQuery } from "../src/service/comparisonQueries.js";
 import { castVoteForOpinionSlugId } from "../src/service/voting.js";
 
@@ -499,7 +499,7 @@ describe("conversation seed statements", () => {
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager,
-            voteBuffer: undefined,
+            voteBuffer: createVoteBufferMock(),
             assertComparisonGitHubAllowed: vi.fn(),
             enqueueTranslationWork,
         });
@@ -1044,6 +1044,7 @@ describe("conversation seed statements", () => {
     function saveWithDetection(request: UpdateConversationRequest) {
         return updateConversation({
             db,
+            voteBuffer: createVoteBufferMock(),
             userId: OWNER,
             googleCloudCredentials,
             data: {
@@ -1338,6 +1339,7 @@ describe("conversation seed statements", () => {
     function save(request: UpdateConversationRequest) {
         return updateConversation({
             db,
+            voteBuffer: createVoteBufferMock(),
             userId: OWNER,
             data: request,
             displayContentViewerPreferences: {
@@ -1578,19 +1580,18 @@ describe("conversation seed statements", () => {
                 .for("share");
             locked.resolve();
             await release.promise;
-            const [result] = await tx
-                .insert(comparisonResponseTable)
-                .values({
-                    participantId: STRANGER,
-                    conversationId: fixture.conversation.id,
-                    comparisons: [comparison(fixture)],
-                })
-                .returning({ id: comparisonResponseTable.id });
-            await syncComparisonAnswers({
+            await saveComparisonHistory({
                 tx,
-                responseId: result.id,
+                participantId: STRANGER,
+                conversationId: fixture.conversation.id,
                 now: new Date(),
-                comparisons: [comparison(fixture)],
+                prepare: () =>
+                    Promise.resolve({
+                        comparisons: [comparison(fixture)],
+                        ranking: null,
+                        isComplete: false,
+                        result: undefined,
+                    }),
             });
         });
         await locked.promise;
@@ -1710,19 +1711,6 @@ describe("conversation seed statements", () => {
         ).toMatchObject({ success: false, reason: "conversation_closed" });
     });
 
-    function createVoteBuffer() {
-        return {
-            add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
-            hasBlockingVotes: vi
-                .fn<VoteBuffer["hasBlockingVotes"]>()
-                .mockResolvedValue(false),
-            flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
-            shutdown: vi
-                .fn<VoteBuffer["shutdown"]>()
-                .mockResolvedValue(undefined),
-        };
-    }
-
     it.each([
         { mode: "account_required", deleted: undefined, rejection: undefined },
         {
@@ -1767,7 +1755,7 @@ describe("conversation seed statements", () => {
                     .set({ deletedAt: new Date() })
                     .where(eq(projectTable.id, projectId));
             }
-            const voteBuffer = createVoteBuffer();
+            const voteBuffer = createVoteBufferMock();
             const response = await castVoteForOpinionSlugId({
                 db,
                 voteBuffer,
@@ -1873,6 +1861,7 @@ describe("conversation seed statements", () => {
             expect(
                 await updateConversation({
                     db,
+                    voteBuffer: createVoteBufferMock(),
                     userId: OWNER,
                     valkey: cache,
                     data: {
@@ -2668,7 +2657,7 @@ describe("conversation seed statements", () => {
 
     it("rejects the entire save when a buffered vote exists before staging an edit", async () => {
         const fixture = await seedFixture();
-        const voteBuffer = createVoteBuffer();
+        const voteBuffer = createVoteBufferMock();
         voteBuffer.hasBlockingVotes.mockResolvedValueOnce(true);
         expect(
             await updateConversation({
@@ -2927,7 +2916,7 @@ describe("conversation seed statements", () => {
 
     it("returns the committed statement when its automatic agreement cannot be queued", async () => {
         const original = await createConversation();
-        const voteBuffer = createVoteBuffer();
+        const voteBuffer = createVoteBufferMock();
         voteBuffer.add.mockRejectedValue(new Error("Cache unavailable"));
         const result = await postNewOpinion({
             db,
@@ -3072,7 +3061,7 @@ describe("conversation seed statements", () => {
         }) =>
             savePublishedMappingSetup({
                 ...scope,
-                voteBuffer: undefined,
+                voteBuffer: createVoteBufferMock(),
                 valkey: undefined,
                 scheduleTranslations: vi.fn(),
                 request: {
@@ -3101,7 +3090,10 @@ describe("conversation seed statements", () => {
                 .from(conversationTable)
                 .innerJoin(
                     conversationContentTable,
-                    eq(conversationContentTable.id, conversationTable.currentContentId),
+                    eq(
+                        conversationContentTable.id,
+                        conversationTable.currentContentId,
+                    ),
                 )
                 .where(eq(conversationTable.id, conversation.id)),
         );
@@ -3117,12 +3109,14 @@ describe("conversation seed statements", () => {
     });
 
     it("rejects a published Setup batch containing a closed addition without saving its title", async () => {
-        const { conversation, content } = await createConversation({ closed: true });
+        const { conversation, content } = await createConversation({
+            closed: true,
+        });
         await expect(
             savePublishedMappingSetup({
                 db,
                 userId: OWNER,
-                voteBuffer: undefined,
+                voteBuffer: createVoteBufferMock(),
                 valkey: undefined,
                 scheduleTranslations: vi.fn(),
                 request: {

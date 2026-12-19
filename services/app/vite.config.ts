@@ -4,7 +4,9 @@ import { enhancedImages } from "@sveltejs/enhanced-img";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+import { z } from "zod";
 
 import { browserBuildOptions, browserOptimizeDeps } from "./browser-targets.js";
 import { createParaglidePlugin } from "./paraglide.js";
@@ -13,7 +15,30 @@ import {
   languageRedirectHash,
 } from "./production-config.js";
 
-export default defineConfig({
+function isDocumentOrigin(
+  origin: string,
+): origin is `https://${string}.${string}` {
+  const url = new URL(origin);
+  return (
+    url.protocol === "https:" &&
+    url.origin === origin &&
+    z.regexes.domain.test(url.hostname)
+  );
+}
+
+function documentFrameOrigins(mode: string) {
+  const { VITE_PROJECT_DOCUMENT_ORIGIN: origin } = loadEnv(
+    mode,
+    process.cwd(),
+    "VITE_PROJECT_DOCUMENT_ORIGIN",
+  );
+  if (!origin) return [];
+  if (!isDocumentOrigin(origin))
+    throw new Error("VITE_PROJECT_DOCUMENT_ORIGIN must be a bare HTTPS origin");
+  return [origin];
+}
+
+export default defineConfig(({ mode }) => ({
   // A catalog rebuild can hot-replace the workspace mid-test, losing the
   // guest's in-memory invitation history without a document navigation.
   server: process.env.AGORA_PLAYWRIGHT === "true" ? { hmr: false } : undefined,
@@ -31,6 +56,11 @@ export default defineConfig({
     // Netlify Functions can disable require(ESM). Bundle the CommonJS
     // sanitizer and its ESM parser together instead of loading them at runtime.
     noExternal: ["sanitize-html", "htmlparser2"],
+    // The Playwright dev server also needs CommonJS conversion before SSR.
+    optimizeDeps:
+      process.env.AGORA_PLAYWRIGHT === "true"
+        ? { include: ["sanitize-html"] }
+        : undefined,
   },
   resolve: {
     // Netlify installs this app's dependencies, not the sibling shared package.
@@ -92,6 +122,7 @@ export default defineConfig({
             "https://challenges.cloudflare.com",
             "https://www.youtube.com",
             "https://www.youtube-nocookie.com",
+            ...documentFrameOrigins(mode),
           ],
         },
       },
@@ -114,4 +145,4 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "eslint/**/*.test.ts"],
   },
-});
+}));

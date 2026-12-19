@@ -5,10 +5,8 @@ import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import {
-    resolveManagementProject,
-    resolveProjectSurveyQuestionBookmark,
-} from "../src/service/managementLinks.js";
+import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
+import { resolveProjectSurveyQuestionBookmark } from "../src/service/managementLinks.js";
 import {
     fetchProjectSurvey,
     saveProjectSurvey,

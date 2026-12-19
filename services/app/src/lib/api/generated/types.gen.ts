@@ -2069,6 +2069,16 @@ export type PostApiV1NotificationInboxResponses = {
             };
             failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'invalid_data_format';
         } | {
+            type: 'participant_moderation';
+            slugId: string;
+            createdAt: string;
+            isRead: boolean;
+            scope: 'activity' | 'project';
+            title: string;
+            restriction: 'contributions' | 'all' | 'lifted';
+            reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+            explanation: string;
+        } | {
             type: 'contribution_decision';
             slugId: string;
             createdAt: string;
@@ -3276,6 +3286,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                 sourceVersion: string;
                 createdAt: string;
                 imageUrl?: string;
+                bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
                 conversationCount: number;
                 weeklyParticipantCount?: number;
                 credits: Array<{
@@ -3308,6 +3319,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                 sourceVersion: string;
                 createdAt: string;
                 imageUrl?: string;
+                bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
                 conversationCount: number;
                 weeklyParticipantCount?: number;
                 credits: Array<{
@@ -3367,6 +3379,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
             sourceVersion: string;
             createdAt: string;
             imageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             conversationCount: number;
             weeklyParticipantCount?: number;
             credits: Array<{
@@ -3462,6 +3475,7 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 };
             };
             bannerImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             contact?: {
                 firstName: string;
                 lastName?: string;
@@ -3506,11 +3520,53 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 organizationSlugId?: string;
             }>;
             conversationCount: number;
+            documentCount?: number;
         };
     };
 };
 
 export type PostApiV1ProjectParticipantPageFetchResponse = PostApiV1ProjectParticipantPageFetchResponses[keyof PostApiV1ProjectParticipantPageFetchResponses];
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchData = {
+    body: {
+        projectAddress: string | string;
+        expectedIdentity: string;
+        cursor?: string;
+        search?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/participant/page/documents/fetch';
+};
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        projectSlug: string;
+        documents: Array<{
+            documentId: string;
+            languageCode: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
+            name: string;
+            versions: {
+                participant: {
+                    audience: 'participant';
+                    contentType: 'text/html' | 'application/pdf' | 'text/plain' | 'text/markdown' | 'text/csv' | 'application/json';
+                    byteSize: number;
+                };
+                owner?: {
+                    audience: 'owner';
+                    contentType: 'text/html' | 'application/pdf' | 'text/plain' | 'text/markdown' | 'text/csv' | 'application/json';
+                    byteSize: number;
+                };
+            };
+        }>;
+        nextCursor?: string;
+    };
+};
+
+export type PostApiV1ProjectParticipantPageDocumentsFetchResponse = PostApiV1ProjectParticipantPageDocumentsFetchResponses[keyof PostApiV1ProjectParticipantPageDocumentsFetchResponses];
 
 export type PostApiV1ProjectParticipantPageConversationsFetchData = {
     body: {
@@ -3602,6 +3658,7 @@ export type PostApiV1ConversationPageBrandedResponses = {
     200: {
         kind: 'branded';
         conversation: {
+            participationRestriction?: 'contributions' | 'all';
             preModerationEnabled: boolean;
             participantStatements: {
                 supported: true;
@@ -3639,6 +3696,8 @@ export type PostApiV1ConversationPageBrandedResponses = {
             isClosed: boolean;
             projectTitle?: string;
             publicProjectSlug?: string;
+            bannerImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             displayContent: {
                 sourceVersion: string;
                 status: 'available';
@@ -3700,6 +3759,7 @@ export type PostApiV1ConversationPageFetchResponses = {
      * Default Response
      */
     200: {
+        participationRestriction?: 'contributions' | 'all';
         preModerationEnabled: boolean;
         participantStatements: {
             supported: true;
@@ -3737,6 +3797,8 @@ export type PostApiV1ConversationPageFetchResponses = {
         isClosed: boolean;
         projectTitle?: string;
         publicProjectSlug?: string;
+        bannerImageUrl?: string;
+        bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         displayContent: {
             sourceVersion: string;
             status: 'available';
@@ -6412,6 +6474,135 @@ export type PostApiV1VoteWithdrawResponses = {
 
 export type PostApiV1VoteWithdrawResponse = PostApiV1VoteWithdrawResponses[keyof PostApiV1VoteWithdrawResponses];
 
+export type PostApiV1ConversationManagementModerationParticipantPreviewData = {
+    body: {
+        conversationSlugId: string;
+        contributionSlugId: string;
+        scope: 'activity' | 'project';
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/preview';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantPreviewResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        username: string;
+        revision: string;
+        contributions: Array<{
+            conversationTitle: string;
+            contributionSlugId: string;
+            text: string;
+        }>;
+        activeRestriction?: 'contributions' | 'all';
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantPreviewResponse = PostApiV1ConversationManagementModerationParticipantPreviewResponses[keyof PostApiV1ConversationManagementModerationParticipantPreviewResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantApplyData = {
+    body: {
+        conversationSlugId: string;
+        contributionSlugId: string;
+        scope: 'activity' | 'project';
+        decisionSlugId: string;
+        revision: string;
+        moveAll: boolean;
+        restriction: 'none' | 'contributions' | 'all';
+        reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+        explanation: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/apply';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantApplyResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantApplyResponse = PostApiV1ConversationManagementModerationParticipantApplyResponses[keyof PostApiV1ConversationManagementModerationParticipantApplyResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantListData = {
+    body: {
+        conversationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/list';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantListResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        restrictions: Array<{
+            restrictionSlugId: string;
+            username: string;
+            moderator?: string;
+            scope: 'activity' | 'project';
+            restriction: 'contributions' | 'all';
+            reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+            explanation: string;
+            createdAt: string;
+        }>;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantListResponse = PostApiV1ConversationManagementModerationParticipantListResponses[keyof PostApiV1ConversationManagementModerationParticipantListResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantLiftData = {
+    body: {
+        conversationSlugId: string;
+        decisionSlugId: string;
+        restrictionSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/lift';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantLiftResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantLiftResponse = PostApiV1ConversationManagementModerationParticipantLiftResponses[keyof PostApiV1ConversationManagementModerationParticipantLiftResponses];
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeData = {
+    body: {
+        conversationSlugId: string;
+        decisionSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/management/moderation/participant/outcome';
+};
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        confirmed: boolean;
+    };
+};
+
+export type PostApiV1ConversationManagementModerationParticipantOutcomeResponse = PostApiV1ConversationManagementModerationParticipantOutcomeResponses[keyof PostApiV1ConversationManagementModerationParticipantOutcomeResponses];
+
 export type PostApiV1ModerationConversationCreateData = {
     body: {
         conversationSlugId: string;
@@ -8626,12 +8817,34 @@ export type PostApiV1GatheringResponsesListResponses = {
             };
         }>;
         nextCursor?: number;
+        pageVersion?: string;
         accessibleCount: number;
         participantResponseCount: number;
     };
 };
 
 export type PostApiV1GatheringResponsesListResponse = PostApiV1GatheringResponsesListResponses[keyof PostApiV1GatheringResponsesListResponses];
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckData = {
+    body: {
+        conversationSlugId: string;
+        pageVersions: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/participant/gathering/responses/check';
+};
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'current' | 'changed' | 'restricted';
+    };
+};
+
+export type PostApiV1ConversationParticipantGatheringResponsesCheckResponse = PostApiV1ConversationParticipantGatheringResponsesCheckResponses[keyof PostApiV1ConversationParticipantGatheringResponsesCheckResponses];
 
 export type PostApiV1ConversationParticipantGatheringReportData = {
     body: {
@@ -9905,6 +10118,7 @@ export type PostApiV1RankingBwsResultsResponses = {
             participantCount: number;
             lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
             isDeleted: true;
+            redactionReason?: 'hidden_by_moderation';
             displayContent: null;
             externalUrl: null;
         }>;
@@ -10007,6 +10221,7 @@ export type PostApiV1PrioritizationComparisonsResultsResponses = {
             participantCount: number;
             lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
             isDeleted: true;
+            redactionReason?: 'hidden_by_moderation';
             displayContent: null;
             externalUrl: null;
         }>;
@@ -10212,6 +10427,7 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
                 participantCount: number;
                 lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
                 isDeleted: true;
+                redactionReason?: 'hidden_by_moderation';
                 displayContent: null;
                 externalUrl: null;
             }>;
@@ -10321,6 +10537,7 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
                 participantCount: number;
                 lifecycleStatus: 'active' | 'completed' | 'in_progress' | 'canceled';
                 isDeleted: true;
+                redactionReason?: 'hidden_by_moderation';
                 displayContent: null;
                 externalUrl: null;
             }>;
@@ -11862,12 +12079,16 @@ export type PostApiV1SurveyFormFetchResponses = {
             options: Array<{
                 optionSlugId: string | string;
                 optionText: string;
+                allowsText?: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
             }>;
             scope?: 'project' | 'activity';
             currentAnswer?: {
                 questionType: 'choice';
+                optionTextValues?: {
+                    [key: string]: string;
+                };
                 optionSlugIds: Array<string | string>;
             };
             isPassed: boolean;
@@ -11975,12 +12196,16 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
             options: Array<{
                 optionSlugId: string | string;
                 optionText: string;
+                allowsText?: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
             }>;
             scope?: 'project' | 'activity';
             currentAnswer?: {
                 questionType: 'choice';
+                optionTextValues?: {
+                    [key: string]: string;
+                };
                 optionSlugIds: Array<string | string>;
             };
             isPassed: boolean;
@@ -12295,6 +12520,9 @@ export type PostApiV1SurveyAnswerSaveData = {
         knownSurveyRevision: number;
         answer: {
             questionType: 'choice';
+            optionTextValues?: {
+                [key: string]: string;
+            };
             optionSlugIds: Array<string | string>;
         } | null;
         skipEmailUpdateConsent?: boolean;
@@ -12335,12 +12563,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             options: Array<{
                 optionSlugId: string | string;
                 optionText: string;
+                allowsText?: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
             }>;
             scope?: 'project' | 'activity';
             currentAnswer?: {
                 questionType: 'choice';
+                optionTextValues?: {
+                    [key: string]: string;
+                };
                 optionSlugIds: Array<string | string>;
             };
             isPassed: boolean;
@@ -12385,12 +12617,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     options: Array<{
                         optionSlugId: string | string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
                         questionType: 'choice';
+                        optionTextValues?: {
+                            [key: string]: string;
+                        };
                         optionSlugIds: Array<string | string>;
                     };
                     isPassed: boolean;
@@ -12602,12 +12838,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     options: Array<{
                         optionSlugId: string | string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
                         questionType: 'choice';
+                        optionTextValues?: {
+                            [key: string]: string;
+                        };
                         optionSlugIds: Array<string | string>;
                     };
                     isPassed: boolean;
@@ -12699,6 +12939,9 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveData = {
         knownSurveyRevision: number;
         answer: {
             questionType: 'choice';
+            optionTextValues?: {
+                [key: string]: string;
+            };
             optionSlugIds: Array<string | string>;
         } | null;
         reviewToken?: string;
@@ -12828,12 +13071,16 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     options: Array<{
                         optionSlugId: string | string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
                         questionType: 'choice';
+                        optionTextValues?: {
+                            [key: string]: string;
+                        };
                         optionSlugIds: Array<string | string>;
                     };
                     isPassed: boolean;
@@ -13035,12 +13282,16 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     options: Array<{
                         optionSlugId: string | string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
                         questionType: 'choice';
+                        optionTextValues?: {
+                            [key: string]: string;
+                        };
                         optionSlugIds: Array<string | string>;
                     };
                     isPassed: boolean;
@@ -13180,6 +13431,7 @@ export type PostApiV1SurveyConfigUpdateData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -13620,6 +13872,7 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -13635,6 +13888,7 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -13660,6 +13914,7 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -13704,6 +13959,7 @@ export type PostApiV1ConversationManagementSurveySaveData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -13747,6 +14003,7 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -13770,6 +14027,7 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -13819,6 +14077,7 @@ export type PostApiV1ProjectSurveyFetchResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -13834,6 +14093,7 @@ export type PostApiV1ProjectSurveyFetchResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -13862,6 +14122,7 @@ export type PostApiV1ProjectSurveySaveData = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -13877,6 +14138,7 @@ export type PostApiV1ProjectSurveySaveData = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -13908,6 +14170,7 @@ export type PostApiV1ProjectSurveySaveResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -13923,6 +14186,7 @@ export type PostApiV1ProjectSurveySaveResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -14072,6 +14336,54 @@ export type PostApiV1ConversationDraftLinkedContributionsResponses = {
 };
 
 export type PostApiV1ConversationDraftLinkedContributionsResponse = PostApiV1ConversationDraftLinkedContributionsResponses[keyof PostApiV1ConversationDraftLinkedContributionsResponses];
+
+export type PostApiV1ConversationDraftLinkedMappingCatalogueData = {
+    body: {
+        projectSlugId: string;
+        sourceConversationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/draft/linked/mapping-catalogue';
+};
+
+export type PostApiV1ConversationDraftLinkedMappingCatalogueResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        kind: 'unranked';
+        opinions: Array<{
+            opinionSlugId: string;
+            sourceVersion: string;
+            content: string;
+        }>;
+    } | {
+        kind: 'ranked';
+        opinions: Array<{
+            opinionSlugId: string;
+            sourceVersion: string;
+            content: string;
+            voteCount: number | null;
+        }>;
+        outcomes: {
+            approved: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+            rejected: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+            divisive: {
+                qualifiedOpinionIds: Array<string>;
+                lowerRankedOpinionIds: Array<string>;
+            };
+        };
+    };
+};
+
+export type PostApiV1ConversationDraftLinkedMappingCatalogueResponse = PostApiV1ConversationDraftLinkedMappingCatalogueResponses[keyof PostApiV1ConversationDraftLinkedMappingCatalogueResponses];
 
 export type PostApiV1ConversationDraftLinkedReviewData = {
     body: {
@@ -14336,6 +14648,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -14348,19 +14661,27 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: false;
             } | {
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: true;
                 minSelections: number;
                 maxSelections?: number;
@@ -14541,6 +14862,7 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -14606,6 +14928,7 @@ export type PostApiV1ConversationDraftQvSettingsSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -14671,6 +14994,7 @@ export type PostApiV1ConversationDraftQvSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -14817,6 +15141,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -14826,19 +15151,27 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: false;
             } | {
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: true;
                 minSelections: number;
                 maxSelections?: number;
@@ -14999,6 +15332,7 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15179,6 +15513,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15199,19 +15534,27 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: false;
             } | {
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: true;
                 minSelections: number;
                 maxSelections?: number;
@@ -15274,6 +15617,7 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15612,6 +15956,7 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15661,37 +16006,50 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
-            options: Array<string>;
+            options: Array<{
+                label: string;
+                allowsText?: boolean;
+            }>;
             multiple: false;
         } | {
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
-            options: Array<string>;
+            options: Array<{
+                label: string;
+                allowsText?: boolean;
+            }>;
             multiple: true;
             minSelections: number;
             maxSelections?: number;
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: false;
             } | {
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: true;
                 minSelections: number;
                 maxSelections?: number;
             }>;
-            bannerImageUrl?: string;
             attributions: Array<{
                 displayName: string;
                 initials: string;
@@ -15794,6 +16152,7 @@ export type PostApiV1ConversationDraftMappingSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15903,6 +16262,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -15969,6 +16329,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16010,6 +16371,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16049,6 +16411,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16094,6 +16457,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16202,6 +16566,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16268,6 +16633,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16309,6 +16675,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16348,6 +16715,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16393,6 +16761,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16660,6 +17029,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16726,6 +17096,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16767,6 +17138,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16806,6 +17178,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16851,6 +17224,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -16955,6 +17329,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17021,6 +17396,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17062,6 +17438,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17101,6 +17478,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17146,6 +17524,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17233,6 +17612,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17299,6 +17679,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17340,6 +17721,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17379,6 +17761,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17424,6 +17807,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17518,6 +17902,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17584,6 +17969,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17625,6 +18011,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17664,6 +18051,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17709,6 +18097,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -17896,6 +18285,7 @@ export type PostApiV1ConversationCreateData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -17963,6 +18353,7 @@ export type PostApiV1ConversationCreateData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -18006,6 +18397,7 @@ export type PostApiV1ConversationCreateData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -18053,6 +18445,7 @@ export type PostApiV1ConversationCreateData = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -18203,24 +18596,31 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
         linkedGathering: boolean;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: false;
             } | {
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<string>;
+                options: Array<{
+                    label: string;
+                    allowsText?: boolean;
+                }>;
                 multiple: true;
                 minSelections: number;
                 maxSelections?: number;
             }>;
-            bannerImageUrl?: string;
             attributions: Array<{
                 displayName: string;
                 initials: string;
@@ -18342,6 +18742,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -18466,6 +18867,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -18571,6 +18973,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -18681,6 +19084,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -18704,6 +19108,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     options: Array<{
                         optionSlugId?: string;
                         optionText: string;
+                        allowsText?: boolean;
                         displayOrder: number;
                         textChangeIsSemantic?: boolean;
                     }>;
@@ -19581,6 +19986,7 @@ export type PostApiV1ProjectPageFetchResponses = {
             };
             dynamicTranslationEnabled: boolean;
             bannerVariant: 'blue' | 'purple' | 'green';
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             bannerImageUrl?: string;
             participationCount: number;
             voteCount: number;
@@ -19978,6 +20384,7 @@ export type PostApiV1ProjectConversationFetchResponses = {
             };
             dynamicTranslationEnabled: boolean;
             bannerVariant: 'blue' | 'purple' | 'green';
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             bannerImageUrl?: string;
             participationCount: number;
             voteCount: number;
@@ -20070,6 +20477,7 @@ export type PostApiV1ProjectManagementListResponses = {
         projects: Array<{
             access: 'managing' | 'moderating';
             projectSlugId: string;
+            sourceVersion?: string;
             title: string;
             description?: string;
             translation?: {
@@ -20084,6 +20492,7 @@ export type PostApiV1ProjectManagementListResponses = {
                 };
             };
             coverImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             directoryVisibility: 'listed' | 'unlisted';
             managingOrganizationNames: Array<string>;
             managementOrganizationSlugIds: Array<string>;
@@ -20111,6 +20520,7 @@ export type PostApiV1ProjectManagementCreateOptionsResponses = {
     200: {
         organizations: Array<{
             organizationSlugId: string;
+            canManageOwners: boolean;
             name: string;
             organizationHandle?: string;
             imageUrl?: string;
@@ -20164,7 +20574,7 @@ export type PostApiV1ProjectManagementOwnerPreferenceSetResponse = PostApiV1Proj
 export type PostApiV1ProjectManagementCreateData = {
     body: {
         projectSlugId: string;
-        ownerOrganizationSlugId: string;
+        ownerOrganizationSlugIds: Array<string>;
         projectTitle: string;
         body?: string;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
@@ -20239,6 +20649,7 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -20254,6 +20665,7 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -20305,6 +20717,7 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
                     options: Array<{
                         id: string;
                         label: string;
+                        allowsText?: boolean;
                         semanticVersion?: number;
                     }>;
                     multiple: false;
@@ -20320,6 +20733,7 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
                     options: Array<{
                         id: string;
                         label: string;
+                        allowsText?: boolean;
                         semanticVersion?: number;
                     }>;
                     multiple: true;
@@ -20369,6 +20783,7 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: false;
@@ -20384,6 +20799,7 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
                 options: Array<{
                     id: string;
                     label: string;
+                    allowsText?: boolean;
                     semanticVersion?: number;
                 }>;
                 multiple: true;
@@ -20452,6 +20868,7 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
                     options: Array<{
                         id: string;
                         label: string;
+                        allowsText?: boolean;
                         semanticVersion?: number;
                     }>;
                     multiple: false;
@@ -20467,6 +20884,7 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
                     options: Array<{
                         id: string;
                         label: string;
+                        allowsText?: boolean;
                         semanticVersion?: number;
                     }>;
                     multiple: true;
@@ -21075,6 +21493,7 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
                 options: Array<{
                     optionSlugId?: string;
                     optionText: string;
+                    allowsText?: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
                 }>;
@@ -22227,6 +22646,8 @@ export type PostApiV1ProjectManagementBannerReadResponses = {
     200: {
         revision: string;
         uploadsEnabled: boolean;
+        automaticGradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        gradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         banner?: {
             url: string;
             assetSlugId?: string;
@@ -22266,6 +22687,9 @@ export type PostApiV1ProjectManagementBannerSaveData = {
             kind: 'replace';
             assetSlugId: string;
         } | {
+            kind: 'gradient';
+            gradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        } | {
             kind: 'remove';
         };
     };
@@ -22281,6 +22705,8 @@ export type PostApiV1ProjectManagementBannerSaveResponses = {
     200: {
         revision: string;
         uploadsEnabled: boolean;
+        automaticGradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        gradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         banner?: {
             url: string;
             assetSlugId?: string;
@@ -22616,6 +23042,7 @@ export type PostApiV1OrganizationProfileResponses = {
             sourceVersion: string;
             createdAt: string;
             imageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             conversationCount: number;
             weeklyParticipantCount?: number;
             credits: Array<{

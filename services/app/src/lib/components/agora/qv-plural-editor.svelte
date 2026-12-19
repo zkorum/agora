@@ -287,6 +287,7 @@
 </div>
 
 <Dialog
+  internal
   bind:open={review}
   headingRole="confirmation"
   title={m.activity_edit_review_title()}

@@ -67,7 +67,7 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         )
         capture.add("variant-statement-scores", "k2", 0, 0.2, 1, False, 0.8, 1, True, 1.2, 1, True)
         capture.add("effective-votes", 0, 0, "pass", when)
-        capture.add("survey-answers", 0, 0, "q", None, "Question", None, True, True)
+        capture.add("survey-answers", 0, 0, "q", "a", "Question", "Other", "=1+2", False, True)
         capture.add("survey-aggregates", "q", "a", "Question", "Answer", 0, 1, 0.0, False)
         capture.add(
             "group-survey-aggregates",
@@ -116,14 +116,16 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             0,
             "q",
             "Question",
-            None,
-            True,
+            "Other",
+            "=1+2",
+            False,
             True,
         )
+        assert book["Survey answers"]["E2"].data_type == "s"
     parquet_package(capture, path=tmp_path / "package.zip", metadata=metadata)
     with zipfile.ZipFile(tmp_path / "package.zip") as archive:
         manifest = json.loads(archive.read("datapackage.json"))
-        assert manifest["agora"]["formatVersion"] == 2
+        assert manifest["agora"]["formatVersion"] == 3
         for entry in manifest["resources"]:
             data = archive.read(entry["path"])
             assert entry["hash"] == "sha256:" + hashlib.sha256(data).hexdigest()
@@ -154,10 +156,11 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
                             "answer_id": 0,
                             "participant_id": 0,
                             "question_id": "q",
-                            "option_id": None,
+                            "option_id": "a",
                             "question": "Question",
-                            "answer": None,
-                            "skipped": True,
+                            "answer": "Other",
+                            "write_in": "=1+2",
+                            "skipped": False,
                             "completion_recorded": True,
                         }
                     ]

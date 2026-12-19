@@ -132,16 +132,24 @@
       return frozen;
 
     // Freeze ranks and counts, not reading preferences or erasures.
-    const readings = new Map(
-      live.frame.ranking.map((row) => [row.itemSlugId, row.displayContent]),
+    const latestRows = new Map(
+      live.frame.ranking.map((row) => [row.itemSlugId, row]),
     );
     return {
       ...frozen,
       ranking: frozen.ranking.map((row): typeof row => {
-        const displayContent = readings.get(row.itemSlugId);
-        if (row.isDeleted || displayContent === undefined) return row;
-        if (displayContent === null)
-          return { ...row, isDeleted: true, externalUrl: null, displayContent };
+        const latest = latestRows.get(row.itemSlugId);
+        if (!latest) return row;
+        if (latest.isDeleted)
+          return {
+            ...row,
+            isDeleted: true,
+            externalUrl: null,
+            displayContent: null,
+            redactionReason: latest.redactionReason,
+          };
+        if (row.isDeleted) return row;
+        const { displayContent } = latest;
         return displayContent.sourceVersion === row.displayContent.sourceVersion
           ? { ...row, displayContent }
           : row;
@@ -475,6 +483,9 @@
                     id={`${uid}-ranking-${row.itemSlugId}`}
                     rank={row.avgRank ?? undefined}
                     displayContent={row.displayContent}
+                    redactionReason={row.isDeleted
+                      ? row.redactionReason
+                      : undefined}
                     {compact}
                   >
                     <ComparisonRankingScore

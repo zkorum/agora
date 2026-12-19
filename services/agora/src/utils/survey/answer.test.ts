@@ -43,16 +43,53 @@ function createChoiceQuestion(
 }
 
 describe("choice submissions", () => {
-  it.each([1, 2])("submits a choice with a %i-selection limit", (maxSelections) => {
-    const question = createChoiceQuestion(maxSelections);
-    const answer = normalizeSurveyAnswer({
-      question,
-      selectedSingleOptionSlugId: "option-a",
-      selectedMultiOptionSlugIds: ["option-a"],
+  it("validates text only on enabled, selected options and keeps the selection when text is cleared", () => {
+    const question = createChoiceQuestion(2);
+    question.options[0].allowsText = true;
+    const draft = (value: string) =>
+      normalizeSurveyAnswer({
+        question,
+        selectedSingleOptionSlugId: null,
+        selectedMultiOptionSlugIds: ["option-a", "option-b"],
+        optionTextValues: {
+          "option-a": value,
+          "option-b": "disabled",
+          removed: "hidden",
+        },
+      });
+    expect(draft(" Train ")?.optionTextValues).toEqual({ "option-a": "Train" });
+    expect(draft(" ")).toEqual({
+      questionType: "choice",
+      optionSlugIds: ["option-a", "option-b"],
+      optionTextValues: {},
     });
-    expect(answer).toEqual({ questionType: "choice", optionSlugIds: ["option-a"] });
-    expect(isSurveyAnswerSubmittable({question, answer})).toBe(true);
+    expect(
+      isSurveyAnswerSubmittable({ question, answer: draft("x".repeat(500)) })
+    ).toBe(true);
+    for (const value of ["x".repeat(501), "Bad\u0000input"]) {
+      expect(
+        isSurveyAnswerSubmittable({ question, answer: draft(value) })
+      ).toBe(false);
+    }
   });
+
+  it.each([1, 2])(
+    "submits a choice with a %i-selection limit",
+    (maxSelections) => {
+      const question = createChoiceQuestion(maxSelections);
+      const answer = normalizeSurveyAnswer({
+        question,
+        selectedSingleOptionSlugId: "option-a",
+        selectedMultiOptionSlugIds: ["option-a"],
+        optionTextValues: {},
+      });
+      expect(answer).toEqual({
+        questionType: "choice",
+        optionSlugIds: ["option-a"],
+      });
+      expect(isSurveyAnswerSubmittable({ question, answer })).toBe(true);
+    }
+  );
 });
 
 describe("areSurveyAnswersEqual", () => {

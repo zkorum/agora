@@ -25,6 +25,7 @@
   import { clearUnavailableProjectSettings } from "#lib/api/project-management-settings.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
+  import { stageImages } from "#lib/api/stage-images.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -65,6 +66,7 @@
     saveProjectAttributionsRequest,
   } from "../../../../../shared/src/types/project-attributions.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import ProjectAttributionSummary from "./project-attribution-summary.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
@@ -174,7 +176,8 @@
     clearUnavailableProjectSettings({ cache, userId, projectSlugId });
   }
   function close() {
-    void cache.cancelQueries({ queryKey: scope });
+    // The overview still observes the credits read after the editor closes.
+    void cache.cancelQueries({ queryKey: searchKey });
     reset();
   }
   onDestroy(() => {
@@ -193,7 +196,10 @@
       queryKey: readKey,
       client: session.client,
       projectSlugId,
-      verifyScope,
+      verifyScope(signal) {
+        throwIfAborted(signal);
+        if (session.userId !== userId) throw new SessionChangedError();
+      },
       enabled: open && session.userId === userId,
       onError: (error) => readError(error, true),
     }),
@@ -457,37 +463,35 @@
       return false;
     const body = validate();
     if (!body) return undefined;
+    const replacements = editing.attributions.flatMap((credit, index) => {
+      const submitted = body.attributions.at(index);
+      return credit.source === "external" &&
+        credit.imageEdit?.kind === "replace" &&
+        submitted?.source === "external"
+        ? [{ file: credit.imageEdit.file, submitted }]
+        : [];
+    });
     issue = undefined;
     const controller = new AbortController();
     saveController = controller;
     const { signal } = controller;
     let writeStarted = false;
     try {
-      for (const [index, credit] of editing.attributions.entries()) {
-        const submitted = body.attributions.at(index);
-        if (
-          credit.source !== "external" ||
-          credit.imageEdit?.kind !== "replace" ||
-          submitted?.source !== "external"
-        )
-          continue;
-        const { file } = credit.imageEdit;
-        let assetSlugId = stagedAssets.get(file);
-        if (!assetSlugId) {
-          assetSlugId = generateRandomSlugId(16);
-          await stageProjectAttributionImage({
-            client,
-            projectSlugId,
-            assetSlugId,
-            file,
-            signal,
-          });
+      await stageImages({
+        files: replacements.map(({ file }) => file),
+        stagedAssets,
+        upload: (file) =>
+          stageProjectAttributionImage({ client, projectSlugId, file, signal }),
+        verifyScope: () => {
           verifyScope(signal);
-          stagedAssets.set(file, assetSlugId);
-        }
+        },
+      });
+      verifyScope(signal);
+      for (const { file, submitted } of replacements) {
+        const assetSlugId = stagedAssets.get(file);
+        if (!assetSlugId) throw new Error("Missing staged image ID");
         submitted.imageChange = { kind: "replace", assetSlugId };
       }
-      verifyScope(signal);
       writeStarted = true;
       const data = await saveProjectAttributions({
         client,
@@ -532,12 +536,7 @@
         return await reconcile(attempt);
       } else {
         if (hasHttpStatus(error, 410)) {
-          for (const credit of editing.attributions)
-            if (
-              credit.source === "external" &&
-              credit.imageEdit?.kind === "replace"
-            )
-              stagedAssets.delete(credit.imageEdit.file);
+          for (const { file } of replacements) stagedAssets.delete(file);
         }
         issue = { kind: "failed" };
       }
@@ -574,23 +573,23 @@
 </script>
 
 <section
-  class="grid gap-3 border-t border-sky-lighter pt-6"
+  class="grid min-w-0 grid-cols-1 gap-3 border-t border-sky-lighter pt-6"
   aria-labelledby={`${id}-heading`}
 >
   <h2 id={`${id}-heading`} class="text-lg font-semibold"
     >{m.project_create_credits()}</h2
   >
   <p class="text-ink-light">{m.project_create_credits_description()}</p>
-  <Button
-    id={`${id}-open`}
-    data-project-credits
-    variant="neutral"
-    size="control"
-    class="justify-self-start"
-    disabled={disabled || !session.client || session.userId !== userId}
-    onclick={() => (open = true)}
-    >{m.project_workspace_edit_public_credits()}</Button
-  >
+  <ProjectAttributionSummary
+    {projectSlugId}
+    {userId}
+    attributions={read.data?.attributions}
+    action={{
+      id: `${id}-open`,
+      disabled: disabled || !session.client || session.userId !== userId,
+      open: () => (open = true),
+    }}
+  />
 </section>
 
 <EditorDialog

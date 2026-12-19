@@ -1,13 +1,20 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
-import { isProjectSurveyAnswerComplete } from "$logic/agora/project-survey.js";
+import {
+  type ParticipantSurveyAnswer,
+  savedSurveyAnswer,
+  surveyAnswerDraft,
+  surveyAnswerIssue,
+  surveyOptionText,
+} from "$logic/agora/participant-survey-answer.js";
 
 import {
   type ProjectSurvey,
   type ProjectSurveyQuestion,
   sameSurvey,
 } from "../../../../../shared/src/projectSurvey.js";
+import { surveyAnswerEditor } from "./survey-answer-editor.js";
 
 export type ParticipantSurveyScope = "project" | "activity";
 
@@ -18,9 +25,9 @@ function createResponse({
   scope: ParticipantSurveyScope;
   survey: ProjectSurvey;
 }) {
-  // An absent answer is outstanding. An empty array is an explicit skip.
-  const answers = new SvelteMap<string, string[]>();
-  const drafts = new SvelteMap<string, string[]>();
+  // An absent answer is outstanding. An empty selection is an explicit skip.
+  const answers = new SvelteMap<string, ParticipantSurveyAnswer>();
+  const drafts = new SvelteMap<string, ParticipantSurveyAnswer>();
   return { scope, survey, answers, drafts };
 }
 
@@ -38,11 +45,19 @@ type SurveyVisit =
       steps: Step[];
       position: number;
     }
-  | { kind: "question"; step: Step; draft: { selected: string[] } }
+  | { kind: "question"; step: Step; draft: { answer: ParticipantSurveyAnswer } }
   | { kind: "withdraw"; stage: Stage };
 
-function selectedOptions({ stage, question }: Step) {
-  return stage.drafts.get(question.id) ?? stage.answers.get(question.id) ?? [];
+function emptyAnswer(): ParticipantSurveyAnswer {
+  return { selected: [], optionTextValues: {} };
+}
+
+function currentAnswer({ stage, question }: Step): ParticipantSurveyAnswer {
+  return (
+    stage.drafts.get(question.id) ??
+    stage.answers.get(question.id) ??
+    emptyAnswer()
+  );
 }
 
 function matchingOptions({
@@ -50,7 +65,7 @@ function matchingOptions({
   selected,
 }: {
   options: ProjectSurveyQuestion["options"];
-  selected: string[];
+  selected: readonly string[];
 }) {
   if (!selected.length) return [];
   const ids = new Set(selected);
@@ -62,7 +77,7 @@ function retainsDraft({
   draft,
 }: {
   question: ProjectSurveyQuestion;
-  draft: string[];
+  draft: readonly string[];
 }) {
   // A partial draft can be below the minimum, but every selected option
   // must still exist and be removable in the current question.
@@ -118,21 +133,22 @@ export function createParticipantSurveys() {
         if (versions[question.id] !== (question.semanticVersion ?? 1)) continue;
         const answer = previous.answers.get(question.id);
         if (answer !== undefined) {
-          if (
-            isProjectSurveyAnswerComplete({
-              question,
-              selectedOptionIds: answer,
-            })
-          )
-            entry.answers.set(question.id, answer);
+          if (!surveyAnswerIssue({ question, answer }))
+            entry.answers.set(
+              question.id,
+              surveyAnswerDraft({ question, ...answer }),
+            );
           // A visit may have gone Back and experimented with another choice.
           // Do not turn that abandoned edit into the new outstanding answer.
           continue;
         }
         // A cosmetic edit or reorder does not invalidate a partial selection.
         const draft = previous.drafts.get(question.id);
-        if (draft && retainsDraft({ question, draft }))
-          entry.drafts.set(question.id, draft);
+        if (draft && retainsDraft({ question, draft: draft.selected }))
+          entry.drafts.set(
+            question.id,
+            surveyAnswerDraft({ question, ...draft }),
+          );
       }
     }
     entries.set(key, entry);
@@ -150,15 +166,23 @@ export function createParticipantSurveys() {
   }) {
     const projectKey = `project:${project.projectSlug}`;
     const activityKey = `activity:${project.projectSlug}/${conversation.id}`;
-    const projectSurvey = project.survey;
-    const activitySurvey = conversation.settings?.activitySurvey;
+    // Staged edits can mutate a question in place. Keep the old definition
+    // intact so disabling write-ins also retires their saved and draft text.
+    const definitions = {
+      project: $state.snapshot(project.survey),
+      activity: $state.snapshot(conversation.settings?.activitySurvey),
+    };
     const [projectStage, activityStage] = untrack(() => [
       stageFor({
         scope: "project",
         key: projectKey,
-        survey: projectSurvey,
+        survey: definitions.project,
       }),
-      stageFor({ scope: "activity", key: activityKey, survey: activitySurvey }),
+      stageFor({
+        scope: "activity",
+        key: activityKey,
+        survey: definitions.activity,
+      }),
     ]);
     const stages = [projectStage, activityStage].filter(
       (stage) => stage !== undefined,
@@ -224,10 +248,10 @@ export function createParticipantSurveys() {
       return {
         active,
         ...step,
-        get selected() {
+        get answer() {
           return active.kind === "question"
-            ? active.draft.selected
-            : selectedOptions(step);
+            ? active.draft.answer
+            : currentAnswer(step);
         },
       };
     }
@@ -265,7 +289,7 @@ export function createParticipantSurveys() {
           (q) => q.id === questionId && (q.semanticVersion ?? 1) === version,
         );
         const answer = stage?.answers.get(questionId);
-        return question && answer ? [...answer] : undefined;
+        return question && answer ? [...answer.selected] : undefined;
       },
       get required() {
         return stages.some(unfinished);
@@ -274,18 +298,29 @@ export function createParticipantSurveys() {
         return stages.some((stage) => stage.answers.size > 0);
       },
       get sections() {
+        if (!currentSurveys()) return [];
         return stages.map(({ scope, survey, answers }) => ({
           scope,
           questions: survey.questions.map(
             ({ id, prompt, required, options }) => {
-              const selected = answers.get(id);
+              const answer = answers.get(id);
               return {
                 id,
                 prompt,
                 required,
                 // Never expose unfinished drafts in the saved response summary.
                 selectedOptions:
-                  selected && matchingOptions({ options, selected }),
+                  answer &&
+                  matchingOptions({ options, selected: answer.selected }).map(
+                    ({ id, label }) => ({
+                      id,
+                      label,
+                      text: surveyOptionText({
+                        id,
+                        values: answer.optionTextValues,
+                      }),
+                    }),
+                  ),
               };
             },
           ),
@@ -348,9 +383,7 @@ export function createParticipantSurveys() {
         // A management edit is isolated until Save, including when a draft
         // already exists for an outstanding onboarding question.
         const draft = $state({
-          selected: [
-            ...(stage.answers.get(question.id) ?? selectedOptions(step)),
-          ],
+          answer: stage.answers.get(question.id) ?? currentAnswer(step),
         });
         return startVisit({
           content: { kind: "question", step, draft },
@@ -382,6 +415,15 @@ export function createParticipantSurveys() {
         const step = activeStep();
         if (!step) return undefined;
         const { active, stage, question } = step;
+        const editor = surveyAnswerEditor({
+          question,
+          read: () => (activeVisit() === active ? step.answer : emptyAnswer()),
+          write(answer) {
+            if (activeVisit() !== active) return;
+            if (active.kind === "question") active.draft.answer = answer;
+            else stage.drafts.set(question.id, answer);
+          },
+        });
         return {
           scope: stage.scope,
           // A resumed itinerary may start at activity page zero after project completion.
@@ -397,37 +439,28 @@ export function createParticipantSurveys() {
               ? stage.survey.questions.indexOf(question)
               : 0,
           get selected() {
-            return [...step.selected];
+            return [...editor.selected];
           },
-          select(selection: string[]) {
-            if (activeVisit() !== active) return;
-            if (active.kind === "question")
-              active.draft.selected = [...selection];
-            else stage.drafts.set(question.id, [...selection]);
+          get optionTextValues() {
+            return { ...editor.optionTextValues };
           },
+          select: editor.select,
+          setOptionText: editor.setOptionText,
         };
       },
       next(): "complete" | "question" | "close" {
         const step = activeStep();
         if (!step) return "close";
-        const { active, stage, question, selected } = step;
-        if (
-          !isProjectSurveyAnswerComplete({
-            question,
-            selectedOptionIds: selected,
-          })
-        )
-          return "question";
-        stage.answers.set(question.id, [...selected]);
+        const { active, stage, question, answer } = step;
+        if (surveyAnswerIssue({ question, answer })) return "question";
+        stage.answers.set(question.id, savedSurveyAnswer(answer));
         stage.drafts.delete(question.id);
-        onAnswerSaved?.(stage.scope);
-        if (
+        const complete =
           active.kind === "question" ||
-          active.position + 1 === active.steps.length
-        )
-          return "complete";
-        visit = { ...active, position: active.position + 1 };
-        return "question";
+          active.position + 1 === active.steps.length;
+        if (!complete) visit = { ...active, position: active.position + 1 };
+        onAnswerSaved?.(stage.scope);
+        return complete ? "complete" : "question";
       },
       back(): "question" | "close" {
         const active = activeVisit();

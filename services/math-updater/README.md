@@ -98,8 +98,8 @@ Environment variables use the `MATH_UPDATER_` prefix.
 | `MATH_UPDATER_DB_STATEMENT_TIMEOUT_SECONDS`      | `30`                      | Cancel slow statements, including lock waits, on primary and read connections |
 | `MATH_UPDATER_DB_IDLE_TRANSACTION_TIMEOUT_SECONDS` | `60`                    | Terminate connections left idle inside a transaction |
 | `MATH_UPDATER_VALKEY_URL`                        | `valkey://localhost:6379` | Valkey connection URL                |
-| `MATH_UPDATER_DB_CLAIM_BATCH_SIZE`               | `8`                       | Max conversations popped and claimed per cycle |
-| `MATH_UPDATER_DB_WRITE_BATCH_SIZE`               | `10`                      | Max results persisted per DB batch   |
+| `MATH_UPDATER_DB_CLAIM_BATCH_SIZE`               | `8`                       | Max conversations claimed per cycle. Lower it to reduce peak memory for large analyses. |
+| `MATH_UPDATER_DB_WRITE_BATCH_SIZE`               | `10`                      | Accepted for compatibility with existing `.env` files. Has no effect. |
 | `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY`           | `4`                       | Max concurrent analysis computations |
 | `MATH_UPDATER_LEASE_TTL_SECONDS`                 | `45`                      | DB work lease TTL                    |
 | `MATH_UPDATER_HEARTBEAT_INTERVAL_SECONDS`        | `15`                      | Lease heartbeat cadence              |

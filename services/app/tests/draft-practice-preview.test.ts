@@ -91,7 +91,11 @@ const gathering = {
   settings: draftSettings.settings,
   ...practiceContext,
   kind: "draft",
-  project: { ...project, participationMode: "guest" },
+  project: {
+    ...project,
+    participationMode: "guest",
+    bannerImageUrl: "https://images.example.org/garden.png",
+  },
   responseVisibility: "everyone",
   draft: {
     ...draft,
@@ -170,6 +174,38 @@ async function openDraft({
   await page.goto(draftUrl);
 }
 
+test("a Gathering draft denial followed by a failed refresh offers Retry", async ({
+  page,
+}) => {
+  const resolve = "**/api/v1/conversation/draft/gathering/resolve";
+  await page.route("**/api/v1/conversation/draft/**/resolve", (route) =>
+    route.fulfill({ json: { kind: "unavailable" } }),
+  );
+  await page.route(resolve, (route) => route.fulfill({ json: gathering }));
+  await openDraft({ page, conversationType: "gathering" });
+  const main = page.getByRole("main");
+  const title = main.getByRole("heading", { name: conversationTitle });
+  await expect(title).toBeVisible();
+  const refresh = () =>
+    page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+    );
+  await page.route(resolve, (route) => route.fulfill({ status: 403 }), {
+    times: 1,
+  });
+  await refresh();
+  await expect(
+    main.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
+  await page.route(resolve, (route) => route.fulfill(retryLater), { times: 1 });
+  await refresh();
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(title).toBeVisible();
+});
+
 test("an outage preserves unsaved work until the project list confirms loss of access", async ({
   page,
 }) => {
@@ -229,7 +265,7 @@ test("an outage preserves unsaved work until the project list confirms loss of a
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: messages.project_create_not_found }),
+      .filter({ hasText: messages.management_unavailable_title }),
   ).toBeVisible();
   await expect(staged).toHaveCount(0);
   await expect(
@@ -303,6 +339,55 @@ async function openMappingEditor({
   });
   return { save, done };
 }
+
+test("AI usage opens inside the Mapping statement editor and Back preserves the draft", async ({
+  page,
+}) => {
+  await page.route(
+    "https://challenges.cloudflare.com/turnstile/v0/api.js?*",
+    (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `window.turnstile = {
+        render(node, options) {
+          queueMicrotask(() => options.callback("suggestion-token"));
+          return "widget";
+        },
+        reset() {}, remove() {}
+      };`,
+      }),
+  );
+  await page.route("**/draft/mapping/seed-suggestions/generate", (route) =>
+    route.fulfill({ status: 422 }),
+  );
+  await page.route("**/conversation/ai/usage", (route) =>
+    route.fulfill({ json: { usedPercent: 100 } }),
+  );
+  await openMappingEditor({
+    page,
+    current: () => ({ ...mapping, canRequestSeedSuggestions: true }),
+  });
+  await page
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("textbox");
+  await field.fill("Trees by the school");
+  await dialog
+    .getByRole("button", { name: messages.authoring_request_seed_suggestions })
+    .click();
+  const usage = dialog.getByRole("link", { name: messages.settings_ai_usage });
+  await usage.click();
+  await expect(dialog).toHaveAccessibleName(messages.settings_ai_usage);
+  await expect(dialog.getByText(messages.ai_allowance_help)).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await dialog
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  await expect(page).toHaveURL(draftUrl);
+  await expect(field).toHaveText("Trees by the school");
+  await expect(usage).toBeFocused();
+});
 
 test("draft Settings keeps local input and keyboard Retry through a failed refresh", async ({
   page,
@@ -893,6 +978,77 @@ function comparison(comparisonMethod?: "pairwise" | "bws") {
   } satisfies PostApiV1ConversationDraftComparisonsResolveResponse;
 }
 
+test("a Mapping import keeps saved and unsaved choices through a failed draft refresh", async ({
+  page,
+}) => {
+  const saved = { opinionSlugId: "saved", sourceVersion: crypto.randomUUID() };
+  const other = { opinionSlugId: "other", sourceVersion: crypto.randomUUID() };
+  await page.route("**/conversation/draft/**/resolve", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/qv/resolve")
+        ? qv
+        : { kind: "unavailable" },
+    }),
+  );
+  const reviewPath = "**/conversation/draft/linked/review";
+  await page.route(reviewPath, (route) =>
+    route.fulfill({
+      json: {
+        draftSlugId,
+        revision: draft.revision,
+        review: {
+          kind: "selected",
+          sourceTitle: "Garden ideas",
+          needsRefresh: false,
+          selection: {
+            sourceType: "polis",
+            sourceConversationSlugId: "garden01",
+            closeSourceOnPublish: false,
+            selectedOpinions: [saved],
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/conversation/draft/linked/mapping-catalogue", (route) =>
+    route.fulfill({
+      json: {
+        kind: "unranked",
+        opinions: [
+          { ...other, content: "New benches" },
+          { ...saved, content: "More shade" },
+        ],
+      },
+    }),
+  );
+  await openDraft({ page, conversationType: "prioritizing" });
+  await page
+    .getByRole("button", { name: messages.linked_picker_change })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: messages.linked_picker_choose,
+  });
+  await expect(
+    picker.getByRole("checkbox", { name: "More shade" }),
+  ).toBeChecked();
+  await picker.getByRole("checkbox", { name: "New benches" }).click();
+  await expect(picker.getByText("2 selected")).toBeVisible();
+  await page.route(reviewPath, (route) => route.fulfill(retryLater), {
+    times: 1,
+  });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  const apply = picker.getByRole("button", {
+    name: messages.linked_picker_apply,
+  });
+  await expect(apply).toBeDisabled();
+  await picker.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(apply).toBeEnabled();
+  await expect(picker.getByText("2 selected")).toBeVisible();
+});
+
 test("Prioritizing switches only on Save and recovers a lost reply on the same draft", async ({
   page,
 }) => {
@@ -1161,7 +1317,7 @@ for (const scenario of [
                 {
                   ...question,
                   prompt: "Which neighborhood?",
-                  options: ["Riverside", "Uptown"],
+                  options: [{ label: "Riverside" }, { label: "Uptown" }],
                 },
               ],
             },
@@ -1169,7 +1325,7 @@ for (const scenario of [
               {
                 ...question,
                 prompt: "How do you travel?",
-                options: ["Walking", "Cycling"],
+                options: [{ label: "Walking" }, { label: "Cycling" }],
               },
             ],
             kind: "draft",
@@ -1262,7 +1418,7 @@ for (const scenario of [
       await expect(previewButton).toBeDisabled();
       releaseLinkedReview.resolve(undefined);
     }
-    if (scenario.endpoint === "gathering") {
+    async function stageGatheringVisibility(label: string) {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
       });
@@ -1274,7 +1430,7 @@ for (const scenario of [
         .click();
       await page
         .getByRole("option", {
-          name: messages.conversation_settings_facilitators,
+          name: label,
           exact: true,
         })
         .click();
@@ -1282,6 +1438,14 @@ for (const scenario of [
         .getByRole("button", { name: messages.authoring_done, exact: true })
         .click();
       await expect(gear).toBeFocused();
+    }
+    if (scenario.endpoint === "gathering") {
+      await page.route(gathering.project.bannerImageUrl, (route) =>
+        route.fulfill({ path: "static/images/agora-logo.png" }),
+      );
+      await stageGatheringVisibility(
+        messages.conversation_settings_facilitators,
+      );
     } else if (scenario.endpoint === "qv") {
       const gear = page.getByRole("link", {
         name: messages.conversation_settings_title,
@@ -1352,8 +1516,6 @@ for (const scenario of [
           await next.click();
         }
         await expect(onboarding).toBeHidden();
-        await expect(vote).not.toBeChecked();
-        await vote.press("Space");
         await expect(vote).toBeChecked();
         await practice
           .getByRole("tab", {
@@ -1396,6 +1558,14 @@ for (const scenario of [
         break;
       }
       case "Gathering":
+        await expect(
+          practice.locator(`img[src="${gathering.project.bannerImageUrl}"]`),
+        ).toBeVisible();
+        await expect(
+          practice.getByText(messages.participant_gather_private, {
+            exact: true,
+          }),
+        ).toBeVisible();
         await practice
           .getByRole("textbox", { name: "Where is shade needed?" })
           .fill("A practice response for the library.");
@@ -1501,10 +1671,25 @@ for (const scenario of [
         messages.pre_moderation_on_hint,
       );
     } else if (scenario.method === "Gathering") {
+      await stageGatheringVisibility(
+        messages.gathering_visibility_while_closed,
+      );
       await previewButton.click();
       await expect(
         practice.getByRole("textbox", { name: "Where is shade needed?" }),
       ).toHaveValue("");
+      const waiting = practice.getByText(
+        messages.gathering_response_visibility_waiting,
+        { exact: true },
+      );
+      await expect(waiting).toBeVisible();
+      await practice
+        .getByRole("tab", {
+          name: messages.draft_preview_analysis,
+          exact: true,
+        })
+        .click();
+      await expect(waiting).toBeVisible();
     }
     expect(unexpectedOperations).toEqual([]);
   });

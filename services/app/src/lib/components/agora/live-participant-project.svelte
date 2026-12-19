@@ -4,6 +4,7 @@
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
+  import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
   import {
     type InitialParticipantProject,
     participantProjectPageOptions,
@@ -25,6 +26,7 @@
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
+  import RoleViewLink from "$ui/agora/role-view-link.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
@@ -32,10 +34,13 @@
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import AccountVisit from "./account-visit.svelte";
+  import { managementProjectSlugHref } from "./management-navigation.js";
   import ParticipantProjectConversation from "./participant-project-conversation.svelte";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
+  import ParticipantProjectDocuments from "./participant-project-documents.svelte";
   import ParticipantShareControl from "./participant-share-control.svelte";
   import ParticipantTranslation from "./participant-translation.svelte";
+  import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectReadState from "./project-read-state.svelte";
   import SubscriptionBell from "./subscription-bell.svelte";
@@ -58,21 +63,38 @@
   const observeTitle = getWorkspaceTitleObserver();
   const cache = useQueryClient();
   const session = getProjectManagementSession();
+  const projectManagement = getProjectManagementList();
   const context = getWorkspaceProjects();
   const userId = $derived(context.participantSession.owner.userId);
   let input = $state("");
   let search = $state("");
+  function resetSearch() {
+    input = "";
+    search = "";
+  }
+  function trackSearchReader() {
+    if (userId) return resetSearch;
+  }
+  $effect.pre(trackSearchReader);
+
+  // Kit persists snapshots. Keep search terms in the reader's in-memory cache.
+  const searchKey = (id: string) => ["participant-project-search", userId, id];
   snapshot({
     id: "participant-project-search",
-    capture: () => ({ input, search }),
-    restore: (saved) => {
-      input = saved.input;
-      search = saved.search;
+    capture: () => {
+      if (!input && !search) return;
+      const id = crypto.randomUUID();
+      cache.setQueryData(searchKey(id), { input, search });
+      return id;
     },
-    reset: () => {
-      input = "";
-      search = "";
+    restore: (id) => {
+      const saved = id
+        ? cache.getQueryData<{ input: string; search: string }>(searchKey(id))
+        : undefined;
+      input = saved?.input ?? "";
+      search = saved?.search ?? "";
     },
+    reset: resetSearch,
   });
 
   const publicOverview = $derived(
@@ -125,6 +147,22 @@
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
   );
+  const documentCount = $derived(
+    projectDocumentsConfigured ? project?.documentCount : undefined,
+  );
+  const managedProject = $derived.by(() => {
+    const sourceVersion = project?.sourceVersion;
+    if (
+      session.identityStatus !== "ready" ||
+      !session.userId ||
+      overview.isPlaceholderData ||
+      sourceVersion === undefined
+    )
+      return undefined;
+    return projectManagement.projects?.find(
+      (row) => row.sourceVersion === sourceVersion,
+    );
+  });
   const searchResults = createInfiniteQuery(() => ({
     ...participantProjectPageOptions({
       client: userId ? session.client : client,
@@ -249,47 +287,63 @@
           <ParticipantPageHeading
             title={text.title}
             coverImageSrc={project?.bannerImageUrl}
+            bannerGradient={project?.bannerGradient}
             titleRegionAttachment={observeTitle({ title: text.title })}
           >
             {#snippet titleAction()}
-              <RefreshButton
-                disabled={selected.isFetchingNextPage}
-                onrefresh={() =>
-                  Promise.all([
-                    overview.refetch({ cancelRefetch: false }),
-                    searchResults.isEnabled &&
-                      searchResults.refetch({ cancelRefetch: false }),
-                  ])}
-              />
-              {#key projectAddress}
-                {#if publicSlug && !overview.isPlaceholderData}
-                  <ParticipantShareControl
-                    compact
-                    projectAddress={publicSlug}
-                  />
-                {/if}
-                <div class="flex items-center gap-1">
-                  <SubscriptionBell
-                    target={{ kind: "project", projectAddress }}
-                    title={text.title}
-                  />
-                  {#if project && !overview.isPlaceholderData}
-                    <AbuseMenu
-                      target={{
-                        kind: "project",
-                        projectAddress,
-                        sourceVersion: project.sourceVersion,
-                        field: "other",
-                      }}
-                      displayedText={[
-                        text.title,
-                        text.subtitle,
-                        text.bodyHtml,
-                      ].join("\n")}
+              {#if managedProject}
+                <RoleViewLink
+                  href={managementProjectSlugHref(managedProject.projectSlugId)}
+                  view={managedProject.access === "managing"
+                    ? "manager"
+                    : "moderator"}
+                />
+              {/if}
+              <div
+                class="
+                  ms-auto flex max-w-full flex-wrap items-center justify-end
+                  gap-1
+                "
+              >
+                <RefreshButton
+                  disabled={selected.isFetchingNextPage}
+                  onrefresh={() =>
+                    Promise.all([
+                      overview.refetch({ cancelRefetch: false }),
+                      searchResults.isEnabled &&
+                        searchResults.refetch({ cancelRefetch: false }),
+                    ])}
+                />
+                {#key projectAddress}
+                  {#if publicSlug && !overview.isPlaceholderData}
+                    <ParticipantShareControl
+                      compact
+                      projectAddress={publicSlug}
                     />
                   {/if}
-                </div>
-              {/key}
+                  <div class="flex items-center gap-1">
+                    <SubscriptionBell
+                      target={{ kind: "project", projectAddress }}
+                      title={text.title}
+                    />
+                    {#if project && !overview.isPlaceholderData}
+                      <AbuseMenu
+                        target={{
+                          kind: "project",
+                          projectAddress,
+                          sourceVersion: project.sourceVersion,
+                          field: "other",
+                        }}
+                        displayedText={[
+                          text.title,
+                          text.subtitle,
+                          text.bodyHtml,
+                        ].join("\n")}
+                      />
+                    {/if}
+                  </div>
+                {/key}
+              </div>
             {/snippet}
           </ParticipantPageHeading>
           {#if text.subtitle}
@@ -300,11 +354,32 @@
             <RichTextDisplay html={text.bodyHtml} />
           {/if}
           {@render control()}
-          <ParticipantProjectCredits
-            attributions={project?.attributions ?? []}
-            contact={project?.contact}
-            source="public-header"
-          />
+          {#if project && (project.attributions.length || (documentCount ?? 0) > 0)}
+            <div
+              class="
+                flex min-w-0 flex-col items-start gap-2
+                sm:flex-row sm:flex-wrap sm:items-center
+              "
+            >
+              <ParticipantProjectCredits
+                attributions={project.attributions}
+                contact={project.contact}
+                source="public-header"
+              />
+              {#if documentCount !== undefined && documentCount > 0}
+                {#key project.sourceVersion}
+                  <ParticipantProjectDocuments
+                    {documentCount}
+                    {projectAddress}
+                    expectedIdentity={project.sourceVersion}
+                    {locale}
+                    userId={session.userId}
+                    publicClient={client}
+                  />
+                {/key}
+              {/if}
+            </div>
+          {/if}
         {/snippet}
       </ParticipantTranslation>
     </header>

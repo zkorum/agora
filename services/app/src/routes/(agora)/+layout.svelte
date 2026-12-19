@@ -7,7 +7,10 @@
   import WorkspaceLayout from "$components/agora/workspace-layout.svelte";
   import WorkspaceSession from "$components/agora/workspace-session.svelte";
   import { isAccountSettingsUrl } from "$logic/agora/account-settings-url.js";
-  import { isEmbedRoute } from "$logic/agora/participant-paths.js";
+  import {
+    isEmbedRoute,
+    isParticipantRoute,
+  } from "$logic/agora/participant-paths.js";
 
   import type { LayoutProps } from "./$types.js";
 
@@ -20,19 +23,14 @@
       ? "registered"
       : page.data.requiredIdentity,
   );
-  const keepParticipantActivityMounted = $derived(
-    embedded ||
-      page.route.id === "/(agora)/conversation/[conversationSlugId]" ||
-      page.route.id ===
-        "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]",
-  );
+  const keepParticipantMounted = $derived(isParticipantRoute(page.route.id));
 </script>
 
 <QueryClientProvider {client}>
   {#key preview ? "preview" : embedded ? "embed" : "workspace"}
     <WorkspaceSession
       {requiredIdentity}
-      {keepParticipantActivityMounted}
+      {keepParticipantMounted}
       {embedded}
       {preview}
     >

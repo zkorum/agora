@@ -16,6 +16,31 @@ replica, Valkey and pgAdmin. The API and workers share PostgreSQL. Valkey
 carries import requests and events, and signals pending analysis and scoring
 work. Other workers claim durable work from PostgreSQL.
 
+## Architecture checks
+
+With `uv`, Python 3.13+ and dependencies installed in [app](app/README.md#development)
+and [api](api/README.md#installation), run `make check-architecture` from
+the root. No running services are needed. To run a subset:
+
+- `pnpm check:architecture` in [app](app/README.md#testing) or
+  [api](api/README.md#test) checks that service's policies.
+- `make check-database-loops` from the root checks for direct Drizzle and
+  SQLAlchemy reads inside collection loops across the API, workers, shared
+  code and tools under `services/*/src`. It skips the two frontends and generated
+  copies. The scanners recognize common batching and locking patterns but
+  cannot follow arbitrary helpers or tell when an ORM lookup hits a cache.
+
+Errors fail the check. Warnings need judgment: check caller limits, query
+counts and transaction boundaries before changing code. A match can be a
+false positive.
+
+When changing the database scanners, run their regression tests from the root:
+
+```bash
+node --test services/api/scripts/check-database-loops.test.mjs
+uv run --no-project --python '>=3.13' python scripts/test_check_database_loops.py
+```
+
 ## Background workers
 
 The table lists runnable code, not a deployment manifest. Check the
@@ -119,7 +144,7 @@ in Docker for Vue and load testing. `make generate` runs both.
 
 ## Tools and research
 
-- [load-testing](load-testing/README.md): k6 scenarios, monitoring and [performance diagnostics](load-testing/PERFORMANCE.md).
+- [load-testing](load-testing/README.md): disposable workshops, k6 scenarios and profiling.
 - [x-analyzer](x-analyzer/README.md): X reply and quote analysis for import data (`make dev-x-analyzer`).
 - [llm](llm/README.md): prompt experiments and sample inputs.
 - [experiments](../experiments/README.md): research outside runtime services.

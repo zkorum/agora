@@ -17,7 +17,6 @@ import {
     conversationContentTable,
     conversationLinkTable,
     conversationTable,
-    polisConversationConfigTable,
     prioritizationRankingChoiceTable,
     prioritizationRankingConfigTable,
     prioritizationRankingOptionTable,
@@ -28,16 +27,16 @@ import {
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
-import { getOpinionGroupAnalysisSelection } from "./opinionGroupAnalysis.js";
+import { getPolisRankingInputs } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { recordPublishedActivitySave } from "./publishedMappingSetup.js";
 import {
     closeConversationInTransaction,
-    finishConversationClose,
+    flushVotesAfterPolisClose,
 } from "./post.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
-import { getActiveSurveyConfigRecord } from "./survey.js";
+import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 
 type Source = z.infer<typeof Dto.qvPluralSource>;
@@ -69,7 +68,7 @@ const sourceKey = (source: Source) => {
     }
 };
 
-async function lockMappingSources({
+async function lockPolisSources({
     db,
     conversationId,
     projectId,
@@ -133,7 +132,7 @@ async function loadSources({
 }) {
     const { project } = await loadSurveyDefinitions({ db, conversationId });
     const activity = await getActiveSurveyConfigRecord({ db, conversationId });
-    const mappings = await db
+    const polisConversations = await db
         .select({
             id: conversationTable.id,
             slugId: conversationTable.slugId,
@@ -172,16 +171,16 @@ async function loadSources({
             asc(conversationTable.id),
         );
 
-    const linked = mappings.find(({ linkedId }) => linkedId !== null);
+    const linked = polisConversations.find(({ linkedId }) => linkedId !== null);
     const linkedActivity =
         linked &&
         (await getActiveSurveyConfigRecord({ db, conversationId: linked.id }));
     // All candidates have the same owning project and edit capability as the
     // authorized QV. Confirm each selected slug again before actually closing.
-    const mappingDetails = (mapping: (typeof mappings)[number]) => ({
-        conversationSlugId: mapping.slugId,
-        title: mapping.title,
-        canClose: !mapping.isClosed,
+    const polisDetails = (polis: (typeof polisConversations)[number]) => ({
+        conversationSlugId: polis.slugId,
+        title: polis.title,
+        canClose: !polis.isClosed,
     });
     const catalogue: CatalogueEntry[] = [
         ...(project?.definition
@@ -209,14 +208,14 @@ async function loadSources({
             {
                 kind: "activity_question" as const,
                 survey: activity,
-                mapping: undefined,
+                polis: undefined,
             },
             {
                 kind: "linked_mapping_question" as const,
                 survey: linkedActivity,
-                mapping: linked && mappingDetails(linked),
+                polis: linked && polisDetails(linked),
             },
-        ].flatMap(({ kind, survey, mapping }) =>
+        ].flatMap(({ kind, survey, polis }) =>
             !survey
                 ? []
                 : survey.questions
@@ -231,7 +230,7 @@ async function loadSources({
                               questionSlugId: question.slugId,
                           },
                           label: question.questionText,
-                          mapping,
+                          mapping: polis,
                           question: {
                               semanticVersion: question.currentSemanticVersion,
                               revision: survey.currentRevision,
@@ -245,14 +244,14 @@ async function loadSources({
                           },
                       })),
         ),
-        ...mappings.map((mapping) => ({
+        ...polisConversations.map((polis) => ({
             source: {
                 kind: "mapping" as const,
-                conversationSlugId: mapping.slugId,
+                conversationSlugId: polis.slugId,
             },
-            label: mapping.title,
-            mapping: mappingDetails(mapping),
-            columns: { projectId, mappingConversationId: mapping.id },
+            label: polis.title,
+            mapping: polisDetails(polis),
+            columns: { projectId, mappingConversationId: polis.id },
         })),
     ];
     // A close/reopen rotates the epoch even when the status and title match.
@@ -264,7 +263,7 @@ async function loadSources({
                 projectId,
                 epoch,
                 isClosed,
-                mappings,
+                mappings: polisConversations,
                 projectSurvey: project?.sourceVersion,
                 activity,
                 linkedActivity,
@@ -427,78 +426,79 @@ async function queueCalculation({
     if (inserted === undefined)
         throw httpErrors.conflict("Calculation request already used");
 
-    const mappingIds = [
+    const polisConversationIds = [
         ...new Set(
             configuration.rows.flatMap(({ mappingConversationId }) =>
                 mappingConversationId === null ? [] : [mappingConversationId],
             ),
         ),
     ];
-    if (mappingIds.length === 0) return inserted;
-    const mappings = await db
-        .select({
-            id: conversationTable.id,
-            slugId: conversationTable.slugId,
-            revision:
-                polisConversationConfigTable.facilitatorPreferenceRevision,
-        })
+    if (polisConversationIds.length === 0) return inserted;
+    const locked = await db
+        .select({ id: conversationTable.id })
         .from(conversationTable)
-        .innerJoin(
-            polisConversationConfigTable,
-            eq(
-                polisConversationConfigTable.id,
-                conversationTable.polisConfigId,
-            ),
-        )
         .where(
             and(
-                inArray(conversationTable.id, mappingIds),
+                inArray(conversationTable.id, polisConversationIds),
+                eq(conversationTable.conversationType, "polis"),
                 eq(conversationTable.projectId, projectId),
                 readableAnalysisConversationCondition(db),
             ),
         )
         .orderBy(asc(conversationTable.id))
         .for("share", { of: conversationTable });
-    for (const mapping of mappings) {
-        const selected = await getOpinionGroupAnalysisSelection({
-            db,
-            conversationSlugId: mapping.slugId,
-            analysisView: "facilitator_preference",
-        });
-        const viewSnapshotId =
-            selected.conversationViewSnapshot?.conversationViewSnapshotId;
-        if (viewSnapshotId === undefined) continue;
-        const pin = qvPluralMappingInputTable;
-        const frozen =
-            capture.inputMode === "closing"
-                ? (
-                      await db
-                          .select({ candidateId: pin.candidateId })
-                          .from(pin)
-                          .innerJoin(batch, eq(batch.id, pin.batchId))
-                          .where(
-                              and(
-                                  eq(batch.closeId, closeId),
-                                  eq(batch.snapshotId, capture.snapshotId),
-                                  eq(batch.inputMode, "closing"),
-                                  eq(batch.status, "ready"),
-                                  eq(pin.mappingConversationId, mapping.id),
-                                  eq(pin.viewSnapshotId, viewSnapshotId),
-                                  isNotNull(pin.candidateId),
-                              ),
-                          )
-                          .orderBy(asc(batch.id))
-                          .limit(1)
-                  ).at(0)
-                : undefined;
-        await db.insert(qvPluralMappingInputTable).values({
-            batchId: inserted.id,
-            mappingConversationId: mapping.id,
-            viewSnapshotId,
-            candidateId: frozen?.candidateId ?? selected.candidate?.candidateId,
-            checkedPreferenceRevision: mapping.revision,
-        });
+    const inputs = await getPolisRankingInputs({
+        db,
+        conversationIds: locked.map(({ id }) => id),
+    });
+    if (!inputs.size) return inserted;
+    const pin = qvPluralMappingInputTable;
+    if (capture.inputMode === "closing") {
+        const frozen = await db
+            .selectDistinctOn([pin.mappingConversationId, pin.viewSnapshotId], {
+                polisConversationId: pin.mappingConversationId,
+                viewSnapshotId: pin.viewSnapshotId,
+                candidateId: pin.candidateId,
+            })
+            .from(pin)
+            .innerJoin(batch, eq(batch.id, pin.batchId))
+            .where(
+                and(
+                    eq(batch.closeId, closeId),
+                    eq(batch.snapshotId, capture.snapshotId),
+                    eq(batch.inputMode, "closing"),
+                    eq(batch.status, "ready"),
+                    inArray(
+                        pin.viewSnapshotId,
+                        Array.from(
+                            inputs.values(),
+                            (input) => input.viewSnapshotId,
+                        ),
+                    ),
+                    isNotNull(pin.candidateId),
+                ),
+            )
+            .orderBy(
+                pin.mappingConversationId,
+                pin.viewSnapshotId,
+                asc(batch.id),
+            );
+        for (const row of frozen) {
+            const input = inputs.get(row.polisConversationId);
+            if (
+                input?.viewSnapshotId === row.viewSnapshotId &&
+                row.candidateId !== null
+            )
+                input.candidateId = row.candidateId;
+        }
     }
+    await db.insert(pin).values(
+        Array.from(inputs, ([mappingConversationId, input]) => ({
+            batchId: inserted.id,
+            mappingConversationId,
+            ...input,
+        })),
+    );
     return inserted;
 }
 
@@ -513,7 +513,7 @@ export async function manageQvPlural({
     conversationSlugId: string;
     action:
         | { kind: "read" }
-        | { kind: "save"; request: Save; voteBuffer?: VoteBuffer }
+        | { kind: "save"; request: Save; voteBuffer: VoteBuffer }
         | { kind: "submit"; request: Submit };
 }): Promise<Configuration> {
     const result = await getPrimaryDatabase(db).transaction(async (tx) => {
@@ -570,7 +570,7 @@ export async function manageQvPlural({
         const scope = { db: tx, ...target };
         let current = await loadConfiguration(scope);
         if (action.kind === "save") {
-            await lockMappingSources({
+            await lockPolisSources({
                 ...scope,
                 current,
                 request: action.request,
@@ -578,9 +578,6 @@ export async function manageQvPlural({
             await authorize();
         }
         let { catalogue, sourceVersion } = await loadSources(scope);
-        const closures: Parameters<
-            typeof finishConversationClose
-        >[0]["transitioned"][] = [];
         if (action.kind === "save") {
             const { request } = action;
             const revision = (current.config?.revision ?? 0) + 1;
@@ -610,6 +607,11 @@ export async function manageQvPlural({
             const resolvePin = availablePins(catalogue);
             const eligible = new Set<string>();
             const sourceSets = new Set<string>();
+            const newOptions: (typeof prioritizationRankingOptionTable.$inferInsert)[] =
+                [];
+            const newSources: SourceRow[] = [];
+            const choices: (typeof prioritizationRankingChoiceTable.$inferInsert)[] =
+                [];
             for (const [position, choice] of request.choices.entries()) {
                 let sources: SourceRow[];
                 if (choice.kind === "existing") {
@@ -642,32 +644,22 @@ export async function manageQvPlural({
                         sources.length
                     )
                         throw httpErrors.badRequest("Duplicate ranking source");
-                    const inserted = await tx
-                        .insert(prioritizationRankingOptionTable)
-                        .values({
-                            id: choice.optionId,
-                            conversationId: target.conversationId,
-                            rankingRule: "qv_cocm_v1",
-                        })
-                        .onConflictDoNothing();
-                    if (!inserted.count)
-                        throw httpErrors.conflict(
-                            "Ranking option already used",
-                        );
-                    await tx
-                        .insert(prioritizationRankingSourceTable)
-                        .values(sources);
+                    newOptions.push({
+                        id: choice.optionId,
+                        conversationId: target.conversationId,
+                        rankingRule: "qv_cocm_v1",
+                    });
+                    newSources.push(...sources);
                 }
                 for (const source of sources) {
-                    const mapping = resolvePin(source)?.mapping;
-                    if (mapping?.canClose)
-                        eligible.add(mapping.conversationSlugId);
+                    const polis = resolvePin(source)?.mapping;
+                    if (polis?.canClose) eligible.add(polis.conversationSlugId);
                 }
                 const key = sources.map(sourceIdentity).sort().join(",");
                 if (sourceSets.has(key))
                     throw httpErrors.badRequest("Duplicate ranking source set");
                 sourceSets.add(key);
-                await tx.insert(prioritizationRankingChoiceTable).values({
+                choices.push({
                     conversationId: target.conversationId,
                     optionId: choice.optionId,
                     label: choice.label,
@@ -675,6 +667,21 @@ export async function manageQvPlural({
                     revision,
                 });
             }
+            if (newOptions.length) {
+                const inserted = await tx
+                    .insert(prioritizationRankingOptionTable)
+                    .values(newOptions)
+                    .onConflictDoNothing();
+                if (inserted.count !== newOptions.length)
+                    throw httpErrors.conflict("Ranking option already used");
+                await tx
+                    .insert(prioritizationRankingSourceTable)
+                    .values(newSources);
+            }
+            if (choices.length)
+                await tx
+                    .insert(prioritizationRankingChoiceTable)
+                    .values(choices);
             await tx.insert(prioritizationRankingConfigTable).values({
                 conversationId: target.conversationId,
                 revision,
@@ -701,7 +708,6 @@ export async function manageQvPlural({
                     closed.presentation.conversationType !== "polis"
                 )
                     throw httpErrors.conflict("Mapping changed");
-                closures.push(closed);
             }
             await recordPublishedActivitySave({
                 db: tx,
@@ -709,7 +715,7 @@ export async function manageQvPlural({
                 conversationId: target.conversationId,
                 saveId: request.saveId,
             });
-            if (closures.length)
+            if (confirmed.size)
                 ({ catalogue, sourceVersion } = await loadSources(scope));
             current = await loadConfiguration(scope);
         }
@@ -756,14 +762,12 @@ export async function manageQvPlural({
         }
         const resolvePin = availablePins(catalogue);
         const status = latest?.status;
-        const configuration: Configuration = {
+        return {
             revision: current.config?.revision ?? 0,
             sourceVersion,
             closedMappingSlugIds:
                 action.kind === "save"
-                    ? closures.map(
-                          ({ conversationSlugId }) => conversationSlugId,
-                      )
+                    ? action.request.closeMappingSlugIds
                     : undefined,
             enabled: current.config?.enabled ?? true,
             defaultOptionId: current.config?.defaultOptionId ?? undefined,
@@ -794,16 +798,9 @@ export async function manageQvPlural({
                 status === "failed"
                     ? status
                     : undefined,
-        };
-        return { configuration, closures };
+        } satisfies Configuration;
     });
-    // A single buffer flush drains all closed Mappings after commit.
-    const closed = result.closures.at(0);
-    if (closed && action.kind === "save")
-        await finishConversationClose({
-            transitioned: closed,
-            voteBuffer: action.voteBuffer,
-            valkey: undefined,
-        });
-    return result.configuration;
+    if (action.kind === "save" && action.request.closeMappingSlugIds.length)
+        await flushVotesAfterPolisClose(action.voteBuffer);
+    return result;
 }

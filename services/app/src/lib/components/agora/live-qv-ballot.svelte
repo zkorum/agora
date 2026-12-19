@@ -40,6 +40,7 @@
   import ContributionTranslation from "./contribution-translation.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import ParticipantQv from "./participant-qv.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedQvResults from "./published-qv-results.svelte";
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
@@ -70,6 +71,7 @@
 
   const workspace = getWorkspaceProjects();
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const cache = useQueryClient();
   const liveRefresh = getLiveRefresh();
   const lifetime = new AbortController();
@@ -163,7 +165,7 @@
         })),
   );
   const rows = $derived(
-    ballot && draft && !locked && !changed
+    ballot && draft && !locked && !changed && access.restriction !== "all"
       ? qvRows({ ballot, allocations: draft.allocations })
       : confirmed,
   );
@@ -267,9 +269,12 @@
   let busy = $state(false);
   let slow = $state(false);
   let checking = $state(false);
-  let notice = $state<string>();
+  let notice = $state.raw<{ owner: string | undefined; message: string }>();
+  function ballotNotice(message: string) {
+    return { owner: viewerId, message };
+  }
   function change(next: readonly QvAllocationRow[] | undefined) {
-    if (!ballot || busy || pending || locked) return;
+    if (!ballot || busy || pending || locked || !access.canVote) return;
     notice = undefined;
     if (next?.some((row, index) => row.votes !== confirmed[index]?.votes))
       workspace.participantSession.qvEdits.set(conversationSlugId, {
@@ -281,10 +286,9 @@
     if (!draft || !ballot) return;
     change(qvRows({ ballot, allocations: draft.allocations }));
   }
-  function stillOpen(revision: number) {
-    return (
-      admitted && !locked && !changed && revision === ballot?.response.revision
-    );
+  function ballotForSave() {
+    if (!admitted || !access.canVote || analysis || !draft || pending) return;
+    if (!locked && !changed && !unavailable) return ballot;
   }
   async function submit(
     opener: HTMLElement,
@@ -292,8 +296,7 @@
   ) {
     const signed = session.client;
     if (!ballot || !signed || busy || !admitted || !entry) return;
-    const original = ballot;
-    const owner = viewerId;
+    let submittedBallot = ballot;
     const input = draft;
     const checkOnly = action === "check";
     const command: QvEdits["pending"] = checkOnly
@@ -307,7 +310,7 @@
       !command ||
       (!checkOnly &&
         (pending ||
-          (action === "save" && (changed || !input || locked || unavailable)) ||
+          (action === "save" && !ballotForSave()) ||
           (action === "withdraw" && (!saved || (locked && !epoch)))))
     )
       return;
@@ -327,38 +330,56 @@
     let outcome: QvSession | undefined;
     let reply: Awaited<ReturnType<typeof writeQvBallot>>;
     try {
-      if (action === "save" && !locked) {
+      if (action === "save") {
         const admission = await entry.requestParticipation({
           action: "vote",
           opener,
         });
-        if (signal.aborted) return;
         if (
-          admission.kind === "returned" &&
-          admission.viewerId === viewerId &&
-          !owner &&
-          input &&
-          !edits
-        ) {
+          signal.aborted ||
+          admission.kind === "interrupted" ||
+          admission.viewerId !== viewerId
+        )
+          return;
+        const transfer = submittedBallot.viewerId !== viewerId;
+        if (transfer) {
+          if (submittedBallot.viewerId || !input || edits) {
+            if (admission.kind === "ready")
+              notice = ballotNotice(m.authoring_action_failed());
+            return;
+          }
           activeStore = store;
           activeStore.set(conversationSlugId, { draft: input });
-          // Signing in replaces the visitor's editor. Wait for the owner's
-          // ballot before returning focus to the new submit control.
+        }
+        if (!current()) return;
+        // Login starts a private read. Join it, or refresh a ballot that
+        // stayed mounted for the same viewer throughout onboarding.
+        const refreshBallot = transfer
+          ? query.isEnabled && (query.isPending || query.isFetching)
+          : admission.kind === "ready" && admission.onboarded;
+        if (refreshBallot) {
           await query.refetch({ cancelRefetch: false });
+          await tick();
+        }
+        if (admission.kind === "returned") {
           if (current() && !analysis) {
             busy = false;
             await tick();
             if (current() && document.activeElement === document.body)
               editor?.submitButton()?.focus({ preventScroll: true });
           }
+          return;
         }
+        const ready = ballotForSave();
         if (
-          admission.kind !== "ready" ||
-          !current() ||
-          admission.viewerId !== viewerId ||
-          !stillOpen(original.response.revision)
+          !ready ||
+          ready.viewerId !== admission.viewerId ||
+          (admission.onboarded && !query.isSuccess) ||
+          draft !== input ||
+          (!submittedBallot.response.saved && ready.response.saved)
         )
           return;
+        submittedBallot = ready;
       }
       if (!current()) return;
       activeStore.set(conversationSlugId, { draft: input, pending: command });
@@ -366,7 +387,7 @@
         slow = true;
       }, ballotTiming.slowWriteMs);
       async function identify() {
-        if (owner) return current();
+        if (submittedBallot.viewerId) return current();
         const identity = await refreshActiveSession({
           client: scope.client,
           queryClient: cache,
@@ -391,7 +412,7 @@
           : async () => {
               reply = await writeQvBallot({
                 ...scope,
-                ballot: original,
+                ballot: submittedBallot,
                 draft: action === "save" ? input : undefined,
                 closeEpoch: epoch,
               });
@@ -418,13 +439,19 @@
         // A close can beat the settings event. Reconcile it in place instead
         // of holding the write open behind another onboarding dialog.
         if (reply.reason === "conversation_closed") return;
-        if ("participationStatus" in reply) {
+        if (action === "save" && "participationStatus" in reply) {
           // Resolve the current step without exposing legacy project links.
-          await entry.requestParticipation({ action: "vote", opener });
-        } else notice = m.authoring_action_failed();
+          const admission = await entry.requestParticipation({
+            action: "vote",
+            opener,
+          });
+          if (admission.kind !== "ready" || admission.viewerId !== viewerId)
+            return;
+        }
+        notice = ballotNotice(m.authoring_action_failed());
         return;
       }
-      if (!checking && !owner && !(await identify())) return;
+      if (!checking && !submittedBallot.viewerId && !(await identify())) return;
       if (!current()) return;
       const target = key;
       await cache.cancelQueries({ queryKey: target, exact: true });
@@ -433,7 +460,7 @@
       // A save acknowledges votes only. Keep any newer ballot content.
       if (reply)
         outcome = {
-          ...(cached ?? original),
+          ...(cached ?? submittedBallot),
           viewerId: reply.loginStatus.userId,
           response: reply.response,
           confirmedRevision: undefined,
@@ -453,7 +480,7 @@
       if ((superseded || command.action === "withdraw") && input)
         activeStore.set(conversationSlugId, { draft: input });
       else activeStore.delete(conversationSlugId);
-      if (superseded) notice = m.participant_qv_changed();
+      if (superseded) notice = ballotNotice(m.participant_qv_changed());
       else
         showSuccessToast({
           id: `qv-${conversationSlugId}`,
@@ -470,7 +497,8 @@
       session.reportSessionError(error);
       if (!checkOnly && !outcome) {
         activeStore.set(conversationSlugId, { draft: input });
-        notice = m.authoring_action_failed();
+        if (access.reportRestriction(error)) return;
+        notice = ballotNotice(m.authoring_action_failed());
       }
       refresh();
       void query.refetch();
@@ -533,7 +561,7 @@
         : undefined}
     />
   {:else if ballot}
-    {#if changed && !locked && !pending}
+    {#if changed && !locked && !pending && access.canVote}
       <div
         class="
           mb-4 flex min-w-0 flex-wrap items-center gap-2 text-ink-dark
@@ -594,13 +622,13 @@
             void submit(event.currentTarget, "check")}
           >{m.org_check_again()}</Button
         >
-      {:else if locked && draft}
+      {:else if (locked || access.restriction === "all") && draft}
         <p role="status" class="mb-1 text-sm wrap-anywhere text-ink-light"
           >{m.participant_qv_draft()}</p
         >
-      {:else if notice}
+      {:else if notice && notice.owner === viewerId}
         <p role="status" class="mb-1 text-sm wrap-anywhere text-ink-light"
-          >{notice}</p
+          >{notice.message}</p
         >
       {/if}
     {/snippet}
@@ -648,7 +676,7 @@
         submitted={!!saved}
         allowParticipation={() => admitted}
         live={{
-          dirty: !!draft,
+          dirty: !!draft && access.canVote,
           change,
           feedback,
           itemReading,
@@ -657,6 +685,7 @@
           confirmed,
           withdrawalBlocked: busy || !!pending || !admitted,
           blocked:
+            !access.canVote ||
             busy ||
             !!pending ||
             (changed && !locked) ||

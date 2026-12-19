@@ -75,7 +75,7 @@ with its source. See [generation and watch commands](services/README.md#code-gen
 ### Testing and logs
 
 Run checks in the affected service directory. See the [app test commands](services/app/README.md#testing),
-[API tests](services/api/README.md#test) and [performance workflow](services/load-testing/PERFORMANCE.md).
+[API tests](services/api/README.md#test) and [load testing](services/load-testing/README.md).
 
 Root development targets stream logs to the terminal and save them under
 `.local/logs/`. Use `make logs` to list runs or `make logs-tail service=app`

@@ -437,7 +437,7 @@ interface UpdateConversationProps {
     googleCloudCredentials?: GoogleCloudCredentials;
     valkey?: Valkey;
     data: UpdateConversationRequest;
-    voteBuffer?: VoteBuffer;
+    voteBuffer: VoteBuffer;
     displayContentViewerPreferences?: OpinionDisplayContentViewerPreferences;
 }
 

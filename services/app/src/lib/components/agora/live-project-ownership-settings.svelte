@@ -371,7 +371,7 @@
   aria-labelledby={id}
 >
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h2 {id} tabindex="-1" class="text-lg font-semibold"
+    <h2 {id} data-project-ownership tabindex="-1" class="text-lg font-semibold"
       >{m.project_create_owner_heading()}</h2
     >
     {#if senders.length}
@@ -432,6 +432,7 @@
       {:else if dialog.action !== "offer"}
         {@const removing = dialog.action === "remove"}
         <EditorDialog
+          internal
           bind:open={
             () => dialog !== undefined,
             (open) => {

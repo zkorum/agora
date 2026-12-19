@@ -111,7 +111,11 @@ function renderPolicyNode(node: PrivacyPolicyNode): VNodeChild {
     );
   }
 
-  return h(node.tag, null, children);
+  return h(
+    node.tag,
+    node.id ? { id: node.id, tabindex: -1 } : null,
+    children
+  );
 }
 
 const PolicyContent = ({

@@ -81,8 +81,8 @@ describe("project published participation counts", () => {
     beforeAll(async () => {
         ({ client } = await pg.start());
         db = drizzle({ client });
-        // Intentionally no vote, participant, or survey tables: project reads
-        // must depend only on the same persisted counters as conversation pages.
+        // Mapping and prioritization reads must use the persisted display
+        // counters, without vote, participant, or survey tables.
         await db.execute(sql.raw(readDbFixtureSql("project-page-counts.sql")));
     }, 120_000);
 
@@ -461,7 +461,7 @@ describe("project published participation counts", () => {
         expect(await searchProjects("Test project")).toEqual([]);
     });
 
-    it("pages organizations by handle even when localized names sort differently", async () => {
+    it("breaks participation ties by handle even when localized names sort differently", async () => {
         const handles = Array.from(
             { length: 25 },
             (_, i) => `group-${String(i).padStart(2, "0")}`,
@@ -498,6 +498,75 @@ describe("project published participation counts", () => {
             { organizationHandle: "group-24", displayName: "École" },
         ]);
         expect(last.next).toBeUndefined();
+    });
+
+    it("ranks organizations across listed projects, counting each public credit once", async () => {
+        const handles = ["alpha", "beta", "zebra"];
+        await db.insert(organizationTable).values(
+            handles.map<typeof organizationTable.$inferInsert>((slug) => ({
+                slug,
+                displayName: slug,
+                defaultLanguageCode: "en",
+                directoryVisibility: "listed",
+                isFullImagePath: false,
+            })),
+        );
+        await db.insert(organizationHandleTable).values(
+            handles.map((handle, i) => ({
+                organizationId: i + 1,
+                handle,
+                isCurrent: true,
+            })),
+        );
+        await db.insert(projectPublicSlugTable).values([
+            { projectId: 1, slug: "first", isCurrent: true },
+            { projectId: 2, slug: "second", isCurrent: true },
+        ]);
+        await db.insert(projectOrganizationAttributionTable).values([
+            { projectId: 1, organizationId: 1, role: "partner" },
+            { projectId: 1, organizationId: 1, role: "sponsor" },
+            { projectId: 1, organizationId: 3, role: "project_owner" },
+        ]);
+        await db.insert(projectOrganizationOwnershipTable).values([
+            { projectId: 2, organizationId: 2 },
+            { projectId: 2, organizationId: 3 },
+        ]);
+        for (const [slugId, projectId, participantCount, isIndexed] of [
+            ["1", 1, 4, true],
+            ["2", 1, 50, false],
+            ["3", 2, 3, true],
+            ["4", 2, 3, true],
+        ] as const) {
+            await addSnapshot({
+                conversationId: await addConversation({
+                    slugId,
+                    projectId,
+                    isIndexed,
+                }),
+                participantCount,
+                voteCount: 100,
+            });
+        }
+        const reader = { db, ...settings };
+        const directory = async (after?: string) =>
+            (await organizationDirectory({ reader, after })).organizations;
+        expect(await directory()).toMatchObject([
+            { organizationHandle: "zebra", projectCount: 2 },
+            { organizationHandle: "beta", projectCount: 1 },
+            { organizationHandle: "alpha", projectCount: 1 },
+        ]);
+        expect(await directory("beta")).toMatchObject([
+            { organizationHandle: "alpha" },
+        ]);
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(projectTable.id, 2));
+        expect(await directory()).toMatchObject([
+            { organizationHandle: "alpha", projectCount: 1 },
+            { organizationHandle: "zebra", projectCount: 1 },
+            { organizationHandle: "beta", projectCount: 0 },
+        ]);
     });
 
     async function addSnapshot({

@@ -33,6 +33,7 @@ import {
   removeSurveyFormCaches,
   updateSurveyGateViewerCaches,
 } from "./surveyCache";
+import { predatesProjectSurveyEdit } from "./surveyConfigQuery";
 import {
   type UseSurveyQueriesTranslations,
   useSurveyQueriesTranslations,
@@ -103,6 +104,8 @@ export function useSurveyStatusQuery({
   );
 }
 
+const staleProjectSurvey = new Error("Project survey changed during the read");
+
 function useSurveyFormQueryOptions({
   conversationSlugId,
   onContentNotFound,
@@ -147,6 +150,13 @@ function useSurveyFormQueryOptions({
             onContentNotFound?.();
           throw new Error("Failed to load survey form");
         }
+        if (
+          predatesProjectSurveyEdit({
+            queryClient,
+            project: response.data.projectSurvey,
+          })
+        )
+          throw staleProjectSurvey;
         const current = queryClient.getQueryData<SurveyFormData>(queryKey);
         return current !== undefined &&
           isNewerSurveyVersion({ current, incoming: response.data })
@@ -154,7 +164,9 @@ function useSurveyFormQueryOptions({
           : response.data;
       },
       staleTime: 30_000,
-      retry: false,
+      retry: (attempt: number, error: unknown) =>
+        attempt === 0 && error === staleProjectSurvey,
+      retryDelay: 0,
     };
   });
 }

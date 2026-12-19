@@ -3,6 +3,7 @@ import type { Snippet } from "svelte";
 export type ProjectSettingsTarget =
   | "name"
   | "description"
+  | "ownership"
   | "credits"
   | "banner"
   | "participation"

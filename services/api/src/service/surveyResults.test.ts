@@ -10,7 +10,7 @@ import {
     type ActiveSurveyConfigRecord,
     type StoredSurveyAnswer,
     type SurveyParticipantState,
-} from "@/service/survey.js";
+} from "@/service/surveyParticipation.js";
 
 function buildSurveyAggregateRows({
     context,
@@ -124,6 +124,61 @@ function createCompleteMonoChoiceState({
 }
 
 describe("buildSurveyAggregateRows", () => {
+    it("counts Other once per respondent without exposing their optional text", () => {
+        const participantStates = ["Train", "Bus", undefined].map(
+            (text, index) =>
+                createSurveyParticipantResultState({
+                    participantId: `participant-${String(index)}`,
+                    responseId: index + 1,
+                    answersByQuestionId: new Map([
+                        [
+                            11,
+                            {
+                                answerId: index + 1,
+                                answeredQuestionSemanticVersion: 1,
+                                optionSlugIds: ["optNo001"],
+                                optionTextValues: text
+                                    ? { optNo001: text }
+                                    : undefined,
+                            },
+                        ],
+                    ]),
+                }),
+        );
+        const result = buildSurveyAggregateResultRows({
+            context: {
+                activeSurveyConfig: {
+                    ...surveyConfig,
+                    questions: surveyConfig.questions.map((q) => ({
+                        ...q,
+                        isPublicAggregateSuppressionEnabled: false,
+                        options: q.options.map((o) =>
+                            o.slugId === "optNo001"
+                                ? {
+                                      ...o,
+                                      optionText: "Other",
+                                      allowsText: true,
+                                  }
+                                : o,
+                        ),
+                    })),
+                },
+                participantIds: new Set(
+                    participantStates.map((p) => p.participantId),
+                ),
+                participantStates,
+            },
+            includeFullRows: true,
+        });
+        for (const rows of [result.suppressedRows, result.fullRows]) {
+            expect(rows.map(({ option, count }) => [option, count])).toEqual([
+                ["Yes", 0],
+                ["Other", 3],
+            ]);
+            expect(JSON.stringify(rows)).not.toMatch(/Train|Bus/);
+        }
+    });
+
     it("suppresses the whole overall question block when a small non-zero cell is present", () => {
         const context: SurveyResultsContext = {
             activeSurveyConfig: surveyConfig,

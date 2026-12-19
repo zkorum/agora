@@ -17,9 +17,8 @@ import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type {
     DeviceLoginStatus,
     DeviceLoginStatusExtended,
-    ParticipationMode,
 } from "@/shared/types/zod.js";
-import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
+import { checkExpectedActor } from "./expectedActor.js";
 
 // Internal type extending the API type with sessionExpiry for the isKnown=true case.
 // sessionExpiry is internal-only — NOT exposed in the check-login-status API response.
@@ -32,8 +31,6 @@ type DeviceStatusKnownWithSession = Extract<
 export type DeviceLoginStatusInternal =
     | DeviceStatusKnownWithSession
     | Extract<DeviceLoginStatusExtended, { isKnown: false }>;
-import * as authService from "@/service/auth.js";
-import { checkExpectedActor } from "./expectedActor.js";
 
 interface SiteRoleParams {
     db: PostgresDatabase;
@@ -79,64 +76,6 @@ export async function isSiteOrgAdminAccount({
         .from(userTable)
         .where(and(eq(userTable.id, userId), activeManagementAccount()));
     return accounts.at(0)?.isSiteOrgAdmin ?? false;
-}
-
-interface GetOrRegisterUserIdFromDeviceStatusProps {
-    db: PostgresDatabase;
-    didWrite: string;
-    participationMode: ParticipationMode;
-    userAgent: string;
-    now: Date;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
-}
-
-export async function getOrRegisterUserIdFromDeviceStatus({
-    db,
-    didWrite,
-    participationMode,
-    userAgent,
-    now,
-    currentDisplayLanguage,
-}: GetOrRegisterUserIdFromDeviceStatusProps): Promise<string> {
-    const deviceStatus = await getDeviceStatus({
-        db,
-        didWrite,
-        now,
-    });
-    // For non-guest modes, the user must be registered and logged in.
-    // The specific verification check (strong/email) is done separately
-    // in voting.ts and comment.ts.
-    if (participationMode !== "guest") {
-        if (!deviceStatus.isKnown) {
-            throw httpErrors.unauthorized("Device is unknown");
-        } else if (!deviceStatus.isRegistered) {
-            throw httpErrors.unauthorized(
-                "Device is not registered with a verified user",
-            );
-        } else if (!deviceStatus.isLoggedIn) {
-            throw httpErrors.unauthorized("Device is not logged in");
-        }
-        return deviceStatus.userId;
-    }
-    if (deviceStatus.isKnown) {
-        if (deviceStatus.isRegistered && !deviceStatus.isLoggedIn) {
-            throw httpErrors.unauthorized(
-                "Registered device must be logged-in to add or delete content to their account",
-            );
-        }
-        return deviceStatus.userId;
-    }
-    return await db.transaction(async (tx) => {
-        // save device and associate it with a brand new unverified user -- unless the device is already known
-        const { userId } = await authService.createGuestUser({
-            db: tx,
-            didWrite,
-            now,
-            userAgent,
-            currentDisplayLanguage,
-        });
-        return userId;
-    });
 }
 
 interface IsUserPartOfOrganizationProps {
@@ -205,22 +144,7 @@ interface GetDeviceStatusParams {
     now: Date;
 }
 
-/**
- * Get device authentication status
- *
- * AUTHENTICATION TAXONOMY:
- * - Unknown device: No record in database (isKnown: false)
- * - Guest (soft login): Device exists, user has NO strong credentials
- *   - Can be "logged in" with sessionExpiry, but isLoggedIn returns false for guests
- * - Registered (hard verification): User has phone, Rarimo, or email credentials (isRegistered: true)
- *   - Only registered users can be "logged in" (isLoggedIn: true)
- *
- * CREDENTIAL HIERARCHY:
- * - Strong credentials (phone/Rarimo/email): Checked by this function, grant isRegistered: true
- *
- * DELETED USER HANDLING:
- * - Deleted or retired keys cannot authenticate or create another guest.
- */
+// Retired keys cannot authenticate or create another guest.
 export async function getDeviceStatus(
     params: GetDeviceStatusParams,
 ): Promise<DeviceLoginStatusInternal> {
@@ -312,7 +236,6 @@ async function readDeviceStatus({
 
     const sessionExpiry = device.sessionExpiry;
     const isLoggedIn = sessionExpiry.getTime() > now.getTime();
-    // isRegistered: true if user has phone, Rarimo, or email (strong credentials)
     const isRegistered =
         device.phoneTableId !== null ||
         device.zkPassportTableId !== null ||
@@ -341,15 +264,15 @@ async function readDeviceStatus({
                 : null,
     };
 
-    // Device is known (not deleted)
-    return {
+    const identity = {
         isKnown: true,
-        isLoggedIn: isRegistered && isLoggedIn,
-        isRegistered: isRegistered,
         userId: device.userId,
         credentials,
         sessionExpiry,
-    };
+    } as const;
+    return isRegistered
+        ? { ...identity, isRegistered: true, isLoggedIn }
+        : { ...identity, isRegistered: false, isLoggedIn: false };
 }
 
 export async function readActiveSession({
@@ -394,13 +317,8 @@ export function getReaderLoginStatus(
 export function projectKnownDeviceLoginStatus(
     status: DeviceStatusKnownWithSession,
 ) {
-    return {
-        isKnown: true as const,
-        userId: status.userId,
-        isRegistered: status.isRegistered,
-        isLoggedIn: status.isLoggedIn,
-        credentials: status.credentials,
-    };
+    const { sessionExpiry: _expiry, ...identity } = status;
+    return identity;
 }
 
 interface HasStrongVerificationParams {

@@ -276,6 +276,35 @@ export function buildSurveyConfigForSave({
   };
 }
 
+// An unrelated edit from a stale Vue tab must not switch off a write-in
+// another facilitator just enabled. Omitted flags preserve the stored value.
+export function surveyConfigForUpdate({
+  original,
+  edited,
+}: {
+  original: SurveyConfig | null;
+  edited: SurveyConfig;
+}): SurveyConfig {
+  const previous = new Map(
+    original?.questions.flatMap((question) =>
+      question.options.map(
+        (option) => [option.optionSlugId, option.allowsText === true] as const
+      )
+    )
+  );
+  return {
+    questions: edited.questions.map((question) => ({
+      ...question,
+      options: question.options.map(({ allowsText, ...option }) =>
+        option.optionSlugId !== undefined &&
+        previous.get(option.optionSlugId) === (allowsText === true)
+          ? option
+          : { ...option, allowsText }
+      ),
+    })),
+  };
+}
+
 function areSurveyQuestionOptionsEqual({
   left,
   right,
@@ -297,6 +326,7 @@ function areSurveyQuestionOptionsEqual({
     return (
       option.optionSlugId === otherOption.optionSlugId &&
       option.optionText === otherOption.optionText &&
+      (option.allowsText ?? false) === (otherOption.allowsText ?? false) &&
       option.displayOrder === otherOption.displayOrder &&
       option.textChangeIsSemantic === otherOption.textChangeIsSemantic
     );
@@ -475,6 +505,8 @@ export function summarizeSurveyConfigChanges({
 
       if (
         previousOption.optionText !== nextOption.optionText ||
+        (previousOption.allowsText ?? false) !==
+          (nextOption.allowsText ?? false) ||
         previousOption.textChangeIsSemantic !== nextOption.textChangeIsSemantic
       ) {
         updatedOptionCount += 1;

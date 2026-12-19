@@ -20,6 +20,7 @@
     dropArea,
     hint,
     hasImage = false,
+    alternativeSelection,
     actions,
     renderPreview,
     onPendingChange,
@@ -38,6 +39,8 @@
     };
     hint?: string;
     hasImage?: boolean;
+    /** A separate picker can replace the image without canceling a file decode on refresh. */
+    alternativeSelection?: string;
     actions?: Snippet;
     renderPreview?: Snippet<[Attachment<HTMLImageElement> | undefined]>;
     onPendingChange?: (pending: boolean) => void;
@@ -53,15 +56,19 @@
     ],
   );
   type Issue = "invalid" | "unreadable";
+  const savedImage = $derived(
+    alternativeSelection === undefined ? hasImage : undefined,
+  );
   const selection = $derived({
     value,
     disabled,
     maxBytes,
-    hasImage,
+    savedImage,
     acceptedTypes,
   });
+  const errorScope = $derived({ selection, alternativeSelection });
   const previewScope = $derived({ file: value, maxBytes });
-  let failure = $state.raw<{ scope: typeof selection; issue: Issue }>();
+  let failure = $state.raw<{ scope: typeof errorScope; issue: Issue }>();
   let failedPreview = $state.raw<typeof previewScope>();
   let pending: { scope: typeof selection; dispose: () => void } | undefined;
   let input: HTMLInputElement | undefined;
@@ -73,7 +80,7 @@
         : undefined,
   );
   const issue = $derived(
-    (failure?.scope === selection ? failure.issue : undefined) ?? previewIssue,
+    (failure?.scope === errorScope ? failure.issue : undefined) ?? previewIssue,
   );
   const requirements = $derived(
     dropArea?.requirements ??
@@ -140,7 +147,7 @@
     failure = undefined;
     const scope = selection;
     if (!isAllowed(file)) {
-      failure = { scope, issue: "invalid" };
+      failure = { scope: errorScope, issue: "invalid" };
       return;
     }
 
@@ -162,7 +169,7 @@
       if (!isPending(dispose) || scope !== selection) return;
     } catch {
       if (isPending(dispose) && scope === selection) {
-        failure = { scope, issue: "unreadable" };
+        failure = { scope: errorScope, issue: "unreadable" };
       }
       return;
     } finally {

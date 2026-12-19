@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -26,7 +26,7 @@ from agora_analysis_worker_shared.generated_models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from sqlalchemy.orm import Session
     from sqlalchemy.sql import SQLColumnExpression
@@ -95,28 +95,52 @@ def current_polis_close_condition() -> ColumnElement[bool]:
     )
 
 
-def lock_current_polis_close_generation(
-    *, session: Session, claim: PublicationClaim
-) -> PolisAnalysisCloseGeneration | None:
-    lock_analysis_conversations(session, conversation_ids=[claim.conversation_id])
-    return session.scalars(
-        select(PolisAnalysisCloseGeneration)
+@dataclass(frozen=True)
+class BoundPolisClose:
+    generation: PolisAnalysisCloseGeneration
+    original_view_snapshot_id: int
+
+
+def lock_conversations_and_bind_closing_inputs(
+    *, session: Session, claims: Sequence[PublicationClaim]
+) -> dict[int, BoundPolisClose]:
+    lock_analysis_conversations(
+        session, conversation_ids=[claim.conversation_id for claim in claims]
+    )
+    closing = {
+        (claim.conversation_id, claim.data_generation, claim.opinion_group_spec_id): claim.id
+        for claim in claims
+        if claim.uses_closing_inputs
+    }
+    if not closing:
+        return {}
+    rows = session.execute(
+        select(PolisAnalysisCloseGeneration, PolisAnalysisClose)
         .join(Conversation, Conversation.id == PolisAnalysisCloseGeneration.conversation_id)
         .join(
             ConversationAnalysisClose,
             ConversationAnalysisClose.id == PolisAnalysisCloseGeneration.close_id,
         )
+        .join(PolisAnalysisClose, PolisAnalysisClose.close_id == ConversationAnalysisClose.id)
         .where(
-            Conversation.id == claim.conversation_id,
+            tuple_(
+                Conversation.id,
+                PolisAnalysisCloseGeneration.data_generation,
+                PolisAnalysisClose.opinion_group_spec_id,
+            ).in_(list(closing)),
             Conversation.current_content_id.is_not(None),
             Conversation.conversation_type == ConversationType.polis,
             Conversation.is_importing.is_(False),
             current_polis_close_condition(),
-            PolisAnalysisCloseGeneration.data_generation == claim.data_generation,
             PolisAnalysisCloseGeneration.data_generation
             == ConversationAnalysisClose.minimum_closing_result_revision,
         )
-    ).one_or_none()
+    )
+    result: dict[int, BoundPolisClose] = {}
+    for generation, source in rows:
+        key = (generation.conversation_id, generation.data_generation, source.opinion_group_spec_id)
+        result[closing[key]] = BoundPolisClose(generation, source.original_view_snapshot_id)
+    return result
 
 
 def current_polis_work_revision() -> ColumnElement[int]:
@@ -148,14 +172,13 @@ def current_polis_work_revision() -> ColumnElement[int]:
 class AnalysisPublicationAdmission:
     claim_ids: frozenset[int]
     initial_close_conversation_ids: frozenset[int]
+    closing_by_claim: Mapping[int, BoundPolisClose]
 
 
 def admit_analysis_publication(
     session: Session, *, claims: Sequence[PublicationClaim]
 ) -> AnalysisPublicationAdmission:
-    lock_analysis_conversations(
-        session, conversation_ids=[claim.conversation_id for claim in claims]
-    )
+    closing = lock_conversations_and_bind_closing_inputs(session=session, claims=claims)
     states = session.execute(
         select(
             Conversation.id,
@@ -197,12 +220,7 @@ def admit_analysis_publication(
             ):
                 initial_closes.add(claim.conversation_id)
         else:
-            binding = lock_current_polis_close_generation(session=session, claim=claim)
-            allowed = (
-                binding is not None
-                and session.get(PolisAnalysisClose, (binding.close_id, claim.opinion_group_spec_id))
-                is not None
-            )
+            allowed = claim.id in closing
         if allowed:
             permitted.add(claim.id)
             continue
@@ -230,7 +248,7 @@ def admit_analysis_publication(
                 updated_at=func.now(),
             )
         )
-    return AnalysisPublicationAdmission(frozenset(permitted), frozenset(initial_closes))
+    return AnalysisPublicationAdmission(frozenset(permitted), frozenset(initial_closes), closing)
 
 
 def activatable_analysis_view_ids(
@@ -295,37 +313,43 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             vote_buffer_ready_for_analysis(),
         )
     ).all()
+    targets = [
+        (state.id, state.analysis_data_generation)
+        for state in states
+        if state.closing_target_revision == state.analysis_data_generation
+    ]
+    if not targets:
+        return
+    view = ConversationViewSnapshot
+    latest = func.max(view.id)
+    views = session.execute(
+        select(view.conversation_id, view.opinion_group_spec_id, latest)
+        .join(
+            AnalysisSnapshot,
+            (AnalysisSnapshot.id == view.analysis_snapshot_id)
+            & (AnalysisSnapshot.conversation_id == view.conversation_id),
+        )
+        .join(
+            AnalysisSnapshotResult,
+            (AnalysisSnapshotResult.analysis_snapshot_id == AnalysisSnapshot.id)
+            & (AnalysisSnapshotResult.conversation_id == view.conversation_id)
+            & (AnalysisSnapshotResult.opinion_group_spec_id == view.opinion_group_spec_id),
+        )
+        .where(
+            tuple_(view.conversation_id, AnalysisSnapshot.data_generation).in_(targets),
+            view.opinion_group_spec_id.in_(spec_ids),
+            view.is_closed.is_(True),
+            view.activated_at.is_not(None),
+        )
+        .group_by(view.conversation_id, view.opinion_group_spec_id)
+        .order_by(latest.desc())
+    )
+    views_by_conversation: dict[int, dict[int, int]] = {}
+    for conversation_id, spec_id, view_id in views:
+        views_by_conversation.setdefault(conversation_id, {})[spec_id] = view_id
+
     for state in states:
-        if state.closing_target_revision != state.analysis_data_generation:
-            continue
-        views = session.execute(
-            select(ConversationViewSnapshot.id, ConversationViewSnapshot.opinion_group_spec_id)
-            .join(
-                AnalysisSnapshot,
-                AnalysisSnapshot.id == ConversationViewSnapshot.analysis_snapshot_id,
-            )
-            .join(
-                AnalysisSnapshotResult,
-                (AnalysisSnapshotResult.analysis_snapshot_id == AnalysisSnapshot.id)
-                & (AnalysisSnapshotResult.conversation_id == state.id)
-                & (
-                    AnalysisSnapshotResult.opinion_group_spec_id
-                    == ConversationViewSnapshot.opinion_group_spec_id
-                ),
-            )
-            .where(
-                ConversationViewSnapshot.conversation_id == state.id,
-                ConversationViewSnapshot.opinion_group_spec_id.in_(spec_ids),
-                ConversationViewSnapshot.is_closed.is_(True),
-                ConversationViewSnapshot.activated_at.is_not(None),
-                AnalysisSnapshot.data_generation == state.analysis_data_generation,
-                AnalysisSnapshot.conversation_id == state.id,
-            )
-            .order_by(ConversationViewSnapshot.id.desc())
-        ).all()
-        view_by_spec: dict[int, int] = {}
-        for view in views:
-            view_by_spec.setdefault(view.opinion_group_spec_id, view.id)
+        view_by_spec = views_by_conversation.get(state.id, {})
         if set(view_by_spec) != spec_ids:
             continue
         values = [

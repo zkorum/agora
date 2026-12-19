@@ -27,13 +27,15 @@ import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { queueConversationSurveyUpdatedEvent } from "./realtimeEventOutbox.js";
 import {
     buildSurveyAnalysisRefreshContext,
-    getActiveSurveyConfigRecord,
     lockConversationForSurveyEdit,
     scheduleConversationAnalysisForSurveyChange,
     saveActivitySurveyDefinition,
-    surveyQuestionToConfig,
     wakeScheduledConversationAnalysisForSurveyChange,
 } from "./survey.js";
+import {
+    getActiveSurveyConfigRecord,
+    surveyQuestionToConfig,
+} from "./surveyParticipation.js";
 import {
     buildSurveyCompletionCounts,
     loadSurveyResultsContext,

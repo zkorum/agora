@@ -24,9 +24,9 @@ import {
 } from "../src/shared-backend/schema.js";
 import {
     accessProjectDocument,
-    fetchProjectPageDocuments,
     uploadProjectDocument,
 } from "../src/service/projectDocument.js";
+import { fetchProjectPageDocuments } from "../src/service/projectDocumentReader.js";
 import type { generatePresignedUrl } from "../src/service/s3.js";
 import type { AccessProjectDocumentRequest } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";

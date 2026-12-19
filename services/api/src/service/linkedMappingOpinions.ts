@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
@@ -12,6 +12,11 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
+import {
+    mappingOutcomeFields,
+    mappingOutcomes,
+    mappingVoteCount,
+} from "./mappingOutcomes.js";
 import { getSelectedOpinionGroupCandidate } from "./opinionGroupAnalysis.js";
 
 /** The picker and draft selection must use the same current, copyable versions. */
@@ -25,6 +30,7 @@ export function eligibleMappingOpinions({
     return tx
         .select({
             id: opinionContentTable.opinionId,
+            createdAt: opinionTable.createdAt,
             isSeed: opinionTable.isSeed,
             opinionSlugId: opinionTable.slugId,
             contentId: opinionContentTable.id,
@@ -55,6 +61,79 @@ export function eligibleMappingOpinions({
             ),
         )
         .as("eligible_mapping_opinions");
+}
+
+export async function readLinkedMappingCatalogue({
+    tx,
+    conversationId,
+}: {
+    tx: PostgresTransaction;
+    conversationId: number;
+}): Promise<z.infer<typeof Dto.linkedMappingCatalogueResponse>> {
+    const candidate = await getSelectedOpinionGroupCandidate({
+        db: tx,
+        conversationId,
+    });
+    const eligible = eligibleMappingOpinions({ tx, conversationId });
+    const fields = {
+        opinionSlugId: eligible.opinionSlugId,
+        sourceVersion: eligible.sourceVersion,
+        content: eligible.content,
+    };
+    const order = [desc(eligible.createdAt), desc(eligible.id)];
+    if (!candidate) {
+        const opinions = await tx
+            .select(fields)
+            .from(eligible)
+            .orderBy(...order);
+        return { kind: "unranked", opinions };
+    }
+    const sameVersion = eq(
+        snapshotOpinion.opinionContentId,
+        eligible.contentId,
+    );
+    const rows = await tx
+        .select({
+            ...fields,
+            ...mappingOutcomeFields(candidate.participantCount),
+            rankable:
+                sql<boolean>`(${and(sameVersion, isNotNull(metrics.analysisSnapshotOpinionId))}) is true`.mapWith(
+                    Boolean,
+                ),
+            voteCount: sql<
+                number | null
+            >`case when ${sameVersion} then ${mappingVoteCount} end`.mapWith(
+                Number,
+            ),
+        })
+        .from(eligible)
+        .leftJoin(
+            snapshotOpinion,
+            and(
+                eq(snapshotOpinion.analysisSnapshotId, candidate.snapshotId),
+                eq(snapshotOpinion.opinionId, eligible.id),
+            ),
+        )
+        .leftJoin(
+            metrics,
+            and(
+                eq(metrics.analysisSnapshotOpinionId, snapshotOpinion.id),
+                eq(metrics.candidateId, candidate.candidateId),
+            ),
+        )
+        .orderBy(...order);
+    return {
+        kind: "ranked",
+        opinions: rows.map(
+            ({ opinionSlugId, sourceVersion, content, voteCount }) => ({
+                opinionSlugId,
+                sourceVersion,
+                content,
+                voteCount,
+            }),
+        ),
+        outcomes: mappingOutcomes(rows),
+    };
 }
 
 /** Read inside the transaction that authorized the draft and source. */

@@ -222,6 +222,59 @@ test("long project descriptions can be read and followed without opening the edi
   ).toBeFocused();
 });
 
+test("project deletion shares the Settings dialog and returns focus before confirmation", async ({
+  page,
+}) => {
+  await setupProject(page);
+  await page.route("**/project/management/deletion/read", (route) =>
+    route.fulfill({
+      json: {
+        kind: "project",
+        title: projectTitle,
+        owners: [],
+        reviewToken: initialToken,
+      },
+    }),
+  );
+  let confirmations = 0;
+  await page.route("**/project/management/deletion/confirm", (route) => {
+    confirmations++;
+    return route.fulfill({ json: { kind: "removed" } });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const dialog = page.getByRole("dialog");
+  const remove = dialog.getByRole("button", {
+    name: messages.project_delete_action,
+    exact: true,
+  });
+  await remove.click();
+  await expect(
+    dialog.getByRole("button", {
+      name: messages.project_create_cancel,
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveAccessibleName(messages.project_detail_settings);
+  await expect(remove).toBeFocused();
+  expect(confirmations).toBe(0);
+  await remove.click();
+  await expect(dialog).toHaveAccessibleName(
+    m.conversation_delete_title({ title: projectTitle }),
+  );
+  await expect(
+    dialog.getByText(messages.project_delete_description),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.workspace_delete_irreversible),
+  ).toBeVisible();
+  await remove.click();
+  await expect(page).toHaveURL("/manage");
+  await expect(dialog).toHaveCount(0);
+  expect(confirmations).toBe(1);
+});
+
 test("mobile settings Back preserves drafts across survey privacy and Close exits the flow", async ({
   page,
 }) => {
@@ -576,6 +629,37 @@ async function openSurvey(page: Page) {
   };
 }
 
+test("survey preview requires an answer before Next and keeps it on Previous", async ({
+  page,
+}) => {
+  await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button(messages.project_survey_age).click();
+  await dialog
+    .getByRole("checkbox", {
+      name: messages.survey_participant_answer_required,
+    })
+    .check();
+  await button(messages.project_survey_gender).click();
+  await page.setViewportSize({ width: 375, height: 568 });
+  await button(messages.authoring_preview).click();
+  const next = button(messages.authoring_next);
+  const previous = button(messages.authoring_previous);
+  const answer = dialog.getByRole("radio", { name: "18–24" });
+  await expect(next).toBeDisabled();
+  await answer.check();
+  await expect(next).toBeEnabled();
+  await next.press("Enter");
+  await expect(dialog.getByText("50%")).toBeInViewport();
+  await expect(button(messages.project_survey_finish_preview)).toBeEnabled();
+  await previous.press("Enter");
+  await expect(answer).toBeChecked();
+  await expect(dialog.getByText("0%")).toBeInViewport();
+  await expect(next).toBeInViewport();
+});
+
 test("a saved project survey reopens in participant preview after refresh", async ({
   page,
 }) => {
@@ -716,6 +800,46 @@ test("the project survey shows errors on submit and focuses the first invalid fi
   await expect(maximum).not.toHaveAttribute("aria-invalid", "true");
 });
 
+test("Escape cancels survey confirmation during save on exit and keeps the edits", async ({
+  page,
+}) => {
+  const { commit, writes } = await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button(messages.project_survey_age).click();
+  await button(messages.project_survey_apply).click();
+  await commit();
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  const edit = dialog.getByRole("button", {
+    name: new RegExp(messages.survey_edit_questions),
+  });
+  await edit.click();
+  const prompt = dialog.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  await prompt.fill("How old is your oldest child?");
+  await dialog
+    .getByRole("checkbox", { name: messages.survey_invalidate_question })
+    .check();
+  await button(messages.project_survey_apply).click();
+  await expect(edit).toBeFocused();
+  await page.goBack();
+  await button(messages.conversation_settings_save).click();
+  await expect(dialog).toHaveAccessibleName(
+    messages.project_survey_review_confirm_title,
+  );
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(prompt).toHaveValue("How old is your oldest child?");
+  expect(writes).toHaveLength(1);
+});
+
 test("project survey wording corrections save directly; invalidated answers require confirmation", async ({
   page,
 }) => {
@@ -811,7 +935,7 @@ test("project survey wording corrections save directly; invalidated answers requ
 test("the project survey automatically switches from inline choices to search at nine options", async ({
   page,
 }) => {
-  await openSurvey(page);
+  const { commit, writes } = await openSurvey(page);
   const dialog = page.getByRole("dialog");
   const customQuestion = dialog.getByRole("group", {
     name: m.project_survey_question({ number: "1" }),
@@ -845,12 +969,22 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("textbox", { name: m.project_survey_option({ number: "9" }) })
     .fill("Not listed");
+  const allowText = dialog.getByRole("checkbox", {
+    name: `${messages.survey_allow_option_text} · ${m.project_survey_option({ number: "9" })}`,
+    exact: true,
+  });
+  await allowText.press("Space");
+  await expect(allowText).toBeChecked();
   await required.check();
   await preview.click();
   const search = dialog.getByRole("combobox");
+  const finish = dialog.getByRole("button", {
+    name: messages.project_survey_finish_preview,
+  });
+  await expect(finish).toBeDisabled();
   await dialog
-    .getByRole("button", { name: messages.project_survey_finish_preview })
-    .click();
+    .getByRole("button", { name: messages.survey_response_privacy })
+    .press("Tab");
   await expect(search).toBeFocused();
   await expect(search).toHaveAccessibleDescription(
     messages.project_survey_choose_one,
@@ -859,4 +993,45 @@ test("the project survey automatically switches from inline choices to search at
   await expect(page.getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: "Not listed" }).click();
   await expect(search).toHaveValue("Not listed");
+  const detail = dialog.getByRole("textbox", {
+    name: m.survey_option_text({ option: "Not listed" }),
+  });
+  await expect(detail).toHaveAccessibleDescription(
+    messages.survey_option_text_privacy,
+  );
+  await detail.fill("Somewhere else");
+  await search.fill("18");
+  await page.getByRole("option", { name: "18–24" }).click();
+  await expect(detail).toHaveCount(0);
+  await search.fill("listed");
+  await page.getByRole("option", { name: "Not listed" }).click();
+  await expect(detail).toHaveValue("");
+  await finish.click();
+  await expect(preview).toBeFocused();
+  await expect(allowText).toBeChecked();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  await commit();
+  expect(writes[0].questions[0].options[8]).toMatchObject({
+    label: "Not listed",
+    allowsText: true,
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  await expect(allowText).toBeChecked();
+  const warning = dialog.getByText(messages.survey_option_text_clear_warning);
+  await expect(warning).toHaveCount(0);
+  await allowText.press("Space");
+  await expect(allowText).toHaveAccessibleDescription(
+    messages.survey_option_text_clear_warning,
+  );
+  await expect(warning).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await allowText.press("Space");
+  await expect(warning).toHaveCount(0);
 });

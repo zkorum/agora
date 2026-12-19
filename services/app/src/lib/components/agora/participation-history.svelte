@@ -213,7 +213,8 @@
   const tab = $derived(
     page.url.searchParams.get("tab") === "projects" ? "projects" : "activities",
   );
-  let query = $state("");
+  // An explicit edit, including clearing the search, replaces the exact match.
+  let query = $state<string>();
   let searchInput = $state<HTMLInputElement | null>(null);
   const date = $derived(
     new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium" }),
@@ -234,6 +235,21 @@
       invitationProjectHref: invitationMatches.projectHref,
     }),
   );
+  const target = $derived.by(() => {
+    if (query !== undefined) return;
+    const saved = history.destinations.get(page.state.historyTarget);
+    if (!saved) return;
+    const exact = rows[tab].find((row) => row.href === saved.href);
+    if (exact) return exact;
+    // History may show a public project URL instead of the invitation URL.
+    if (
+      tab === "projects" &&
+      saved.title &&
+      rows.projects.some((row) => row.title === saved.title)
+    )
+      return { href: undefined, title: saved.title };
+  });
+  const more = $derived(!target && remote.hasNextPage);
   const tabs = $derived([
     {
       value: "activities",
@@ -289,7 +305,7 @@
   function restorePosition(node: HTMLElement) {
     const view = restoring;
     if (!view || remote.isError || !remote.data) return;
-    if (remote.hasNextPage && remote.data.pages.length < view.pages) {
+    if (more && remote.data.pages.length < view.pages) {
       if (!remote.isFetching)
         void remote.fetchNextPage({ cancelRefetch: false });
       return;
@@ -308,7 +324,7 @@
     };
   }
   const needle = $derived(
-    query.trim().normalize().toLocaleLowerCase(getLocale()),
+    (query ?? "").trim().normalize().toLocaleLowerCase(getLocale()),
   );
   function matches(text: string) {
     return text.normalize().toLocaleLowerCase(getLocale()).includes(needle);
@@ -325,7 +341,7 @@
       (!needle && filter === "all") ||
       remote.isFetching ||
       remote.isError ||
-      !remote.hasNextPage ||
+      !more ||
       (tab === "activities" ? activities.length : projects.length) >= pageSize
     )
       return;
@@ -340,6 +356,7 @@
     rows.activities
       .filter(
         (row) =>
+          (!target || row.href === target.href) &&
           participationMatches(row.participated) &&
           (matches(row.title) ||
             matches(row.projectTitle ?? "") ||
@@ -351,6 +368,10 @@
     rows.projects
       .filter(
         (row) =>
+          (!target ||
+            (target.href
+              ? row.href === target.href
+              : row.title === target.title)) &&
           participationMatches(row.participated) &&
           (matches(row.title) ||
             matches(row.project.description) ||
@@ -360,7 +381,7 @@
   );
   function selectTab(next: "activities" | "projects") {
     if (next === tab) return;
-    void goto(historyHref() + (next === "projects" ? "?tab=projects" : ""), {
+    void goto(historyHref(next), {
       replace: true,
       reset: false,
     });
@@ -410,7 +431,12 @@
   {:else}
     <CollectionToolbar
       label={m.history_search()}
-      bind:query
+      bind:query={
+        () => query ?? target?.title ?? "",
+        (value: string) => {
+          query = value;
+        }
+      }
       bind:searchRef={searchInput}
       bind:filter
       {filters}
@@ -502,7 +528,7 @@
                 <bdi>{row.project.organization}</bdi>
               {/snippet}
             </ProjectCollection>
-          {:else if !remote.hasNextPage && !showRetry}
+          {:else if !more && !showRetry}
             <EmptyState
               title={selected === "activities"
                 ? m.history_no_activities()
@@ -536,12 +562,13 @@
             </p>
           {/if}
           <InfiniteScroll
-            more={remote.hasNextPage}
+            {more}
             busy={remote.isFetching}
             loadingMore={remote.isFetchingNextPage}
             failed={showRetry}
             loadMore={() => {
               if (
+                target ||
                 !remote.data ||
                 (remote.isError && !remote.isFetchNextPageError)
               )

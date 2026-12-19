@@ -45,8 +45,8 @@ export interface BallotUpdate extends MappingChoice {
 type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
-  admit: (onpresent: () => void) => Promise<boolean>;
-  reject: (denial?: Denial) => void;
+  admit: (onpresent: () => boolean) => Promise<boolean>;
+  reject: (denial?: Denial, error?: unknown) => void;
   identify: () => Promise<boolean>;
 }
 
@@ -176,7 +176,7 @@ export function createMappingBallot({
       if (signal.aborted || retired.has(opinionSlugId)) return;
       reportError(error);
       if (!isUncertainWrite(error)) {
-        if (!pending.has(opinionSlugId)) intent.reject();
+        if (!pending.has(opinionSlugId)) intent.reject(undefined, error);
         return;
       }
     }
@@ -207,9 +207,10 @@ export function createMappingBallot({
       let ready = false;
       try {
         ready = await intent.admit(() => {
-          // Opening onboarding means this click cannot submit a vote.
-          if (!stopped() && !retired.has(slug) && !pending.has(slug))
-            update(slug, receipts.get(slug));
+          // Hide the optimistic choice while the gate owns the interaction.
+          if (stopped() || retired.has(slug) || pending.has(slug)) return false;
+          update(slug, receipts.get(slug));
+          return true;
         });
       } catch (error) {
         if (!signal.aborted && !retired.has(slug)) {

@@ -25,9 +25,11 @@ vi.mock("./authUtil.js", () => ({
     getDeviceStatus: mocks.device,
     hasStrongVerification: mocks.strong,
     hasEmailVerification: mocks.email,
-    getOrRegisterUserIdFromDeviceStatus: mocks.register,
 }));
-vi.mock("./survey.js", () => ({ getSurveyParticipationStatus: mocks.survey }));
+vi.mock("./auth.js", () => ({ getOrRegisterGuestUserId: mocks.register }));
+vi.mock("./surveyParticipation.js", () => ({
+    getSurveyParticipationStatus: mocks.survey,
+}));
 
 import {
     checkConversationParticipation,
@@ -244,6 +246,7 @@ describe("backend-owned participation snapshot", () => {
     it("returns a required next-step snapshot with a write rejection", async () => {
         mocks.survey.mockResolvedValue(requiredSurvey);
         const result = await checkConversationParticipation({
+            action: "vote",
             db,
             conversationSlugId: "example",
             didWrite: "did:test:1",
@@ -265,6 +268,33 @@ describe("backend-owned participation snapshot", () => {
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
+    it("allows an existing voter to withdraw without answering a new required survey", async () => {
+        mocks.survey.mockResolvedValue(requiredSurvey);
+        mocks.device.mockResolvedValue(emailDevice);
+        const request = {
+            db,
+            conversationSlugId: "example",
+            didWrite: "did:test:1",
+            userAgent: "Vitest",
+            now: new Date(),
+            currentDisplayLanguage: "en" as const,
+            action: "withdraw" as const,
+        };
+        await expect(
+            checkConversationParticipation(request),
+        ).resolves.toMatchObject({
+            success: true,
+            participantId: emailDevice.userId,
+        });
+        mocks.device.mockResolvedValue(unknownDevice);
+        await expect(
+            checkConversationParticipation(request),
+        ).rejects.toMatchObject({
+            statusCode: 401,
+        });
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
     it("registers a guest only for an accepted write and can skip survey enforcement for an answer save", async () => {
         const result = await checkConversationParticipation({
             db,
@@ -273,7 +303,7 @@ describe("backend-owned participation snapshot", () => {
             userAgent: "Vitest",
             now: new Date(),
             currentDisplayLanguage: "en",
-            requireCompletedSurvey: false,
+            action: "survey",
         });
         expect(result).toEqual({
             success: true,
@@ -300,7 +330,7 @@ describe("backend-owned participation snapshot", () => {
             userAgent: "Vitest",
             now: new Date(),
             currentDisplayLanguage: "en",
-            requireCompletedSurvey: false,
+            action: "survey",
         });
         expect(result).toMatchObject({
             success: true,

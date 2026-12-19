@@ -69,13 +69,13 @@ Agora 不会取代面对面会议、公众大会、工作坊或线上活动。�
 
 邀请参与者通过链接或二维码加入 Agora 对话。随着人们投票并添加自己的意见，Agora 会开始绘制同意和不同意的模式。
 
-引导者可以使用 Analysis 标签页展示参与者在哪些地方总体同意，哪些意见分裂成不同群组，哪些陈述造成最强分歧，以及哪些想法可以成为后续讨论的重点。
+引导者可以使用“分析”标签页展示参与者在哪些地方总体同意，哪些意见分裂成不同群组，哪些陈述造成最强分歧，以及哪些想法可以成为后续讨论的重点。
 
 <figure style="margin: 1.5rem auto; max-width: 320px;">
-  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Agora 的 Analysis 标签页，显示意见群组和群组摘要" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Agora 的“分析”标签页，显示意见群组和群组摘要" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
-一个重要的引导提示：如果你要现场展示 Analysis 标签页，请考虑先暂停对话。
+一个重要的引导提示：如果你要现场展示“分析”标签页，请考虑先暂停对话。
 
 如果参与者在你展示时继续投票，分析结果可能会实时变化。人们看着屏幕时，意见群组数量、群组标签或百分比都可能发生变化，这会让人困惑。暂停对话可以让所有人围绕一个稳定的快照进行讨论。
 
@@ -147,7 +147,7 @@ Agora 也与其他解决方案合作，因此可以成为更广泛的参与和�
 - 哪些种子陈述有助于呈现有意义的差异？
 - 这些陈述是否容易表示同意或不同意？
 - 每条陈述是否只包含一个观点？
-- 你将在什么时候展示 Analysis 标签页？
+- 你将在什么时候展示“分析”标签页？
 - 在展示结果时，是否应该暂停对话？
 - 活动或咨询结束后，输出将如何被使用？
 - 如果你正在策划活动，请查看 [Tech4Nature 案例研究](https://www.agoracitizen.network/resources/tech4nature)。

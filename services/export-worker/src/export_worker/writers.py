@@ -23,7 +23,7 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 from .tables import DEFINITIONS, Capture, CapturedRow, CellValue, ExportMetadata
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 ARROW_TYPES = {
     "string": pa.string(),
     "integer": pa.int64(),
@@ -522,10 +522,12 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Question ID",
                 "Question",
                 "Answer",
+                "Write-in",
                 "Skipped",
                 "Survey completion recorded",
             ],
             notes={
+                "Write-in": DEFINITIONS["write_in"],
                 "Skipped": DEFINITIONS["skipped"],
                 "Survey completion recorded": DEFINITIONS["completion_recorded"],
             },
@@ -535,6 +537,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                     r["question_id"],
                     r["question"],
                     r["answer"],
+                    r["write_in"],
                     r["skipped"],
                     r["completion_recorded"],
                 )

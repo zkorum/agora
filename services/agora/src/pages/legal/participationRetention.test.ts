@@ -49,7 +49,9 @@ function privacyStructure(nodes: readonly PrivacyPolicyNode[]): unknown {
     return {
       tag: node.tag,
       children: privacyStructure(node.children),
-      ...(node.tag === "a" ? { href: node.href, external: node.external } : {}),
+      ...(node.tag === "a"
+        ? { href: node.href, external: node.external }
+        : { id: node.id }),
     };
   });
 }
@@ -224,17 +226,19 @@ describe("concise multilingual privacy/retention documents", () => {
   });
 
   it("makes acceptance final and distinguishes it from later cleanup", () => {
-    for (const text of [englishPrivacy, englishTerms])
-      expect(text).toContain(
-        "begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance"
-      );
+    expect(englishPrivacy).toContain(
+      "permanently delete your account and private account data from live systems within 15 days of acceptance"
+    );
+    expect(englishTerms).toContain(
+      "begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance"
+    );
     expect(englishPrivacy).toContain("If we refuse your request, your account stays active");
     expect(englishTerms).toContain("Once accepted, account deletion is final");
     expect(englishTerms).toContain(
       "A refused request does not close your Account"
     );
     expect(englishPrivacy).toContain(
-      "This is not a period in which you can undo deletion"
+      "Deletion can start immediately and cannot be undone"
     );
     expect(englishPrivacy).toContain(
       "Cleanup delays do not extend legal deadlines"

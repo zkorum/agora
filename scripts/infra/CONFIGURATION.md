@@ -148,12 +148,19 @@ It loads the API configuration, whose default enables generation and requires
 Turnstile in production. The sender does not handle generation requests.
 Configure `GATHERING_TO_POLIS_ENABLED` independently on the API.
 
+Before enabling Gathering → Mapping, verify Turnstile, the shared AI budget
+and Bedrock access for both generation and review. Selected responses can
+include facilitator-only content. To stop queuing new generation jobs,
+recreate the API container with `GATHERING_TO_POLIS_ENABLED=false`.
+Queued jobs can still incur charges. Drain them before changing regions or
+rolling back, or stop `gathering-to-polis-worker` to pause processing.
+
 ## Worker capacity and maintenance
 
 Size each worker against measurements on representative data. The
 [math updater](../../services/math-updater/README.md) runs opinion-group analysis
-directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY`,
-`MATH_UPDATER_DB_CLAIM_BATCH_SIZE` and `MATH_UPDATER_DB_WRITE_BATCH_SIZE`
+directly. Tune `MATH_UPDATER_MAX_COMPUTE_CONCURRENCY` and
+`MATH_UPDATER_DB_CLAIM_BATCH_SIZE`
 against CPU, memory, queue delay and database load. Budget connections across
 all API and worker instances, including readers.
 

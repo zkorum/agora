@@ -1,4 +1,5 @@
 import {
+  type InfiniteData,
   infiniteQueryOptions,
   queryOptions,
   skipToken,
@@ -7,6 +8,10 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import {
+  GATHERING_RESPONSE_PAGE_SIZE,
+  MAX_GATHERING_WINDOW_PAGES,
+} from "../../../../shared/src/gatheringLimits.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import {
@@ -17,6 +22,7 @@ import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationParticipantGatheringRead,
   postApiV1ConversationParticipantGatheringReport,
+  postApiV1ConversationParticipantGatheringResponsesCheck,
   postApiV1GatheringResponsesList,
 } from "./generated/sdk.gen.js";
 import type {
@@ -119,8 +125,10 @@ export function gatheringFormatOptions({
             } catch (error) {
               if (signal.aborted || getUserId?.() !== userId) throw error;
               onSessionError?.(error);
-              if (hasHttpStatus(error, [401, 403, 404]))
+              if (hasHttpStatus(error, [401, 403, 404])) {
+                retireParticipantSurvey({ cache, conversationSlugId });
                 cache.removeQueries(collection);
+              }
               throw error;
             }
           }
@@ -134,6 +142,73 @@ export function gatheringFormatOptions({
 interface GatheringCursor {
   beforeResponseId?: number;
   offset: number;
+}
+
+interface GatheringWindow {
+  responses: PostApiV1GatheringResponsesListResponse["responses"];
+  accessibleCount: number;
+  next: GatheringCursor | undefined;
+  pageVersions: string[] | undefined;
+}
+
+type CollectionRead = Pick<ReadScope, "conversationSlugId" | "locale"> & {
+  client: Client;
+  signal: AbortSignal;
+};
+
+export async function checkPublicGatheringWindow({
+  client,
+  conversationSlugId,
+  locale,
+  signal,
+  pageVersions,
+}: CollectionRead & { pageVersions: string[] | undefined }) {
+  if (
+    !pageVersions ||
+    pageVersions.length < 2 ||
+    pageVersions.length > MAX_GATHERING_WINDOW_PAGES
+  )
+    return undefined;
+  const { data } =
+    await postApiV1ConversationParticipantGatheringResponsesCheck({
+      client,
+      body: { conversationSlugId, pageVersions },
+      headers: readerLanguageHeaders(locale),
+      signal,
+      throwOnError: true,
+    });
+  throwIfAborted(signal);
+  return data.status;
+}
+
+function requestedWindow({
+  cached,
+  count,
+}: {
+  cached: GatheringWindow[] | undefined;
+  count: number;
+}) {
+  if (!cached?.length) return undefined;
+  const last = cached[cached.length - 1];
+  const requiredPages = Math.ceil(
+    Math.min(count, last.accessibleCount) / GATHERING_RESPONSE_PAGE_SIZE,
+  );
+  if (requiredPages < 2 || requiredPages > MAX_GATHERING_WINDOW_PAGES)
+    return undefined;
+  const pageVersions: string[] = [];
+  for (const window of cached) {
+    if (!window.pageVersions) return undefined;
+    pageVersions.push(...window.pageVersions);
+  }
+  if (requiredPages !== pageVersions.length) return undefined;
+  return {
+    ...last,
+    pageVersions,
+    responses:
+      cached.length === 1
+        ? last.responses
+        : cached.flatMap((page) => page.responses),
+  };
 }
 
 export function publicGatheringResponsesOptions({
@@ -168,6 +243,10 @@ export function publicGatheringResponsesOptions({
               });
             }
             try {
+              const cached =
+                cache.getQueryData<InfiniteData<GatheringWindow>>(
+                  queryKey,
+                )?.pages;
               const page = await readGatheringWindow({
                 client,
                 conversationSlugId,
@@ -175,10 +254,14 @@ export function publicGatheringResponsesOptions({
                 signal,
                 cursor: pageParam,
                 getRequiredCount,
+                cached: pageParam.offset === 0 ? cached : undefined,
               });
               throwIfAborted(signal);
               if (getUserId?.() !== userId) throw new SessionChangedError();
               if (page.accessibleCount === 0) {
+                // The collection can lose access before the format read succeeds.
+                if (cached?.[0]?.accessibleCount)
+                  retireParticipantSurvey({ cache, conversationSlugId });
                 retireOtherWindows();
                 if (pageParam.offset > 0) {
                   // Replace the whole collection, not just the requested tail.
@@ -194,6 +277,7 @@ export function publicGatheringResponsesOptions({
               if (signal.aborted || getUserId?.() !== userId) throw error;
               onSessionError?.(error);
               if (hasHttpStatus(error, [401, 403, 404])) {
+                retireParticipantSurvey({ cache, conversationSlugId });
                 retireOtherWindows();
                 // Keep Retry, but never let a later outage revive denied text.
                 cache.setQueryData(queryKey, { pages: [], pageParams: [] });
@@ -247,27 +331,25 @@ export function publicGatheringPreviewResponsesOptions({
     gcTime: 0,
     queryFn: client
       ? async ({ signal }) => {
-          return await readPublicGatheringResponses({
+          const { responses } = await readPublicGatheringCollection({
             client,
             conversationSlugId,
             locale,
             signal,
           });
+          return responses;
         }
       : skipToken,
     ...safeReadRetry,
   });
 }
 
-export async function readPublicGatheringResponses(
-  scope: ReadScope & { client: Client; signal: AbortSignal },
-) {
-  const { responses } = await readGatheringWindow({
+export async function readPublicGatheringCollection(scope: CollectionRead) {
+  return await readGatheringWindow({
     ...scope,
     cursor: { offset: 0 },
     getRequiredCount: () => Infinity,
   });
-  return responses;
 }
 
 async function readGatheringWindow({
@@ -277,13 +359,37 @@ async function readGatheringWindow({
   signal,
   cursor,
   getRequiredCount,
-}: ReadScope & {
-  client: Client;
-  signal: AbortSignal;
+  cached,
+}: CollectionRead & {
   cursor: GatheringCursor;
   getRequiredCount: () => number;
-}) {
+  cached?: GatheringWindow[];
+}): Promise<GatheringWindow> {
+  const headers = readerLanguageHeaders(locale);
+  const empty = {
+    responses: [],
+    accessibleCount: 0,
+    next: undefined,
+    pageVersions: undefined,
+  };
+  const previous = requestedWindow({ cached, count: getRequiredCount() });
+  if (previous) {
+    const status = await checkPublicGatheringWindow({
+      client,
+      conversationSlugId,
+      locale,
+      signal,
+      pageVersions: previous.pageVersions,
+    });
+    if (status === "restricted") return empty;
+    if (
+      status === "current" &&
+      (!previous.next || previous.next.offset >= getRequiredCount())
+    )
+      return previous;
+  }
   const responses: PostApiV1GatheringResponsesListResponse["responses"] = [];
+  let pageVersions: string[] | undefined = [];
   let { beforeResponseId } = cursor;
   let accessibleCount: number;
   do {
@@ -293,16 +399,17 @@ async function readGatheringWindow({
         conversationSlugId,
         view: "public",
         beforeResponseId,
-        limit: 100,
+        limit: GATHERING_RESPONSE_PAGE_SIZE,
       },
-      headers: readerLanguageHeaders(locale),
+      headers,
       signal,
       throwOnError: true,
     });
     throwIfAborted(signal);
     accessibleCount = data.accessibleCount;
-    if (accessibleCount === 0)
-      return { responses: [], accessibleCount, next: undefined };
+    if (accessibleCount === 0) return empty;
+    if (data.pageVersion === undefined) pageVersions = undefined;
+    else pageVersions?.push(data.pageVersion);
     responses.push(
       ...data.responses.map((row) => ({
         ...row,
@@ -321,6 +428,7 @@ async function readGatheringWindow({
   return {
     responses,
     accessibleCount,
+    pageVersions,
     next:
       beforeResponseId === undefined
         ? undefined

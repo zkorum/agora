@@ -101,6 +101,7 @@ function pageResult({
             createdAt: row.createdAt.toISOString(),
             sourceVersion: row.sourceVersion,
             imageUrl: row.imageUrl,
+            bannerGradient: row.bannerGradient,
             conversationCount: row.conversationCount,
             weeklyParticipantCount: row.weeklyParticipantCount,
             credits: row.credits.map(

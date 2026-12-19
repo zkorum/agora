@@ -64,7 +64,7 @@
             required
             :loading="isLoadingOrganizations"
             :disable="isLoadingOrganizations"
-            :options="organizationOptions"
+            :options="creationOwnerOptions"
           />
           <q-input
             v-model="subtitleInput"
@@ -539,6 +539,13 @@
           </div>
         </ZKCard>
 
+        <ProjectSurveyWriteIns
+          v-if="selectedProject.permissions.canUpdate && viewerScope.userId"
+          :key="`survey:${viewerScope.userId}:${selectedProject.projectSlug}`"
+          class="card-background"
+          :project-slug="selectedProject.projectSlug"
+        />
+
         <ProjectDocumentManager
           :key="selectedProject.projectSlug"
           class="card-background"
@@ -881,6 +888,7 @@ import {
 import ProjectConversationUpdatesActivation from "src/components/administrator/project/ProjectConversationUpdatesActivation.vue";
 import ProjectDocumentManager from "src/components/administrator/project/ProjectDocumentManager.vue";
 import ProjectExternalOrganizationLocalizationEditor from "src/components/administrator/project/ProjectExternalOrganizationLocalizationEditor.vue";
+import ProjectSurveyWriteIns from "src/components/administrator/project/ProjectSurveyWriteIns.vue";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
 import ConversationLanguageSettingDialog from "src/components/newConversation/dialog/ConversationLanguageSettingDialog.vue";
 import ConversationLanguageSettingsRow from "src/components/newConversation/dialog/ConversationLanguageSettingsRow.vue";
@@ -893,7 +901,10 @@ import ZKSelect from "src/components/ui-library/ZKSelect.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
-import type { ProjectManagementPermissions } from "src/shared/organizationAccess";
+import {
+  organizationRoleHasCapability,
+  type ProjectManagementPermissions,
+} from "src/shared/organizationAccess";
 import {
   MAX_LENGTH_DESCRIPTION_CREATOR,
   MAX_LENGTH_NAME_CREATOR,
@@ -920,6 +931,7 @@ import {
   slugifyOrganizationDisplayName,
 } from "src/shared-app-api/organizationSlug";
 import { useLanguageStore } from "src/stores/language";
+import { useUserStore } from "src/stores/user";
 import { useBackendAdministratorOrganizationApi } from "src/utils/api/administrator/organization";
 import { useBackendAdministratorProjectApi } from "src/utils/api/administrator/project";
 import { useBackendConversationEmailUpdatesApi } from "src/utils/api/conversationUpdates/conversationEmailUpdates";
@@ -978,6 +990,7 @@ const {
   updateProjectSlug,
 } = useBackendAdministratorProjectApi();
 const languageStore = useLanguageStore();
+const userStore = useUserStore();
 const managementAccess = useManagementAccess();
 const viewerScope = useViewerQueryScope();
 const $q = useQuasar();
@@ -1189,6 +1202,34 @@ const organizationsBySlug = computed(
       ])
     )
 );
+
+const coOwnerSlugs = computed(() => {
+  if (userStore.profileData.isSiteOrgAdmin)
+    return new Set(organizationsBySlug.value.keys());
+  return new Set(
+    managementAccess.data.value?.organizations
+      .filter(({ role }) =>
+        organizationRoleHasCapability({
+          role,
+          capability: "project_manage_owner_organizations",
+        })
+      )
+      .map(({ slug }) => slug)
+  );
+});
+const canShareOwnership = computed(() =>
+  ownerOrganizationSlugs.value.every((slug) => coOwnerSlugs.value.has(slug))
+);
+const creationOwnerOptions = computed(() => {
+  const selected = ownerOrganizationSlugs.value;
+  if (selected.length === 0) return organizationOptions.value;
+  return organizationOptions.value.map((option) => ({
+    ...option,
+    disable:
+      !selected.includes(option.value) &&
+      (!canShareOwnership.value || !coOwnerSlugs.value.has(option.value)),
+  }));
+});
 
 const contactOrganizationOptions = computed<Array<SelectOption<string>>>(() => [
   ...organizationOptions.value,
@@ -1445,6 +1486,10 @@ const canCreateProject = computed(
     projectTitle.value.trim() !== "" &&
     zodProjectSlug.safeParse(projectSlug.value.trim()).success &&
     ownerOrganizationSlugs.value.length > 0 &&
+    ownerOrganizationSlugs.value.every((slug) =>
+      organizationsBySlug.value.has(slug)
+    ) &&
+    (ownerOrganizationSlugs.value.length === 1 || canShareOwnership.value) &&
     !isProjectBodyOverLimit.value &&
     hasCompleteCreateManualLocalizations.value &&
     contactForm.value.validation.success

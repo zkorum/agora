@@ -3,15 +3,17 @@ from __future__ import annotations
 from itertools import batched
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Nullable, insert, select
+from sqlalchemy import Nullable, insert, literal, select
 
 from agora_analysis_worker_shared.generated_models import (
     AnalysisInputBaseline,
     AnalysisSnapshot,
     AnalysisSurveyChoiceCapture,
+    ProjectSurveyAnswer,
     SurveyAggregateResult,
     SurveyAggregateSnapshot,
     SurveyChoiceCapture,
+    SurveyExportAnswer,
 )
 from agora_analysis_worker_shared.survey_aggregates import (
     PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
@@ -111,6 +113,28 @@ def persist_mapping_surveys(
             completed = completed_project_answers(
                 session, project, population.local_index_by_user_id.keys()
             )
+            write_in_questions = [
+                q.id for q in project.questions.values() if any(o.allows_text for o in q.options)
+            ]
+            if write_in_questions:
+                # Only pin the opaque version for completed, counted project respondents.
+                # Neither text nor participant IDs enter the numerical capture.
+                answer = ProjectSurveyAnswer
+                for users in batched(completed, 2000, strict=False):
+                    session.execute(
+                        insert(SurveyExportAnswer).from_select(
+                            ["snapshot_id", "completed", "write_in_version"],
+                            select(
+                                literal(aggregate_id), literal(True), answer.write_in_version
+                            ).where(
+                                answer.project_id == project.project_id,
+                                answer.user_id.in_(users),
+                                answer.question_id.in_(write_in_questions),
+                                answer.deleted_at.is_(None),
+                                answer.write_in_version.is_not(None),
+                            ),
+                        )
+                    )
             sources.append(
                 (
                     True,

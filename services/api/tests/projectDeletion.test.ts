@@ -18,6 +18,7 @@ import {
 import * as schema from "../src/shared-backend/schema.js";
 import {
     conversationContentTable,
+    conversationDraftTable,
     conversationTable,
     organizationInvitationTable,
     organizationMembershipTable,
@@ -34,6 +35,7 @@ import {
     userTable,
 } from "../src/shared-backend/schema.js";
 import { Dto, type UpdateProjectRequest } from "../src/shared/types/dto.js";
+import { createConversationDraftService } from "../src/service/conversationDraft.js";
 import {
     confirmWorkspaceDeletion,
     readWorkspaceDeletion,
@@ -258,14 +260,14 @@ describe("project and organization deletion", () => {
             .where(eq(conversationTable.id, conversationId));
     }
 
-    async function reviewProject(userId = OWNER) {
+    async function projectDeletionScope(userId = OWNER) {
         const project = first(
             await db
                 .select()
                 .from(projectTable)
                 .where(eq(projectTable.id, projectId)),
         );
-        const scope = {
+        return {
             db,
             userId,
             displayLanguage: "en",
@@ -274,17 +276,28 @@ describe("project and organization deletion", () => {
                 projectSlugId: project.slugId,
             },
         } satisfies Parameters<typeof readWorkspaceDeletion>[0];
+    }
+
+    function draftService() {
+        return createConversationDraftService({
+            db,
+            createConversation: async () => {
+                throw new Error("Unexpected publication");
+            },
+        });
+    }
+
+    async function reviewProject(userId = OWNER) {
+        const scope = await projectDeletionScope(userId);
         const review = await readWorkspaceDeletion(scope);
         if (review.kind !== "project")
-            throw new Error("Expected an empty project");
+            throw new Error("Expected a deletable project");
         return (database = db) =>
             confirmWorkspaceDeletion({
                 ...scope,
                 db: database,
                 reviewToken: review.reviewToken,
-                discard: async () => {
-                    throw new Error("Unexpected draft discard");
-                },
+                discard: draftService().discard,
             });
     }
 
@@ -361,6 +374,77 @@ describe("project and organization deletion", () => {
             ownerOrganizationSlugs,
         });
     }
+
+    it("requires separate deletion of open and closed activities and a fresh review after closing", async () => {
+        const project = await projectDeletionScope();
+        const activity = {
+            ...project,
+            target: {
+                ...project.target,
+                kind: "conversation",
+                conversationSlugId: "conv1234",
+            },
+        } satisfies Parameters<typeof readWorkspaceDeletion>[0];
+        const reviewActivity = async (isClosed: boolean) => {
+            await expect(readWorkspaceDeletion(project)).resolves.toEqual({
+                kind: "blocked",
+            });
+            const review = await readWorkspaceDeletion(activity);
+            if (review.kind !== "conversation")
+                throw new Error("Expected a published activity");
+            expect(review.isClosed).toBe(isClosed);
+            return () =>
+                confirmWorkspaceDeletion({
+                    ...activity,
+                    reviewToken: review.reviewToken,
+                    discard: draftService().discard,
+                });
+        };
+        const confirmOpen = await reviewActivity(false);
+        await db
+            .update(conversationTable)
+            .set({ isClosed: true })
+            .where(eq(conversationTable.id, conversationId));
+        await expect(confirmOpen()).rejects.toMatchObject({ statusCode: 409 });
+        const confirmClosed = await reviewActivity(true);
+        await confirmClosed();
+        await expect(readWorkspaceDeletion(project)).resolves.toMatchObject({
+            kind: "project",
+        });
+    });
+
+    it("discards remaining drafts with the project only after reviewing their latest revisions", async () => {
+        await removeActivity();
+        const drafts = draftService();
+        const create = () =>
+            drafts.createWithBookmark({
+                userId: OWNER,
+                request: {
+                    projectSlug: "test-project",
+                    conversationType: "polis",
+                },
+            });
+        const { draft } = await create();
+        await create();
+        const confirm = await reviewProject();
+        await db
+            .update(conversationDraftTable)
+            .set({ revision: draft.revision + 1 })
+            .where(eq(conversationDraftTable.id, draft.id));
+        await expect(confirm()).rejects.toMatchObject({ statusCode: 409 });
+        const remaining = () =>
+            db
+                .select()
+                .from(conversationDraftTable)
+                .where(isNull(conversationDraftTable.deletedAt));
+        await expect(remaining()).resolves.toHaveLength(2);
+        const confirmLatest = await reviewProject();
+        await confirmLatest();
+        await expect(remaining()).resolves.toHaveLength(0);
+        expect(
+            first(await db.select().from(projectTable)).deletedAt,
+        ).not.toBeNull();
+    });
 
     it("hides an empty project's documents while retaining its owned history", async () => {
         const document = first(
@@ -474,8 +558,15 @@ describe("project and organization deletion", () => {
         );
     });
 
-    it("rolls back the project deletion without restoring a retired child", async () => {
+    it("rolls back draft and project deletion together without restoring a deleted activity", async () => {
         await removeActivity();
+        const { draft } = await draftService().createWithBookmark({
+            userId: OWNER,
+            request: {
+                projectSlug: "test-project",
+                conversationType: "gathering",
+            },
+        });
         const confirm = await reviewProject();
         await expect(
             db.transaction(async (tx) => {
@@ -483,6 +574,13 @@ describe("project and organization deletion", () => {
                 throw new Error("Roll back deletion");
             }),
         ).rejects.toThrow("Roll back deletion");
+        expect(
+            first(await db.select().from(conversationDraftTable)),
+        ).toMatchObject({
+            id: draft.id,
+            revision: draft.revision,
+            deletedAt: null,
+        });
         expect(
             first(await db.select().from(projectTable)).deletedAt,
         ).toBeNull();

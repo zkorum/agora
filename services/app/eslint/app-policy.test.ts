@@ -4,6 +4,8 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, test } from "vitest";
 
+import { architecture } from "./architecture.js";
+
 const root = resolve(import.meta.dirname, "..");
 const syntaxLint = new ESLint({
   cwd: root,
@@ -90,6 +92,11 @@ describe("Svelte design system boundaries", () => {
       "control",
     ],
     [
+      "src/lib/components/agora/probe.svelte",
+      '<script lang="ts">const widget = "combobox";</script><div role={widget}></div>',
+      "control",
+    ],
+    [
       "stories/shared/probe.svelte",
       '<script lang="ts">import { Dialog } from "bits-ui";</script><Dialog.Root/>',
       "bits",
@@ -116,6 +123,206 @@ describe("Svelte design system boundaries", () => {
       }),
     ).toEqual([]);
   });
+});
+
+describe("application reads", () => {
+  const file = "src/lib/api/probe.ts";
+  const shared =
+    'import { safeReadRetry as defaults } from "./safe-read-retry.js";';
+  const baseQuery = `${shared}
+    import { queryOptions as options } from "@tanstack/svelte-query";
+    const base = options({ ...defaults, queryKey, queryFn: ctx => read(ctx.signal) });`;
+
+  test.each([
+    "fetch('/api/v1/example')",
+    "window.fetch('/api/v1/example')",
+    "const request = globalThis.fetch; request('/api/v1/example')",
+  ])("rejects direct browser requests: %s", async (code) => {
+    expect(await policy({ file, code })).toContainEqual(
+      expect.objectContaining({ messageId: "fetch" }),
+    );
+  });
+
+  test("only the analytics event is exempt in the root layout", async () => {
+    const findings = await policy({
+      file: "src/routes/+layout.svelte",
+      code: `<script lang="ts">
+        fetch("https://plausible.io/api/event");
+        fetch("/api/v1/example");
+      </script>`,
+    });
+    expect(findings).toEqual([
+      expect.objectContaining({ line: 3, messageId: "fetch" }),
+    ]);
+  });
+
+  test.each([
+    'const options = { queryKey: ["feed"], queryFn: ({ signal }) => read(signal) };',
+    `${shared} const options = { ...defaults, queryKey, queryFn, retry: true };`,
+    `${shared} const options = { queryKey, queryFn, ...defaults, retryDelay: 0 };`,
+    "const safeReadRetry = { retry: 3 }; const options = { ...safeReadRetry, queryKey, queryFn };",
+    `${baseQuery} options({ ...base, retry: true });`,
+    `${baseQuery} const extra = { retryDelay: 0 }; cache.query({ ...base, ...extra });`,
+    `${baseQuery} const alias = base; cache.query({ ...alias, retry: 3 });`,
+    `${shared} const callbacks = { queryFn: ({ signal }) => read(signal) }; const options = { queryKey, ...callbacks };`,
+    "const options = { ...factory(), queryKey, queryFn, retry: 5 };",
+  ])("rejects missing or overridden retry policy: %s", async (code) => {
+    expect(await policy({ file, code })).toContainEqual(
+      expect.objectContaining({ messageId: "retry" }),
+    );
+  });
+
+  test.each([
+    "ctx => read(ctx.queryKey)",
+    "({ signal: abort, pageParam }) => read(pageParam)",
+    "ctx => keys.map(ctx => read(ctx.signal))",
+    "({queryKey, ...rest}) => read(queryKey)",
+    "({signal, ...rest}) => read(rest)",
+    "ctx => { const {queryKey} = ctx; return read(queryKey); }",
+    "({signal = undefined}) => read()",
+  ])("rejects a query that ignores cancellation: %s", async (callback) => {
+    const code = `const options = { queryKey, queryFn: ${callback}, retry: false };`;
+    expect(await policy({ file, code })).toContainEqual(
+      expect.objectContaining({ messageId: "signal" }),
+    );
+  });
+
+  test("checks conditional query callbacks in a Svelte script", async () => {
+    const findings = await policy({
+      file: "src/lib/components/agora/probe.svelte",
+      code: `<script lang="ts">const options = { queryKey, queryFn: enabled ? ({ pageParam }) => read(pageParam) : skipToken, retry: false };</script>`,
+    });
+    expect(findings).toEqual([
+      expect.objectContaining({ messageId: "signal" }),
+    ]);
+  });
+
+  test("checks a shared callback once across local aliases", async () => {
+    const findings = await policy({
+      file,
+      code: `const readPage = ({queryKey}) => load(queryKey);
+        const queryFn = readPage;
+        const a = {queryKey, queryFn, retry: false};
+        const b = {queryKey, queryFn: readPage, retry: false};`,
+    });
+    expect(findings).toEqual([
+      expect.objectContaining({ line: 1, messageId: "signal" }),
+    ]);
+  });
+
+  test("checks named callbacks behind a conditional query", async () => {
+    const findings = await policy({
+      file,
+      code: `async function page({queryKey}) { return read(queryKey); }
+        const options = {queryKey, queryFn: enabled ? page : skipToken, retry: false};`,
+    });
+    expect(findings).toEqual([
+      expect.objectContaining({ line: 1, messageId: "signal" }),
+    ]);
+  });
+
+  test.each([
+    `${shared} const base = { ...defaults } as const; const options = { ...base, queryKey, async queryFn({ signal }) { return await read(signal); } };`,
+    'import { skipToken as disabled } from "@tanstack/svelte-query"; const options = { queryKey, queryFn: disabled };',
+    'const options = { queryKey, queryFn: ctx => read(ctx.signal), retry: false, networkMode: "always" };',
+    `${baseQuery} options({ ...base, staleTime: 0 });`,
+    `${baseQuery} options({ retry: true, ...base });`,
+    "const widget = { queryFn: () => 'display' };",
+    `${shared} const callbacks = {queryFn: ({signal}) => read(signal)}; const options = { queryKey, ...callbacks, ...defaults };`,
+    `${shared} const part = {queryKey, queryFn: ({signal}) => read(signal)} as const; const alias = part; const options = {...alias, ...defaults};`,
+    'import { defaults } from "./shared-options.js"; const options = {queryKey, queryFn: ctx => read(ctx.signal), ...defaults};',
+    'import * as query from "@tanstack/svelte-query"; const options = {queryKey, queryFn: query.skipToken};',
+    "const key = 'signal'; const options = { queryKey, queryFn: ctx => read(ctx[key]), retry: false, retryDelay: 0 };",
+    "const key = 'signal'; const options = { queryKey, queryFn: ({ [key]: abort }) => read(abort), retry: false };",
+    "const options = { queryKey, queryFn: () => 42, retry: false };",
+    "const options = { queryKey, queryFn() { return 42; }, retry: false };",
+    "const options = { queryKey, queryFn: ctx => read(ctx), retry: false };",
+    "function page({queryKey, ...rest}) { return read(rest); } const options = {queryKey, queryFn: page, retry: false};",
+    "const options = { queryKey, queryFn: ctx => { const {signal: abort} = ctx; return read(abort); }, retry: false };",
+    "const options = { queryKey, queryFn: ({ signal: abort }) => read(abort), retry: false };",
+    "const client = createApiClient({ fetch: window.fetch.bind(window) });",
+    "function transport(fetch: typeof globalThis.fetch) { return fetch(request); }",
+    "const feedback = { retry: () => query.refetch() };",
+  ])("accepts %s", async (code) => {
+    expect(await policy({ file, code })).toEqual([]);
+  });
+});
+
+test("the architecture scan separates review prompts from policy errors", async () => {
+  const [result] = await architecture.lintText(
+    `async function load(ids) {
+      for (const id of ids) await read(id);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return { queryKey, queryFn: async ({ signal }) => {
+          try { return await read(signal); } catch { return { kind: "unavailable" }; }
+        },
+        refetchInterval: q => q.state.status === "success" ? 1000 : false };
+    }`,
+    { filePath: "src/lib/api/probe.ts" },
+  );
+  expect(
+    result.messages.map(({ ruleId, severity }) => [ruleId, severity]),
+  ).toEqual([
+    ["review/serial-calls", 1],
+    ["no-restricted-syntax", 1],
+    ["app-policy/query-options", 2],
+    ["no-restricted-syntax", 1],
+  ]);
+});
+
+test("the scan leaves ordered work and successful polling alone", async () => {
+  const [result] = await architecture.lintText(
+    `async function retry() {
+      for (let attempt = 0; ; attempt++) {
+        try { return await read(); } catch { await delay(attempt); }
+      }
+    }
+    async function load(ids, cursor) {
+      do { cursor = await next(cursor); } while (cursor);
+      for (const id of ids) { await run(id); break; }
+      for (const id of ids) enqueue(async () => await read(id));
+      for (const id of await fetchIds()) display(id);
+      for (let i = 0; i < ids.length; i += 2) {
+        await Promise.allSettled(ids.slice(i, i + 2).map(upload));
+      }
+      return { queryKey, retry: false, queryFn: ({ signal }) => read(signal),
+        refetchInterval: q => q.state.status === "success" ? 1000 : false };
+    }`,
+    { filePath: "src/lib/api/probe.ts" },
+  );
+  expect(result.messages).toEqual([]);
+});
+
+test("a strided request must send the whole slice to count as a batch", async () => {
+  const [result] = await architecture.lintText(
+    `async function load(ids) {
+      for (let i = 0; i < ids.length; i += 50) {
+        const batch = ids.slice(i, i + 50);
+        await read({ body: { ids: batch } });
+        await read({ body: { id: batch[0] } });
+        await Promise.all(ids.slice(0, ids.length).map(read));
+      }
+    }`,
+    { filePath: "src/lib/api/probe.ts" },
+  );
+  expect(result.messages).toEqual([
+    expect.objectContaining({ line: 5, ruleId: "review/serial-calls" }),
+    expect.objectContaining({ line: 6, ruleId: "review/serial-calls" }),
+  ]);
+});
+
+test("server review distinguishes conditional participant reads from ordinary parallel work", async () => {
+  const [result] = await architecture.lintText(
+    `async function load() {
+      await Promise.all([loadPage(), loadProjects()]);
+      await Promise.all([loadPage(), embed ? undefined : readParticipantPage(options)]);
+      await Promise.all([loadPage(), embed ? undefined : readParticipantPage({ purpose: "metadata" })]);
+    }`,
+    { filePath: "src/lib/server/probe.ts" },
+  );
+  expect(result.messages).toEqual([
+    expect.objectContaining({ line: 3, severity: 1 }),
+  ]);
 });
 
 describe("production tooling boundaries", () => {
@@ -219,6 +426,16 @@ describe("architecture", () => {
     ],
     ["src/lib/components/agora/probe.ts", 'export * from "bits-ui";', "bits"],
     ["src/routes/+page.ts", 'import "bits-ui";', "bits"],
+    [
+      "src/lib/ui/shared/probe.ts",
+      'import { createQuery } from "@tanstack/svelte-query";',
+      "query",
+    ],
+    [
+      "src/lib/logic/agora/probe.ts",
+      'const query = import("@tanstack/query-core");',
+      "query",
+    ],
     ["src/probe.ts", 'import "../node_modules/bits-ui/dist/index.js";', "bits"],
     [
       "src/lib/logic/shared/probe.ts",
@@ -297,6 +514,14 @@ describe("architecture", () => {
 
   test.each([
     ["src/lib/ui/shared/probe.ts", 'import "bits-ui";'],
+    [
+      "src/lib/components/agora/probe.ts",
+      'import { createQuery } from "@tanstack/svelte-query";',
+    ],
+    [
+      "src/lib/logic/agora/probe.test.ts",
+      'import { QueryClient } from "@tanstack/svelte-query";',
+    ],
     [
       "src/lib/components/landing/probe.ts",
       'import "#lib/assets/partners/ngi.png?enhanced";',

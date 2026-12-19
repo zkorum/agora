@@ -91,6 +91,9 @@
           </div>
 
           <SurveyChoiceInput
+            :key="question.questionSlugId"
+            v-model:option-text-values="optionTextValues"
+            :disabled="isBusy || !isDraftReady"
             :choice-display="question.choiceDisplay"
             :is-multiple-selection="!isSingleSelectionQuestion"
             :is-required="isQuestionRequired"
@@ -289,6 +292,7 @@ const viewerScope = useViewerQueryScope();
 const {
   selectedSingleOptionSlugId,
   selectedMultiOptionSlugIds,
+  optionTextValues,
   draftAnswer,
   hasDraftChanged,
   isDraftReady,
@@ -312,6 +316,7 @@ const choiceOptions = computed(() => {
   return currentQuestion.options.map((option) => ({
     label: displayedTextBySlugId.get(option.optionSlugId) ?? option.optionText,
     value: option.optionSlugId,
+    allowsText: option.allowsText === true,
   }));
 });
 

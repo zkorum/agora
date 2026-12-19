@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -248,7 +247,7 @@
     if (form && document.activeElement === form) event?.preventDefault();
   }
 
-  async function restoreTriggerFocus(event: Event) {
+  function restoreTriggerFocus(event: Event) {
     if (suspended) {
       event.preventDefault();
       return;
@@ -259,15 +258,7 @@
     const trigger = focusTarget();
     if (!trigger) return;
     trigger.focus({ preventScroll: true });
-    if (document.activeElement === trigger) {
-      event.preventDefault();
-      return;
-    }
-    // Saving/discarding closes two focus scopes at once. If the decision
-    // trapped the first attempt, recover only otherwise-lost focus.
-    await tick();
-    if (trigger.isConnected && document.activeElement === document.body)
-      trigger.focus({ preventScroll: true });
+    if (document.activeElement === trigger) event.preventDefault();
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -291,6 +282,9 @@
             opener,
             onpresent: () => {
               suspended = true;
+            },
+            onadmitted: () => {
+              suspended = false;
             },
           }));
       if (completed === undefined) return;
@@ -340,7 +334,7 @@
     forceMount: open,
     class: suspended ? "invisible" : undefined,
     onOpenAutoFocus: focusEditor,
-    onCloseAutoFocus: (event: Event) => void restoreTriggerFocus(event),
+    onCloseAutoFocus: restoreTriggerFocus,
   }}
 >
   <form
@@ -374,7 +368,7 @@
           draft = value;
           if (failure === "submit") failure = undefined;
         }}
-        disabled={busy || !!oncheck}
+        disabled={busy || !!oncheck || !canSubmit}
         placeholder={method === "polis"
           ? m.opinion_placeholder()
           : m.participant_statement_placeholder()}
@@ -391,7 +385,7 @@
           role="alert"
           class="text-red-darkest">{m.participant_statement_failed()}</p
         >{/if}
-      {#if approvalRequired && !oncheck}<p role="status"
+      {#if approvalRequired && canSubmit && !oncheck}<p role="status"
           >{m.submission_hint()}</p
         >{/if}
     {/if}
@@ -430,7 +424,7 @@
         : m.project_create_cancel()}</Button
     >
     {#if !cleanupPending}
-      {#if closed && dirty}
+      {#if (closed || !canSubmit) && dirty}
         <Button
           variant="neutral"
           size="control"

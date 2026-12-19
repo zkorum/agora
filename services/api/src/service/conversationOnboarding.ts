@@ -17,6 +17,7 @@ import {
 } from "./participationGate.js";
 import { surveyReviewToken } from "./survey.js";
 import { fetchConversationLink } from "./projectLinks.js";
+import { participationRestriction } from "./participationRestriction.js";
 
 type StatusInput = Omit<
     Parameters<typeof getConversationParticipationStatus>[0],
@@ -67,7 +68,15 @@ export async function toParticipantOnboardingSurvey({
     return {
         success: true,
         reviewToken: surveyReviewToken({ form, userId }),
-        canEdit: eligibility.success,
+        canEdit:
+            eligibility.success &&
+            (!userId ||
+                !(await participationRestriction({
+                    db,
+                    userId,
+                    conversationId: eligibility.conversationId,
+                    action: "survey",
+                }))),
         isClosed:
             !eligibility.success &&
             eligibility.reason === "conversation_closed",

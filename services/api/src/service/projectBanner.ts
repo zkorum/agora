@@ -11,11 +11,13 @@ import {
     projectTable as project,
 } from "@/shared-backend/schema.js";
 import type { SaveProjectBannerRequest } from "@/shared/types/project-banner.js";
+import { toUnionUndefined } from "@/shared/shared.js";
 import {
     managedMediaUrl,
     resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
 import { projectManagementMembership } from "./draftManagementAccess.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { lockStagedMedia, type createManagedMedia } from "./managedMedia.js";
 import {
     withProjectOwnershipTransaction,
@@ -38,6 +40,7 @@ async function readDefaultBanner({
             projectId: project.id,
             title: project.title,
             currentContentId: project.currentContentId,
+            bannerGradient: content.bannerGradient,
             bannerPath: content.bannerPath,
             bannerIsFullPath: content.bannerIsFullPath,
             assetSlugId: mediaAsset.slugId,
@@ -73,12 +76,18 @@ export function createProjectBannerEditor({
     const primary = getPrimaryDatabase(db);
 
     function present({
+        projectId,
+        bannerGradient,
         bannerPath,
         bannerIsFullPath,
         assetSlugId,
     }: Pick<
         Awaited<ReturnType<typeof readDefaultBanner>>,
-        "bannerPath" | "bannerIsFullPath" | "assetSlugId"
+        | "projectId"
+        | "bannerGradient"
+        | "bannerPath"
+        | "bannerIsFullPath"
+        | "assetSlugId"
     >) {
         const revision = createHash("sha256")
             .update(
@@ -86,6 +95,7 @@ export function createProjectBannerEditor({
                     bannerPath,
                     bannerPath !== null && bannerIsFullPath,
                     assetSlugId,
+                    bannerGradient,
                 ]),
             )
             .digest("hex");
@@ -99,6 +109,8 @@ export function createProjectBannerEditor({
         return {
             revision,
             uploadsEnabled: media.enabled,
+            automaticGradient: resolveProjectBannerGradient({ projectId }),
+            gradient: toUnionUndefined(bannerGradient),
             banner: url
                 ? { url, assetSlugId: assetSlugId ?? undefined }
                 : undefined,
@@ -166,6 +178,10 @@ export function createProjectBannerEditor({
                                   assetSlugId,
                               });
                     const values = {
+                        bannerGradient:
+                            input.change.kind === "gradient"
+                                ? input.change.gradient
+                                : null,
                         bannerMediaAssetId,
                         bannerPath: null,
                         bannerIsFullPath: false,
@@ -175,7 +191,7 @@ export function createProjectBannerEditor({
                             .update(content)
                             .set(values)
                             .where(eq(content.id, row.currentContentId));
-                    } else if (bannerMediaAssetId !== null) {
+                    } else if (input.change.kind !== "remove") {
                         // Older projects can still have only a title on the project row.
                         const created = (
                             await tx
@@ -195,7 +211,11 @@ export function createProjectBannerEditor({
                     } else {
                         return state;
                     }
-                    return present({ ...values, assetSlugId });
+                    return present({
+                        ...values,
+                        assetSlugId,
+                        projectId: row.projectId,
+                    });
                 },
             });
         },

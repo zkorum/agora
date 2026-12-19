@@ -31,6 +31,7 @@
   import { normalizeUserRichTextHtml } from "../../../../../shared/src/richTextHtml.js";
   import HighlightedRichText from "./highlighted-rich-text.svelte";
   import ParticipantStatementComposer from "./participant-statement-composer.svelte";
+  import type { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import type {
     StatementAdmission,
@@ -51,6 +52,7 @@
     search = "",
     refresh,
     allowStatements = false,
+    access,
     entry,
     fields = [],
     closed = false,
@@ -62,6 +64,7 @@
     conversationSlugId: string;
     viewerId: string | undefined;
     allowStatements?: boolean;
+    access?: ReturnType<typeof getParticipationAccess>;
     entry?: ParticipationEntry;
     fields?: readonly {
       fieldId: string;
@@ -121,7 +124,7 @@
     );
   }
   function canSend() {
-    return !closed && canRevise();
+    return !closed && access?.canContribute && canRevise();
   }
   const uncertain = $derived(form.uncertain);
   const busy = $derived(form.busy);
@@ -141,10 +144,11 @@
     );
   }
   async function openEditor(row: Receipt, opener: HTMLElement) {
+    if (!allowStatements || !access?.canContribute || closed) return;
     trigger = opener;
     edit(row);
     await tick();
-    composer?.begin();
+    if (canSend()) composer?.begin();
   }
   function edit(row?: Receipt) {
     form.editing = row;
@@ -230,6 +234,7 @@
         gate.viewerId !== viewerId
       )
         return;
+      admission.onadmitted();
       const { submissionSlugId, revision: expectedRevision } = editing;
       const body: Body = { kind: editing.body.kind, content: content.html };
       form.uncertain = {
@@ -250,6 +255,10 @@
     } catch (error) {
       if (disposed() || active !== editor) return;
       session.reportSessionError(error);
+      if (access?.reportRestriction(error)) {
+        form.uncertain = undefined;
+        return;
+      }
       form.failed = true;
       if (isUncertainWrite(error)) await check();
       else {
@@ -401,8 +410,9 @@
     method={editing.body.kind === "opinion" ? "polis" : "comparisons"}
     original={editing.body.content}
     {closed}
-    canSubmit={canRevise()}
-    notice={canRevise() ? undefined : m.submission_changed()}
+    canSubmit={!!access?.canContribute && canRevise()}
+    notice={access?.notice ??
+      (canRevise() ? undefined : m.submission_changed())}
     approvalRequired
     draftScope={typeof drafts.identity === "object"
       ? {
@@ -554,7 +564,7 @@
               {#if !busy && !uncertain && !form.checkDecision}
                 <ParticipantOpinionMenu
                   items={[
-                    ...(!closed && allowStatements
+                    ...(!closed && allowStatements && access?.canContribute
                       ? [
                           {
                             kind: "edit" as const,

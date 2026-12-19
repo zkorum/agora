@@ -33,6 +33,8 @@ import { readParticipantPage } from "./read-participant-page.js";
 
 interface PublicDocument {
   seo?: SeoData;
+  // A banner can appear in a link preview without publishing a canonical URL.
+  shareImage?: string;
   status?: 404 | 503;
   initial?: OrganizationInitialPage;
   initialProjects?: InitialExploreProjects;
@@ -90,6 +92,7 @@ async function participantDocument({
         ? undefined
         : readParticipantPage({
             request,
+            purpose: "metadata",
             read: async (signal) => {
               const { data } = await postApiV1ConversationIndexing({
                 client,
@@ -109,6 +112,9 @@ async function participantDocument({
     const { conversation } = page;
     return {
       conversation: { kind: "loaded", conversation, updatedAt },
+      shareImage: isEmbedRoute(route.id)
+        ? undefined
+        : conversation.bannerImageUrl,
       seo: policy?.isIndexed
         ? metadata({
             path: `/conversation/${conversation.conversationSlugId}`,
@@ -145,6 +151,7 @@ async function participantDocument({
   const slug = publicProjectSlugSchema.safeParse(projectAddress);
   return {
     project,
+    shareImage: page.data.project.bannerImageUrl,
     seo: slug.success
       ? metadata({
           path: `/project/${slug.data}`,

@@ -36,7 +36,7 @@
     showCreditBalance?: boolean;
     linkedResponses: boolean;
     open: boolean;
-    allowParticipation: (trigger: HTMLElement) => boolean;
+    allowParticipation: (trigger: HTMLElement, resume?: () => void) => boolean;
     submitted: boolean;
     onsave: (rows: readonly QvAllocationRow[], trigger: HTMLElement) => void;
     onwithdraw: (trigger: HTMLElement) => void;
@@ -95,20 +95,22 @@
     trigger: HTMLElement;
     rows: readonly QvAllocationRow[];
   }) {
-    if (!open || live?.blocked || !allowParticipation(trigger)) return;
+    const savePreview = () => {
+      if (!open || live) return;
+      const message = submitted
+        ? m.participant_qv_updated()
+        : m.participant_qv_submitted();
+      flushSync(() => {
+        onsave(draft, trigger);
+        editor.resetDraft();
+      });
+      showSuccessToast({ id: toastId, message });
+      focusBallot("withdraw");
+    };
+    if (!open || live?.blocked) return;
     if (live) {
-      onsave(draft, trigger);
-      return;
-    }
-    const message = submitted
-      ? m.participant_qv_updated()
-      : m.participant_qv_submitted();
-    flushSync(() => {
-      onsave(draft, trigger);
-      editor.resetDraft();
-    });
-    showSuccessToast({ id: toastId, message });
-    focusBallot("withdraw");
+      if (allowParticipation(trigger)) onsave(draft, trigger);
+    } else if (allowParticipation(trigger, savePreview)) savePreview();
   }
   function withdraw() {
     if (

@@ -10,13 +10,11 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   let {
     target,
-    username,
     displayedText,
     publicSlug,
     ondelete,
   }: {
     target: Target;
-    username?: string;
     displayedText?: string;
     publicSlug?: string;
     ondelete?: (trigger: HTMLElement) => void;
@@ -38,36 +36,17 @@
         },
       },
     ];
-    const origin = target;
-    if (origin.kind === "prioritizationItem" && ondelete)
+    if (target.kind === "prioritizationItem" && ondelete)
       actions.push({ kind: "delete", open: ondelete });
-    if (origin.kind === "opinion") {
+    if (target.kind === "opinion") {
       const href = participantOpinionHref({
-        conversationSlugId: origin.conversationSlugId,
-        opinionSlugId: origin.opinionSlugId,
+        conversationSlugId: target.conversationSlugId,
+        opinionSlugId: target.opinionSlugId,
         publicSlug,
       });
       actions.unshift({
         kind: "copy",
         link: new URL(href, page.url.origin).href,
-      });
-    }
-    const name = username;
-    if (
-      name &&
-      name !== session.username &&
-      (origin.kind === "opinion" || origin.kind === "gatheringResponse")
-    ) {
-      actions.push({
-        kind: "reportAccount",
-        open(opener) {
-          selection = {
-            target: { kind: "user", origin, username: name },
-            opener,
-            owner: session.userId,
-            displayedText,
-          };
-        },
       });
     }
     return actions;

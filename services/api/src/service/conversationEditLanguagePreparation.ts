@@ -127,7 +127,7 @@ export async function prepareConversationEditLanguages({
     normalizedSeeds: readonly NormalizedUserRichText[];
     submittedBody: NormalizedUserRichText | undefined;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
     qvItemUpdate: NormalizedQvItemUpdate | undefined;
 }): Promise<
     | {

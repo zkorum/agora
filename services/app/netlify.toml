@@ -17,6 +17,7 @@ NODE_VERSION = "26.15.1"
 
 [context.production.environment]
 VITE_API_ORIGIN = "https://www.agoracitizen.app"
+VITE_PROJECT_DOCUMENT_ORIGIN = "https://agora-prod-documents.s3.eu-west-1.amazonaws.com"
 VITE_BACK_DID = "did:web:agoracitizen.app"
 VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAFNiJ3ssjfL2QxuX"
 VITE_SENTRY_ENABLED = "true"

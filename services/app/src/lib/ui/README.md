@@ -54,10 +54,12 @@ uses the seed avatar and translated label.
   available space rather than the viewport.
 - Use the shared palette in `src/app.css` and Tailwind's spacing and radius
   scales. Keep genuinely component-specific geometry local.
-- Text inherits Albert Sans. Use `text-title-sm`, `text-title-md`, and
-  `text-title-lg` for the 24, 32, and 48px design titles. On participant project
-  and activity pages, `ParticipantPageHeading` sizes the title to its container.
-  Put the subscription bell and more-actions menu together in `titleAction`.
+- Text inherits Albert Sans. `text-title-xs`, `text-title-sm`, `text-title-md`,
+  and `text-title-lg` are 20, 24, 32, and 48px. Use `text-panel-title` for
+  facilitator sections (18px on mobile, 24px from `md`). Participant project
+  and activity headings give narrow titles the full row. Keep the subscription
+  bell and more-actions menu together in `titleAction`, following the activity
+  status where present. Use `aspect-project-banner` for photos and previews.
 - Live ballots and Preview share [OpinionCardBody](agora/opinion-card-body.svelte)
   for Mapping and [PrioritizationItemContent](agora/prioritization-item-content.svelte)
   for prioritization. Use `text-statement-vote` for full readers (18–20px),
@@ -86,6 +88,11 @@ uses the seed avatar and translated label.
 
 ## Loading and notifications
 
+- Use one `shared/refresh-button.svelte` per refreshable page. It listens for
+  pulls at the top of `main` and keeps the floating spinner there until the
+  read completes. The button shows its own spinner for direct activation.
+  Below `md` it stays accessible to screen readers and appears on keyboard
+  focus. Keep local Retry actions available at every width.
 - Compose `shared/skeleton.svelte` into the shape of unavailable content on
   first load. Reserve the space the real content will occupy. Keep cached
   content visible during refresh rather than replacing it with a skeleton.
@@ -142,18 +149,26 @@ individual buttons or assigning them fixed widths.
 
 ### Moving between dialog views
 
-- **A list and its detail are one dialog.** The method guide and export history
-  change the title and body in place. Header Back names the parent view; it
+- **Successive views share one dialog.** Use `internal` on a child `Dialog` or
+  `EditorDialog`. It reuses the enclosing dialog's overlay and focus scope on
+  mobile and desktop, and works standalone when opened directly. Keep the
+  same dialog mounted through loading, retry, and success, as in the linked
+  activity picker. Header Back names the parent view; it
   returns focus to the row that opened the detail, or a suitable fallback if
   the row is gone. Close dismisses the whole dialog. Completing a preview can
   offer that same return action without opening another sheet.
-- **A sequence of questions uses form navigation.** Onboarding, survey preview,
-  and survey editing share `project-survey-navigation.svelte`. Keep Previous
-  and Next beside the question count in the footer. The form owns validation,
-  skipping and completion; the dialog doesn't need to know about questions.
-- **An interruption can be a child dialog.** An unsaved-changes decision must
-  keep its parent editor and draft intact. Let `editor-dialog.svelte` coordinate
-  save/discard and replay an attempted navigation only after the decision.
+- **Workspace views can use the opener's dialog.** If the view must live
+  outside the editor, use `createDialogHostContext` to register the opener's
+  dialog while mounted. Pass its `host` to the internal view. Use
+  `internal="routed"` when the URL already owns that step, as in AI usage.
+- **A sequence of questions uses form navigation.** Keep Back and Next in
+  the dialog footer so they stay visible while the answers scroll. Show
+  progress above the questions. Editing a single answer uses Cancel and Save,
+  with header Back returning to My answers.
+- **An unsaved-changes decision pauses navigation.** `EditorDecisionDialog`
+  uses `internal="decision"` to keep the editor mounted without adding a
+  history entry. Back, Escape and Close return to editing. Let
+  `editor-dialog.svelte` replay an attempted navigation after save or discard.
 
 Choose browser history separately from presentation. An anchored menu on
 desktop can become a sheet on mobile without becoming a new destination.

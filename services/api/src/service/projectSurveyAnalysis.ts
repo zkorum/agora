@@ -30,6 +30,7 @@ interface ProjectSurveyChange {
     db: PostgresTransaction;
     projectId: number;
     userId?: string;
+    writeInOnly?: boolean;
 }
 
 async function invalidateProjectComparisonInputs({
@@ -133,7 +134,9 @@ export async function refreshProjectSurveyAnalysis(
                 eq(conversationTable.projectId, projectId),
                 or(
                     eq(conversationTable.conversationType, "polis"),
-                    eq(conversationTable.prioritizationType, "qv"),
+                    change.writeInOnly
+                        ? undefined
+                        : eq(conversationTable.prioritizationType, "qv"),
                 ),
                 isNotNull(conversationTable.currentContentId),
                 isNull(conversationTable.deletedAt),
@@ -175,5 +178,8 @@ export async function refreshProjectSurveyAnalysis(
         await scheduleQvStatsRefresh({ db, conversationIds: qvIds });
         await refreshClosedQvLiveInputs({ db, conversationIds: qvIds });
     }
-    return await invalidateProjectComparisonInputs(change);
+    // Only Mapping checkpoints capture write-ins for owner exports.
+    return change.writeInOnly
+        ? []
+        : await invalidateProjectComparisonInputs(change);
 }

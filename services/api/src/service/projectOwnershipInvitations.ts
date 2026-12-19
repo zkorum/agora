@@ -28,7 +28,7 @@ import type { OrganizationInvitationEmailCheck } from "@/shared/types/organizati
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { literalSearch } from "./explore/directory.js";
 import { invitationReference } from "./invitationReference.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { resolveManagementProject } from "./draftManagementAccess.js";
 import {
     managedOrganizationQuery,
     organizationIdentities,

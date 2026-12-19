@@ -5272,6 +5272,30 @@ export const zPostApiV1NotificationInboxResponse = z.object({
             })
         ]),
         z.object({
+            type: z.enum(['participant_moderation']),
+            slugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            isRead: z.boolean(),
+            scope: z.enum(['activity', 'project']),
+            title: z.string(),
+            restriction: z.enum([
+                'contributions',
+                'all',
+                'lifted'
+            ]),
+            reason: z.enum([
+                'misleading',
+                'antisocial',
+                'illegal',
+                'doxing',
+                'sexual',
+                'spam',
+                'off_topic',
+                'other'
+            ]),
+            explanation: z.string()
+        }),
+        z.object({
             type: z.enum(['contribution_decision']),
             slugId: z.string().max(10),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
@@ -10442,6 +10466,14 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({
@@ -10487,6 +10519,14 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({
@@ -10537,6 +10577,14 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
         imageUrl: z.string().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         conversationCount: z.int().gte(0).lte(9007199254740991),
         weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
         credits: z.array(z.object({
@@ -10662,6 +10710,14 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             }).optional()
         }).optional(),
         bannerImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         contact: z.union([
             z.object({
                 firstName: z.string().min(1).max(65),
@@ -10714,8 +10770,62 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
             organizationSlugId: z.string().optional()
         })),
-        conversationCount: z.int().gte(0).lte(9007199254740991)
+        conversationCount: z.int().gte(0).lte(9007199254740991),
+        documentCount: z.int().lte(9007199254740991).optional()
     })
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ProjectParticipantPageDocumentsFetchResponse = z.object({
+    projectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    documents: z.array(z.object({
+        documentId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        languageCode: z.enum([
+            'en',
+            'ar',
+            'zh-Hans',
+            'zh-Hant',
+            'fr',
+            'de',
+            'he',
+            'hi',
+            'ja',
+            'ky',
+            'fa',
+            'ru',
+            'es'
+        ]),
+        name: z.string().min(1).max(150),
+        versions: z.object({
+            participant: z.object({
+                audience: z.enum(['participant']),
+                contentType: z.enum([
+                    'text/html',
+                    'application/pdf',
+                    'text/plain',
+                    'text/markdown',
+                    'text/csv',
+                    'application/json'
+                ]),
+                byteSize: z.int().lte(9007199254740991)
+            }),
+            owner: z.object({
+                audience: z.enum(['owner']),
+                contentType: z.enum([
+                    'text/html',
+                    'application/pdf',
+                    'text/plain',
+                    'text/markdown',
+                    'text/csv',
+                    'application/json'
+                ]),
+                byteSize: z.int().lte(9007199254740991)
+            }).optional()
+        })
+    })),
+    nextCursor: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional()
 });
 
 /**
@@ -10809,6 +10919,7 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
     z.object({
         kind: z.enum(['branded']),
         conversation: z.object({
+            participationRestriction: z.enum(['contributions', 'all']).optional(),
             preModerationEnabled: z.boolean(),
             participantStatements: z.union([
                 z.object({
@@ -10863,6 +10974,15 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
             isClosed: z.boolean(),
             projectTitle: z.string().optional(),
             publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+            bannerImageUrl: z.url().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             displayContent: z.union([
                 z.object({
                     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10940,6 +11060,7 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationPageFetchResponse = z.object({
+    participationRestriction: z.enum(['contributions', 'all']).optional(),
     preModerationEnabled: z.boolean(),
     participantStatements: z.union([
         z.object({
@@ -10994,6 +11115,15 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
     isClosed: z.boolean(),
     projectTitle: z.string().optional(),
     publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+    bannerImageUrl: z.url().optional(),
+    bannerGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     displayContent: z.union([
         z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -18181,6 +18311,66 @@ export const zPostApiV1VoteWithdrawResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1ConversationManagementModerationParticipantPreviewResponse = z.object({
+    username: z.string(),
+    revision: z.string(),
+    contributions: z.array(z.object({
+        conversationTitle: z.string(),
+        contributionSlugId: z.string().max(10),
+        text: z.string()
+    })),
+    activeRestriction: z.enum(['contributions', 'all']).optional()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantApplyResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantListResponse = z.object({
+    restrictions: z.array(z.object({
+        restrictionSlugId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        username: z.string(),
+        moderator: z.string().optional(),
+        scope: z.enum(['activity', 'project']),
+        restriction: z.enum(['contributions', 'all']),
+        reason: z.enum([
+            'misleading',
+            'antisocial',
+            'illegal',
+            'doxing',
+            'sexual',
+            'spam',
+            'off_topic',
+            'other'
+        ]),
+        explanation: z.string(),
+        createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/)
+    }))
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantLiftResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationManagementModerationParticipantOutcomeResponse = z.object({
+    confirmed: z.boolean()
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ModerationConversationGetResponse = z.union([
     z.object({
         status: z.enum(['moderated']),
@@ -20841,8 +21031,20 @@ export const zPostApiV1GatheringResponsesListResponse = z.object({
         }).optional()
     })),
     nextCursor: z.int().lte(9007199254740991).optional(),
+    pageVersion: z.string().length(43).optional(),
     accessibleCount: z.int().gte(0).lte(9007199254740991),
     participantResponseCount: z.int().gte(0).lte(9007199254740991)
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationParticipantGatheringResponsesCheckResponse = z.object({
+    status: z.enum([
+        'current',
+        'changed',
+        'restricted'
+    ])
 });
 
 /**
@@ -22279,6 +22481,7 @@ export const zPostApiV1RankingBwsResultsResponse = z.object({
                 'canceled'
             ]),
             isDeleted: z.literal(true),
+            redactionReason: z.enum(['hidden_by_moderation']).optional(),
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
@@ -22405,6 +22608,7 @@ export const zPostApiV1PrioritizationComparisonsResultsResponse = z.object({
                 'canceled'
             ]),
             isDeleted: z.literal(true),
+            redactionReason: z.enum(['hidden_by_moderation']).optional(),
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
@@ -22622,6 +22826,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
                         'canceled'
                     ]),
                     isDeleted: z.literal(true),
+                    redactionReason: z.enum(['hidden_by_moderation']).optional(),
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),
@@ -22761,6 +22966,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
                         'canceled'
                     ]),
                     isDeleted: z.literal(true),
+                    redactionReason: z.enum(['hidden_by_moderation']).optional(),
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),
@@ -24299,12 +24505,14 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
                     z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
+                allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
             })).min(2),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
+                optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                 optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
             }).optional(),
             isPassed: z.boolean(),
@@ -24457,12 +24665,14 @@ export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.u
                     z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
+                allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
             })).min(2),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
+                optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                 optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
             }).optional(),
             isPassed: z.boolean(),
@@ -24825,12 +25035,14 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                     z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
+                allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
             })).min(2),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
+                optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                 optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
             }).optional(),
             isPassed: z.boolean(),
@@ -24893,12 +25105,14 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                 z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
+                            allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
                         })).min(2),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
+                            optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                             optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
                         }).optional(),
                         isPassed: z.boolean(),
@@ -25251,12 +25465,14 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                 z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
+                            allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
                         })).min(2),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
+                            optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                             optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
                         }).optional(),
                         isPassed: z.boolean(),
@@ -25544,12 +25760,14 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                                     z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                                 ]),
                                 optionText: z.string().min(1).max(200),
+                                allowsText: z.boolean().optional(),
                                 displayOrder: z.int().gte(0).lte(9007199254740991),
                                 textChangeIsSemantic: z.boolean().optional()
                             })).min(2),
                             scope: z.enum(['project', 'activity']).optional(),
                             currentAnswer: z.object({
                                 questionType: z.enum(['choice']),
+                                optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                                 optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
                             }).optional(),
                             isPassed: z.boolean(),
@@ -25855,12 +26073,14 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                                 z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
+                            allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
                         })).min(2),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
+                            optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
                             optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
                         }).optional(),
                         isPassed: z.boolean(),
@@ -26566,6 +26786,7 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(false),
@@ -26581,6 +26802,7 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(true),
@@ -26610,6 +26832,7 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
             options: z.array(z.object({
                 optionSlugId: z.string().max(10).optional(),
                 optionText: z.string().min(1).max(200),
+                allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
             })).min(2)
@@ -26657,6 +26880,7 @@ export const zPostApiV1ProjectSurveyFetchResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(false),
@@ -26672,6 +26896,7 @@ export const zPostApiV1ProjectSurveyFetchResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(true),
@@ -26698,6 +26923,7 @@ export const zPostApiV1ProjectSurveySaveResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(false),
@@ -26713,6 +26939,7 @@ export const zPostApiV1ProjectSurveySaveResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(true),
@@ -26798,6 +27025,43 @@ export const zPostApiV1ConversationDraftLinkedContributionsResponse = z.union([
         })),
         sourceType: z.enum(['polis']),
         nextCursor: z.string().optional()
+    })
+]);
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationDraftLinkedMappingCatalogueResponse = z.union([
+    z.object({
+        kind: z.enum(['unranked']),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            content: z.string()
+        }))
+    }),
+    z.object({
+        kind: z.enum(['ranked']),
+        opinions: z.array(z.object({
+            opinionSlugId: z.string().max(10),
+            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            content: z.string(),
+            voteCount: z.int().gte(0).lte(9007199254740991).nullable()
+        })),
+        outcomes: z.object({
+            approved: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            }),
+            rejected: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            }),
+            divisive: z.object({
+                qualifiedOpinionIds: z.array(z.string().max(10)),
+                lowerRankedOpinionIds: z.array(z.string().max(10))
+            })
+        })
     })
 ]);
 
@@ -27044,6 +27308,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -27056,19 +27321,34 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
         })),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(false)
                 }), z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(true),
                     minSelections: z.int().lte(9007199254740991),
                     maxSelections: z.int().lte(9007199254740991).optional()
@@ -27315,6 +27595,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -27329,19 +27610,34 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         ]),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(false)
                 }), z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(true),
                     minSelections: z.int().lte(9007199254740991),
                     maxSelections: z.int().lte(9007199254740991).optional()
@@ -27615,6 +27911,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -27640,19 +27937,34 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
         })).optional(),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(false)
                 }), z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(true),
                     minSelections: z.int().lte(9007199254740991),
                     maxSelections: z.int().lte(9007199254740991).optional()
@@ -27946,6 +28258,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -27991,37 +28304,57 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
-                options: z.array(z.string()),
+                options: z.array(z.object({
+                    label: z.string(),
+                    allowsText: z.boolean().optional()
+                })),
                 multiple: z.literal(false)
             }), z.object({
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
-                options: z.array(z.string()),
+                options: z.array(z.object({
+                    label: z.string(),
+                    allowsText: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991),
                 maxSelections: z.int().lte(9007199254740991).optional()
             })])).optional(),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(false)
                 }), z.object({
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
-                    options: z.array(z.string()),
+                    options: z.array(z.object({
+                        label: z.string(),
+                        allowsText: z.boolean().optional()
+                    })),
                     multiple: z.literal(true),
                     minSelections: z.int().lte(9007199254740991),
                     maxSelections: z.int().lte(9007199254740991).optional()
                 })])).optional(),
-            bannerImageUrl: z.url().optional(),
             attributions: z.array(z.object({
                 displayName: z.string().min(1).max(65),
                 initials: z.string().min(1).max(4),
@@ -28170,6 +28503,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28263,6 +28597,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28328,6 +28663,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28391,6 +28727,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28460,6 +28797,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28598,6 +28936,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28691,6 +29030,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28756,6 +29096,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28819,6 +29160,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -28888,6 +29230,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29237,6 +29580,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29330,6 +29674,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29395,6 +29740,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29458,6 +29804,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29527,6 +29874,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29665,6 +30013,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29758,6 +30107,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29823,6 +30173,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29886,6 +30237,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -29955,6 +30307,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30093,6 +30446,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30186,6 +30540,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30251,6 +30606,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30314,6 +30670,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30383,6 +30740,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.string().max(10).optional(),
                         optionText: z.string().min(1).max(200),
+                        allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
                     })).min(2)
@@ -30608,24 +30966,38 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
     linkedGathering: z.boolean(),
     project: z.object({
         title: z.string(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
+        bannerImageUrl: z.url().optional(),
         preModerationEnabled: z.boolean(),
         emailUpdatesEnabled: z.boolean(),
         survey: z.array(z.union([z.object({
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
-                options: z.array(z.string()),
+                options: z.array(z.object({
+                    label: z.string(),
+                    allowsText: z.boolean().optional()
+                })),
                 multiple: z.literal(false)
             }), z.object({
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
-                options: z.array(z.string()),
+                options: z.array(z.object({
+                    label: z.string(),
+                    allowsText: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991),
                 maxSelections: z.int().lte(9007199254740991).optional()
             })])).optional(),
-        bannerImageUrl: z.url().optional(),
         attributions: z.array(z.object({
             displayName: z.string().min(1).max(65),
             initials: z.string().min(1).max(4),
@@ -31209,6 +31581,14 @@ export const zPostApiV1ProjectPageFetchResponse = z.object({
             'purple',
             'green'
         ]),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         bannerImageUrl: z.url().optional(),
         participationCount: z.int().gte(0).lte(9007199254740991),
         voteCount: z.int().gte(0).lte(9007199254740991),
@@ -31777,6 +32157,14 @@ export const zPostApiV1ProjectConversationFetchResponse = z.object({
             'purple',
             'green'
         ]),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         bannerImageUrl: z.url().optional(),
         participationCount: z.int().gte(0).lte(9007199254740991),
         voteCount: z.int().gte(0).lte(9007199254740991),
@@ -31907,6 +32295,7 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
     projects: z.array(z.object({
         access: z.enum(['managing', 'moderating']),
         projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).optional(),
         title: z.string(),
         description: z.string().optional(),
         translation: z.object({
@@ -31930,6 +32319,14 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
             }).optional()
         }).optional(),
         coverImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         managingOrganizationNames: z.array(z.string()),
         managementOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
@@ -31944,6 +32341,7 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
 export const zPostApiV1ProjectManagementCreateOptionsResponse = z.object({
     organizations: z.array(z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        canManageOwners: z.boolean(),
         name: z.string(),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional()
@@ -32025,6 +32423,7 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(false),
@@ -32040,6 +32439,7 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(true),
@@ -32103,6 +32503,7 @@ export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(false),
@@ -32118,6 +32519,7 @@ export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     semanticVersion: z.int().lte(9007199254740991).optional()
                 })).min(2),
                 multiple: z.literal(true),
@@ -32184,6 +32586,7 @@ export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
                         options: z.array(z.object({
                             id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                             label: z.string().min(1).max(200),
+                            allowsText: z.boolean().optional(),
                             semanticVersion: z.int().lte(9007199254740991).optional()
                         })).min(2),
                         multiple: z.literal(false),
@@ -32199,6 +32602,7 @@ export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
                         options: z.array(z.object({
                             id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                             label: z.string().min(1).max(200),
+                            allowsText: z.boolean().optional(),
                             semanticVersion: z.int().lte(9007199254740991).optional()
                         })).min(2),
                         multiple: z.literal(true),
@@ -32725,6 +33129,7 @@ export const zPostApiV1ConversationManagementQvSetupResponse = z.union([
                 options: z.array(z.object({
                     optionSlugId: z.string().max(10).optional(),
                     optionText: z.string().min(1).max(200),
+                    allowsText: z.boolean().optional(),
                     displayOrder: z.int().gte(0).lte(9007199254740991),
                     textChangeIsSemantic: z.boolean().optional()
                 })).min(2)
@@ -34018,6 +34423,22 @@ export const zPostApiV1ProjectManagementAttributionsSaveResponse = z.object({
 export const zPostApiV1ProjectManagementBannerReadResponse = z.object({
     revision: z.string().regex(/^[a-f0-9]{64}$/),
     uploadsEnabled: z.boolean(),
+    automaticGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]),
+    gradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     banner: z.object({
         url: z.url(),
         assetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
@@ -34037,6 +34458,22 @@ export const zPostApiV1ProjectManagementBannerUploadResponse = z.object({
 export const zPostApiV1ProjectManagementBannerSaveResponse = z.object({
     revision: z.string().regex(/^[a-f0-9]{64}$/),
     uploadsEnabled: z.boolean(),
+    automaticGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]),
+    gradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     banner: z.object({
         url: z.url(),
         assetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
@@ -34250,6 +34687,14 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({

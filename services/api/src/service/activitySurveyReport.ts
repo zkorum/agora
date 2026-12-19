@@ -28,6 +28,7 @@ import { createContentTranslationAvailabilityService } from "./contentTranslatio
 import { surveyQuestionReadings } from "./surveyQuestionTranslation.js";
 import { gatheringResponseEligibility } from "./gatheringEligibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
+import type { PolisResultTarget } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import {
@@ -36,10 +37,8 @@ import {
     readProjectSurveyTranslations,
 } from "./projectSurveyTranslation.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
-import {
-    fetchSurveyAggregatedResults,
-    getActiveSurveyConfigRecord,
-} from "./survey.js";
+import { readMappingSurveyResults } from "./survey.js";
+import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
 import {
     buildProjectSurveyAggregateRows,
     buildPublicSurveyAggregateBlockRows,
@@ -415,23 +414,22 @@ export async function readActivitySurveyReport({
                     publicAudience,
                 });
             if (activity.type === "polis") {
-                const checkpointViewSnapshotId =
+                const target: PolisResultTarget =
                     mapping?.checkpointSlugId === undefined
-                        ? undefined
+                        ? { kind: "current", isClosed: activity.isClosed }
                         : (
                               await readMappingTimeline({
                                   db: tx,
                                   conversationSlugId,
+                                  isClosed: activity.isClosed,
                                   checkpointSlugId: mapping.checkpointSlugId,
                               })
-                          ).checkpointViewSnapshotId;
-                const report = await fetchSurveyAggregatedResults({
-                    db: tx,
-                    conversationSlugId,
+                          ).target;
+                const report = await readMappingSurveyResults({
+                    ...reader,
+                    target,
                     analysisView: mapping?.analysisView,
-                    checkpointViewSnapshotId,
                     accessLevel: publicAudience ? "public" : "owner",
-                    displayLanguage,
                 });
                 return {
                     kind: "report",

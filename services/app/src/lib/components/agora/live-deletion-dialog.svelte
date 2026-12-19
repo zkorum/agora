@@ -20,7 +20,12 @@
   import { goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import Button from "$ui/shared/button.svelte";
+  import {
+    type DialogHost,
+    getDialogHistory,
+  } from "$ui/shared/dialog-views.js";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import EditorDialog from "./editor-dialog.svelte";
@@ -30,7 +35,9 @@
   } from "./management-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
 
-  let { userId }: { userId: string } = $props();
+  let { userId, host }: { userId: string; host: DialogHost | undefined } =
+    $props();
+  const dialogHistory = getDialogHistory();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const origin = untrack(() => page.url.href);
@@ -115,8 +122,12 @@
     remember();
     status = "ready";
     shown = false;
-    await refreshAfterRemoval({ cache, userId, target: value });
-    if (!current(generation) || navigating.type !== null) return;
+    const [dismissed] = await Promise.all([
+      dialogHistory?.afterDismiss(),
+      refreshAfterRemoval({ cache, userId, target: value }),
+    ]);
+    if (dismissed === false || !current(generation) || navigating.type !== null)
+      return;
     if (value.kind !== "draft") {
       showSuccessToast({
         id: `${value.kind}-deleted`,
@@ -227,6 +238,8 @@
 
 {#if shown}
   <EditorDialog
+    internal
+    {host}
     open={shown}
     onLocalClose={close}
     dirty={false}
@@ -257,54 +270,63 @@
       interactOutsideBehavior: busy ? "ignore" : "close",
     }}
   >
-    {#if status === "reading" || status === "checking"}<p role="status"
-        >{m.selector_loading()}</p
-      >
-    {:else if review?.kind === "removed"}<p role="status"
-        >{m.workspace_delete_already_removed()}</p
-      >
-    {:else if status === "denied"}<p role="status"
-        >{m.workspace_delete_unavailable()}</p
-      >
-    {:else if status === "unknown"}<p role="status"
-        >{m.workspace_delete_unconfirmed()}</p
-      >
-    {:else if status === "failed"}<p role="alert"
-        >{m.project_create_workspace_error()}</p
-      >
-    {:else if review?.kind === "blocked"}<p>{m.project_delete_blocked()}</p>
-    {:else if review}
-      {#if changed}<p role="status">{m.workspace_delete_review_again()}</p>{/if}
-      <p
-        >{review.kind === "project"
-          ? m.project_delete_empty_description()
-          : review.kind === "draft"
-            ? m.conversation_delete_draft()
-            : review.isClosed
-              ? m.conversation_delete_closed()
-              : m.conversation_delete_open()}</p
-      >
-      {#if review.kind === "project" && review.owners.length > 1}
-        <p
-          >{m.project_delete_shared_owners({
-            owners: new Intl.ListFormat(getLocale()).format(review.owners),
-          })}</p
+    <div role="status" aria-atomic="true">
+      {#if status === "reading" || status === "checking"}
+        <p>{m.selector_loading()}</p>
+      {:else if review?.kind === "removed"}
+        <p>{m.workspace_delete_already_removed()}</p>
+      {:else if status === "denied"}
+        <p>{m.workspace_delete_unavailable()}</p>
+      {:else if status === "unknown"}
+        <p>{m.workspace_delete_unconfirmed()}</p>
+      {:else if review?.kind === "blocked"}
+        <p>{m.project_delete_blocked()}</p>
+      {:else if review}
+        {@const item = review}
+        {#if changed}<p>{m.workspace_delete_review_again()}</p>{/if}
+        <DeletionConfirmationBody
+          description={item.kind === "project"
+            ? m.project_delete_description()
+            : item.kind === "draft"
+              ? m.conversation_delete_draft()
+              : item.isClosed
+                ? m.conversation_delete_closed()
+                : m.conversation_delete_open()}
         >
+          {#if item.kind === "project" && item.owners.length > 1}
+            <p>
+              {m.project_delete_shared_owners({
+                owners: new Intl.ListFormat(getLocale()).format(item.owners),
+              })}
+            </p>
+          {/if}
+        </DeletionConfirmationBody>
       {/if}
+    </div>
+    {#if status === "failed"}
+      <p role="alert">{m.project_create_workspace_error()}</p>
     {/if}
     {#snippet footer(cancel)}
-      <Button id={cancelId} variant="neutral" disabled={busy} onclick={cancel}
-        >{m.project_create_cancel()}</Button
+      <Button
+        id={cancelId}
+        variant="neutral"
+        size="control"
+        disabled={busy}
+        onclick={cancel}
       >
+        {m.project_create_cancel()}
+      </Button>
       {#if status === "unknown" || status === "failed"}
         <Button
           variant="neutral"
+          size="control"
           onclick={() => void read(status === "unknown")}
           >{m.project_create_check_again()}</Button
         >
       {:else if review && "reviewToken" in review}
         <Button
           variant="danger"
+          size="control"
           loading={status === "saving"}
           disabled={status !== "ready"}
           onclick={confirm}

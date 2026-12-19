@@ -57,6 +57,9 @@
   /* Figma node 784:6700: Large body is 18/24; titles use 130% leading. */
   --tracking-ui: -0.01em;
   --text-lg--line-height: calc(24 / 18);
+  --text-title-xs: 1.25rem;
+  --text-title-xs--line-height: 1.3;
+  --text-title-xs--letter-spacing: var(--tracking-ui);
   --text-title-sm: 1.5rem;
   --text-title-sm--line-height: 1.3;
   --text-title-sm--letter-spacing: var(--tracking-ui);
@@ -360,6 +363,17 @@
   }
 }
 
+/* The full-width participant banner is 878 × 170. Cap narrow previews too. */
+@utility aspect-project-banner {
+  aspect-ratio: 5 / 2;
+  min-height: 5rem;
+  max-height: 10.625rem;
+}
+
+@utility text-panel-title {
+  @apply text-lg tracking-ui md:text-title-sm;
+}
+
 @utility text-statement-vote {
   @apply text-lg/normal font-normal tracking-ui md:text-xl/normal;
 }
@@ -501,6 +515,35 @@
   &:hover {
     background: linear-gradient(153.64deg, #e5e1f7 46.449%, #dbe9fc 100.1%);
   }
+}
+
+/* Project banners share the same stops in cards, headers and swatches. */
+@utility gradient-banner-sky {
+  background-image: linear-gradient(
+    141deg,
+    var(--gradient-light-purple) 40%,
+    var(--gradient-border-light-blue)
+  );
+}
+
+@utility gradient-banner-mint {
+  background-image: linear-gradient(141deg, #f7ffee 40%, #c5f5ee);
+}
+
+@utility gradient-banner-lilac {
+  background-image: linear-gradient(141deg, #fdf2ff 40%, #ded1ff);
+}
+
+@utility gradient-banner-peach {
+  background-image: linear-gradient(141deg, #fff6eb 40%, #ffd4bd);
+}
+
+@utility gradient-banner-rose {
+  background-image: linear-gradient(141deg, #fff1f5 40%, #ffcfe2);
+}
+
+@utility gradient-banner-sunshine {
+  background-image: linear-gradient(141deg, #fffde5 40%, #ffe39e);
 }
 
 /* Border gradients */

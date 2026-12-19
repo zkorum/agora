@@ -45,6 +45,7 @@
   import LinkedConversationNext from "$ui/agora/linked-conversation-next.svelte";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import { getDialogHistory } from "$ui/shared/dialog-views.js";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
@@ -81,6 +82,7 @@
     shortcuts?: boolean;
   } = $props();
   const session = getProjectManagementSession();
+  const dialogHistory = getDialogHistory();
   let generationCheck = $state.raw<MappingGenerationVerifier>();
   const getPrioritizingScope = getPrioritizingDraftEdits();
   const cache = useQueryClient();
@@ -194,7 +196,9 @@
     const key = storageKey;
     pickerOpen = false;
     mappingSource = undefined;
-    await tick();
+    if (dialogHistory) {
+      if (!(await dialogHistory.afterDismiss())) return;
+    } else await tick();
     if (!active()) return;
     await goto(href, { state: previousScreenState(page.route.id) });
     if (mounted) pending = undefined;

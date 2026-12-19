@@ -26,6 +26,9 @@ import {
 } from "../src/service/closedVoteWithdrawal.js";
 import { zodSSEConversationAnalysisUpdatedData } from "../src/shared/types/sse.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
+import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
+import { analysisCheckpointSlugId } from "../src/service/analysisCheckpointSlugId.js";
+import { getDiscoverRoutingSnapshotId } from "../src/service/opinionGroupAnalysis.js";
 import { getFilteredUserComments } from "../src/service/user.js";
 import {
     fetchModerationReportByCommentSlugId,
@@ -33,10 +36,10 @@ import {
 } from "../src/service/moderation.js";
 import {
     fetchSurveyAggregatedResults,
-    getActiveSurveyConfigRecord,
     setSurveyConfigForConversation,
     withdrawSurveyResponse,
 } from "../src/service/survey.js";
+import { getActiveSurveyConfigRecord } from "../src/service/surveyParticipation.js";
 import { scheduleAnalysisUpdate } from "../src/shared-backend/analysisScheduler.js";
 
 const runFile = promisify(execFile);
@@ -1179,6 +1182,53 @@ describe("complete retained Polis evidence contracts", () => {
         return candidate;
     }
 
+    it("routes Discover on a reopened activity only once a scored group set is complete", async () => {
+        const f = await closingFixture();
+        const conversationId = f.parent.id;
+        await db
+            .update(schema.conversationTable)
+            .set({
+                isClosed: false,
+                closedFinalizedAt: null,
+                closingTargetRevision: null,
+                voteBufferEpoch: randomUUID(),
+            })
+            .where(eq(schema.conversationTable.id, conversationId));
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const [result] = await db
+            .select()
+            .from(schema.analysisSnapshotResultTable)
+            .where(
+                eq(
+                    schema.analysisSnapshotResultTable.analysisSnapshotId,
+                    f.snapshot.id,
+                ),
+            );
+        const candidate = await seedSurveyCandidate({
+            conversationId,
+            snapshotResultId: result.id,
+            opinionGroupVariantId: variant.id,
+        });
+        const group = {
+            candidateId: candidate.id,
+            scopeId: candidate.scopeId,
+            numUsers: 1,
+        };
+        const route = () =>
+            getDiscoverRoutingSnapshotId({ db, conversationId });
+        await db
+            .insert(schema.opinionGroupTable)
+            .values({ ...group, key: "0", externalId: 0 });
+        expect(await route()).toBeUndefined();
+        await db
+            .insert(schema.opinionGroupTable)
+            .values({ ...group, key: "1", externalId: 1 });
+        expect(await route()).toBe(f.snapshot.id);
+    });
+
     async function seedFrozenSurvey({
         fixture: f,
         opinionGroupVariantId,
@@ -1316,6 +1366,83 @@ describe("complete retained Polis evidence contracts", () => {
             row,
         };
     }
+
+    it("follows the served Mapping survey back to an older result while the closing checkpoint stays readable", async () => {
+        const f = await closingFixture();
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const saved = await seedFrozenSurvey({
+            fixture: f,
+            opinionGroupVariantId: variant.id,
+            retainsSurveyChoices: true,
+        });
+        const view = schema.conversationViewSnapshotTable;
+        await db
+            .update(view)
+            .set({ surveyAggregateSnapshotId: saved.aggregateId })
+            .where(eq(view.id, f.view.id));
+        const { close } = await bindInitialClose({ fixture: f });
+        await db.insert(view).values({
+            ...splitRow(f.view).values,
+            surveyAggregateSnapshotId: null,
+        });
+
+        const request = {
+            db,
+            conversationSlugId: f.parent.slugId,
+            displayLanguage: "en",
+            audience: { kind: "participant" },
+        } satisfies Parameters<typeof readActivitySurveyReport>[0];
+        const checkpointSlugId = analysisCheckpointSlugId({
+            method: "mapping",
+            conversationSlugId: f.parent.slugId,
+            snapshotId: f.view.id,
+        });
+        const [userId] = f.users;
+        await grantProjectManager({ projectId: f.parent.projectId, userId });
+        const selection = {
+            conversationSlugId: f.parent.slugId,
+            closeId: close.id,
+        };
+        const live = await setClosedAnalysisInputMode({
+            db,
+            userId,
+            request: { ...selection, inputMode: "live", selectionRevision: 0 },
+        });
+        await expect(readActivitySurveyReport(request)).resolves.toMatchObject({
+            kind: "report",
+            hasSurvey: false,
+            rows: [],
+        });
+        const checkpoint = await readActivitySurveyReport({
+            ...request,
+            mapping: { checkpointSlugId },
+        });
+        expect(checkpoint).toMatchObject({
+            kind: "report",
+            hasSurvey: true,
+            rows: [{ scope: "overall", count: 1 }],
+        });
+        await setClosedAnalysisInputMode({
+            db,
+            userId,
+            request: {
+                ...selection,
+                inputMode: "closing",
+                selectionRevision: live.selectionRevision,
+            },
+        });
+        if (checkpoint.kind !== "report")
+            throw new Error("Missing closing survey");
+        await expect(readActivitySurveyReport(request)).resolves.toMatchObject({
+            kind: "report",
+            hasSurvey: true,
+            surveyFrame: checkpoint.surveyFrame,
+            rows: checkpoint.rows,
+        });
+    });
 
     it("hides the entire public distribution when a legacy capture protected only one option", async () => {
         const f = await closingFixture();

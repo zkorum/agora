@@ -14,7 +14,8 @@ import type {
 } from "./generated/types.gen.js";
 import {
   boundedBallotRequest as bounded,
-  confirmWrite,
+  recheckWrite,
+  sendWrite,
 } from "./write-recovery.js";
 
 export type ComparisonBallot =
@@ -76,56 +77,57 @@ export async function readBallot({
   return data;
 }
 
-export async function reconcileBallot({
-  change,
-  checkOnly,
+export interface BallotRecoveryScope extends Scope {
+  identify: () => Promise<boolean>;
+  onChecking: () => void;
+  onError: (error: unknown) => void;
+}
+
+export async function recheckBallot({
+  operationId,
   identify,
   onChecking,
   onError,
   ...scope
-}: Scope & {
-  change: BallotChange;
-  checkOnly: boolean;
-  identify: () => Promise<boolean>;
-  onChecking: () => void;
-  onError: (error: unknown) => void;
-}) {
-  let outcome: ComparisonBallot | undefined;
-  async function read() {
-    onChecking();
-    if (!(await identify())) return false;
-    const data = await readBallot({
-      ...scope,
-      operationId: change.operationId,
-    });
-    if (data.operationConfirmed) outcome = data;
-    return data.operationConfirmed;
-  }
-  async function write() {
-    const { data } = await bounded({
-      signal: scope.signal,
-      request: (signal) =>
-        postApiV1ConversationParticipantComparisonsChange({
-          client: scope.client,
-          headers: apiLanguageHeaders(scope.locale),
-          body: change,
-          signal,
-          throwOnError: true,
-        }),
-    });
-    if (!data.success)
-      throw new ApiRequestError({
-        kind: "http",
-        status: 403,
-        retryAfter: null,
+}: BallotRecoveryScope & { operationId: string }) {
+  return await recheckWrite({
+    signal: scope.signal,
+    onReadError: onError,
+    async read() {
+      onChecking();
+      if (!(await identify())) return undefined;
+      const ballot = await readBallot({ ...scope, operationId });
+      return ballot.operationConfirmed ? ballot : undefined;
+    },
+  });
+}
+
+export async function submitBallotChange({
+  change,
+  ...scope
+}: BallotRecoveryScope & { change: BallotChange }) {
+  await sendWrite({
+    signal: scope.signal,
+    async write() {
+      const { data } = await bounded({
+        signal: scope.signal,
+        request: (signal) =>
+          postApiV1ConversationParticipantComparisonsChange({
+            client: scope.client,
+            headers: apiLanguageHeaders(scope.locale),
+            body: change,
+            signal,
+            throwOnError: true,
+          }),
       });
-  }
-  const options = { signal: scope.signal, read, onReadError: onError };
-  const confirmed = await confirmWrite({
-    ...options,
-    write: checkOnly ? undefined : write,
+      if (!data.success)
+        throw new ApiRequestError({
+          kind: "http",
+          status: 403,
+          retryAfter: null,
+        });
+    },
   });
   // Even an acknowledged mutation needs a fresh authorized task before turning.
-  if (confirmed && !outcome) await confirmWrite(options);
-  return outcome;
+  return await recheckBallot({ ...scope, operationId: change.operationId });
 }

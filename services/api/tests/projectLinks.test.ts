@@ -55,10 +55,8 @@ import {
 } from "../src/service/signup.js";
 import { savePublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
 import { Dto } from "../src/shared/types/dto.js";
-import {
-    resolveManagementProject,
-    resolveManagementConversation,
-} from "../src/service/managementLinks.js";
+import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
+import { resolveManagementConversation } from "../src/service/managementLinks.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -294,6 +292,8 @@ describe("project and conversation links", () => {
         server.register(conversationPageRoutes, {
             prefix: "/api/v1/conversation",
             db,
+            mediaOrigin: "https://api.example.test",
+            baseImageServiceUrl: "https://images.example.test",
             auth: { getOptionalReaderId: () => Promise.resolve(undefined) },
         });
         server.register(participantProjectPageRoutes, {
@@ -1049,6 +1049,125 @@ describe("project and conversation links", () => {
         );
     });
 
+    it("pages localized documents only while the invited project is listed", async () => {
+        const { projectId, projectSlugId } = await addProject({
+            slug: "analysis-reports",
+            directoryVisibility: "listed",
+        });
+        const server = participantApi();
+        const projectAddress = `p_${projectSlugId}`;
+        async function overview() {
+            const response = await server.inject({
+                method: "POST",
+                url: "/api/v1/project/participant/page/fetch",
+                payload: { projectAddress },
+            });
+            return Dto.fetchParticipantProjectResponse.parse(response.json())
+                .project;
+        }
+        const documents = await db
+            .insert(schema.projectDocumentTable)
+            .values(
+                Array.from(
+                    { length: 22 },
+                    (): typeof schema.projectDocumentTable.$inferInsert => ({
+                        projectId,
+                        createdByUsername: "facilitator",
+                        defaultLanguageCode: "en",
+                        publishedAt: new Date(),
+                    }),
+                ),
+            )
+            .returning();
+        await db.insert(schema.projectDocumentLocalizationTable).values(
+            documents.flatMap<
+                typeof schema.projectDocumentLocalizationTable.$inferInsert
+            >(({ id }, index) => [
+                {
+                    projectDocumentId: id,
+                    languageCode: "en",
+                    name: "Report",
+                    downloadFileName: "report.pdf",
+                },
+                {
+                    projectDocumentId: id,
+                    languageCode: "fr",
+                    name: `Bilan ${index + 1}`,
+                    downloadFileName: "bilan.pdf",
+                },
+            ]),
+        );
+        await db.insert(schema.projectDocumentFileTable).values(
+            documents.map<typeof schema.projectDocumentFileTable.$inferInsert>(
+                ({ id, publicId }, index) => ({
+                    projectDocumentId: id,
+                    audience: "participant",
+                    status: index === 21 ? "pending" : "available",
+                    objectKey: publicId,
+                    originalFileName: "report.pdf",
+                    contentType: "application/pdf",
+                    byteSize: 125,
+                }),
+            ),
+        );
+        const summary = await overview();
+        expect(summary.documentCount).toBe(21);
+        const read = (
+            options: {
+                cursor?: string;
+                search?: string;
+                expectedIdentity?: string;
+            } = {},
+        ) =>
+            server.inject({
+                method: "POST",
+                url: "/api/v1/project/participant/page/documents/fetch",
+                headers: { "accept-language": "fr" },
+                payload: {
+                    projectAddress,
+                    expectedIdentity: summary.sourceVersion,
+                    ...options,
+                },
+            });
+        const response = await read();
+        expect(response.headers["cache-control"]).toBe("private, no-store");
+        const first = Dto.fetchParticipantProjectDocumentsResponse.parse(
+            response.json(),
+        );
+        expect(first.projectSlug).toBe("analysis-reports");
+        expect(first.documents).toHaveLength(20);
+        expect(first.documents[0]).toMatchObject({
+            name: "Bilan 21",
+            versions: { participant: { byteSize: 125 } },
+        });
+        for (const search of ["report", "%"]) {
+            expect((await read({ search })).json()).toMatchObject({
+                documents: [],
+            });
+        }
+        expect((await read({ search: "bilan 21" })).json()).toMatchObject({
+            documents: [first.documents[0]],
+        });
+        await db
+            .update(schema.projectDocumentTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.projectDocumentTable.id, documents[1].id));
+        const last = Dto.fetchParticipantProjectDocumentsResponse.parse(
+            (await read({ cursor: first.nextCursor })).json(),
+        );
+        expect(last.documents.map((row) => row.name)).toEqual(["Bilan 1"]);
+        expect(last.nextCursor).toBeUndefined();
+        expect(
+            (await read({ expectedIdentity: randomUUID() })).statusCode,
+        ).toBe(409);
+        await db
+            .update(schema.projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(schema.projectTable.id, projectId));
+        expect((await overview()).documentCount).toBeUndefined();
+        expect((await read()).statusCode).toBe(404);
+    });
+
     it("repairs a new draft link to a later published source and fences the old save", async () => {
         const { projectId, projectSlugId } = await addProject({
             slug: "changed-source",
@@ -1098,7 +1217,7 @@ describe("project and conversation links", () => {
         expect(stale.statusCode).toBe(409);
     });
 
-    it("discloses only the project name on a standalone activity page", async () => {
+    it("shares the current banner and name without disclosing an unlisted project address", async () => {
         const { projectId, projectSlugId, projectContentId } = await addProject(
             {
                 slug: "unlisted-legacy-handle",
@@ -1117,7 +1236,10 @@ describe("project and conversation links", () => {
         });
         await db
             .update(schema.projectContentTable)
-            .set({ sourceLanguageCode: "fr" })
+            .set({
+                sourceLanguageCode: "fr",
+                bannerPath: `/p_${projectSlugId}/private.png`,
+            })
             .where(eq(schema.projectContentTable.id, projectContentId));
         const server = participantApi();
         const read = () =>
@@ -1149,6 +1271,7 @@ describe("project and conversation links", () => {
                 votingPresentation: "list",
             },
             projectTitle: "Projet de quartier",
+            bannerGradient: expect.any(String),
             isClosed: false,
         });
         expect(displayContent).toMatchObject({
@@ -1178,6 +1301,28 @@ describe("project and conversation links", () => {
         });
         const wrongInvitation = `p_${sameNameProject.projectSlugId}`;
         const invitation = `p_${projectSlugId}`;
+        for (const slugId of ["a".repeat(22), "b".repeat(22)]) {
+            const [image] = await db
+                .insert(schema.mediaAssetTable)
+                .values({
+                    slugId,
+                    projectId,
+                    uploadedByUserId: userId,
+                    expiresAt: new Date(Date.now() + 60_000),
+                    readyAt: new Date(),
+                    attachedAt: new Date(),
+                })
+                .returning({ id: schema.mediaAssetTable.id });
+            await db
+                .update(schema.projectContentTable)
+                .set({ bannerMediaAssetId: image.id, bannerPath: null })
+                .where(eq(schema.projectContentTable.id, projectContentId));
+            const activity = await read();
+            expect(activity.json()).toMatchObject({
+                bannerImageUrl: `https://api.example.test/api/v1/media/images/${slugId}`,
+            });
+            expect(activity.body).not.toContain(projectSlugId);
+        }
         const projectTitle = "Translated neighbourhood project "
             .repeat(6)
             .trim();
@@ -1334,10 +1479,9 @@ describe("project and conversation links", () => {
         ).resolves.toEqual({ kind: "invitation", projectId });
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
-        ).resolves.toEqual({
+        ).resolves.toMatchObject({
             kind: "standalone",
-            conversationSlugId,
-            shareProjectSlug: undefined,
+            conversation: { conversationSlugId, publicSlug: null },
         });
 
         const publish = () =>
@@ -1352,13 +1496,15 @@ describe("project and conversation links", () => {
         ).resolves.toEqual({ kind: "public", projectId, publicSlug });
         await expect(
             resolveConversationLink({ db, conversationSlugId, publicSlug }),
-        ).resolves.toEqual({ kind: "branded", conversationSlugId, publicSlug });
+        ).resolves.toMatchObject({
+            kind: "branded",
+            conversation: { conversationSlugId, publicSlug },
+        });
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
-        ).resolves.toEqual({
+        ).resolves.toMatchObject({
             kind: "standalone",
-            conversationSlugId,
-            shareProjectSlug: publicSlug,
+            conversation: { conversationSlugId, publicSlug },
         });
 
         await changeProjectPublication({
@@ -1380,10 +1526,9 @@ describe("project and conversation links", () => {
         ).resolves.toBeUndefined();
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
-        ).resolves.toEqual({
+        ).resolves.toMatchObject({
             kind: "standalone",
-            conversationSlugId,
-            shareProjectSlug: undefined,
+            conversation: { conversationSlugId, publicSlug: null },
         });
         await expect(
             resolveProjectLink({ db, reference: invitation }),
@@ -1512,13 +1657,23 @@ describe("project and conversation links", () => {
                 (project) => project.projectSlugId === projectSlugId,
             );
         };
+        const page = await participantApi().inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/fetch",
+            payload: { projectAddress: `p_${projectSlugId}` },
+        });
+        const { sourceVersion } = Dto.fetchParticipantProjectResponse.parse(
+            page.json(),
+        ).project;
         expect(await listed(userId)).toMatchObject({
             access: "managing",
+            sourceVersion,
             conversationCount: 3,
             managementOrganizationSlugIds: [expect.any(String)],
         });
         expect(await listed(moderator)).toMatchObject({
             access: "moderating",
+            sourceVersion,
             conversationCount: 2,
             managementOrganizationSlugIds: [],
             moderationOrganizationSlugIds: [expect.any(String)],
@@ -1784,7 +1939,7 @@ describe("project and conversation links", () => {
         ).resolves.toMatchObject({ projectId: internal.projectId });
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
-        ).resolves.toMatchObject({ shareProjectSlug: publicSlug });
+        ).resolves.toMatchObject({ conversation: { publicSlug } });
         await expect(
             changeProjectPublication({
                 db,
@@ -1801,10 +1956,9 @@ describe("project and conversation links", () => {
         ).resolves.toBeUndefined();
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
-        ).resolves.toEqual({
+        ).resolves.toMatchObject({
             kind: "standalone",
-            conversationSlugId,
-            shareProjectSlug: undefined,
+            conversation: { conversationSlugId, publicSlug: null },
         });
         await expect(
             resolveConversationLink({
@@ -2358,6 +2512,38 @@ describe("project and conversation links", () => {
             Dto.fetchParticipantProjectResponse.parse(listed.json())
                 .conversations[0],
         ).toMatchObject({ isIndexed: true, conversationSlugId: "garden0" });
+        const branded = await server.inject({
+            method: "POST",
+            url: "/api/v1/conversation/page/branded",
+            headers: { "accept-language": "fr" },
+            payload: { conversationSlugId: "garden0", publicSlug },
+        });
+        expect(branded.json()).toMatchObject({
+            kind: "branded",
+            conversation: {
+                bannerImageUrl: "https://images.example.test/fr.png",
+            },
+        });
+        // A malformed legacy translation must not hide a valid default banner.
+        await db
+            .update(schema.projectContentBannerLocalizationTable)
+            .set({ bannerPath: "https://[invalid", bannerIsFullPath: true })
+            .where(
+                eq(
+                    schema.projectContentBannerLocalizationTable
+                        .projectContentId,
+                    projectContentId,
+                ),
+            );
+        const activity = await server.inject({
+            method: "POST",
+            url: "/api/v1/conversation/page/fetch",
+            headers: { "accept-language": "fr" },
+            payload: { conversationSlugId: "garden0" },
+        });
+        expect(activity.json()).toMatchObject({
+            bannerImageUrl: "https://images.example.test/default.png",
+        });
         await changeProjectPublication({
             db,
             projectId,

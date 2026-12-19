@@ -14,11 +14,13 @@ import {
 interface ConversationPageOptions {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "getOptionalReaderId">;
+    baseImageServiceUrl: string;
+    mediaOrigin: string;
 }
 
 export const conversationPageRoutes: FastifyPluginCallbackZod<
     ConversationPageOptions
-> = (api, { db, auth }, done) => {
+> = (api, { db, auth, baseImageServiceUrl, mediaOrigin }, done) => {
     api.post(
         "/page/branded",
         {
@@ -32,6 +34,8 @@ export const conversationPageRoutes: FastifyPluginCallbackZod<
             reply.header("Cache-Control", "no-store");
             return await fetchBrandedConversationPage({
                 db,
+                baseImageServiceUrl,
+                mediaOrigin,
                 ...request.body,
                 displayLanguage: getRequestDisplayLanguage(request),
                 readerId: await auth.getOptionalReaderId(request),
@@ -51,6 +55,8 @@ export const conversationPageRoutes: FastifyPluginCallbackZod<
             reply.header("Cache-Control", "no-store");
             return await fetchConversationPage({
                 db,
+                baseImageServiceUrl,
+                mediaOrigin,
                 conversationSlugId: request.body.conversationSlugId,
                 displayLanguage: getRequestDisplayLanguage(request),
                 readerId: await auth.getOptionalReaderId(request),

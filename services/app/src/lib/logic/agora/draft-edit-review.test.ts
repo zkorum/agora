@@ -727,6 +727,30 @@ function survey(...questions: Question[]) {
   };
 }
 
+test("a write-in setting alone is a survey edit and conflicts with a concurrent option change", () => {
+  const withText = {
+    ...first,
+    options: [{ ...first.options[0], allowsText: true }, first.options[1]],
+  };
+  const original = survey(first);
+  const mine = { surveyConfig: { questions: [withText] } };
+  expect(reviewDraftSettings({ original, current: original, mine })).toEqual({
+    kind: "ready",
+    expectedRevision: 4,
+    changes: mine,
+  });
+  const renamed = {
+    ...first,
+    options: [{ ...first.options[0], optionText: "West" }, first.options[1]],
+  };
+  expect(
+    reviewDraftSettings({ original, current: survey(renamed), mine }),
+  ).toMatchObject({
+    kind: "conflict",
+    conflicts: [{ key: "surveyQuestion:question" }],
+  });
+});
+
 test("a draft survey keeps a concurrent reorder and question edit across an independent semantic change", () => {
   const edited = {
     ...first,

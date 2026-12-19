@@ -2,14 +2,19 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
 
-  import { refreshActiveSession } from "#lib/api/active-session.js";
+  import {
+    readSessionForLogin,
+    refreshActiveSession,
+  } from "#lib/api/active-session.js";
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
     type BallotChange,
+    type BallotRecoveryScope,
     type ComparisonBallot,
     comparisonStatementIdentity,
     readBallot,
-    reconcileBallot,
+    recheckBallot,
+    submitBallotChange,
   } from "#lib/api/comparison-ballot.js";
   import { comparisonReportOptions } from "#lib/api/comparison-report.js";
   import type { Client } from "#lib/api/generated/client/index.js";
@@ -30,6 +35,7 @@
   } from "$logic/agora/comparison-turn.js";
   import { isEmbedRoute } from "$logic/agora/participant-paths.js";
   import { encodePlainText } from "$logic/agora/prioritization-item.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
@@ -50,6 +56,7 @@
   } from "./participant-count-details.js";
   import ParticipantFeedback from "./participant-feedback.svelte";
   import ParticipantStatementLayout from "./participant-statement-layout.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import PrioritizationHelp from "./prioritization-help.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedComparisonReport from "./published-comparison-report.svelte";
@@ -86,6 +93,7 @@
     href: string;
   } = $props();
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const reviewRemoval = getStatementRemoval();
   const cache = useQueryClient();
   const lifetime = new AbortController();
@@ -336,14 +344,30 @@
   let edit = $state<Edit>();
   let cursor = $state<number>();
   let changed = $state(false);
-  const draft = $derived(
-    !closed &&
-      edit &&
-      edit.owner === viewerId &&
-      (edit.change || edit.revision === ballot?.revision)
-      ? edit
-      : undefined,
-  );
+  let observedViewer: string | undefined;
+  function observeViewer() {
+    if (observedViewer === viewerId) return;
+    const previous = observedViewer;
+    observedViewer = viewerId;
+    untrack(() => {
+      if (!previous && edit?.change && !edit.owner) return;
+      edit = undefined;
+      cursor = undefined;
+      changed = false;
+    });
+  }
+  $effect(observeViewer);
+  const draft = $derived.by(() => {
+    if (closed || !edit || edit.owner !== viewerId) return;
+    if (edit.change) return edit;
+    if (edit.revision !== ballot?.revision) return;
+    if (
+      access.canVote ||
+      (edit.task.saved &&
+        (edit.phase === "idle" || !isCompleteSelection(edit.selection)))
+    )
+      return edit;
+  });
   const awaitingRevision = $derived(
     review?.cleared.find((card) => card.revision === ballot?.revision),
   );
@@ -408,7 +432,16 @@
   );
   const task = $derived(tasks.at(position));
   const editing = $derived(draft && task === draft.task ? draft : undefined);
-  const selection = $derived(editing?.selection ?? task?.saved ?? {});
+  const interruptedWithdrawal = $derived(
+    editing?.phase === "interrupted" &&
+      !!editing.task.saved &&
+      !isCompleteSelection(editing.selection),
+  );
+  const selection = $derived(
+    interruptedWithdrawal
+      ? (task?.saved ?? {})
+      : (editing?.selection ?? task?.saved ?? {}),
+  );
   const pairwise = $derived(ballot?.comparisonMethod === "pairwise");
   interface Candidate {
     id: string;
@@ -436,21 +469,39 @@
   const disabled = $derived(
     closed ||
       !!unavailableTurn ||
+      query.isPlaceholderData ||
       session.identityStatus !== "ready" ||
-      !entry ||
       !session.client ||
       (!!draft?.change && !editing) ||
       draft?.phase === "unconfirmed",
   );
-  // Scope the proposal to this card and viewer. An acknowledged optimistic
-  // answer can acquire a new revision without changing the edit under review.
+  const choiceMode = $derived.by(() => {
+    if (disabled) return "disabled";
+    if (entry && access.canVote) return "vote";
+    return viewerId && task?.saved && !editing?.change ? "clear" : "disabled";
+  });
   const currentRevision = $derived(editing?.revision === ballot?.revision);
-  const confirmation = $derived.by(() => {
-    if (paused || disabled || !editing || !currentRevision) return;
+  function emptyProposal() {
     const pending = $state<{ choice?: BwsSelection }>({});
     return pending;
-  });
-  const proposed = $derived(confirmation?.choice);
+  }
+  const withdrawalProposal = $derived(
+    !paused && !disabled && editing && currentRevision
+      ? emptyProposal()
+      : undefined,
+  );
+  const replacementProposal = $derived(
+    withdrawalProposal && entry && access.canVote ? emptyProposal() : undefined,
+  );
+  const proposed = $derived(
+    withdrawalProposal?.choice ?? replacementProposal?.choice,
+  );
+  function propose(choice: BwsSelection) {
+    const proposal = isCompleteSelection(choice)
+      ? replacementProposal
+      : withdrawalProposal;
+    if (proposal) proposal.choice = choice;
+  }
   const canWithdraw = $derived(
     withdrawal?.canWithdraw() === true &&
       !!review &&
@@ -490,10 +541,10 @@
     if (turnScope) turnScope.turn = undefined;
   }
   function retryChoice(local: Edit) {
-    if (!confirmation || proposed || local !== editing) return;
+    if (!withdrawalProposal || proposed || local !== editing) return;
     local.phase = "idle";
     if (local.task.saved) {
-      confirmation.choice = local.selection;
+      propose(local.selection);
       local.selection = local.task.saved;
       return;
     }
@@ -504,9 +555,9 @@
     if (unavailableTurn) return !automatic;
     if (!editing) return !!task?.saved || !!task?.withdrawn;
     if (!isCompleteSelection(selection) || proposed) return false;
+    if (interruptedWithdrawal) return !automatic;
     if (editing.phase === "interrupted") {
-      // A completed or cancelled onboarding visit never authorizes a write.
-      // Only a new, deliberate Next may request admission again.
+      // A cancelled visit or rejected change needs a deliberate retry.
       if (!automatic) retryChoice(editing);
       return false;
     }
@@ -527,7 +578,15 @@
     advance: (ready?: boolean) => void;
     advancing: boolean;
   }) {
-    if (!task || !ballot || disabled || paused || proposed) return;
+    if (
+      !task ||
+      !ballot ||
+      choiceMode === "disabled" ||
+      (choiceMode === "clear" && isCompleteSelection(choice)) ||
+      paused ||
+      proposed
+    )
+      return;
     changed = false;
     cursor = position;
     if (!editing) {
@@ -549,12 +608,12 @@
     }
     edit.waiting = false;
     if (
-      !advancing &&
+      (!advancing || choiceMode === "clear") &&
       isCompleteSelection(edit.selection) &&
       (edit.task.saved || edit.change?.answer)
     ) {
       advance(false);
-      if (confirmation) confirmation.choice = choice;
+      propose(choice);
       return;
     }
     edit.selection = choice;
@@ -562,7 +621,8 @@
     if (!edit.change) void send(edit);
   }
   function cancelChoice() {
-    if (confirmation) confirmation.choice = undefined;
+    if (withdrawalProposal) withdrawalProposal.choice = undefined;
+    if (replacementProposal) replacementProposal.choice = undefined;
   }
   function confirmChoice() {
     if (!editing || !proposed) return;
@@ -574,10 +634,20 @@
     // intent against the acknowledged revision instead of racing two writes.
     if (!editing.change) void send(editing, false, true);
   }
+  function interrupt(local: Edit) {
+    local.phase = "interrupted";
+    local.change = undefined;
+    local.waiting = false;
+  }
   async function send(local: Edit, checkOnly = false, discardApproved = false) {
     const signed = session.client;
     const opener = document.activeElement;
-    if (!signed || !entry || !(opener instanceof HTMLElement) || edit !== local)
+    if (
+      !signed ||
+      lifetime.signal.aborted ||
+      edit !== local ||
+      local.owner !== viewerId
+    )
       return;
     if (!checkOnly) {
       const change = comparisonChange({
@@ -605,6 +675,10 @@
         change.kind === "confirmed"
       )
         return;
+      if (change.kind === "save" && !access.canVote) {
+        interrupt(local);
+        return;
+      }
       local.change = {
         operationId: crypto.randomUUID(),
         conversationSlugId,
@@ -624,52 +698,96 @@
     const timer = setTimeout(() => {
       local.slow = true;
     }, comparisonTiming.slowWriteMs);
-    const current = () =>
-      !lifetime.signal.aborted && edit === local && local.owner === viewerId;
+    const stillEditing = () =>
+      !lifetime.signal.aborted &&
+      change.conversationSlugId === conversationSlugId &&
+      edit === local;
+    const current = () => stillEditing() && local.owner === viewerId;
     try {
-      if (!checkOnly) {
+      if (!checkOnly && change.answer === null) {
+        const identity = await readSessionForLogin({
+          client: signed,
+          queryClient: cache,
+        });
+        if (!current()) return;
+        if (
+          !local.task.saved ||
+          (identity.kind !== "guest" && identity.kind !== "signed-in") ||
+          identity.userId !== local.owner ||
+          local.revision !== ballot?.revision ||
+          disabled ||
+          paused
+        ) {
+          interrupt(local);
+          return;
+        }
+      } else if (!checkOnly) {
+        if (!entry || !(opener instanceof HTMLElement)) {
+          interrupt(local);
+          return;
+        }
+        const choice = local.selection;
         const admission = await entry.requestParticipation({
           action: "vote",
           opener,
         });
+        if (!stillEditing()) return;
+        const onboarded = admission.kind === "ready" && admission.onboarded;
         if (
-          admission.kind === "returned" &&
-          admission.viewerId === viewerId &&
-          edit === local &&
-          !lifetime.signal.aborted
+          admission.kind !== "interrupted" &&
+          admission.viewerId === viewerId
         ) {
-          // Transfer only this interrupted choice, and only if the signed
-          // ballot has the same catalog and answer history as the offer.
-          if (local.revision !== ballot?.revision) {
+          const transfer = local.owner === undefined && !!viewerId;
+          // The public offer can remain visible while the signed read runs.
+          // A revision covers both the catalog and the viewer's answer history.
+          const refreshBallot = transfer
+            ? query.isPlaceholderData || query.isFetching || query.isPending
+            : onboarded && current();
+          if (refreshBallot) {
+            await query.refetch({ cancelRefetch: false });
+            await tick();
+            if (!stillEditing()) return;
+          }
+          if (admission.viewerId !== viewerId) return;
+          if (
+            (!transfer && local.owner !== viewerId) ||
+            (transfer &&
+              (!query.isSuccess ||
+                query.isPlaceholderData ||
+                ballot?.answerCount !== 0)) ||
+            local.revision !== ballot?.revision
+          ) {
             edit = undefined;
             cursor = undefined;
-            changed = true;
+            changed = onboarded;
             return;
           }
-          local.owner = viewerId;
+          if (transfer) local.owner = viewerId;
         }
         if (!current()) return;
         if (
           admission.kind !== "ready" ||
           admission.viewerId !== viewerId ||
-          closed ||
-          (local.task.saved && local.revision !== ballot?.revision)
+          !access.canVote ||
+          (!local.task.saved && !isCompleteSelection(local.selection)) ||
+          paused ||
+          (onboarded &&
+            (!query.isSuccess || disabled || local.selection !== choice))
         ) {
           cancelChoice();
-          local.phase = "interrupted";
-          local.change = undefined;
-          local.waiting = false;
+          interrupt(local);
           return;
         }
+        // Moving focus to onboarding cancelled the deck's advance timer.
+        if (onboarded && change.answer && !readingChoice && !document.hidden)
+          local.waiting = "automatic";
       }
       const version = catalogVersion;
-      let result = await reconcileBallot({
+      const scope: BallotRecoveryScope = {
         client: signed,
         conversationSlugId,
         locale,
         signal: lifetime.signal,
-        change,
-        checkOnly,
         identify: async () => {
           if (local.owner) return current();
           if (!current()) return false;
@@ -685,8 +803,13 @@
         onChecking: () => {
           local.phase = "checking";
         },
-        onError: session.reportSessionError,
-      });
+        onError: (error) => {
+          if (current()) session.reportSessionError(error);
+        },
+      };
+      let result = checkOnly
+        ? await recheckBallot({ ...scope, operationId: change.operationId })
+        : await submitBallotChange({ ...scope, change });
       if (!current()) return;
       if (result && version !== catalogVersion) {
         // A pre-reset outcome must not overwrite the refreshed catalog.
@@ -736,16 +859,14 @@
         (checkOnly || paused) &&
         (desired.kind === "save" || desired.kind === "cancel")
       ) {
-        local.phase = "interrupted";
-        local.waiting = false;
+        interrupt(local);
       } else if (!paused) void send(local);
     } catch (error) {
       if (!current()) return;
       cancelChoice();
       session.reportSessionError(error);
-      local.phase = "interrupted";
-      local.change = undefined;
-      local.waiting = false;
+      interrupt(local);
+      if (access.reportRestriction(error)) return;
       changed = true;
       refresh();
       const fresh = await query.refetch();
@@ -838,6 +959,7 @@
             ? undefined
             : {
                 disabled:
+                  !access.canContribute ||
                   session.identityStatus !== "ready" ||
                   !entry ||
                   !session.client ||
@@ -943,7 +1065,7 @@
                 help,
                 instruction: unavailableTurn
                   ? m.participant_comparison_changed()
-                  : closed
+                  : closed || !access.canVote
                     ? m.participant_comparison_review_hint()
                     : pairwise
                       ? m.participant_comparison_pairwise_advance()
@@ -1049,8 +1171,9 @@
                       detailsHeader={header}
                       disabled={closed
                         ? !canWithdraw
-                        : disabled || (correctionPending && !advancing())}
-                      clearOnly={closed}
+                        : choiceMode === "disabled" ||
+                          (correctionPending && !advancing())}
+                      clearOnly={closed || choiceMode === "clear"}
                       {selection}
                       onchange={(choice: BwsSelection) => {
                         if (closed) requestWithdrawal();
@@ -1085,13 +1208,13 @@
                 : m.participant_comparison_withdraw_title()}
               description={editing?.discardCount
                 ? m.participant_comparison_discard({
-                    count: String(editing.discardCount),
+                    count: formatExactAmount(editing.discardCount),
                   })
                 : undefined}
               oncancel={cancelChoice}
               onconfirm={confirmChoice}
             />
-            {#if editing?.phase === "interrupted" && !closed && !isCompleteSelection(editing.selection) && editing.task.saved}
+            {#if editing?.phase === "interrupted" && !closed && (isCompleteSelection(editing.selection) || editing.task.saved)}
               {@const pending = editing}
               <Button
                 variant="neutral"

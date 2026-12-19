@@ -32,9 +32,10 @@ import {
 import { closeConversation, openConversation } from "../src/service/post.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { createTestPostgres } from "./testPostgres.js";
 import { seedAnalysisFrame } from "./fixtures/analysisSnapshot.js";
+import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
@@ -51,7 +52,8 @@ function barrier() {
 }
 
 describe("QV accepted-result fallback", () => {
-    const pg = createTestPostgres("qv_fallback");
+    const databaseName = "qv_fallback";
+    const pg = createTestPostgres(databaseName);
     let db: PostgresJsDatabase;
     let recordedQueries: string[] | undefined;
 
@@ -486,43 +488,70 @@ describe("QV accepted-result fallback", () => {
         });
     });
 
-    it("publishes named scores from the accepted QV capture while hiding unavailable source details", async () => {
-        const { conversation: mapping, candidate, content, view } = await seedAnalysisFrame({
-            db, slug: randomUUID().slice(0, 8),
-            matrix: { inputHash: "a".repeat(64), payload: "data", opinionCount: 2, voteCount: 4 },
+    async function rankingFixture() {
+        const polis = await seedAnalysisFrame({
+            db,
+            slug: randomUUID().slice(0, 8),
+            matrix: {
+                inputHash: "a".repeat(64),
+                payload: "data",
+                opinionCount: 2,
+                voteCount: 4,
+            },
         });
-        const { conversation, snapshot } = await fixture({ projectId: mapping.projectId });
+        const { conversation, snapshot } = await fixture({
+            projectId: polis.conversation.projectId,
+        });
         if (conversation.closedFinalizedAt === null)
             throw new Error("Missing finalized close");
-        const close = first(await db.insert(schema.conversationAnalysisCloseTable).values({
-            conversationId: conversation.id,
-            closeEpoch: conversation.voteBufferEpoch,
-            sourceRevision: 1,
-            finalizedAt: conversation.closedFinalizedAt,
-        }).returning());
-        await db.insert(schema.opinionGroupTable).values(["A", "B"].map((key, externalId) => ({
-            candidateId: candidate.id, scopeId: candidate.scopeId, key, externalId, numUsers: 1,
-        })));
+        const close = first(
+            await db
+                .insert(schema.conversationAnalysisCloseTable)
+                .values({
+                    conversationId: conversation.id,
+                    closeEpoch: conversation.voteBufferEpoch,
+                    sourceRevision: 1,
+                    finalizedAt: conversation.closedFinalizedAt,
+                })
+                .returning(),
+        );
+        await db.insert(schema.opinionGroupTable).values(
+            ["A", "B"].map((key, externalId) => ({
+                candidateId: polis.candidate.id,
+                scopeId: polis.candidate.scopeId,
+                key,
+                externalId,
+                numUsers: 1,
+            })),
+        );
+        return { conversation, snapshot, close, polis };
+    }
+
+    it("publishes named scores from the accepted QV capture while hiding unavailable source details", async () => {
+        const { conversation, snapshot, close, polis } = await rankingFixture();
+        const { candidate, content, view } = polis;
+        const polisConversationId = polis.conversation.id;
+        const polisRow = eq(schema.conversationTable.id, polisConversationId);
         await db.update(schema.conversationContentTable).set({ title: "Source Mapping" })
             .where(eq(schema.conversationContentTable.id, content.id));
-        const mappingContent = first(await db.insert(schema.conversationContentTable).values({
-            conversationId: mapping.id,
+        const polisContent = first(await db.insert(schema.conversationContentTable).values({
+            conversationId: polisConversationId,
             title: "New Mapping title",
         }).returning());
-        await db.update(schema.conversationTable).set({ currentContentId: mappingContent.id, communityResultsVisibility: "while_closed" })
-            .where(eq(schema.conversationTable.id, mapping.id));
+        await db.update(schema.conversationTable).set({ currentContentId: polisContent.id, communityResultsVisibility: "while_closed" })
+            .where(polisRow);
         await db.insert(schema.conversationLinkTable).values({
             targetConversationId: conversation.id,
-            sourceConversationId: mapping.id,
+            sourceConversationId: polisConversationId,
             sourceTitleAtPublish: "Source Mapping",
             sourceTypeAtPublish: "polis",
         });
         const survey = first(await db.insert(schema.surveyConfigTable).values({
-            conversationId: mapping.id,
+            conversationId: polisConversationId,
         }).returning());
         const question = first(await db.insert(schema.surveyQuestionTable).values({
             surveyConfigId: survey.id,
-            conversationId: mapping.id,
+            conversationId: polisConversationId,
             slugId: randomUUID().slice(0, 8),
             displayOrder: 0,
             questionType: "choice",
@@ -566,7 +595,7 @@ describe("QV accepted-result fallback", () => {
             ...rankingScope,
             position: 0,
             projectId: conversation.projectId,
-            mappingConversationId: mapping.id,
+            mappingConversationId: polisConversationId,
         });
         await db.insert(schema.prioritizationRankingSourceTable).values(
             [districtOptionId, optionId].map((id, position) => ({
@@ -604,16 +633,16 @@ describe("QV accepted-result fallback", () => {
             status: "ready",
         }).returning());
         await db.insert(schema.qvPluralMappingInputTable).values({
-            batchId: batch.id, mappingConversationId: mapping.id, viewSnapshotId: view.id, candidateId: candidate.id,
+            batchId: batch.id, mappingConversationId: polisConversationId, viewSnapshotId: view.id, candidateId: candidate.id,
         });
-        const district = { kind: "activity_question", conversationId: mapping.id, questionId: question.id, semanticVersion: 1, contentId: prompt.publicId, revision: 1 };
+        const district = { kind: "activity_question", conversationId: polisConversationId, questionId: question.id, semanticVersion: 1, contentId: prompt.publicId, revision: 1 };
         const plural = await db.insert(schema.qvPluralResultTable).values([{
             batchId: batch.id,
             optionId,
             snapshotId: snapshot.id,
             inputMode: "closing",
             sourceVersions: [
-                { kind: "mapping", conversationId: mapping.id, viewId: view.id, candidateId: candidate.id },
+                { kind: "mapping", conversationId: polisConversationId, viewId: view.id, candidateId: candidate.id },
                 { ...district, protected: false },
             ],
             coverage: { by_source: ["complete", "complete"], combined: "complete", counts: { matched_any: 3 } },
@@ -668,7 +697,7 @@ describe("QV accepted-result fallback", () => {
         expect(moderated.items).toMatchObject(visibleRanking);
         expect(moderated.pluralRankings?.[0]?.items).toMatchObject(visibleRanking);
         await db.update(schema.conversationTable).set({ isClosed: true })
-            .where(eq(schema.conversationTable.id, mapping.id));
+            .where(polisRow);
         const published = Dto.participantQvResultsResponse.parse(await fetchParticipantQvResults(scope));
         if (published.status !== "ready") throw new Error("Missing tally");
         expect(published.pluralRankings?.map(({sources}) => sources)).toEqual([[
@@ -678,13 +707,12 @@ describe("QV accepted-result fallback", () => {
             { kind: "linked_mapping_question", label: "District", resultStatus: "available", coverage: "complete",
                 question: { semanticVersion: 1, revision: 1, options: ["East", "West"] } },
         ], [{ kind: "unavailable" }]]);
-        const mappingRow = eq(schema.conversationTable.id, mapping.id);
-        await db.update(schema.conversationTable).set({ communityResultsVisibility: "facilitators_only" }).where(mappingRow);
+        await db.update(schema.conversationTable).set({ communityResultsVisibility: "facilitators_only" }).where(polisRow);
         const hiddenAgain = await fetchParticipantQvResults(scope);
         if (hiddenAgain.status !== "ready") throw new Error("Missing tally");
         expect(hiddenAgain.pluralRankings?.[0]?.sources).toEqual(hidden);
         expect(hiddenAgain.pluralRankings?.[0]?.items).toEqual(published.pluralRankings?.[0]?.items);
-        await db.update(schema.conversationTable).set({ isIndexed: false }).where(mappingRow);
+        await db.update(schema.conversationTable).set({ isIndexed: false }).where(polisRow);
         const unlisted = await fetchParticipantQvResults(scope);
         if (unlisted.status !== "ready") throw new Error("Missing tally");
         expect(unlisted.pluralRankings?.[0]?.sources).toEqual([{kind:"unavailable"}, {kind:"unavailable"}]);
@@ -697,7 +725,7 @@ describe("QV accepted-result fallback", () => {
                 { label: "District", coverage: "complete" },
             ] }, { sources: [{ label: "District", coverage: "undisclosed" }] }],
         });
-        await db.update(schema.conversationTable).set({ communityResultsVisibility: "everyone", isIndexed: true }).where(mappingRow);
+        await db.update(schema.conversationTable).set({ communityResultsVisibility: "everyone", isIndexed: true }).where(polisRow);
         await db.update(schema.conversationViewSnapshotTable).set({ participantCount: 12, totalParticipantCount: 12 })
             .where(eq(schema.conversationViewSnapshotTable.id, view.id));
         await db.update(schema.opinionGroupTable).set({numUsers: 6})
@@ -740,35 +768,36 @@ describe("QV accepted-result fallback", () => {
             .insert(schema.userTable)
             .values({ id: userId, username: randomUUID().slice(0, 8) });
         await grantManagement({ projectId, userId });
-        const createMapping = async () => {
-            const [polis] = await db
+        const createPolisConversation = async () => {
+            const [polisConfig] = await db
                 .insert(schema.polisConversationConfigTable)
                 .values({})
                 .returning();
-            const [mapping] = await db
+            const [polis] = await db
                 .insert(schema.conversationTable)
                 .values({
                     projectId,
                     slugId: randomUUID().slice(0, 8),
-                    polisConfigId: polis.id,
+                    polisConfigId: polisConfig.id,
                     communityResultsVisibility: "facilitators_only",
                 })
                 .returning();
             const [content] = await db
                 .insert(schema.conversationContentTable)
                 .values({
-                    conversationId: mapping.id,
+                    conversationId: polis.id,
                     title: "Same title",
                 })
                 .returning();
             await db
                 .update(schema.conversationTable)
                 .set({ currentContentId: content.id })
-                .where(eq(schema.conversationTable.id, mapping.id));
-            return mapping;
+                .where(eq(schema.conversationTable.id, polis.id));
+            return polis;
         };
-        const linked = await createMapping();
-        const other = await createMapping();
+        const linked = await createPolisConversation();
+        const selected = await createPolisConversation();
+        const other = await createPolisConversation();
         await db.insert(schema.conversationLinkTable).values({
             targetConversationId: conversation.id,
             sourceConversationId: linked.id,
@@ -838,13 +867,7 @@ describe("QV accepted-result fallback", () => {
                 },
             ],
         });
-        const flush = vi.fn(async () => {});
-        const voteBuffer: VoteBuffer = {
-            add: async () => undefined,
-            hasBlockingVotes: async () => false,
-            flush,
-            shutdown: async () => {},
-        };
+        const voteBuffer = createVoteBufferMock();
         const api = Fastify();
         onTestFinished(async () => {
             await api.close();
@@ -904,7 +927,7 @@ describe("QV accepted-result fallback", () => {
             revision: 1,
             availableSources: settingsOnly.availableSources,
         });
-        expect(flush).not.toHaveBeenCalled();
+        expect(voteBuffer.flush).not.toHaveBeenCalled();
         const newId = randomUUID();
         await db
             .update(schema.conversationTable)
@@ -919,23 +942,39 @@ describe("QV accepted-result fallback", () => {
             ...attempt,
             saveId: newId,
             expectedSourceVersion: reviewed.sourceVersion,
+            closeMappingSlugIds: [linked.slugId, selected.slugId],
+            choices: [
+                ...attempt.choices,
+                {
+                    kind: "new" as const,
+                    optionId: randomUUID(),
+                    label: "By opinion group",
+                    sources: [
+                        {
+                            kind: "mapping" as const,
+                            conversationSlugId: selected.slugId,
+                        },
+                    ],
+                },
+            ],
         };
         expect((await save({ ...confirmed, enabled: false })).statusCode).toBe(
             400,
         );
+        voteBuffer.flush.mockRejectedValueOnce(new Error("Flush interrupted"));
         const final = Dto.qvPluralConfiguration.parse(
             (await save(confirmed)).json(),
         );
         expect(final).toMatchObject({
             revision: 2,
-            closedMappingSlugIds: [linked.slugId],
+            closedMappingSlugIds: [linked.slugId, selected.slugId],
         });
         expect(
             final.availableSources
                 .filter(({ mapping }) => mapping?.canClose)
                 .map(({ mapping }) => mapping?.conversationSlugId),
         ).toEqual([other.slugId]);
-        expect(flush).toHaveBeenCalledOnce();
+        expect(voteBuffer.flush).toHaveBeenCalledOnce();
         expect(await outcome(newId)).toEqual({ saved: true });
         expect(await outcome(saveId)).toEqual({ saved: true });
         expect(
@@ -996,6 +1035,84 @@ describe("QV accepted-result fallback", () => {
         expect(
             (await save({ ...stale, closeMappingSlugIds: [] })).statusCode,
         ).toBe(403);
+    });
+
+    it("pins the preference revision committed while a ranking waits for its Polis source", async () => {
+        const { conversation, polis } = await rankingFixture();
+        const userId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: userId, username: randomUUID().slice(0, 8) });
+        await grantManagement({ projectId: conversation.projectId, userId });
+        const conversationSlugId = conversation.slugId;
+        const scope = { db, userId, conversationSlugId };
+        const before = await manageQvPlural({
+            ...scope,
+            action: { kind: "read" },
+        });
+        await manageQvPlural({
+            ...scope,
+            action: {
+                kind: "save",
+                voteBuffer: createVoteBufferMock(),
+                request: Dto.saveQvPluralConfiguration.parse({
+                    conversationSlugId,
+                    expectedRevision: 0,
+                    expectedSourceVersion: before.sourceVersion,
+                    saveId: randomUUID(),
+                    enabled: true,
+                    closeMappingSlugIds: [],
+                    choices: [
+                        {
+                            kind: "new",
+                            optionId: randomUUID(),
+                            label: "Opinion groups",
+                            sources: [first(before.availableSources).source],
+                        },
+                    ],
+                }),
+            },
+        });
+        const request = {
+            conversationSlugId,
+            requestId: randomUUID(),
+            expectedRevision: 1,
+        };
+        const submit = () =>
+            manageQvPlural({ ...scope, action: { kind: "submit", request } });
+        const { pending } = await db.transaction(async (tx) => {
+            const source = schema.conversationTable;
+            await tx
+                .select({ id: source.id })
+                .from(source)
+                .where(eq(source.id, polis.conversation.id))
+                .for("update");
+            const pending = submit();
+            await waitForBlockedQueries({ db, databaseName });
+            const config = schema.polisConversationConfigTable;
+            await tx
+                .update(config)
+                .set({
+                    preferredOpinionGroupCount: 2,
+                    facilitatorPreferenceRevision: 1,
+                })
+                .where(eq(config.id, polis.config.id));
+            return { pending };
+        });
+        await pending;
+        await submit();
+        const pin = schema.qvPluralMappingInputTable;
+        const rows = await db
+            .select()
+            .from(pin)
+            .where(eq(pin.mappingConversationId, polis.conversation.id));
+        expect(rows).toMatchObject([
+            {
+                viewSnapshotId: polis.view.id,
+                candidateId: polis.candidate.id,
+                checkedPreferenceRevision: 1,
+            },
+        ]);
     });
 
     it("accepts Plural recalculation only for the exact requested Live capture", async () => {
@@ -1609,12 +1726,7 @@ describe("QV accepted-result fallback", () => {
             status: "open",
             generation: 3,
         });
-        const voteBuffer: VoteBuffer = {
-            add: async () => undefined,
-            hasBlockingVotes: async () => false,
-            flush: async () => {},
-            shutdown: async () => {},
-        };
+        const voteBuffer = createVoteBufferMock();
         expect(await closeConversation({ ...params, voteBuffer })).toEqual({
             success: true,
         });

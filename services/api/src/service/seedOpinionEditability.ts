@@ -3,7 +3,6 @@ import {
     arrayContains,
     eq,
     exists,
-    inArray,
     isNull,
     sql,
     type SQL,
@@ -94,9 +93,8 @@ export async function rankingSeedHasVotes({
                     eq(userTable.isDeleted, false),
                     eligibleParticipantIds === undefined
                         ? undefined
-                        : inArray(comparisonResponseTable.participantId, [
-                              ...eligibleParticipantIds,
-                          ]),
+                        : // One array parameter keeps large surveys below the bind limit.
+                          sql`${comparisonResponseTable.participantId} = ANY(${sql.param([...eligibleParticipantIds])}::uuid[])`,
                     arrayContains(
                         comparisonAnswerTable.candidateSet,
                         candidate,

@@ -1,7 +1,10 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import type { PolisOpinionGroup } from "$logic/agora/polis-analysis.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatExactAmount,
+    formatPercent,
+  } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
 
   let {
@@ -76,8 +79,8 @@
         {@const current = selected === group.id}
         {@const active = selected === undefined || current}
         {@const count = formatExactAmount(group.participantCount)}
-        {@const percent = formatExactAmount(
-          total ? Math.round((100 * group.participantCount) / total) : 0,
+        {@const percent = formatPercent(
+          total ? group.participantCount / total : 0,
         )}
         {@const mine = group.id === myGroupId}
         {@const name =
@@ -131,7 +134,7 @@
                 class="icon-[lucide--users] align-[-.125em]"
                 aria-hidden="true"
               ></span>
-              {count} ({percent}%)</span
+              {count} ({percent})</span
             >
             {#if mine}<span
                 class="

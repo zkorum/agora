@@ -1,6 +1,6 @@
 ---
 title: "大規模尋找共同點：Agora Citizen Network 在 Devconnect Argentina 2025"
-description: "Yuting Jiang 在 Devconnect Argentina 2025 介紹 Agora Citizen Network，分享數位審議、意見地圖、隱私保護身份與 broad listening 如何幫助社群大規模尋找共同點。"
+description: "Yuting Jiang 在 Devconnect Argentina 2025 介紹 Agora Citizen Network，分享數位審議、意見地圖、零知識身分驗證與 broad listening 如何幫助社群大規模尋找共同點。"
 author: "Yuting Jiang"
 date: "2025-11-01"
 type: "vision"
@@ -8,7 +8,7 @@ thumbnail: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 image: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 ---
 
-在 Devconnect Argentina 2025，Agora Citizen Network 共同創辦人 Yuting Jiang 介紹了 Agora 在 **數位審議**、**集體意義建構**，以及為公民和對話促進者打造更健康的 **數位公共廣場** 方面的工作。
+在 Devconnect Argentina 2025，Agora Citizen Network 共同創辦人 Yuting Jiang 介紹了 Agora 在 **數位審議**、**集體意義建構**，以及為公民和引導者打造更健康的 **數位公共廣場** 方面的工作。
 
 這場演講把日益加劇的極化，與擴大有意義對話規模的需求連結起來。我們需要擴展的不只是投票或社群媒體互動。演講也展示了 Agora 如何結合意見地圖、保護隱私的身份機制和社群主導的諮詢，幫助群體大規模找到 **共同點**。
 
@@ -18,7 +18,7 @@ image: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 - 用 **集體意義建構** 取代互動收割。
 - 用 **多元性** 取代受歡迎程度指標。
 - [**d/acc**](https://vitalik.eth.limo/general/2025/01/05/dacc2.html)：去中心化、民主化的差異化防禦性加速。
-- 像 [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout) 這樣的社群諮詢，Agora 幫助抗議者和促進者識別共同優先事項。
+- 像 [#bloquonstout](https://www.agoracitizen.network/resources/bloquonstout) 這樣的社群諮詢，Agora 幫助抗議者和引導者識別共同優先事項。
 
 <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 28px 0; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(9, 15, 83, 0.16);">
   <iframe src="https://www.youtube.com/embed/phw1AlQs8DY" title="Agora Citizen Network - 大規模尋找共同點 - Devconnect Argentina 2025" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
@@ -48,7 +48,7 @@ image: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 
 這些想法引導我們創立了 Agora，而歐洲也成為非常合適的地方。
 
-歐盟正在投入數十億歐元資助 d/acc 技術：去中心化、民主化和防禦性的技術。尤其是 [Next Generation Internet](https://www.ngi.eu/)，每年大約提供 5000 萬歐元資助開源軟體專案。
+歐盟正在投入數十億歐元資助 d/acc 技術：去中心化、民主化和防禦性的技術。尤其是 [Next Generation Internet](https://www.ngi.eu/)，大約提供 5000 萬歐元資助開源軟體專案。
 
 我們申請了兩次，都被拒絕了。但每一次我們都收到了回饋，可以繼續迭代和改進。第三次，我們獲得了一筆資助。之後我們又獲得了一筆，再後來還獲得了法國政府的資助。
 
@@ -56,7 +56,7 @@ image: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 
 現在回到 Agora。它是如何運作的？
 
-在 Agora 上，使用者不是給彼此的貼文按讚、贊成或反對，而是可以對彼此的意見投 **同意**、**不同意** 或 **跳過**。
+在 Agora 上，使用者不是給彼此的貼文按讚、贊成或反對，而是可以對彼此的意見投 **同意**、**不同意** 或 **不確定（Pass）**。
 
 然後我們執行一個基於 [Polis](https://pol.is/) 的機器學習演算法。Polis 是由 [Computational Democracy Project](https://compdemocracy.org/) 開發的審議工具，在公民科技中被廣泛使用。
 

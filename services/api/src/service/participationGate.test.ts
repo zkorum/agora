@@ -21,17 +21,14 @@ function createUnknownDeviceStatus(): Extract<
     };
 }
 
-function createKnownDeviceStatus({
-    isRegistered,
-    isLoggedIn,
-}: {
-    isRegistered: boolean;
-    isLoggedIn: boolean;
-}): Extract<DeviceLoginStatusExtended, { isKnown: true }> {
+function createKnownDeviceStatus(
+    login:
+        | { isRegistered: false; isLoggedIn: false }
+        | { isRegistered: true; isLoggedIn: boolean },
+): Extract<DeviceLoginStatusExtended, { isKnown: true }> {
     return {
         isKnown: true,
-        isRegistered,
-        isLoggedIn,
+        ...login,
         userId: "user-1",
         credentials: {
             email: null,

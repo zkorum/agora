@@ -127,28 +127,13 @@ const zodConversationDraftBase = z.object({
       .passthrough()
       .safeParse(value);
     if (!stored.success) return value;
-    const questions = stored.data.questions.flatMap((question) => {
-      if (typeof question !== "object" || question === null) return [question];
-      if ("questionType" in question && question.questionType === "free_text")
-        return [];
-      if (!("options" in question) || !Array.isArray(question.options))
-        return [question];
-      return [
-        {
-          ...question,
-          options: question.options.map((option: unknown) => {
-            if (
-              typeof option !== "object" ||
-              option === null ||
-              !("allowsText" in option)
-            )
-              return option;
-            const { allowsText: _retired, ...choice } = option;
-            return choice;
-          }),
-        },
-      ];
-    });
+    const questions = stored.data.questions.filter(
+      (question) =>
+        typeof question !== "object" ||
+        question === null ||
+        !("questionType" in question) ||
+        question.questionType !== "free_text"
+    );
     return questions.length === 0 ? null : { ...stored.data, questions };
   }, zodSurveyConfig.nullable().default(null)),
 

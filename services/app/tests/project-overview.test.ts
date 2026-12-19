@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { z } from "zod";
 
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
@@ -105,7 +106,20 @@ async function setup(page: Page) {
     }),
   );
   await page.route("**/api/v1/project/management/banner/read", (route) =>
-    route.fulfill({ json: { revision, uploadsEnabled: false } }),
+    route.fulfill({
+      json: { revision, uploadsEnabled: false, automaticGradient: "sky" },
+    }),
+  );
+  await page.route("**/api/v1/project/management/ownership/read", (route) =>
+    route.fulfill({
+      json: {
+        owners: [
+          { organizationSlugId: "test-organization-slug", name: "Association" },
+        ],
+        senderSlugIds: [],
+        invitations: [],
+      },
+    }),
   );
   await page.route("**/api/v1/project/management/attributions/read", (route) =>
     route.fulfill({
@@ -156,11 +170,6 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
         first.getBoundingClientRect().top ===
         second.getBoundingClientRect().top,
     );
-  await expect(
-    main.getByRole("heading", {
-      name: messages.linked_conversation_project_next,
-    }),
-  ).toBeVisible();
   await main.getByRole("radio", { name: messages.collection_grid }).click();
   await expect.poll(sameRow).toBe(true);
   await main.getByRole("radio", { name: messages.collection_list }).click();
@@ -245,6 +254,250 @@ test("New activity stays dismissible while sources load and only reports creatio
   }
 });
 
+test("New activity and its source selection share one dialog through loading, Back and creation", async ({
+  page,
+}) => {
+  await setup(page);
+  const source = {
+    slugId: "garden01",
+    title: "Garden ideas",
+    conversationType: "gathering",
+    status: "closed",
+  };
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [source] } }),
+  );
+  const fieldId = crypto.randomUUID();
+  const contributions = {
+    sourceType: "gathering",
+    responseFormat: [
+      { fieldId, label: "Idea", required: true, characterLimit: 200 },
+    ],
+    responses: ["More trees", "Wider paths"].map((value, index) => ({
+      responseSlugId: `idea${String(index)}`,
+      sourceVersion: crypto.randomUUID(),
+      answers: [{ fieldId, value }],
+    })),
+  };
+  const loading = Promise.withResolvers<undefined>();
+  const contributionsPath = "**/conversation/draft/linked/contributions";
+  await page.route(contributionsPath, (route) =>
+    route.fulfill({ json: contributions }),
+  );
+  await page.route(
+    contributionsPath,
+    async (route) => {
+      await loading.promise;
+      await route.fulfill({ status: 503 });
+    },
+    { times: 2 },
+  );
+  await page.route("**/conversation/draft/linked/create", (route) =>
+    route.fulfill({
+      json: z
+        .object({ draftSlugId: z.string() })
+        .parse(route.request().postDataJSON()),
+    }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const create = button(messages.project_workspace_activity_create);
+  const type = dialog.getByRole("radio", {
+    name: messages.project_detail_prioritization,
+  });
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: source.title }).click();
+  await type.click();
+  try {
+    await create.click();
+    await expect(dialog.getByRole("progressbar")).toBeVisible();
+    await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  } finally {
+    loading.resolve(undefined);
+  }
+  await button(messages.auth_retry).click();
+  await expect(dialog.getByText("2 selected")).toBeVisible();
+  await expect(dialog).toHaveAccessibleName(messages.linked_picker_choose);
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    1,
+  );
+  await page.goBack();
+  await expect(create).toBeFocused();
+  await expect(type).toBeChecked();
+  await expect(dialog.getByRole("combobox")).toContainText(source.title);
+  await create.press("Enter");
+  const first = dialog.getByRole("checkbox", { name: "More trees" });
+  await first.uncheck();
+  await button(messages.project_detail_new_conversation).click();
+  await expect(button(messages.editor_keep_editing)).toBeFocused();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(first).not.toBeChecked();
+  await expect(button(messages.project_detail_new_conversation)).toBeFocused();
+  await page.goBack();
+  await expect(button(messages.editor_keep_editing)).toBeFocused();
+  await page.goBack();
+  await expect(first).not.toBeChecked();
+  await button(messages.linked_picker_apply).click();
+  await expect(page).toHaveURL(/\/manage\/draft\/[\w-]+$/);
+  await page.goBack();
+  await expect(page).toHaveURL(projectPath);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a Mapping follow-up recommends only approved statements and keeps choices across views", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  const source = {
+    slugId: "garden01",
+    title: "Garden ideas",
+    conversationType: "polis",
+    status: "closed",
+  };
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [source] } }),
+  );
+  const opinions = Array.from({ length: 102 }, (_, index) => ({
+    opinionSlugId: `idea${String(index)}`,
+    sourceVersion: crypto.randomUUID(),
+    content: `<p>Proposal ${String(index)}</p>`,
+    voteCount: index,
+  }));
+  await page.route(
+    "**/conversation/draft/linked/mapping-catalogue",
+    (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        projectSlugId,
+        sourceConversationSlugId: source.slugId,
+      });
+      return route.fulfill({
+        json: {
+          kind: "ranked",
+          opinions,
+          outcomes: {
+            approved: {
+              qualifiedOpinionIds: ["idea101", "idea1"],
+              lowerRankedOpinionIds: ["idea2"],
+            },
+            rejected: {
+              qualifiedOpinionIds: ["idea2"],
+              lowerRankedOpinionIds: [],
+            },
+            divisive: {
+              qualifiedOpinionIds: [],
+              lowerRankedOpinionIds: ["idea1"],
+            },
+          },
+        },
+      });
+    },
+  );
+  await page.route("**/conversation/draft/linked/create", (route) =>
+    route.fulfill({ status: 400 }),
+  );
+  await page.goto(projectPath);
+  const activity = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  await activity.getByRole("combobox").click();
+  await page.getByRole("option", { name: source.title }).click();
+  await activity
+    .getByRole("radio", { name: messages.project_detail_prioritization })
+    .click();
+  await activity
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: messages.linked_picker_choose,
+  });
+  await expect(picker.getByText("2 selected")).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await picker
+    .getByRole("button", {
+      name: messages.project_detail_new_conversation,
+      exact: true,
+    })
+    .click();
+  const create = activity.getByRole("button", {
+    name: messages.project_workspace_activity_create,
+  });
+  await expect(create).toBeFocused();
+  await create.click();
+  const rows = picker.getByRole("checkbox");
+  await expect(rows.first()).toHaveAccessibleName(/Proposal 101/);
+  await expect(rows.first()).toBeChecked();
+  await expect(rows.last()).not.toBeChecked();
+  await expect(
+    picker.getByText(messages.polis_analysis_lower_ranked),
+  ).toBeVisible();
+  const search = picker.getByRole("searchbox");
+  await search.fill("Proposal 2");
+  await expect(rows).toHaveCount(1);
+  await expect(
+    picker.getByText(messages.polis_analysis_lower_ranked),
+  ).toBeVisible();
+  await search.clear();
+  await picker
+    .getByRole("button", { name: messages.linked_picker_deselect_all })
+    .click();
+  await expect(picker.getByText("0 selected")).toBeVisible();
+  await picker
+    .getByRole("button", { name: messages.linked_picker_select_recommended })
+    .click();
+  await picker
+    .getByRole("combobox", { name: messages.polis_filter_title })
+    .click();
+  await page
+    .getByRole("option", { name: messages.polis_analysis_rejected })
+    .click();
+  await rows.first().click();
+  await expect(picker.getByText("3 selected")).toBeVisible();
+  const help = picker.getByRole("button", { name: /Learn more/ });
+  await help.click();
+  await expect(
+    page.getByText(messages.linked_picker_recommended_help),
+  ).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: messages.linked_picker_choose, exact: true })
+    .click();
+  await expect(help).toBeFocused();
+  await picker
+    .getByRole("combobox", { name: messages.polis_filter_title })
+    .click();
+  await page.getByRole("option", { name: messages.submission_all }).click();
+  await search.fill("Proposal 37");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).not.toBeChecked();
+  await expect(picker.getByText("3 selected")).toBeVisible();
+  const submission = page.waitForRequest("**/conversation/draft/linked/create");
+  await picker
+    .getByRole("button", { name: messages.linked_picker_apply })
+    .click();
+  expect((await submission).postDataJSON()).toMatchObject({
+    source: {
+      selection: {
+        selectedOpinions: [101, 1, 2].map((index) => ({
+          opinionSlugId: opinions[index].opinionSlugId,
+          sourceVersion: opinions[index].sourceVersion,
+        })),
+      },
+    },
+  });
+});
+
 test("a pending shortcut keeps keyboard focus and submits only once", async ({
   page,
 }) => {
@@ -317,6 +570,126 @@ test("Back from a loaded activity restores the project and its cards", async ({
   expect(errors).toEqual([]);
 });
 
+test("a lost banner save checks the exact gradient and keeps the edit on conflict", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 720 });
+  const initial = "0".repeat(64);
+  const concurrent = "1".repeat(64);
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/banner/read", (route) =>
+    route.fulfill({
+      json: {
+        revision: [initial, concurrent, "2".repeat(64)][writes.length],
+        uploadsEnabled: false,
+        automaticGradient: "mint",
+        gradient: [undefined, "peach", "mint"][writes.length],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/banner/save", (route) => {
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    return route.abort("connectionreset");
+  });
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", {
+      name: `Edit: ${messages.project_create_name}`,
+      exact: true,
+    })
+    .click();
+  const opener = page.getByRole("button", {
+    name: messages.project_banner_title,
+  });
+  await opener.click();
+  const mint = page.getByRole("radio", { name: messages.project_banner_mint });
+  const save = page.getByRole("button", { name: messages.project_banner_save });
+  await expect(save).toBeDisabled();
+  await mint.press("Space");
+  await expect(mint).toBeChecked();
+  await save.click();
+  await expect(page.getByText(messages.project_banner_conflict)).toBeVisible();
+  await expect(mint).toBeChecked();
+  await page
+    .getByRole("button", { name: messages.project_banner_keep_edit })
+    .click();
+  await expect(mint).toBeFocused();
+  await save.click();
+  await expect(page.getByText(messages.project_banner_saved)).toBeAttached();
+  await expect(opener).toBeFocused();
+  expect(writes).toEqual(
+    [initial, concurrent].map((expectedRevision) => ({
+      projectSlugId,
+      expectedRevision,
+      change: { kind: "gradient", gradient: "mint" },
+    })),
+  );
+});
+
+test("closing the credits editor while loading lets the overview finish its read", async ({
+  page,
+}) => {
+  await setup(page);
+  const gate = Promise.withResolvers<undefined>();
+  await page.route("**/project/management/attributions/read", async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const credits = main.getByRole("link", {
+    name: messages.project_create_credits,
+  });
+  try {
+    await credits.click();
+    const settings = page.getByRole("dialog", {
+      name: messages.project_detail_settings,
+      exact: true,
+    });
+    await settings
+      .getByRole("button", {
+        name: messages.project_workspace_edit_public_credits,
+      })
+      .click();
+    const editor = page.getByRole("dialog", {
+      name: messages.project_workspace_edit_public_credits,
+    });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+  } finally {
+    gate.resolve(undefined);
+  }
+  await expect(credits).toContainText("Local collective");
+});
+
+test("ownership retries independently of credits and returns focus to the recovered row", async ({
+  page,
+}) => {
+  await setup(page);
+  let reads = 0;
+  await page.route("**/project/management/ownership/read", (route) => {
+    reads++;
+    return reads <= 2 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await expect(main.getByText("Local collective")).toBeVisible();
+  await retry.press("Enter");
+  const owner = main.getByRole("link", {
+    name: messages.project_summary_managed_by,
+  });
+  await expect(owner).toHaveAccessibleDescription("Association");
+  await expect(owner).toBeFocused();
+  expect(reads).toBe(3);
+});
+
 test("summary targets original Settings controls and restores the opener through history", async ({
   page,
 }) => {
@@ -335,6 +708,24 @@ test("summary targets original Settings controls and restores the opener through
     name: messages.project_create_name,
     exact: true,
   });
+  const managedBy = main.getByRole("link", {
+    name: messages.project_summary_managed_by,
+    exact: true,
+  });
+  await expect(managedBy).toHaveAccessibleDescription("Association");
+  await managedBy.press("Enter");
+  await expect(
+    dialog.getByRole("heading", {
+      name: messages.project_create_owner_heading,
+    }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByRole("button", {
+      name: messages.project_ownership_invite_organization,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(managedBy).toBeFocused();
   for (const [label, field] of [
     [messages.project_create_name, name],
     [
@@ -398,22 +789,25 @@ test("summary targets original Settings controls and restores the opener through
   ).toBeFocused();
 });
 
-test("duplicate card names: close directly, recover by read and share the closed standalone activity", async ({
+test("confirm the right activity, recover by read and share the closed standalone activity", async ({
   page,
   context,
 }) => {
   const { writes, reconnect } = await setup(page);
+  await page.route("**/management/qv/results-visibility/get", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      conversationSlugId: "budget02",
+    });
+    return route.fulfill({ json: { visibility: "while_closed" } });
+  });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/fr${projectPath}`);
   const draft = page.getByRole("article").filter({ hasText: "Ideas" });
-  await expect(
-    draft.getByRole("heading", { name: fr.linked_conversation_project_next }),
-  ).toBeVisible();
   await draft.getByRole("button", { name: /Ideas/ }).click();
   const draftMenu = page.getByRole("dialog", { name: /Ideas/ });
   await expect(
     draftMenu.getByRole("button", {
-      name: fr.project_workspace_activity_duplicate,
+      name: fr.project_workspace_draft_duplicate,
     }),
   ).toBeEnabled();
   await expect(draftMenu.getByRole("link")).toHaveCount(0);
@@ -433,8 +827,33 @@ test("duplicate card names: close directly, recover by read and share the closed
   await expect(trigger).toBeFocused();
   expect(writes).toEqual([]);
   await trigger.click();
-  await menu
-    .getByRole("button", { name: fr.project_conversation_actions_close })
+  await expect(
+    menu.getByRole("button", { name: fr.project_workspace_activity_duplicate }),
+  ).toBeEnabled();
+  const close = menu.getByRole("button", {
+    name: fr.project_conversation_actions_close,
+  });
+  await close.click();
+  const confirmation = page.getByRole("dialog", {
+    name: fr.project_conversation_close_title,
+  });
+  await expect(confirmation.getByText(/Budget.*#2/)).toBeVisible();
+  await expect(
+    confirmation.getByRole("button", { name: fr.project_create_cancel }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(writes).toEqual([]);
+  await trigger.click();
+  await close.click();
+  await expect(
+    confirmation.getByText(fr.project_conversation_close_results),
+  ).toBeVisible();
+  await confirmation
+    .getByRole("button", {
+      name: fr.project_conversation_actions_close,
+      exact: true,
+    })
     .click();
   await expect(trigger).toBeFocused();
   await expect(page.getByText(fr.settings_change_unconfirmed)).toBeVisible();
@@ -459,6 +878,9 @@ test("duplicate card names: close directly, recover by read and share the closed
     .getByRole("button", { name: fr.project_conversation_actions_copy })
     .click();
   await expect(trigger).toBeFocused();
+  await expect(
+    page.getByText(fr.project_conversation_actions_copied),
+  ).toBeVisible();
   const link = new URL("/fr/conversation/budget02", page.url()).href;
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.evaluate(() => {
@@ -475,6 +897,19 @@ test("duplicate card names: close directly, recover by read and share the closed
   await expect(manual).toHaveValue(link);
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_reopen })
+    .click();
+  const reopen = page.getByRole("dialog", {
+    name: fr.project_conversation_reopen_title,
+  });
+  await expect(
+    reopen.getByText(fr.project_conversation_reopen_results),
+  ).toBeVisible();
+  expect(writes).toEqual(["close"]);
+  await reopen
+    .getByRole("button", {
+      name: fr.project_conversation_actions_reopen,
+      exact: true,
+    })
     .click();
   await expect(
     page.getByText(fr.project_conversation_actions_reopened),

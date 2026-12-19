@@ -76,11 +76,13 @@ export const githubWebhookRoutes: FastifyPluginCallbackZod<
             }
 
             if (request.headers["x-github-event"] === "issues") {
-                await handleIssueWebhook({
-                    db,
-                    payload: parseWebhookPayload({ rawPayload: request.body }),
-                    valkey: queueValkeyRef.current,
-                });
+                const issue = parseWebhookPayload({ rawPayload: request.body });
+                if (issue)
+                    await handleIssueWebhook({
+                        db,
+                        payload: issue,
+                        valkey: queueValkeyRef.current,
+                    });
             }
             return { ok: true };
         },

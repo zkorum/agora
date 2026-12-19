@@ -26,13 +26,13 @@ Nuestros caminos se cruzaron: buscábamos socios, no solo clientes, y Jean-Lou e
 
 ## Encontrar juntos el encaje entre producto y mercado
 
-En una conversación de Agora, los participantes votan sobre afirmaciones breves seleccionando **«De acuerdo»**, **«No seguro»** o **«En desacuerdo»**, y pueden añadir las suyas. Quienes facilitan aportan algunas afirmaciones iniciales para que nadie tenga que empezar de cero. Agora muestra después los grupos de opinión que mejor explican la conversación, con resúmenes generados con IA de lo que caracteriza a cada grupo. Lo más útil suele ser descubrir qué afirmaciones respaldan todos los grupos pese a sus diferencias: puntos en común a partir de los cuales la comunidad puede avanzar.
+En una conversación de Agora, los participantes votan sobre afirmaciones breves seleccionando **«De acuerdo»**, **«No sé»** o **«En desacuerdo»**, y pueden añadir las suyas. Quienes facilitan aportan algunas afirmaciones iniciales para que nadie tenga que empezar de cero. Agora muestra después los grupos de opinión que mejor explican la conversación, con resúmenes generados con IA de lo que caracteriza a cada grupo. Lo más útil suele ser descubrir qué afirmaciones respaldan todos los grupos pese a sus diferencias: puntos en común a partir de los cuales la comunidad puede avanzar.
 
 Las primeras experiencias en la práctica nos mostraron cuál era el siguiente paso.
 
 A medida que Jean-Lou y otras personas facilitadoras usaban Agora, surgió una pregunta: ¿qué hace un grupo una vez que alcanza el consenso?
 
-El [modo Priorización](https://www.agoracitizen.network/resources/facilitation-guide) es nuestra respuesta: los participantes comparan pequeños grupos de opciones y Agora genera un orden de prioridades compartido. El modo Conversación muestra en qué coincide el grupo; el modo Priorización muestra qué importa más en ese momento. Vea cómo funciona en [¿Pueden 30 personas acordar reglas para la IA en un día?](https://www.agoracitizen.network/resources/ai-charter-workshop), un taller con Jean-Lou en el que una startup redactó colectivamente su propia carta de uso de la IA y ordenó sus principios por importancia.
+El [modo Priorización](https://www.agoracitizen.network/resources/facilitation-guide) es nuestra respuesta: los participantes comparan pequeños grupos de opciones y Agora genera un orden de prioridades compartido. El modo Conversación muestra en qué coincide el grupo; el modo Priorización muestra qué importa más en ese momento. Mira cómo funciona en [¿Pueden 30 personas acordar reglas para la IA en un día?](https://www.agoracitizen.network/resources/ai-charter-workshop), un taller con Jean-Lou en el que una startup redactó colectivamente su propia carta de uso de la IA y ordenó sus principios por importancia.
 
 Cada despliegue dio forma al producto y cada función pasó después a servir a cualquier facilitador, no solo al cliente que la había solicitado.
 
@@ -75,6 +75,6 @@ Terminamos la reunión con dos preguntas que seguimos intentando responder:
 1. La apertura es un bien público, pero su valor puede quedar en manos privadas. ¿Cómo evitamos que el valor de las herramientas abiertas se lo quede quien mejor sepa comercializarlas?
 2. ¿Cómo debería volver el valor a quienes construyen los bienes comunes?
 
-El modelo de redistribución de Lyfe Catalyst, nuestro enfoque de colaboración y DDS son respuestas parciales. Ninguna basta por sí sola. Si facilita procesos deliberativos, financia infraestructura democrática o desarrolla herramientas complementarias, nos interesa conocer su enfoque y descubrir si podemos responder juntos a estas preguntas.
+El modelo de redistribución de Lyfe Catalyst, nuestro enfoque de colaboración y DDS son respuestas parciales. Ninguna basta por sí sola. Si facilitas procesos deliberativos, financias infraestructura democrática o desarrollas herramientas complementarias, nos interesa conocer tu enfoque y descubrir si podemos responder juntos a estas preguntas.
 
 [Probar Agora](https://www.agoracitizen.app/conversation/new/create) · [Ver la grabación de la reunión](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

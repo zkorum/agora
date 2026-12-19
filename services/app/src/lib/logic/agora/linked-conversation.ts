@@ -277,31 +277,28 @@ export function selectLinkedConversation({
 
 type SourceSummary = Pick<
   LinkedConversationSource,
-  "id" | "conversationType" | "status" | "linkedConversation"
+  "id" | "conversationType" | "linkedConversation"
 >;
 export interface LinkedConversationSuggestion {
   targetType: LinkedConversationType;
   sourceId: string;
 }
-function nextLinkedConversationSuggestions({
+function linkedFollowUpTargets({
   source,
   linkedSource,
-  planDraft = false,
 }: {
   source: SourceSummary;
   linkedSource: SourceSummary | undefined;
-  planDraft?: boolean;
 }): LinkedConversationSuggestion[] {
-  if (source.status === "draft" && !planDraft) return [];
-  const suggestions: LinkedConversationSuggestion[] = [];
+  const targets: LinkedConversationSuggestion[] = [];
   if (source.conversationType !== "prioritizing") {
-    suggestions.push({
+    targets.push({
       targetType: "prioritizing",
       sourceId: source.id,
     });
   }
   if (source.conversationType === "gathering") {
-    suggestions.push({
+    targets.push({
       targetType: "polis",
       sourceId: source.id,
     });
@@ -309,12 +306,12 @@ function nextLinkedConversationSuggestions({
     linkedSource?.conversationType === "gathering" &&
     linkedSource.id === source.linkedConversation?.sourceId
   ) {
-    suggestions.push({
+    targets.push({
       targetType: "gathering",
       sourceId: linkedSource.id,
     });
   }
-  return suggestions;
+  return targets;
 }
 
 function lastPublishedConversationId(
@@ -386,22 +383,24 @@ export function facilitatorLinkedNext<T extends LinkedConversationSource>({
   const linkedSource = sources.find(
     (row) => row.id === anchor.linkedConversation?.sourceId,
   );
-  const suggestions = nextLinkedConversationSuggestions({
+  const targets = linkedFollowUpTargets({
     source: anchor,
     linkedSource,
-    planDraft: anchor.status === "draft",
   });
   // An amendment suggested on a Mapping or Prioritizing activity belongs to
   // its direct Gathering source. Don't match siblings of other kinds or walk
   // back through an amendment to the original collection.
   const followUps = sources.filter((row) =>
-    suggestions.some(
+    targets.some(
       ({ sourceId, targetType }) =>
         row.linkedConversation?.sourceId === sourceId &&
         row.conversationType === targetType,
     ),
   );
-  return { suggestions: followUps.length ? [] : suggestions, followUps };
+  return {
+    suggestions: anchor.status === "draft" || followUps.length ? [] : targets,
+    followUps,
+  };
 }
 
 export function facilitatorLinkedNextOptions(input: LinkedNextInput) {

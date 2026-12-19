@@ -6,6 +6,7 @@ import {
   type ProjectSurveyQuestion,
   projectSurveySchema,
 } from "../../../../../shared/src/projectSurvey.js";
+import { isValidSurveySelection } from "../../../../../shared/src/surveyChoice.js";
 
 export const surveyQuestionSlugIdSchema = z
   .string()
@@ -86,20 +87,13 @@ export function isProjectSurveyAnswerComplete({
   question: ProjectSurveyQuestion;
   selectedOptionIds: readonly string[];
 }): boolean {
-  const count = selectedOptionIds.length;
-  if (count === 0) return !question.required;
-  const maximum = question.multiple
-    ? (question.maxSelections ?? question.options.length)
-    : 1;
-  if (count < question.minSelections || count > maximum) return false;
-
-  const unmatched = new Set(selectedOptionIds);
-  if (unmatched.size !== count) return false;
-  for (const option of question.options) {
-    unmatched.delete(option.id);
-    if (unmatched.size === 0) return true;
-  }
-  return false;
+  if (!selectedOptionIds.length) return !question.required;
+  return isValidSurveySelection({
+    selected: selectedOptionIds,
+    available: question.options.map(({ id }) => id),
+    minSelections: question.minSelections,
+    maxSelections: question.multiple ? question.maxSelections : 1,
+  });
 }
 
 /** Match the Auto display in the Vue survey renderer. */

@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -7,6 +7,7 @@ import {
     organizationRoleHasCapability,
     organizationRolesWithCapability,
 } from "@/shared/organizationAccess.js";
+import { toUnionUndefined } from "@/shared/shared.js";
 import { readSpokenLanguages } from "./language.js";
 import { readProjectReadingSummaries } from "./projectReadingSummaries.js";
 import type { Dto } from "@/shared/types/dto.js";
@@ -19,7 +20,6 @@ import {
     conversationTable,
     mediaAssetTable,
     organizationMembershipTable,
-    organizationTable,
     projectContentTable,
     projectConversationOrderTable as order,
     projectOrganizationOwnershipTable,
@@ -38,13 +38,15 @@ import {
     canAccessProject,
     projectManagementMembership,
     publishedSource,
+    resolveManagementProject,
 } from "./draftManagementAccess.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { localizedOrganizations } from "./explore/organizations.js";
 import {
     activityReference,
     readOrderedDrafts,
 } from "./projectConversationOrderState.js";
 import { readManagedProjectPresentation } from "./projectPage.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { getProjectCapabilitiesById } from "./projectAccess.js";
 
 // Editing, reorder and the full overview still require the narrower
@@ -133,9 +135,11 @@ export async function listProjectManagement({
                     id: projectTable.id,
                     canManage: projectManagementMembership({ db: tx, userId }),
                     projectSlugId: projectTable.slugId,
+                    sourceVersion: projectContentTable.publicId,
                     title: projectTable.title,
                     directoryVisibility: projectTable.directoryVisibility,
                     bannerPath: projectContentTable.bannerPath,
+                    bannerGradient: projectContentTable.bannerGradient,
                     bannerIsFullPath: projectContentTable.bannerIsFullPath,
                     bannerAssetSlugId: mediaAssetTable.slugId,
                     draftCount: tx.$count(
@@ -184,6 +188,11 @@ export async function listProjectManagement({
                 userId,
             });
 
+            const organization = localizedOrganizations({
+                db: tx,
+                displayLanguage,
+                listedOnly: false,
+            });
             const [summaries, owners] = await Promise.all([
                 readProjectReadingSummaries({
                     db: tx,
@@ -194,15 +203,15 @@ export async function listProjectManagement({
                 tx
                     .select({
                         projectId: projectOrganizationOwnershipTable.projectId,
-                        name: organizationTable.displayName,
-                        organizationSlugId: organizationTable.slugId,
+                        name: organization.displayName,
+                        organizationSlugId: organization.slugId,
                         role: organizationMembershipTable.role,
                     })
                     .from(projectOrganizationOwnershipTable)
                     .innerJoin(
-                        organizationTable,
+                        organization,
                         eq(
-                            organizationTable.id,
+                            organization.id,
                             projectOrganizationOwnershipTable.organizationId,
                         ),
                     )
@@ -212,7 +221,7 @@ export async function listProjectManagement({
                         and(
                             eq(
                                 organizationMembershipTable.organizationId,
-                                organizationTable.id,
+                                organization.id,
                             ),
                             eq(organizationMembershipTable.userId, userId),
                             isNull(organizationMembershipTable.deletedAt),
@@ -231,13 +240,9 @@ export async function listProjectManagement({
                                 projectIds,
                             ),
                             isNull(projectOrganizationOwnershipTable.deletedAt),
-                            isNull(organizationTable.deletedAt),
                         ),
                     )
-                    .orderBy(
-                        asc(organizationTable.displayName),
-                        asc(organizationTable.id),
-                    ),
+                    .orderBy(organization.displayName, organization.slugId),
             ]);
 
             const projectOwners = new Map<number, typeof owners>();
@@ -271,13 +276,17 @@ export async function listProjectManagement({
                     }
                     return {
                         access: project.canManage ? "managing" : "moderating",
-                        projectSlugId:
-                            project.projectSlugId,
+                        projectSlugId: project.projectSlugId,
+                        sourceVersion: toUnionUndefined(project.sourceVersion),
                         title: summary?.title ?? project.title,
                         description: summary?.description,
                         translation: project.canManage
                             ? summary?.translation
                             : undefined,
+                        bannerGradient: resolveProjectBannerGradient({
+                            projectId: project.id,
+                            bannerGradient: project.bannerGradient,
+                        }),
                         coverImageUrl: project.bannerAssetSlugId
                             ? managedMediaUrl({
                                   origin: mediaOrigin,

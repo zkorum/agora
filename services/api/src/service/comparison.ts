@@ -1,4 +1,5 @@
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
+import { getComparisonCandidateSetSize } from "@/shared/utils/comparisonPresentation.js";
 import {
     comparisonAnalysisCloseTable,
     conversationAnalysisCloseTable,
@@ -16,10 +17,7 @@ import {
     comparisonUserEntityScoreTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import {
-    currentRankingItemSourceCondition,
-    historicalRankingItemSourceCondition,
-} from "@/shared-backend/opinionEligibility.js";
+import { rankingItemResultConditions } from "@/shared-backend/opinionEligibility.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
 import { httpErrors } from "@fastify/sensible";
@@ -31,7 +29,6 @@ import {
     desc,
     exists,
     gte,
-    inArray,
     isNull,
     or,
     sql,
@@ -51,8 +48,7 @@ import {
     type RankingMode,
 } from "@/shared/types/zod.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
-import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
-import { log } from "@/app.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import {
     buildRankingItemDisplayContentByContentId,
     type RankingItemDisplaySource,
@@ -70,13 +66,12 @@ import {
 } from "@/shared-backend/db.js";
 import type { RankingPerformance } from "@/utils/rankingPerformance.js";
 import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
-import { syncComparisonAnswers } from "./comparisonHistory.js";
+import { saveComparisonHistory } from "./comparisonHistory.js";
 import {
     applyComparisonChange,
     comparisonCatalog,
 } from "./comparisonBallot.js";
-import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
-import { logApiError } from "@/logging/privacy.js";
+import { computeGlobalUncertainty } from "./comparisonQueries.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
 import {
     checkConversationParticipation,
@@ -103,63 +98,6 @@ export interface RankedItem {
     participantCount: number;
 }
 
-// --- Global Uncertainty (for routing) ---
-
-/**
- * Compute global uncertainty for all active items in a conversation.
- * Uses comparison-count heuristic: uncertainty = 1/sqrt(count + 1).
- * Cheap — no BT MLE, just counts how many comparisons reference each item.
- */
-export async function computeGlobalUncertainty({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<{ items: string[]; uncertainty: Map<string, number> }> {
-    const items = await fetchComparisonItems({ db, conversationId });
-    if (items.length < 2) return { items, uncertainty: new Map() };
-    const countRows = await buildComparisonAppearanceCountQuery({
-        db,
-        conversationId,
-    });
-    const itemSet = new Set(items);
-    const uncertainty = new Map(items.map((item) => [item, 1]));
-    for (const row of countRows) {
-        if (itemSet.has(row.itemSlugId))
-            uncertainty.set(
-                row.itemSlugId,
-                1 / Math.sqrt(row.appearanceCount + 1),
-            );
-    }
-    return { items, uncertainty };
-}
-
-async function fetchComparisonItems({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<string[]> {
-    const activeItems = await db
-        .select({ slugId: rankingItemTable.slugId })
-        .from(rankingItemTable)
-        .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
-        .where(
-            and(
-                eq(rankingItemTable.conversationId, conversationId),
-                currentRankingItemSourceCondition(),
-                inArray(rankingItemTable.lifecycleStatus, [
-                    "active",
-                    "in_progress",
-                ]),
-            ),
-        );
-
-    return activeItems.map((row) => row.slugId);
-}
-
 // --- Save / Upsert ---
 
 interface SaveComparisonResponseProps {
@@ -173,16 +111,77 @@ interface SaveComparisonResponseProps {
     performance: RankingPerformance | undefined;
 }
 
-interface SavedComparisonResponse {
-    revision: string;
+interface SavedComparisonChange {
     answerCount: number;
     success: true;
     conversationId: number;
+}
+
+interface SavedComparisonResponse extends SavedComparisonChange {
+    revision: string;
     items: string[];
     uncertainty: Map<string, number>;
     comparisonMethod: RankingMode;
 }
 
+function prepareComparisonSave({
+    request,
+    previous,
+    catalog,
+}: {
+    request: SaveComparisonResponseProps["request"];
+    previous: ComparisonAnswer[];
+    catalog: Awaited<ReturnType<typeof comparisonCatalog>>;
+}) {
+    if (catalog.revision !== request.revision)
+        throw httpErrors.conflict("Comparison ballot changed");
+    if ("operationId" in request) {
+        return {
+            ...applyComparisonChange({
+                items: catalog.items,
+                request,
+                previous,
+            }),
+            operation: {
+                position: request.position,
+                operationId: request.operationId,
+                cancel: request.answer === null,
+            },
+            result: catalog,
+        };
+    }
+
+    // A full history can retain unchanged answers about retired statements.
+    const eligible = new Set(catalog.items);
+    const maxSize = getComparisonCandidateSetSize(request.comparisonMethod);
+    for (const [index, comparison] of request.comparisons.entries()) {
+        const old = previous.at(index);
+        if (
+            old?.best === comparison.best &&
+            old.worst === comparison.worst &&
+            old.set.length === comparison.set.length &&
+            old.set.every((id, position) => comparison.set[position] === id)
+        )
+            continue;
+        if (
+            comparison.set.length > maxSize ||
+            comparison.set.some((id) => !eligible.has(id))
+        )
+            throw httpErrors.conflict(
+                "Comparison statements changed; refresh before voting",
+            );
+    }
+    return { ...request, result: catalog };
+}
+
+export function saveComparisonResponse(
+    props: SaveComparisonResponseProps & { request: ComparisonSaveRequest },
+): Promise<SavedComparisonResponse | CheckConversationParticipationFailure>;
+export function saveComparisonResponse(
+    props: SaveComparisonResponseProps & {
+        request: z.infer<typeof Dto.comparisonBallotChange>;
+    },
+): Promise<SavedComparisonChange | CheckConversationParticipationFailure>;
 export async function saveComparisonResponse({
     db,
     request,
@@ -193,18 +192,17 @@ export async function saveComparisonResponse({
     valkey,
     performance,
 }: SaveComparisonResponseProps): Promise<
-    SavedComparisonResponse | CheckConversationParticipationFailure
+    SavedComparisonChange | CheckConversationParticipationFailure
 > {
     const { conversationSlugId, comparisonMethod } = request;
-    // Synchronous DB upsert — user state is immediately consistent.
-    // Counter updates are published asynchronously by the scoring worker;
-    // the frontend optimistically updates counts for the current user.
     const save = async () =>
         await getPrimaryDatabase(db).transaction(
             async (
                 tx,
             ): Promise<
-                SavedComparisonResponse | CheckConversationParticipationFailure
+                | SavedComparisonChange
+                | SavedComparisonResponse
+                | CheckConversationParticipationFailure
             > => {
                 const conversation = await lockConversationForVoteAdmission({
                     db: tx,
@@ -231,6 +229,13 @@ export async function saveComparisonResponse({
                 const checkParticipation = () =>
                     checkConversationParticipation({
                         db: tx,
+                        action: (
+                            "operationId" in request
+                                ? request.answer === null
+                                : request.comparisons.length === 0
+                        )
+                            ? "withdraw"
+                            : "vote",
                         conversationSlugId,
                         didWrite,
                         userAgent,
@@ -251,103 +256,43 @@ export async function saveComparisonResponse({
                 )
                     throw httpErrors.conflict("Participant changed");
 
-                // Claim/lock the response before reading its history. Validation and the
-                // normalized diff must see the same predecessor under concurrent saves.
-                const [response] = await tx
-                    .insert(comparisonResponseTable)
-                    .values({
-                        participantId: participation.participantId,
+                const { result: catalog, answerCount } =
+                    await saveComparisonHistory({
+                        tx,
                         conversationId,
-                        ranking: null,
-                        comparisons: [],
-                        isComplete: false,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .onConflictDoUpdate({
-                        target: [
-                            comparisonResponseTable.participantId,
-                            comparisonResponseTable.conversationId,
-                        ],
-                        set: { updatedAt: now },
-                    })
-                    .returning({
-                        id: comparisonResponseTable.id,
-                        comparisons: comparisonResponseTable.comparisons,
+                        participantId: participation.participantId,
+                        now,
+                        prepare: async ({ responseId, previous }) => {
+                            const catalog = await comparisonCatalog({
+                                tx,
+                                conversationSlugId,
+                                conversationId,
+                                userId: participation.participantId,
+                                responseId,
+                                method: comparisonMethod,
+                            });
+                            return prepareComparisonSave({
+                                request,
+                                previous,
+                                catalog,
+                            });
+                        },
                     });
-                const previous = z
-                    .array(zodComparisonAnswer)
-                    .parse(response.comparisons);
-                const catalog = await comparisonCatalog({
-                    tx,
-                    conversationSlugId,
-                    conversationId,
-                    userId: participation.participantId,
-                    responseId: response.id,
-                    method: comparisonMethod,
-                });
-                if (catalog.revision !== request.revision)
-                    throw httpErrors.conflict("Comparison ballot changed");
-                const { comparisons, ranking, isComplete } =
-                    "operationId" in request
-                        ? applyComparisonChange({
-                              items: catalog.items,
-                              request,
-                              previous,
-                          })
-                        : request;
-                const eligible = new Set(catalog.items);
-                for (const [index, comparison] of comparisons.entries()) {
-                    const old = previous.at(index);
-                    const unchanged =
-                        old?.best === comparison.best &&
-                        old.worst === comparison.worst &&
-                        old.set.length === comparison.set.length &&
-                        old.set.every(
-                            (id, position) => comparison.set[position] === id,
-                        );
-                    if (
-                        !unchanged &&
-                        (comparison.set.some((id) => !eligible.has(id)) ||
-                            (comparisonMethod === "pairwise"
-                                ? comparison.set.length !== 2
-                                : comparison.set.length > 4))
-                    )
-                        throw httpErrors.conflict(
-                            "Comparison statements changed; refresh before voting",
-                        );
-                }
-                await tx
-                    .update(comparisonResponseTable)
-                    .set({
-                        ranking,
-                        comparisons,
-                        isComplete,
-                        updatedAt: now,
-                    })
-                    .where(eq(comparisonResponseTable.id, response.id));
 
-                await syncComparisonAnswers({
-                    operation:
-                        "operationId" in request
-                            ? {
-                                  position: request.position,
-                                  operationId: request.operationId,
-                                  cancel: request.answer === null,
-                              }
-                            : undefined,
-                    tx,
-                    responseId: response.id,
-                    comparisons,
-                    now,
-                });
+                const saved: SavedComparisonChange = {
+                    success: true,
+                    conversationId,
+                    answerCount,
+                };
+                if ("operationId" in request) return saved;
 
                 const fetchUncertainty = () =>
                     computeGlobalUncertainty({
                         db: tx,
                         conversationId,
+                        items: catalog.items,
                     });
-                const routed =
+                const uncertainty =
                     performance === undefined
                         ? await fetchUncertainty()
                         : await performance.measure({
@@ -355,11 +300,10 @@ export async function saveComparisonResponse({
                               run: fetchUncertainty,
                           });
                 return {
-                    success: true,
-                    ...routed,
+                    ...saved,
+                    items: catalog.items,
+                    uncertainty,
                     revision: await catalog.readRevision(),
-                    answerCount: comparisons.length,
-                    conversationId,
                     comparisonMethod,
                 };
             },
@@ -370,24 +314,12 @@ export async function saveComparisonResponse({
             : await performance.measure({ phase: "transaction", run: save });
     if (!result.success) return result;
 
-    // Mark conversation as dirty for the scoring worker to pick up.
-    // Member = "convId:slugId" (slugId for worker logging without extra DB query).
-    // Score = comparison count (proxy for Solidago runtime).
-    if (valkey !== undefined) {
-        const member = `${String(result.conversationId)}:${conversationSlugId}`;
-        try {
-            await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-                [member]: result.answerCount,
-            });
-        } catch (error) {
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
-            });
-        }
-    }
+    await scheduleRankingStatsRefresh({
+        valkey,
+        conversationId: result.conversationId,
+        conversationSlugId,
+        weight: result.answerCount,
+    });
 
     return result;
 }
@@ -449,7 +381,7 @@ export async function loadComparisonSession({
                           userId,
                       });
             const { responseId, ...history } = saved;
-            const { revision } = await comparisonCatalog({
+            const { revision, items } = await comparisonCatalog({
                 tx,
                 conversationId: conversation.id,
                 conversationSlugId,
@@ -457,14 +389,16 @@ export async function loadComparisonSession({
                 userId,
                 method: typeConfig.comparisonMethod,
             });
-            const routing = await computeGlobalUncertainty({
+            const uncertainty = await computeGlobalUncertainty({
                 db: tx,
                 conversationId: conversation.id,
+                items,
             });
             return {
                 ...history,
                 revision,
-                ...routing,
+                items,
+                uncertainty,
                 comparisonMethod: typeConfig.comparisonMethod,
             };
         },
@@ -688,9 +622,11 @@ async function readComparisonResultSnapshot({
     displayPreferences: RankingItemDisplayPreferences;
     contentVisibility: "current" | "historical";
 }): Promise<ComparisonResultsResponse> {
+    const visibility = rankingItemResultConditions(contentVisibility);
     const itemRows = await db
         .select({
             itemSlugId: rankingItemTable.slugId,
+            hidden: sql<boolean | null>`${visibility.hidden}`,
             content: {
                 id: rankingItemContentTable.id,
                 publicId: rankingItemContentTable.publicId,
@@ -737,9 +673,7 @@ async function readComparisonResultSnapshot({
                     rankingItemContentTable.id,
                     rankingConversationStatsItemTable.rankingItemContentId,
                 ),
-                contentVisibility === "historical"
-                    ? historicalRankingItemSourceCondition()
-                    : currentRankingItemSourceCondition(),
+                visibility.readable,
             ),
         )
         .innerJoin(
@@ -804,6 +738,9 @@ async function readComparisonResultSnapshot({
                 return {
                     ...metadata,
                     isDeleted: true,
+                    redactionReason: row.hidden
+                        ? "hidden_by_moderation"
+                        : undefined,
                     displayContent: null,
                     externalUrl: null,
                 };
@@ -1123,19 +1060,12 @@ export async function getComparisonResults({
                     ),
                 ),
             );
-        const member = `${String(conversationId)}:${conversationSlugId}`;
-        try {
-            if (participation.count > 0) {
-                await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-                    [member]: participation.count,
-                });
-            }
-        } catch (error) {
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
+        if (participation.count > 0) {
+            await scheduleRankingStatsRefresh({
+                valkey,
+                conversationId,
+                conversationSlugId,
+                weight: participation.count,
             });
         }
     }

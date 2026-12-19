@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
@@ -11,7 +11,6 @@ import {
     conversationModerationTable,
     conversationTable,
     gatheringConfigTable,
-    projectContentTable,
     projectSurveyQuestionIdentityTable as questionIdentity,
     projectSurveyRevisionTable as surveyRevision,
     projectTable,
@@ -30,7 +29,6 @@ import { createEagerContentTranslationWorkForKnownConversation, resolveConversat
 import { getSurveyConfigForConversation } from "./survey.js";
 import {
     canAccessProject,
-    eligibleOwners,
     projectManagementMembership,
     publishedSource,
 } from "./draftManagementAccess.js";
@@ -445,56 +443,6 @@ export async function readPublishedMappingSetup({
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
-}
-
-export async function resolveManagementProject({
-    db,
-    userId,
-    ...reference
-}: AccountScope &
-    (
-        | { projectSlugId: string }
-        | { projectId: number }
-        | { projectSlug: string }
-    )) {
-    const primary = getPrimaryDatabase(db);
-    const rows = await primary
-        .select({
-            projectId: projectTable.id,
-            projectSlugId: projectTable.slugId,
-            projectSlug: projectTable.slug,
-            projectTitle: projectTable.title,
-            projectContentId: projectContentTable.id,
-            sourceLanguageCode: projectContentTable.sourceLanguageCode,
-            sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
-            dynamicTranslationEnabled: projectTable.dynamicTranslationEnabled,
-            canReadDrafts: exists(
-                eligibleOwners({ db: primary, userId }),
-            ).mapWith(Boolean),
-        })
-        .from(projectTable)
-        .leftJoin(
-            projectContentTable,
-            and(
-                eq(projectContentTable.id, projectTable.currentContentId),
-                isNull(projectContentTable.deletedAt),
-            ),
-        )
-        .where(
-            and(
-                "projectSlugId" in reference
-                    ? eq(
-                          projectTable.slugId,
-                          reference.projectSlugId,
-                      )
-                    : "projectId" in reference
-                      ? eq(projectTable.id, reference.projectId)
-                      : eq(projectTable.slug, reference.projectSlug),
-                isNull(projectTable.deletedAt),
-                projectManagementMembership({ db: primary, userId }),
-            ),
-        );
-    return rows.at(0);
 }
 
 export async function resolveProjectSurveyQuestionBookmark({

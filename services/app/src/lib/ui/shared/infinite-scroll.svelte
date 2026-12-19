@@ -79,7 +79,10 @@
         )
           loadMore();
       },
-      { root: marker.closest("main"), rootMargin: "0px 0px 96px 0px" },
+      {
+        root: marker.closest("main, [data-dialog-scroll-body]"),
+        rootMargin: "0px 0px 96px 0px",
+      },
     );
     function disconnect() {
       active = false;

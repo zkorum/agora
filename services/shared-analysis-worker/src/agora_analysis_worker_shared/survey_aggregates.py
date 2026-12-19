@@ -56,6 +56,7 @@ class SurveyAnswerSnapshot:
     option_slug_ids: list[str]
     answer_id: int | None = None
     selections: dict[str, int] = field(default_factory=dict)
+    write_in_versions: dict[str, UUID] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

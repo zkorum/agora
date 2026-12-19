@@ -281,6 +281,7 @@ class NotificationTypeEnum(StrEnum):
     import_failed = "import_failed"
     security_add_email = "security_add_email"
     contribution_decision = "contribution_decision"
+    participant_moderation = "participant_moderation"
 
 
 class OpinionGroupReducerEnum(StrEnum):

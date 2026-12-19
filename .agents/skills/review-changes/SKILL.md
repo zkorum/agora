@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Review and improve the code changed for a task. Use when asked to analyze your changes, simplify what you just built, or do a final pass for correctness, type safety, clean code, security, performance, and dead code.
+description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, glossary and naming consistency, type safety, security, performance, dead code, loading, navigation, recovery and missing or outdated instructions.
 ---
 
 # Review changes
@@ -18,6 +18,12 @@ service's README.
   twelve callers, change the type, migrate all twelve, and delete the old path.
   Preserve supported behavior and unrelated edits. File count alone is no
   reason to keep a workaround or ask for approval.
+- **Follow the concept beyond the diff.** During ordinary feature work, fixes
+  and reviews, you may aggressively rename related internal variables,
+  functions, types, props, files and tests to match the glossary, including
+  unchanged callers. No separate refactoring request is needed. Check references
+  and verify affected consumers. Respect explicit scope limits and preserve
+  persisted names, public contracts and URLs unless their migration is in scope.
 - **Get confirmation before changing data architecture.** This includes moving
   the source of truth, redesigning persisted relationships, or changing which
   services communicate, what they exchange, or their consistency and delivery
@@ -51,9 +57,57 @@ service's README.
    and tests for retired behavior. Zero text references don't prove a route,
    export, or queue handler is dead. Check registrations and supported consumers;
    edit canonical sources and regenerate their outputs.
+7. **Domain names.** Read the [glossary](../../../GLOSSARY.md) and check
+   identifiers, fixtures, stories and flow-specific i18n keys against its
+   headings. Check translated values against the UI wording. For example,
+   use `polis` in code and “Mapping” in English copy. Trace definitions,
+   callers, schema, DTOs and UI usage before renaming: a historical alias
+   in nearby code can be misleading, and a generic data mapping is unrelated.
+
+## Architecture warnings
+
+Run the [architecture checks](../../../services/README.md#architecture-checks)
+for the affected services. Warnings are advisory and can be false positives.
+Trace the caller and check the actual cost or risk before deciding:
+
+- Fix verified problems and repeat the probe. For example, count requests
+  per item versus per batch and distinguish denied access from results that
+  are still being computed.
+- Suppress a confirmed false positive at the narrowest reliable scope in the
+  checker or its configuration. Explain why the case is safe and test that
+  a similar real violation still reports. Avoid line numbers, blanket file
+  exclusions and inline lint disables.
+- If the same pattern can be safe or risky depending on runtime conditions,
+  keep the warning and explain the tradeoff. An import cycle alone does not
+  justify a refactor. Do not aim for zero warnings.
+
+## Documentation and configuration
+
+Even when no Markdown changed, ask what someone using a fresh checkout or
+upgrading an existing deployment must do differently. Check only affected paths.
+
+- Search for old and new commands, settings and paths in READMEs, guides,
+  runbooks and examples. Apply the [documentation rules](../../../AGENTS.md#documentation):
+  fix omissions and contradictions at the source, replace duplicate explanations
+  with links and repair incoming links when moving or removing sections.
+- For changes to settings, defaults or validation, check that affected examples
+  are tracked and still valid. Trace values from the launcher or deployment
+  manifest to the consuming code.
+  Check precedence, unset versus empty values, build versus runtime, and
+  compatibility with existing deployments. Keep secrets out of examples,
+  client bundles and verification output.
+- Verify changed instructions against scripts, schemas and entry points, even
+  for text-only edits. Check relative links and anchors. Run safe examples with
+  synthetic inputs where practical; inspect production or destructive commands
+  without executing them.
 
 ## When the change touches these areas
 
+- **Svelte app translations:** If user-facing text or its use changes, follow
+  the [locale review rule](../../../AGENTS.md#localization) and
+  [review only the affected copy](../../../services/app/LOCALIZATION.md#reviewing-changes).
+  Trace changed behavior to labels, help and accessible names even when no
+  catalog changed. Skip translation review if the copy and its use are unchanged.
 - **SvelteKit / Tailwind:** Follow the Svelte skills and the
   [app's design-system guidance](../../../services/app/README.md#coding-guidelines).
   Look for state that could be `$derived` instead of synchronized by an effect.
@@ -71,6 +125,55 @@ service's README.
   index, check existing ones, compare plans and timings with and without it,
   and weigh its write cost. `EXPLAIN (ANALYZE, BUFFERS)` executes the statement;
   profile writes on disposable local data.
+
+### Loading, navigation and recovery
+
+Trace the affected journey from the user's action through the API and any
+worker back to what the user sees. Check only the cases the change can affect:
+
+- **[Decision ownership](../../../AGENTS.md#decision-ownership):** Does the
+  client infer eligibility or required steps from flags or counts? Could an
+  existing response carry that decision? Check for unnecessary round trips
+  before local interactions. For role checks, distinguish retiring cached
+  access after a downgrade from granting a new action. Check the latter
+  against the backend's capabilities. For protected actions, try a stale
+  decision or skip the preliminary read. Verify the backend enforces current rules
+  and the UI handles a changed outcome.
+- **Loading and refresh:** Compare a fast visit, a slow first load and a
+  cached refresh. Delay one section. Does it keep showing authorized cached
+  results while other sections remain usable? Watch for flashes, layout
+  shifts, premature empty or sign-in states and lost input.
+  Check [local feedback](../../../services/app/src/lib/ui/README.md#loading-and-notifications),
+  including paging, accessible announcements and reduced motion.
+- **SvelteKit responsiveness:** Compare a click after hover, a quick tap and
+  Enter without hovering, each from a cold cache. Delay the API
+  response. Does the UI respond immediately and stay usable? If feedback
+  lags, check for main-thread work blocking the next paint. Inspect the
+  network trace for full reloads, duplicate reads and independent requests
+  running in series. Verify that preloading triggers no writes. Revisit the
+  destination with a warm cache to check TanStack Query reuse separately
+  from route preloading.
+- **Navigation:** Try [Back and Forward](../../../services/app/src/routes/README.md#back-and-forward)
+  from an in-app visit and a direct link. Check focus, scroll, filters and
+  unsaved edits when leaving or dismissing a dialog mid-request.
+- **Reads:** Fail the first read and a refresh. Can keyboard users retry
+  locally without losing focus? Check offline recovery and reconnect. Preserve
+  authorized content during an outage. After access loss or an account switch,
+  verify that late replies and Back cannot restore private data.
+- **Submissions:** Try repeat activation, rejection, conflict and a lost reply
+  after commit. Check optimistic updates against concurrent edits. Once saved,
+  fail the refresh: Retry must repeat only the read. Verify the resulting
+  state and number of writes.
+- **API and workers:** Can a fresh, authorized read confirm the
+  [exact operation](../../../services/api/FEATURES.md#activity-save-receipts)
+  after a concurrent edit? Can the client distinguish denial, throttling and
+  outages, respect `Retry-After` and read job status after a missed event?
+  Check duplicate delivery and a worker restart after a side effect but
+  before recording success.
+
+Use [targeted Playwright checks](../../../services/app/README.md#testing) for
+browser behavior. When persistence or delivery changes, verify the stored
+outcome or worker effect independently of simulated HTTP responses.
 
 ## Verify and report
 

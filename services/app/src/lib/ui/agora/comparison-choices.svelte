@@ -23,7 +23,6 @@
     detailsHeader,
     disabled,
     clearOnly = false,
-    beforeChange,
     onchange,
   }: {
     method: RankingMode;
@@ -33,8 +32,7 @@
     detailsHeader?: Snippet<[id: string]>;
     disabled: boolean;
     clearOnly?: boolean;
-    beforeChange?: (trigger?: HTMLInputElement) => boolean;
-    onchange: (choice: BwsSelection) => void;
+    onchange: (choice: BwsSelection, trigger?: HTMLInputElement) => void;
   } = $props();
 
   const items = $derived(
@@ -55,7 +53,6 @@
   };
   function select(best: string | undefined) {
     if (clearOnly && best !== undefined) return;
-    if (beforeChange && !beforeChange()) return;
     if (best === undefined) {
       onchange({});
       return;
@@ -97,7 +94,6 @@
     {items}
     {selection}
     {detailsHeader}
-    {beforeChange}
     {disabled}
     {clearOnly}
     {onchange}

@@ -3,3 +3,14 @@ export const projectOrganizationAttributionRoleValues = [
     "sponsor",
     "partner",
 ] as const;
+
+export const projectBannerGradientValues = [
+    "sky",
+    "mint",
+    "lilac",
+    "peach",
+    "rose",
+    "sunshine",
+] as const;
+
+export type ProjectBannerGradient = (typeof projectBannerGradientValues)[number];

@@ -46,15 +46,14 @@ import {
     resolveConversationParticipation,
 } from "./participationGate.js";
 import { fetchParticipantStatementPolicy } from "./participantStatementAdmission.js";
+import { requireParticipationAllowed } from "./participationRestriction.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 import { requiresContributionApproval } from "./preModerationPolicy.js";
 import { postNewOpinion } from "./comment.js";
 import { useCommonPost } from "./common.js";
 import { publishComparisonStatement } from "./comparisonStatements.js";
-import {
-    markRankingScoringDirty,
-    nativeRankingItemContent,
-} from "./rankingItem.js";
+import { nativeRankingItemContent } from "./rankingItem.js";
+import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import { resolveContentLanguageMetadata } from "./contentLanguageMetadata.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
 import {
@@ -62,7 +61,7 @@ import {
     saveGatheringVersion,
 } from "./gatheringPersistence.js";
 import {
-    publishOpinionRevision,
+    publishReviewedOpinionRevision,
     reviewedOpinionTarget,
 } from "./opinionEdit.js";
 import { queuePublicGatheringResponseChange } from "./gathering.js";
@@ -163,7 +162,7 @@ export async function saveContributionSubmission({
     voteBuffer,
 }: Context & {
     request: Save;
-    voteBuffer?: VoteBuffer;
+    voteBuffer: VoteBuffer;
     admission?: Pick<
         Parameters<typeof checkConversationParticipation>[0],
         "userAgent" | "currentDisplayLanguage"
@@ -174,6 +173,7 @@ export async function saveContributionSubmission({
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         if (admission && expectedRevision === 0) {
             const result = await checkConversationParticipation({
+                action: "contribution",
                 db: tx,
                 conversationSlugId,
                 didWrite,
@@ -190,6 +190,7 @@ export async function saveContributionSubmission({
             write: true,
         });
         const eligibility = await resolveConversationParticipation({
+            action: "contribution",
             db: tx,
             conversationSlugId,
             deviceStatus: identity,
@@ -311,25 +312,25 @@ export async function saveContributionSubmission({
                     set: { value: sql`excluded.value` },
                 });
         } else {
-            const mapping = body.kind === "opinion";
+            const isOpinion = body.kind === "opinion";
             const policy = await fetchParticipantStatementPolicy({
                 db: tx,
                 conversationSlugId,
-                family: mapping ? "polis" : "comparisons",
+                family: isOpinion ? "polis" : "comparisons",
             });
             if (!policy.success) throw httpErrors.forbidden(policy.reason);
             const normalized = normalizeUserRichTextInput({
                 html: body.content,
-                validationMode: mapping ? "opinion" : "ranking_item",
+                validationMode: isOpinion ? "opinion" : "ranking_item",
             });
             if (!normalized.success)
                 throw httpErrors.badRequest(normalized.reason);
             const content = normalized.content.html;
             const { polisConfigId, rankingConfigId } = conversation;
-            if (mapping && polisConfigId !== null) {
+            if (isOpinion && polisConfigId !== null) {
                 const opinion = opinionSubmissionTable;
                 const target =
-                    create && body.sourceVersion && voteBuffer
+                    create && body.sourceVersion
                         ? await reviewedOpinionTarget({
                               db: tx,
                               userId: authorId,
@@ -361,7 +362,7 @@ export async function saveContributionSubmission({
                           .where(match);
                 if (!saved.count)
                     throw httpErrors.conflict("Submission changed");
-            } else if (!mapping && rankingConfigId !== null) {
+            } else if (!isOpinion && rankingConfigId !== null) {
                 const item = prioritizationItemSubmissionTable;
                 const saved = create
                     ? await tx
@@ -790,6 +791,12 @@ export async function approveContributionSubmission({
         ).at(0);
         if (!pending) throw httpErrors.conflict("Submission changed");
         const { authorId, id } = pending;
+        await requireParticipationAllowed({
+            db: tx,
+            conversationId,
+            userId: authorId,
+            action: "contribution",
+        });
         await notifyContributionDecision({
             tx,
             authorId,
@@ -905,22 +912,16 @@ export async function approveContributionSubmission({
                         )
                 ).at(0);
                 if (!base) throw httpErrors.conflict();
-                const target = await reviewedOpinionTarget({
-                    db: tx,
+                const updated = await publishReviewedOpinionRevision({
+                    tx,
                     userId: authorId,
                     conversationId,
                     sourceVersion: base.sourceVersion,
                     voteBuffer,
-                });
-                if (!target || target.content === pending.content)
-                    throw httpErrors.conflict("Statement changed");
-                const updated = await publishOpinionRevision({
-                    tx,
-                    opinion: target,
-                    userId: authorId,
                     content: normalized.content,
                     language: sourceLanguageMetadata,
                 });
+                if (!updated) throw httpErrors.conflict("Statement changed");
                 await tx
                     .update(opinionSubmissionTable)
                     .set({ ...approved, publishedContentId: updated.id })
@@ -991,14 +992,13 @@ export async function approveContributionSubmission({
                     publishedContentId: item.contentSource.contentId,
                 })
                 .where(eq(prioritizationItemSubmissionTable.id, id));
-            effects.push(() => {
-                markRankingScoringDirty({
+            effects.push(() =>
+                scheduleRankingStatsRefresh({
                     valkey,
                     conversationId,
                     conversationSlugId,
-                });
-                return Promise.resolve();
-            });
+                }),
+            );
         }
     });
     for (const effect of effects) await effect();

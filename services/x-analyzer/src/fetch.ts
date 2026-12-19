@@ -45,9 +45,6 @@ const replySchema = tweetDataSchema.extend({
     _depth: z.number().optional(),
 });
 
-// Recursive schema: a quote tweet can have its own explored thread
-// (replies + nested quotes). Thread is only present if the quote had
-// enough engagement to warrant exploration.
 interface QuoteThread extends TweetData {
     quotedTweetId: string;
     thread?: {
@@ -383,7 +380,7 @@ export function loadExisting(tweetId: string): RawThreadData | null {
     }
 }
 
-export function findIncompleteFile(): {
+export function findIncompleteFile(options?: FetchOptions): {
     data: RawThreadData;
     tweetId: string;
 } | null {
@@ -397,9 +394,13 @@ export function findIncompleteFile(): {
         try {
             const raw = readFileSync(resolve(outputDir, file), "utf-8");
             const data = rawThreadDataSchema.parse(JSON.parse(raw));
-            if (data._nextToken) {
+            if (
+                data._nextToken ||
+                (options?.includeQuotes &&
+                    savedQuotePlan({ existing: data, options }))
+            ) {
                 console.log(
-                    `  [Resume] Found incomplete: ${file} (${data.replies.length} replies, nextToken present)`,
+                    `  [Resume] Found incomplete: ${file} (${data.replies.length} replies)`,
                 );
                 return { data, tweetId: data.originalTweet.id };
             }
@@ -1429,7 +1430,9 @@ export async function exploreQuoteTree({
 
     // Budget gate — stop if we've already exceeded the cost cap
     if (options.maxCost !== undefined && costRef.value >= options.maxCost) {
-        console.log(`  [Quotes] Skipping quotes at depth ${depth}: budget exhausted ($${costRef.value.toFixed(3)} >= $${options.maxCost})`);
+        console.log(
+            `  [Quotes] Skipping quotes at depth ${depth}: budget exhausted ($${costRef.value.toFixed(3)} >= $${options.maxCost})`,
+        );
         return [];
     }
 
@@ -1440,7 +1443,10 @@ export async function exploreQuoteTree({
     const paginator = await withRetry(() =>
         client.v2.quotes(tweetId, {
             ...TWEET_API_FIELDS,
-            expansions: [...TWEET_API_FIELDS.expansions, "referenced_tweets.id"],
+            expansions: [
+                ...TWEET_API_FIELDS.expansions,
+                "referenced_tweets.id",
+            ],
             "tweet.fields": [
                 ...TWEET_API_FIELDS["tweet.fields"],
                 "referenced_tweets",
@@ -1458,9 +1464,7 @@ export async function exploreQuoteTree({
         // which are duplicates that waste budget and pollute clustering data
         const newTweets = allNewTweets.filter(
             (tweet) =>
-                !tweet.referenced_tweets?.some(
-                    (r) => r.type === "retweeted",
-                ),
+                !tweet.referenced_tweets?.some((r) => r.type === "retweeted"),
         );
         if (newTweets.length < allNewTweets.length) {
             const filteredIds = allNewTweets
@@ -1522,58 +1526,105 @@ export async function exploreQuoteTree({
         });
     }
 
-    if (quotes.length === 0) return quotes;
-    console.log(`  Found ${quotes.length} quote tweets at depth ${depth}`);
+    const plan = quotePlan({
+        quotes,
+        options,
+        depth,
+        autoThreshold,
+        priorityQuoteIds,
+    });
+    if (plan)
+        await exploreQuoteThreads({
+            plan,
+            options,
+            costRef,
+            saveContext,
+            authorAccumulator,
+        });
+    return quotes;
+}
 
-    // Auto-calibrate threshold from the top quote (depth 0 only).
-    // Deeper levels inherit the calibrated threshold from above.
-    let threshold = autoThreshold;
-    if (threshold === undefined) {
-        const topLikes = Math.max(...quotes.map((q) => q.likeCount));
-        threshold = autoCalibrate({
-            topMetric: topLikes,
+interface QuotePlan {
+    qualifying: QuoteThread[];
+    threshold: number;
+    depth: number;
+    priorityQuoteIds: Set<string> | undefined;
+}
+
+function quotePlan({
+    quotes,
+    options,
+    depth,
+    autoThreshold,
+    priorityQuoteIds,
+}: Pick<
+    ExploreQuoteTreeParams,
+    "options" | "depth" | "autoThreshold" | "priorityQuoteIds"
+> & {
+    quotes: QuoteThread[];
+}): QuotePlan | undefined {
+    if (!quotes.length || depth >= options.maxQuoteDepth) return undefined;
+    const threshold =
+        autoThreshold ??
+        autoCalibrate({
+            topMetric: Math.max(...quotes.map((q) => q.likeCount)),
             autoPct: options.autoPct,
         });
-        if (threshold !== undefined) {
-            console.log(
-                `  Auto-calibrated quote threshold: ${threshold} likes (top: ${topLikes})`,
-            );
-        }
-    }
-
-    // If at depth limit, return the flat list without exploring threads
-    if (depth >= options.maxQuoteDepth) return quotes;
-
-    // If no threshold could be calibrated (all 0 likes), return flat
-    if (threshold === undefined) return quotes;
-
-    // Explore qualifying quotes — sorted by engagement (highest first)
-    // so we spend budget on the most interesting branches first.
-    // Priority quotes (identified by scout) are always included regardless of engagement.
+    // With no engagement signal the fetch stays flat, even on resume.
+    if (threshold === undefined) return undefined;
     const depthThreshold = thresholdAtDepth({ base: threshold, depth });
     const qualifying = quotes
         .filter(
             (q) =>
-                q.likeCount >= depthThreshold ||
-                priorityQuoteIds?.has(q.id),
+                !q.thread &&
+                (q.likeCount >= depthThreshold || priorityQuoteIds?.has(q.id)),
         )
         .sort((a, b) => b.likeCount - a.likeCount);
+    if (!qualifying.length) return undefined;
+    return { qualifying, threshold, depth, priorityQuoteIds };
+}
 
-    const priorityCount = priorityQuoteIds
-        ? quotes.filter(
-              (q) =>
-                  priorityQuoteIds.has(q.id) &&
-                  q.likeCount < depthThreshold,
-          ).length
-        : 0;
-    console.log(
-        `  ${qualifying.length}/${quotes.length} quotes qualify for thread exploration (>= ${depthThreshold} likes` +
-            (priorityCount > 0
-                ? `, +${priorityCount} priority`
-                : "") +
-            `)`,
+function usesAutomaticBudget(options: FetchOptions) {
+    return (
+        options.maxCost === undefined &&
+        options.maxTweets === undefined &&
+        !options.noLimit
     );
+}
 
+function savedQuotePlan({
+    existing,
+    options,
+}: {
+    existing: RawThreadData;
+    options: FetchOptions;
+}) {
+    const scout = existing._scout;
+    const autoPct =
+        scout && usesAutomaticBudget(options)
+            ? scout.suggestedAutoPct
+            : options.autoPct;
+    return quotePlan({
+        quotes: existing.quotes ?? [],
+        options: { ...options, autoPct },
+        depth: 0,
+        autoThreshold: undefined,
+        priorityQuoteIds: new Set(scout?.priorityQuoteTweetIds),
+    });
+}
+
+async function exploreQuoteThreads({
+    plan: { qualifying, threshold, depth, priorityQuoteIds },
+    options,
+    costRef,
+    saveContext,
+    authorAccumulator,
+}: Pick<
+    ExploreQuoteTreeParams,
+    "options" | "costRef" | "saveContext" | "authorAccumulator"
+> & {
+    plan: QuotePlan;
+}) {
     for (const [i, quote] of qualifying.entries()) {
         if (options.maxCost !== undefined && costRef.value >= options.maxCost) {
             console.log(
@@ -1639,128 +1690,6 @@ export async function exploreQuoteTree({
                 tweetId: saveContext.rootTweetId,
             });
         }
-    }
-
-    return quotes;
-}
-
-// Check whether saved quotes still have unexplored threads.
-// Returns true if quotes haven't been fetched yet, or if any qualifying
-// quote is missing its thread data (interrupted during exploration).
-function needsQuoteExploration({
-    existing,
-    options,
-}: {
-    existing: RawThreadData;
-    options: FetchOptions;
-}): boolean {
-    if (!existing.quotes) {
-        console.log("  [Resume] needsQuoteExploration: no quotes array → needs exploration");
-        return true;
-    }
-    if (existing.quotes.length === 0) {
-        console.log("  [Resume] needsQuoteExploration: empty quotes array → no exploration needed");
-        return false;
-    }
-    if (options.maxQuoteDepth <= 0) {
-        console.log("  [Resume] needsQuoteExploration: maxQuoteDepth=0 → no exploration needed");
-        return false;
-    }
-
-    const topLikes = Math.max(...existing.quotes.map((q) => q.likeCount));
-    const threshold = autoCalibrate({
-        topMetric: topLikes,
-        autoPct: options.autoPct,
-    });
-    if (threshold === undefined) {
-        console.log("  [Resume] needsQuoteExploration: no threshold → no exploration needed");
-        return false;
-    }
-
-    const depthThreshold = thresholdAtDepth({ base: threshold, depth: 0 });
-    const unexplored = existing.quotes.filter(
-        (q) => q.likeCount >= depthThreshold && !q.thread,
-    );
-    console.log(
-        `  [Resume] needsQuoteExploration: ${unexplored.length}/${existing.quotes.length} quotes need exploration ` +
-            `(threshold=${depthThreshold} likes)`,
-    );
-    return unexplored.length > 0;
-}
-
-// Resume partial quote exploration — re-derives thresholds from saved
-// flat list and explores only qualifying quotes that lack thread data.
-async function resumeQuoteExploration({
-    quotes,
-    options,
-    costRef,
-    saveContext,
-    authorAccumulator,
-}: {
-    quotes: QuoteThread[];
-    options: FetchOptions;
-    costRef: { value: number };
-    saveContext: { result: RawThreadData; rootTweetId: string };
-    authorAccumulator?: AuthorAccumulator;
-}): Promise<void> {
-    if (quotes.length === 0) return;
-
-    const topLikes = Math.max(...quotes.map((q) => q.likeCount));
-    const threshold = autoCalibrate({
-        topMetric: topLikes,
-        autoPct: options.autoPct,
-    });
-    if (threshold === undefined) return;
-
-    if (options.maxQuoteDepth <= 0) return;
-
-    const depthThreshold = thresholdAtDepth({ base: threshold, depth: 0 });
-    const qualifying = quotes
-        .filter((q) => q.likeCount >= depthThreshold && !q.thread)
-        .sort((a, b) => b.likeCount - a.likeCount);
-
-    if (qualifying.length === 0) return;
-    console.log(
-        `  Resuming quote exploration: ${qualifying.length} quotes remaining`,
-    );
-
-    for (const quote of qualifying) {
-        if (options.maxCost !== undefined && costRef.value >= options.maxCost)
-            break;
-
-        const threadResult: RawThreadData = {
-            originalTweet: quote,
-            replies: [],
-            fetchedAt: new Date().toISOString(),
-            tweetUrl: "",
-        };
-        const ctrl = await fetchConversation({
-            conversationId: quote.id,
-            result: threadResult,
-            options,
-            costOffset: costRef.value,
-            authorAccumulator,
-            skipSave: true,
-        });
-        costRef.value += ctrl.estimatedCost() - COST_PER_POST;
-
-        const subQuotes = await exploreQuoteTree({
-            tweetId: quote.id,
-            options,
-            depth: 1,
-            autoThreshold: threshold,
-            costRef,
-            authorAccumulator,
-        });
-
-        quote.thread = {
-            replies: threadResult.replies,
-            quotes: subQuotes,
-        };
-        saveProgress({
-            data: saveContext.result,
-            tweetId: saveContext.rootTweetId,
-        });
     }
 }
 
@@ -2731,9 +2660,7 @@ async function analyzeThread({
     }
 
     // Auto-budget
-    const hasCaps =
-        options.maxCost !== undefined || options.maxTweets !== undefined;
-    if (!hasCaps && !options.noLimit) {
+    if (usesAutomaticBudget(options)) {
         if (scoutResult) {
             options.maxCost = scoutResult.suggestedBudget;
             options.autoPct = scoutResult.suggestedAutoPct;
@@ -2957,7 +2884,7 @@ export async function main(): Promise<void> {
             tweetId = extractTweetId(tweetUrl);
             existing = loadExisting(tweetId);
         } else {
-            const found = findIncompleteFile();
+            const found = findIncompleteFile(options);
             if (found) {
                 existing = found.data;
                 tweetId = found.tweetId;
@@ -2972,9 +2899,12 @@ export async function main(): Promise<void> {
 
         // Check if there's anything to resume (replies, quotes, enrichment, or Grok phases)
         const hasIncompleteReplies = !!existing._nextToken;
+        const pendingQuotes = options.includeQuotes
+            ? savedQuotePlan({ existing, options })
+            : undefined;
         const hasIncompleteQuotes =
             options.includeQuotes &&
-            needsQuoteExploration({ existing, options });
+            (!existing.quotes || pendingQuotes !== undefined);
         const needsEnrichment =
             existing.replies.length > 0 &&
             (!existing._threadStats || !existing._authors);
@@ -3031,11 +2961,7 @@ export async function main(): Promise<void> {
                 scout: savedScout,
                 replies: existing.replies,
             });
-            // Apply scout-informed options if user didn't override
-            const hasCaps =
-                options.maxCost !== undefined ||
-                options.maxTweets !== undefined;
-            if (!hasCaps && !options.noLimit) {
+            if (usesAutomaticBudget(options)) {
                 options.maxCost = savedScout.suggestedBudget;
                 options.autoPct = savedScout.suggestedAutoPct;
             }
@@ -3069,9 +2995,9 @@ export async function main(): Promise<void> {
                         ? prioritySets.priorityQuoteIds
                         : undefined,
                 });
-            } else {
-                await resumeQuoteExploration({
-                    quotes: existing.quotes,
+            } else if (pendingQuotes) {
+                await exploreQuoteThreads({
+                    plan: pendingQuotes,
                     options,
                     costRef,
                     saveContext: saveCtx,

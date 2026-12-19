@@ -12,7 +12,7 @@ network boundary when testing failures.
   does not save a draft.
 - On the signed facilitator project page, create a draft and reopen its bookmark
   after saving. Check that publication resolves that bookmark to the published
-  activity. **Duplicate** opens an independent draft
+  activity. **Duplicate as draft** and **Duplicate draft** open an independent draft
   in the same project using the saved setup and organizer seeds. Source links,
   participant submissions and results are not copied.
 - **New activity** offers Gathering, Mapping and Prioritizing. Switch a

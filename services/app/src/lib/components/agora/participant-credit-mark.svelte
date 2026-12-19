@@ -29,8 +29,8 @@
   aria-hidden="true"
   class={[
     `
-      grid shrink-0 place-items-center overflow-hidden rounded-lg border
-      border-sky-light font-semibold
+      grid shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden
+      rounded-lg border border-sky-light font-semibold
     `,
     size === "tile"
       ? "size-14 text-lg"

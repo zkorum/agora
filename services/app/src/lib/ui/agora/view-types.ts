@@ -12,6 +12,8 @@ import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
+import type { ProjectBannerGradient } from "./project-banner.js";
+
 export type ConversationMetric =
   "participants" | "votes" | "comparisons" | "responses";
 export type CloseActionMenu = (afterClose?: () => void) => void;
@@ -76,6 +78,7 @@ export interface ProjectView {
   description: string;
   organization: string;
   coverImageSrc?: string;
+  bannerGradient?: ProjectBannerGradient;
   directoryVisibility?: "listed" | "unlisted";
   conversationCount: number;
   participantCount?: number;
@@ -108,7 +111,7 @@ export interface OpinionReviewAction {
 export type ParticipantOpinionMenuItem =
   | { kind: "copy"; link: string }
   | {
-      kind: "report" | "reportAccount" | "edit" | "delete" | "withdraw";
+      kind: "report" | "edit" | "delete" | "withdraw";
       label?: string;
       open: (opener: HTMLElement) => void;
     };
@@ -184,6 +187,7 @@ export interface WorkspaceNavigationItem {
 export interface WorkspaceProjectLink {
   value: string;
   label: string;
+  managingOrganizationNames: readonly string[];
   href: string | undefined;
 }
 

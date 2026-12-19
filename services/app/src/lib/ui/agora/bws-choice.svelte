@@ -11,15 +11,13 @@
     items,
     selection,
     onchange,
-    beforeChange = () => true,
     disabled = false,
     clearOnly = false,
     detailsHeader,
   }: {
     items: readonly Pick<ChoiceItem, "value" | "content" | "translation">[];
     selection: BwsSelection | undefined;
-    onchange: (selection: BwsSelection) => void;
-    beforeChange?: (trigger: HTMLInputElement) => boolean;
+    onchange: (selection: BwsSelection, trigger: HTMLInputElement) => void;
     disabled?: boolean;
     clearOnly?: boolean;
     detailsHeader?: Snippet<[id: string]>;
@@ -42,11 +40,10 @@
     for (const peer of trigger.ownerDocument.getElementsByName(trigger.name))
       if (peer instanceof HTMLInputElement)
         peer.checked = peer.value === selection?.[kind];
-    if (!beforeChange(trigger)) return;
     const next = { ...selection, [kind]: value };
     const other = kind === "best" ? "worst" : "best";
     if (value !== undefined && next[other] === value) next[other] = undefined;
-    onchange(next);
+    onchange(next, trigger);
   }
 </script>
 

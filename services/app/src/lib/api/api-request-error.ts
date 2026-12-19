@@ -18,6 +18,12 @@ export class ApiRequestError extends Error {
   }
 }
 
+export class ParticipantRestrictedError extends ApiRequestError {
+  constructor(readonly restriction: "all" | "contributions") {
+    super({ kind: "http", status: 403, retryAfter: null });
+  }
+}
+
 export class InvitationEmailRejectedError extends ApiRequestError {
   constructor(readonly status: "invalid" | "disposable") {
     super({ kind: "http", status: 422, retryAfter: null });

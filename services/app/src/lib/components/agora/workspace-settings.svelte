@@ -15,6 +15,7 @@
   import { getDisplayLanguageItems } from "$logic/shared/display-language.js";
   import Button from "$ui/shared/button.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
@@ -22,6 +23,7 @@
 
   import AccountDeletionDangerZone from "./account-deletion-danger-zone.svelte";
   import AccountSessions from "./account-sessions.svelte";
+  import { aiUsageDialogHost } from "./ai-allowance-notice.js";
   import AiUsage from "./ai-usage.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import EmailSubscriptions from "./email-subscriptions.svelte";
@@ -64,16 +66,12 @@
   // A local settings opening must not follow an identity change or reopen
   // later, even when the workspace returns to the same anonymous state.
   const settingsOwner = $derived(account?.userId ?? deletion);
+  const usageHost = aiUsageDialogHost.provide();
   const ownerToken = $derived({ owner: settingsOwner });
   let openedFor = $state.raw<typeof ownerToken>();
   let opener: HTMLElement | undefined;
   type Section =
-    | "language"
-    | "account"
-    | "email-updates"
-    | "ai-usage"
-    | "delete"
-    | (typeof legalDocuments)[number]["id"];
+    "language" | "account" | "email-updates" | "ai-usage" | "delete" | "legal";
   // Back/Forward can switch account actions without leaving the settings URL.
   const accountPage = $derived(
     accountLocation ? (accountAction ?? "details") : undefined,
@@ -89,45 +87,37 @@
   let detail = $derived(!!accountPage);
   const mobileIndex = $derived(!desktop.current && !detail);
   const formId = $props.id();
-  const privacyHref = "https://www.agoracitizen.app/legal/privacy/";
-  const legalDocuments = $derived([
+  const legalLinks = $derived([
     {
-      id: "privacy",
-      label: m.settings_privacy_policy(),
-      href: privacyHref,
+      label: m.legal_and_privacy(),
+      href: "https://www.agoracitizen.app/legal/",
     },
     {
-      id: "terms",
+      label: m.settings_privacy_policy(),
+      href: "https://www.agoracitizen.app/legal/privacy/",
+    },
+    {
       label: m.settings_terms_of_service(),
       href: "https://www.agoracitizen.app/legal/terms/",
     },
     {
-      id: "guidelines",
       label: m.settings_community_guidelines(),
       href: "https://www.agoracitizen.app/legal/guidelines/",
     },
-  ] as const);
-  const activeDocument = $derived(
-    legalDocuments.find((policy) => policy.id === section),
-  );
+  ]);
   const navClass =
     "flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-sm font-medium text-ink-light hover:bg-sky-lighter focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base aria-[current=location]:bg-sky-lighter aria-[current=location]:text-ink-dark";
   const rowClass =
     "flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-start text-sm font-medium text-ink-dark hover:bg-sky-lightest focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base";
-  const detailTitle = $derived(
-    activeDocument?.label ??
-      (section === "ai-usage"
-        ? m.settings_ai_usage()
-        : section === "delete"
-          ? deletion?.kind === "guest"
-            ? m.account_deletion_danger_zone()
-            : m.language_label()
-          : section === "email-updates"
-            ? m.settings_email_updates()
-            : section === "language"
-              ? m.language_label()
-              : m.settings_account_details()),
-  );
+  const detailTitle = $derived.by(() => {
+    if (section === "legal") return m.legal_and_privacy();
+    if (section === "ai-usage") return m.settings_ai_usage();
+    if (section === "email-updates") return m.settings_email_updates();
+    if (section === "account") return m.settings_account_details();
+    if (section === "delete" && deletion?.kind === "guest")
+      return m.account_deletion_danger_zone();
+    return m.language_label();
+  });
   const activeAction = $derived(
     section === "account" &&
       account &&
@@ -362,9 +352,23 @@
   </Combobox>
 {/snippet}
 
-<!-- The AI usage link can be followed from an open statement editor.
-     Mount the Settings portal after it so the editor stays underneath. -->
-{#key accountPage === "ai-usage"}
+{#if accountPage === "ai-usage" && account && usageHost()}
+  <Dialog
+    internal="routed"
+    host={usageHost()}
+    {dir}
+    title={m.settings_ai_usage()}
+    closeLabel={m.workspace_dialog_close()}
+    open
+    rootProps={{
+      onOpenChange: (next) => {
+        if (!next) oncloseAccountLocation?.();
+      },
+    }}
+  >
+    {#key account.userId}<AiUsage {account} />{/key}
+  </Dialog>
+{:else}
   <EditorDialog
     bind:open={
       () => openedFor === ownerToken || (accountLocation && !!account),
@@ -468,27 +472,7 @@
                 m.settings_ai_usage(),
               )}{/if}
             <hr class="col-span-full my-2 border-sky-lighter" />
-            {#each legalDocuments as policy (policy.id)}
-              {#if desktop.current}
-                {@render sectionLink(policy.id, policy.label)}
-              {:else}
-                <Button
-                  variant="unstyled"
-                  href={policy.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class={rowClass}
-                >
-                  {policy.label}<span
-                    class="
-                      icon-[lucide--external-link] size-4 shrink-0
-                      text-ink-light
-                    "
-                    aria-hidden="true"
-                  ></span>
-                </Button>
-              {/if}
-            {/each}
+            {@render sectionLink("legal", m.legal_and_privacy())}
             <Button
               variant="unstyled"
               class={desktop.current ? navClass : rowClass}
@@ -565,19 +549,26 @@
           >
             {@render dangerZone()}
           </section>
+        {:else if !mobileIndex && section === "legal"}
+          <section id={formId} class={panelClass} aria-label={detailTitle}>
+            <div class="flex flex-col gap-1">
+              {#each legalLinks as { href, label } (href)}
+                <Button
+                  variant="unstyled"
+                  {href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class={rowClass}
+                  trailingIcon="icon-[lucide--external-link] size-4 shrink-0 text-ink-light"
+                >
+                  {label}
+                </Button>
+              {/each}
+            </div>
+          </section>
         {:else if !mobileIndex}
           <section id={formId} class={panelClass}>
-            {#if activeDocument}
-              {@render sectionHeading(activeDocument.label)}
-              <Button
-                variant="neutral"
-                size="control"
-                class="self-start"
-                href={activeDocument.href}
-                target="_blank"
-                rel="noopener noreferrer">{m.settings_read_published()}</Button
-              >
-            {:else if section === "email-updates" && account}
+            {#if section === "email-updates" && account}
               {@render sectionHeading(m.settings_email_updates())}
               {#key account.userId}
                 <EmailSubscriptions
@@ -610,4 +601,4 @@
       </div>
     {/if}
   </EditorDialog>
-{/key}
+{/if}

@@ -1,7 +1,13 @@
 import type { ActivityPreviewInput } from "./activity-preview-input.js";
+import type { ReadPreviewAnalysis } from "./preview-report-input.js";
+
+export type ConnectPreviewAnalysis = (
+  signal: AbortSignal,
+) => ReadPreviewAnalysis;
 
 export interface ActivityPreviewSession {
   input: ActivityPreviewInput;
+  readAnalysis?: ReadPreviewAnalysis;
   exit: () => void;
 }
 
@@ -16,12 +22,14 @@ export interface ActivityPreviewRoot extends HTMLElement {
 export function connectActivityPreviewFrame({
   frame,
   getInput,
+  connectAnalysis,
   exit,
   ready,
   unavailable,
 }: {
   frame: HTMLIFrameElement;
   getInput: () => ActivityPreviewInput | undefined;
+  connectAnalysis?: ConnectPreviewAnalysis;
   exit: () => void;
   ready: () => void;
   unavailable: () => void;
@@ -83,8 +91,21 @@ export function connectActivityPreviewFrame({
         fail();
         return;
       }
+      const read = connectAnalysis?.(signal);
       mount({
         input,
+        readAnalysis: read
+          ? async (checkpointId) => {
+              if (!current()) return { kind: "unavailable" };
+              try {
+                const report = await read(checkpointId);
+                return current() ? report : { kind: "unavailable" };
+              } catch {
+                // Never pass an SDK error or request across the frame boundary.
+                return { kind: "retry" };
+              }
+            }
+          : undefined,
         exit: () => {
           if (current()) exit();
         },

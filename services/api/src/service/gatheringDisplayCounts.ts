@@ -7,9 +7,13 @@ import {
     isNull,
     or,
     sql,
+    type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type ReplicaDatabase,
+} from "@/shared-backend/db.js";
 import {
     conversationTable,
     gatheringConfigTable,
@@ -38,16 +42,41 @@ export async function fetchGatheringDisplayCounts({
     userId: string | undefined;
 }): Promise<Map<number, GatheringDisplayCounts>> {
     if (conversationIds.length === 0) return new Map();
-    const reader = getPrimaryDatabase(db);
-    const rows = await reader
+    const rows = await gatheringDisplayCountsQuery({
+        reader: getPrimaryDatabase(db),
+        scope: inArray(conversationTable.id, conversationIds),
+        userId,
+    });
+    return new Map(
+        rows.map((row) => [
+            row.conversationId,
+            {
+                responseCount: row.responseCount,
+                participantCount: row.participantCount,
+            },
+        ]),
+    );
+}
+
+export function gatheringDisplayCountsQuery({
+    reader,
+    scope,
+    userId,
+}: {
+    reader: ReplicaDatabase;
+    scope: SQL | undefined;
+    userId: string | undefined;
+}) {
+    return reader
         .select({
             conversationId: conversationTable.id,
+            projectId: conversationTable.projectId,
             responseCount: count(gatheringResponseTable.id),
             // PostgreSQL's filtered count distinguishes real participants from seeds and empty LEFT JOINs.
             participantCount:
-                sql<number>`count(*) filter (where ${eq(gatheringResponseTable.isSeed, false)})`.mapWith(
-                    Number,
-                ),
+                sql<number>`count(*) filter (where ${eq(gatheringResponseTable.isSeed, false)})`
+                    .mapWith(Number)
+                    .as("participant_count"),
         })
         .from(conversationTable)
         .innerJoin(
@@ -85,7 +114,7 @@ export async function fetchGatheringDisplayCounts({
         )
         .where(
             and(
-                inArray(conversationTable.id, conversationIds),
+                scope,
                 eq(conversationTable.conversationType, "gathering"),
                 isNotNull(conversationTable.currentContentId),
                 isNull(conversationTable.deletedAt),
@@ -93,13 +122,4 @@ export async function fetchGatheringDisplayCounts({
             ),
         )
         .groupBy(conversationTable.id);
-    return new Map(
-        rows.map((row) => [
-            row.conversationId,
-            {
-                responseCount: row.responseCount,
-                participantCount: row.participantCount,
-            },
-        ]),
-    );
 }

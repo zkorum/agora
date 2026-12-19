@@ -1,6 +1,7 @@
 import type { SurveyQuestionFormItem } from "src/shared/types/zod";
 import {
   areSurveyAnswersEqual,
+  getSurveyWriteIn,
   normalizeSurveyAnswer,
 } from "src/utils/survey/answer";
 import { isSingleSelectionChoiceQuestion } from "src/utils/survey/config";
@@ -22,11 +23,13 @@ export function useSurveyAnswerDraft({
 }) {
   const selectedSingleOptionSlugId = ref<string | null>(null);
   const selectedMultiOptionSlugIds = ref<string[]>([]);
+  const optionTextValues = ref<Record<string, string>>({});
   const hydratedQuestion = shallowRef<SurveyQuestionFormItem>();
 
   function clearDraft(): void {
     selectedSingleOptionSlugId.value = null;
     selectedMultiOptionSlugIds.value = [];
+    optionTextValues.value = {};
   }
 
   function buildDraft(currentQuestion: SurveyQuestionFormItem) {
@@ -34,6 +37,7 @@ export function useSurveyAnswerDraft({
       question: currentQuestion,
       selectedSingleOptionSlugId: selectedSingleOptionSlugId.value,
       selectedMultiOptionSlugIds: selectedMultiOptionSlugIds.value,
+      optionTextValues: optionTextValues.value,
     });
   }
   const draftAnswer = computed(() => {
@@ -53,7 +57,41 @@ export function useSurveyAnswerDraft({
       })
     );
   });
-  const isDraftReady = computed(() => hydratedQuestion.value !== undefined);
+  const isDraftReady = computed(
+    () =>
+      hydratedQuestion.value !== undefined && toValue(question) !== undefined
+  );
+
+  function refreshWriteIns({
+    previous,
+    current,
+  }: {
+    previous: SurveyQuestionFormItem;
+    current: SurveyQuestionFormItem;
+  }) {
+    const selected = new Set(draftAnswer.value?.optionSlugIds);
+    const texts = new Map<string, string>();
+    for (const { optionSlugId: id, allowsText } of current.options) {
+      if (!allowsText || !selected.has(id)) continue;
+      const draft = getSurveyWriteIn({
+        values: optionTextValues.value,
+        optionSlugId: id,
+      });
+      const original = getSurveyWriteIn({
+        values: previous.currentAnswer?.optionTextValues,
+        optionSlugId: id,
+      });
+      const text =
+        (draft?.trim() || undefined) === original
+          ? getSurveyWriteIn({
+              values: current.currentAnswer?.optionTextValues,
+              optionSlugId: id,
+            })
+          : draft;
+      if (text !== undefined) texts.set(id, text);
+    }
+    optionTextValues.value = Object.fromEntries(texts);
+  }
 
   watch(
     computed(() => ({
@@ -72,8 +110,9 @@ export function useSurveyAnswerDraft({
         if (currentQuestion === previous.question) return;
       }
       const previousQuestion = hydratedQuestion.value;
+      // A cache reset can temporarily remove the form while the same viewer edits it.
+      if (currentQuestion === undefined) return;
       if (
-        currentQuestion !== undefined &&
         previousQuestion !== undefined &&
         currentQuestion.questionSlugId === previousQuestion.questionSlugId &&
         currentQuestion.currentSemanticVersion ===
@@ -82,20 +121,21 @@ export function useSurveyAnswerDraft({
           left: previousQuestion.currentAnswer,
           right: buildDraft(previousQuestion),
         }) &&
-        !areSurveyAnswersEqual({
-          left: currentQuestion.currentAnswer,
-          right: buildDraft(currentQuestion),
-        })
+        hasDraftChanged.value
       ) {
-        // Keep local choices through a refresh of the same question.
+        refreshWriteIns({
+          previous: previousQuestion,
+          current: currentQuestion,
+        });
+        hydratedQuestion.value = currentQuestion;
         return;
       }
 
       clearDraft();
       hydratedQuestion.value = currentQuestion;
-      if (currentQuestion === undefined) return;
       const savedAnswer = currentQuestion.currentAnswer;
       if (savedAnswer !== undefined) {
+        optionTextValues.value = { ...savedAnswer.optionTextValues };
         selectedSingleOptionSlugId.value = isSingleSelectionChoiceQuestion({
           question: currentQuestion,
         })
@@ -110,6 +150,7 @@ export function useSurveyAnswerDraft({
   return {
     selectedSingleOptionSlugId,
     selectedMultiOptionSlugIds,
+    optionTextValues,
     draftAnswer,
     hasDraftChanged,
     isDraftReady,

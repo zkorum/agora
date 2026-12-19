@@ -12,6 +12,75 @@ function isReader(type) {
     );
 }
 
+// A Pick of a single method still points to the Drizzle declaration. Extra
+// properties on a decorated handle (e.g. a region label) do not.
+function databaseOperation({ type, name }) {
+    if (type.isUnion())
+        return type.types.some((item) =>
+            databaseOperation({ type: item, name }),
+        );
+    return type.getProperty(name)?.declarations?.some((declaration) => {
+        const owner = declaration.parent;
+        return (
+            (ts.isMethodDeclaration(declaration) ||
+                name === "$with" ||
+                name === "query") &&
+            ts.isClassDeclaration(owner) &&
+            /(?:Database|Transaction)$/.test(owner.name?.text) &&
+            declaration.getSourceFile().fileName.includes("/drizzle-orm/")
+        );
+    });
+}
+
+/** @type {import("eslint").Rule.RuleModule} */
+export const noControllerDatabaseAccess = {
+    meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+            serviceRequired:
+                "Pass the database handle to a service. Keep queries and transactions in src/service/.",
+        },
+    },
+    create(context) {
+        const services = context.sourceCode.parserServices;
+        const checker = services.program?.getTypeChecker();
+        if (!checker || !services.esTreeNodeToTSNodeMap) {
+            throw new Error("Controller checks require typed parser services");
+        }
+        function check({ node, key, computed, type }) {
+            const property = services.esTreeNodeToTSNodeMap.get(key);
+            const name = computed
+                ? checker.getTypeAtLocation(property).value
+                : property.text;
+            if (typeof name === "string" && databaseOperation({ type, name }))
+                context.report({ node, messageId: "serviceRequired" });
+        }
+        return {
+            MemberExpression(node) {
+                check({
+                    node,
+                    key: node.property,
+                    computed: node.computed,
+                    type: services.getTypeAtLocation(node.object),
+                });
+            },
+            ObjectPattern(node) {
+                const type = services.getTypeAtLocation(node);
+                for (const part of node.properties) {
+                    if (part.type !== "Property") continue;
+                    check({
+                        node: part,
+                        key: part.key,
+                        computed: part.computed,
+                        type,
+                    });
+                }
+            },
+        };
+    },
+};
+
 /** @type {import("eslint").Rule.RuleModule} */
 export const noReplicaRowLocks = {
     meta: {

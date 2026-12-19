@@ -18,6 +18,11 @@ export const decisionTitles = {
   moved: m.notification_contribution_moved,
   restored: m.notification_contribution_restored,
 };
+const participantModerationTitles = {
+  contributions: m.participant_moderation_notice_posts,
+  all: m.participant_moderation_notice_all,
+  lifted: m.participant_moderation_notice_lift,
+};
 type FailureReason = NonNullable<
   Extract<
     InboxNotification,
@@ -52,6 +57,15 @@ export function presentNotification(
   item: InboxNotification,
 ): Pick<NotificationItemProps, "title" | "leading" | "detail" | "href"> {
   switch (item.type) {
+    case "participant_moderation":
+      return {
+        leading: item.restriction === "lifted" ? "circle-check" : "bell",
+        title: participantModerationTitles[item.restriction](),
+        detail:
+          item.scope === "project"
+            ? m.participant_moderation_notice_project({ title: item.title })
+            : m.participant_moderation_notice_activity({ title: item.title }),
+      };
     case "contribution_decision": {
       if (!item.target)
         return {

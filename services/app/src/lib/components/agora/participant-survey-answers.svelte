@@ -21,16 +21,21 @@
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { surveyOptionText } from "$logic/agora/participant-survey-answer.js";
+  import type { ParticipantSurveyScope } from "$state/agora/participant-surveys.svelte.js";
   import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
 
   import LiveParticipationSurvey from "./live-participation-survey.svelte";
   import ParticipantReportSurveyActions from "./participant-report-survey-actions.svelte";
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getSurveyEntry } from "./survey-entry.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
+  import type { LiveSurveyQuestion } from "./view-types.js";
 
   let {
     client,
@@ -46,6 +51,7 @@
     resultsHeadingId: string;
   } = $props();
   const entry = getSurveyEntry();
+  const access = getParticipationAccess();
   const session = getProjectManagementSession();
   const id = $derived(`${resultsHeadingId}-my-answers`);
   const cache = useQueryClient();
@@ -67,8 +73,28 @@
       ? query.data
       : undefined,
   );
-  type Scope = "project" | "activity";
-  const scopes: Scope[] = ["project", "activity"];
+  const readFailed = $derived(
+    showReadRetry(query) || query.data?.success === false,
+  );
+  function selectedOptions({
+    isPassed,
+    currentAnswer,
+    options,
+  }: NonNullable<typeof form>["questions"][number]) {
+    if (isPassed) return [];
+    if (!currentAnswer) return undefined;
+    const selected = new Set(currentAnswer.optionSlugIds);
+    return options
+      .filter(({ optionSlugId }) => selected.has(optionSlugId))
+      .map(({ optionSlugId: id, optionText: label, allowsText }) => ({
+        id,
+        label,
+        text: allowsText
+          ? surveyOptionText({ id, values: currentAnswer.optionTextValues })
+          : undefined,
+      }));
+  }
+  const scopes: ParticipantSurveyScope[] = ["project", "activity"];
   const byId = $derived(
     new Map(form?.questions.map((q) => [q.questionSlugId, q])),
   );
@@ -83,18 +109,7 @@
             prompt: q.questionText,
             required: q.isRequired,
             stale: q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
-            selectedOptions: q.isPassed
-              ? []
-              : q.currentAnswer
-                ? q.options
-                    .filter((o) =>
-                      q.currentAnswer?.optionSlugIds.includes(o.optionSlugId),
-                    )
-                    .map((o) => ({
-                      id: o.optionSlugId,
-                      label: o.optionText,
-                    }))
-                : undefined,
+            selectedOptions: selectedOptions(q),
           })),
       }))
       .filter((section) => section.questions.length),
@@ -128,6 +143,10 @@
   const open = $derived(
     !!summary && (summary === page.state.surveyVisit || !!action),
   );
+  let survey = $state.raw<LiveSurveyQuestion>();
+  const editScreen = $derived(
+    action?.kind === "edit" ? survey?.screen() : undefined,
+  );
   let busy = $state(false);
   let uncertain = $state(false);
   let notice = $state("");
@@ -147,7 +166,11 @@
     summary = crypto.randomUUID();
     return visit(summary);
   }
+  function returnToSummary() {
+    if (action && !busy) history.back();
+  }
   function begin(next: Action, trigger: HTMLElement) {
+    if (next.kind === "edit" && !access.canAnswerSurvey) return;
     notice = "";
     uncertain = false;
     child = { visit: crypto.randomUUID(), action: next, focus: trigger.id };
@@ -157,7 +180,7 @@
     scope,
     trigger,
   }: {
-    scope: Scope;
+    scope: ParticipantSurveyScope;
     trigger: HTMLElement;
   }) {
     const saved = sections
@@ -185,6 +208,7 @@
     if (open && !action)
       (
         document.getElementById(focus) ??
+        document.getElementById(`${id}-retry`) ??
         document.getElementById(`${id}-summary`)
       )?.focus();
   }
@@ -196,12 +220,17 @@
   }
   async function finish(changed = false) {
     const current = action;
-    await refresh();
-    if (controller.signal.aborted || action !== current) return;
-    notice = changed ? m.participant_survey_changed() : "";
-    if (action && child) {
-      child = { ...child, finished: true };
+    if (!current || !child || child.finished) return;
+    // Back during the refresh must not leave a completed edit in Forward.
+    child = { ...child, finished: true };
+    busy = true;
+    try {
+      await refresh();
+      if (controller.signal.aborted || action !== current) return;
+      notice = changed ? m.participant_survey_changed() : "";
       history.back();
+    } finally {
+      busy = false;
     }
   }
   async function remove() {
@@ -274,6 +303,7 @@
     );
   }
   async function start({ trigger }: { trigger: HTMLElement }) {
+    if (!access.canAnswerSurvey) return;
     await entry()?.requestParticipation({
       action: "survey",
       opener: trigger,
@@ -283,7 +313,11 @@
   }
 </script>
 
-{#snippet reading(questionId: string, scope: Scope, render: SurveyQuestionBody)}
+{#snippet reading(
+  questionId: string,
+  scope: ParticipantSurveyScope,
+  render: SurveyQuestionBody,
+)}
   {@const question = byId.get(questionId)}
   {#if question}
     <SurveyQuestionTranslation
@@ -300,28 +334,45 @@
   {/if}
 {/snippet}
 
-{#if (showReadRetry(query) && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
+{#snippet retry()}
   <Button
+    id={`${id}-retry`}
     variant="neutral"
     loading={query.isFetching}
     onclick={() => void query.refetch()}>{m.auth_retry()}</Button
   >
+{/snippet}
+
+{#if !open && readFailed && !hasHttpStatus(query.error, 404)}
+  {@render retry()}
 {/if}
-{#if sections.length && (started || (incomplete && !form?.isClosed))}
+{#if sections.length && (started || (incomplete && !form?.isClosed && access.canAnswerSurvey))}
   <ParticipantReportSurveyActions
     headingId={id}
     id={`${id}-actions`}
     required={!!incomplete}
     saved={started}
     {review}
-    begin={form?.isClosed ? undefined : start}
+    begin={form?.isClosed || readFailed || !access.canAnswerSurvey
+      ? undefined
+      : start}
   />
 {/if}
 {#if open}
+  {#snippet summaryBack()}
+    <DialogBackButton
+      label={m.participant_survey_my_answers()}
+      disabled={busy}
+      onclick={returnToSummary}
+    />
+  {/snippet}
   <Dialog
     open
-    variant="participant-action"
-    title={m.participant_survey_my_answers()}
+    variant={editScreen ? "survey-question" : "survey"}
+    headingRole={editScreen?.headingRole ?? "compact"}
+    title={editScreen?.title ?? m.participant_survey_my_answers()}
+    backAction={action?.kind === "edit" ? summaryBack : undefined}
+    footer={editScreen?.footer}
     dir={getTextDirection()}
     closeLabel={m.workspace_dialog_close()}
     closeDisabled={busy}
@@ -331,6 +382,11 @@
       },
     }}
     contentProps={{
+      onEscapeKeydown(event: KeyboardEvent) {
+        if (action?.kind !== "edit") return;
+        event.preventDefault();
+        returnToSummary();
+      },
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
         focusTarget()?.focus();
@@ -339,19 +395,12 @@
   >
     <div class="grid gap-3">
       {#if notice}<p role="status">{notice}</p>{/if}
-      {#if action}<Button
-          variant="quiet"
-          disabled={busy}
-          onclick={() => {
-            history.back();
-          }}
-          >{action.kind === "withdraw"
-            ? m.project_create_cancel()
-            : m.participant_activity_back()}</Button
-        >{/if}
       {#if action?.kind === "withdraw"}
         {@const scope = action.target.scope}
         {@const stale = !uncertain && form?.reviewToken !== action.reviewToken}
+        <Button variant="quiet" disabled={busy} onclick={returnToSummary}
+          >{m.project_create_cancel()}</Button
+        >
         {#if stale && !busy}
           <p role="status">{m.participant_survey_changed()}</p>
         {:else if !uncertain}
@@ -380,24 +429,33 @@
         >
       {:else if action?.kind === "edit"}
         <LiveParticipationSurvey
+          bind:this={survey}
           {client}
           {conversationSlugId}
           {locale}
           {viewerId}
           reviewing
-          disabled={!form?.canEdit}
+          onprevious={returnToSummary}
+          disabled={!form?.canEdit || !!child?.finished}
           resolution={{ kind: "question", questionSlugId: action.questionId }}
           onstatus={({ saved }) => finish(!saved)}
           onrecovered={() => finish()}
           onrecheck={() => finish(true)}
         />
       {:else}
-        <div id={`${id}-summary`} tabindex="-1">
+        <div id={`${id}-summary`} tabindex="-1" class="grid gap-3">
+          {#if readFailed}
+            <p role="status">{m.participant_conversation_load_error()}</p>
+            {@render retry()}
+          {/if}
           <ParticipantSurveySummary
             {id}
             {reading}
             {sections}
-            activityOpen={!!form?.canEdit}
+            activityOpen={access.canAnswerSurvey &&
+              !!form?.canEdit &&
+              !readFailed &&
+              !busy}
             onedit={({
               questionId,
               trigger,
@@ -407,7 +465,7 @@
             }) => {
               begin({ kind: "edit", questionId }, trigger);
             }}
-            onwithdraw={withdraw}
+            onwithdraw={readFailed || busy ? undefined : withdraw}
           />
         </div>
       {/if}

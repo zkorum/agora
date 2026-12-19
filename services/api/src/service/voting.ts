@@ -15,7 +15,7 @@ import type { VotingAction } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { buildVoteSourceQuery } from "./voteQueries.js";
-import type { VoteBufferInput } from "./voteBufferTypes.js";
+import { voteBufferScope, type VoteBufferInput } from "./voteBufferTypes.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { isUserInSelectedOpinionGroup } from "./opinionGroupAnalysis.js";
 import {
@@ -143,6 +143,7 @@ export async function castVoteForOpinionSlugId({
             const { conversationSlugId, id: conversationId } = conversation;
             const participationCheck = await checkConversationParticipation({
                 db: tx,
+                action: votingAction === "cancel" ? "withdraw" : "vote",
                 conversationSlugId,
                 didWrite,
                 userAgent,
@@ -207,13 +208,7 @@ export async function castVoteForOpinionSlugId({
                     conversationId,
                     vote: votingAction,
                     timestamp: now,
-                    scope: {
-                        epoch: content.epoch,
-                        minimumSequence:
-                            content.previousEpoch === content.epoch
-                                ? (content.sequence ?? 0)
-                                : 0,
-                    },
+                    scope: voteBufferScope(content),
                     clientAction,
                 },
             });

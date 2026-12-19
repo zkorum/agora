@@ -8,6 +8,7 @@
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import { projectCardSize } from "./directory-grid.js";
+  import ProjectBanner from "./project-banner.svelte";
   import ProjectUnlistedLabel from "./project-unlisted-label.svelte";
   import type { ProjectView } from "./view-types.js";
 
@@ -39,19 +40,14 @@
     size.card,
   ]}
 >
-  <div
-    class={[
-      "shrink-0 overflow-hidden rounded-md gradient-border-light",
-      size.cover,
-    ]}
-    aria-hidden="true"
-  >
-    {#if project.coverImageSrc}<img
-        class="size-full object-cover"
-        src={project.coverImageSrc}
-        alt=""
-      />{/if}
-  </div>
+  <ProjectBanner
+    class={`
+      shrink-0 rounded-md
+      ${size.cover}
+    `}
+    gradient={project.bannerGradient}
+    src={project.coverImageSrc}
+  />
   <div class="flex min-w-0 flex-1 flex-col gap-2 px-3 py-4">
     {#if organization !== undefined || project.organization.trim()}<div
         class="

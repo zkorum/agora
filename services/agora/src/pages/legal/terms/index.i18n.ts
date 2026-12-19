@@ -537,7 +537,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Organizations and projects:", kind: "strong" },
                   {
-                    text: " Delete actions require the relevant permissions and are not reversible archives. Project deletion removes contained conversations, documents and exclusively owned retained numerical inputs and reports under the applicable cleanup rules. Before an organization is deleted, any remaining solely owned projects must be transferred to another surviving owner. Co-owned projects remain with their surviving owners, with the deleted organization's relationships removed. Project deletion is a separate action from account deletion.",
+                    text: " You need permission to delete an activity, project or organization. Deletion can’t be undone. Delete published activities before deleting their project. Deleting the project also removes its drafts and documents. The Privacy Policy explains what happens to results and the data behind them. An organization must no longer own or co-own any projects before you delete it. Deleting your account is a separate action.",
                   },
                 ],
               },
@@ -1338,7 +1338,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Organisationen und Projekte:", kind: "strong" },
                   {
-                    text: " Löschungen erfordern die jeweiligen Berechtigungen und sind kein umkehrbares Archivieren. Bei Projektlöschung werden enthaltene Diskussionen, Dokumente und ausschließlich dem Projekt gehörende aufbewahrte numerische Eingaben und Berichte nach den geltenden Bereinigungsregeln entfernt. Vor der Löschung einer Organisation müssen verbleibende Projekte im Alleineigentum an einen anderen, fortbestehenden Eigentümer übertragen werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern; die Verbindungen zur gelöschten Organisation werden entfernt. Projektlöschung und Kontolöschung sind getrennte Vorgänge.",
+                    text: " Zum Löschen einer Aktivität, eines Projekts oder einer Organisation brauchen Sie die entsprechende Berechtigung. Das Löschen lässt sich nicht rückgängig machen. Löschen Sie vor dem Projekt seine veröffentlichten Aktivitäten. Mit dem Projekt werden auch seine Entwürfe und Dokumente entfernt. Was mit Ergebnissen und den zugrunde liegenden Daten geschieht, erklärt die Datenschutzerklärung. Eine Organisation können Sie erst löschen, wenn ihr auch anteilig keine Projekte mehr gehören. Ihr Konto löschen Sie separat.",
                   },
                 ],
               },
@@ -2143,7 +2143,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "संगठन और परियोजनाएँ:", kind: "strong" },
                   {
-                    text: " विलोपन के लिए संबंधित अनुमतियाँ ज़रूरी हैं और यह वापस लिया जा सकने वाला संग्रहण नहीं है। परियोजना हटाने पर उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले सुरक्षित संख्यात्मक इनपुट व रिपोर्ट लागू सफ़ाई नियमों के अनुसार हटते हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली बची परियोजनाएँ किसी अन्य बने रहने वाले स्वामी को हस्तांतरित करनी होंगी। साझा परियोजनाएँ शेष स्वामियों के पास रहती हैं और हटाए गए संगठन से संबंध समाप्त हो जाते हैं। परियोजना हटाना और खाता हटाना अलग-अलग कार्रवाइयाँ हैं।",
+                    text: " गतिविधि, परियोजना या संगठन हटाने के लिए आपको अनुमति चाहिए। यह कार्रवाई वापस नहीं ली जा सकती। परियोजना हटाने से पहले उसकी प्रकाशित गतिविधियाँ हटाएँ। परियोजना के साथ उसके ड्राफ़्ट और दस्तावेज़ भी हट जाते हैं। नतीजों और उनसे जुड़े डेटा का क्या होता है, यह गोपनीयता नीति में बताया गया है। संगठन को तभी हटा सकते हैं जब वह किसी भी परियोजना का स्वामी या सह-स्वामी न हो। खाता हटाना एक अलग कार्रवाई है।",
                   },
                 ],
               },
@@ -3016,7 +3016,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " تتطلب إجراءات الحذف الصلاحيات ذات الصلة، وليست أرشفة قابلة للعكس. ويزيل حذف المشروع ما يحتويه من محادثات ومستندات ومدخلات رقمية محتفظ بها وتقارير يملكها حصريًا، وفق قواعد التنظيف المنطبقة. وقبل حذف منظمة، يجب نقل أي مشاريع متبقية مملوكة لها وحدها إلى مالك آخر يستمر وجوده. وتبقى المشاريع المشتركة مع مالكيها المتبقين، مع إزالة علاقات المنظمة المحذوفة. وحذف المشروع إجراء منفصل عن حذف الحساب.",
+                    text: " تحتاج إلى صلاحية لحذف نشاط أو مشروع أو منظمة. لا يمكن التراجع عن الحذف. قبل حذف مشروع، احذف أنشطته المنشورة. عند حذف المشروع، تُحذف أيضًا مسوداته ومستنداته. توضح سياسة الخصوصية ما يحدث للنتائج والبيانات التي تستند إليها. لا يمكنك حذف منظمة ما دامت تملك أي مشروع بمفردها أو بالاشتراك مع غيرها. حذف حسابك إجراء منفصل.",
                   },
                 ],
               },
@@ -3903,7 +3903,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Las acciones de eliminación requieren los permisos pertinentes y no constituyen un archivado reversible. Eliminar un proyecto elimina las conversaciones y los documentos que contiene y los datos numéricos de entrada conservados y los informes de su propiedad exclusiva, conforme a las reglas de limpieza aplicables. Antes de eliminar una organización, los proyectos restantes de su propiedad exclusiva deben transferirse a otro propietario que siga existiendo. Los proyectos compartidos permanecen con sus otros propietarios y se retiran las relaciones de la organización eliminada. Eliminar un proyecto y eliminar una cuenta son acciones distintas.",
+                    text: " Necesitas permiso para eliminar una actividad, un proyecto o una organización. Esta acción no se puede deshacer. Antes de eliminar un proyecto, elimina sus actividades publicadas. Al eliminar el proyecto, también se eliminan sus borradores y documentos. La Política de privacidad explica qué ocurre con los resultados y los datos en los que se basan. Solo puedes eliminar una organización cuando ya no sea propietaria ni copropietaria de ningún proyecto. Eliminar tu cuenta es una acción aparte.",
                   },
                 ],
               },
@@ -4790,7 +4790,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " عملیات حذف به مجوزهای مربوط نیاز دارند و بایگانی برگشت‌پذیر نیستند. حذف پروژه، گفت‌وگوها، اسناد و ورودی‌های عددی و گزارش‌های نگهداری‌شدهٔ تحت مالکیت انحصاری آن را طبق قواعد پاک‌سازی قابل اعمال حذف می‌کند. پیش از حذف سازمان، پروژه‌های باقی‌ماندهٔ تحت مالکیت انحصاری آن باید به مالک دیگری که باقی می‌ماند منتقل شوند. پروژه‌های مشترک نزد مالکان باقی‌مانده می‌مانند و ارتباط سازمان حذف‌شده با آن‌ها قطع می‌شود. حذف پروژه اقدامی جدا از حذف حساب است.",
+                    text: " برای حذف فعالیت، پروژه یا سازمان به مجوز نیاز دارید. حذف بازگشت‌پذیر نیست. پیش از حذف پروژه، فعالیت‌های منتشرشدهٔ آن را حذف کنید. با حذف پروژه، پیش‌نویس‌ها و اسناد آن هم حذف می‌شوند. سیاست حفظ حریم خصوصی توضیح می‌دهد چه اتفاقی برای نتایج و داده‌های زیربنایی آن‌ها می‌افتد. تنها زمانی می‌توانید سازمانی را حذف کنید که به‌تنهایی یا به‌صورت مشترک مالک هیچ پروژه‌ای نباشد. حذف حساب کاربری اقدامی جداگانه است.",
                   },
                 ],
               },
@@ -5678,7 +5678,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Les actions de suppression nécessitent les autorisations pertinentes et ne constituent pas un archivage réversible. La suppression d’un projet supprime les conversations et documents qu’il contient ainsi que les données numériques d’entrée conservées et les rapports dont il est l’unique propriétaire, selon les règles de nettoyage applicables. Avant la suppression d’une organisation, tout projet subsistant dont elle est l’unique propriétaire doit être transféré à un autre propriétaire subsistant. Les projets détenus en commun restent avec leurs propriétaires subsistants, et les relations de l’organisation supprimée sont retirées. La suppression d’un projet est distincte de la suppression du compte.",
+                    text: " Vous devez avoir les droits nécessaires pour supprimer une activité, un projet ou une organisation. Cette action est irréversible. Avant de supprimer un projet, supprimez ses activités publiées. Supprimer le projet efface aussi ses brouillons et ses documents. La politique de confidentialité explique ce que deviennent les résultats et les données qui ont servi à les calculer. Vous ne pouvez supprimer une organisation que si elle ne possède plus aucun projet, seule ou avec d’autres. La suppression de votre compte est une démarche distincte.",
                   },
                 ],
               },
@@ -6565,7 +6565,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " פעולות מחיקה מחייבות הרשאות מתאימות ואינן העברה הפיכה לארכיון. מחיקת מיזם מסירה את השיחות והמסמכים שבתוכו ואת הקלט המספרי שנשמר והדוחות שבבעלותו הבלעדית, לפי כללי הניקוי החלים. לפני מחיקת ארגון יש להעביר כל מיזם שנותר בבעלותו הבלעדית לבעלים אחר שיישאר קיים. מיזמים בבעלות משותפת נשארים בידי הבעלים הנותרים, והקשרים של הארגון שנמחק מוסרים. מחיקת מיזם ומחיקת חשבון הן פעולות נפרדות.",
+                    text: " מחיקת פעילות, פרויקט או ארגון דורשת הרשאה מתאימה. אי אפשר לבטל מחיקה. לפני מחיקת פרויקט יש למחוק את הפעילויות שפורסמו בו. מחיקת הפרויקט מסירה גם את הטיוטות והמסמכים שלו. מדיניות הפרטיות מסבירה מה קורה לתוצאות ולנתונים שעליהם הן מבוססות. אפשר למחוק ארגון רק כשאין עוד פרויקטים בבעלותו המלאה או המשותפת. מחיקת החשבון היא פעולה נפרדת.",
                   },
                 ],
               },
@@ -7452,7 +7452,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 削除には関係する権限が必要で、元に戻せるアーカイブではありません。プロジェクトの削除では、適用される消去処理ルールに従って、含まれる対話、文書、そのプロジェクトが単独で所有する保持済みの数値入力と報告書を削除します。組織の削除前に、残っている単独所有のプロジェクトを、存続する別の所有者へ移転しなければなりません。共同所有のプロジェクトは他の所有者の下に残り、削除された組織との関係を除去します。プロジェクトの削除とアカウントの削除は別の操作です。",
+                    text: " アクティビティ、プロジェクト、組織の削除には権限が必要です。削除は取り消せません。プロジェクトを削除する前に、公開済みのアクティビティを削除してください。プロジェクトと一緒に下書きや資料も削除されます。結果とその算出に使ったデータの扱いは、プライバシーポリシーをご覧ください。組織を削除できるのは、共同所有を含め、所有するプロジェクトがなくなってからです。アカウントの削除は別の手続きです。",
                   },
                 ],
               },
@@ -8340,7 +8340,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Өчүрүү аракеттери тиешелүү уруксаттарды талап кылат жана кайтарылуучу архивдер эмес. Долбоорду өчүрүү колдонулуучу тазалоо эрежелерине ылайык анын ичиндеги талкууларды, документтерди, өзүнө гана таандык сакталган сандык киргизүүлөрдү жана отчетторду алып салат. Уюм өчүрүлгөнгө чейин калган, жалгыз өзүнө таандык бардык долбоорлор башка, сакталып калган ээсине өткөрүлүшү керек. Биргелешип ээлик кылынган долбоорлор башка ээлеринде калат, ал эми өчүрүлгөн уюмдун байланыштары алынат. Долбоорду өчүрүү жана аккаунтту өчүрүү — өзүнчө аракеттер.",
+                    text: " Иш-чараны, долбоорду же уюмду өчүрүү үчүн тийиштүү уруксат керек. Өчүрүүнү артка кайтаруу мүмкүн эмес. Долбоорду өчүрүүдөн мурун андагы жарыяланган иш-чараларды өчүрүңүз. Долбоор менен кошо анын караламалары жана документтери да өчүрүлөт. Жыйынтыктар жана аларды эсептөө үчүн колдонулган маалыматтар кандай иштетилери купуялык саясатында түшүндүрүлөт. Уюм өз алдынча же башкалар менен бирге эч бир долбоорго ээлик кылбай калганда гана аны өчүрө аласыз. Аккаунтту өчүрүү өзүнчө аракет.",
                   },
                 ],
               },
@@ -9228,7 +9228,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Действия по удалению требуют соответствующих полномочий и не являются обратимым архивированием. Удаление проекта удаляет содержащиеся в нём обсуждения, документы и принадлежащие исключительно ему сохранённые числовые входные данные и отчёты по применимым правилам очистки. До удаления организации оставшиеся проекты, принадлежащие только ей, нужно передать другому сохраняющемуся владельцу. Совместные проекты остаются у сохранившихся владельцев, а связи удалённой организации удаляются. Удаление проекта и удаление учётной записи — отдельные действия.",
+                    text: " Для удаления активности, проекта или организации нужны соответствующие права. Удаление нельзя отменить. Перед удалением проекта удалите опубликованные в нём активности. Вместе с проектом удаляются его черновики и документы. В Политике конфиденциальности описано, что происходит с результатами и данными, на основе которых их рассчитали. Организацию можно удалить, только когда она больше не владеет проектами ни самостоятельно, ни совместно с другими. Удаление учётной записи — отдельное действие.",
                   },
                 ],
               },
@@ -10115,7 +10115,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 删除操作需要相关权限，并非可撤销的归档。删除项目会按照适用的清理规则，移除其中的对话、文档以及该项目独占拥有的保留数值输入和报告。删除组织前，任何仍存在且由其单独拥有的项目都必须转移给另一位仍保留的所有者。共同拥有的项目继续由其余所有者持有，同时移除被删除组织的关联关系。删除项目与删除账户是两项独立的操作。",
+                    text: " 删除活动、项目或组织需要相应权限。删除后无法撤销。删除项目前，请先删除已发布的活动。项目中的草稿和文档也会随项目一起删除。《隐私政策》说明了我们如何处理结果及其所依据的数据。只有当组织不再单独或与他人共同拥有任何项目时，才能删除该组织。删除账户是另一项操作。",
                   },
                 ],
               },
@@ -11002,7 +11002,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 刪除操作需要相關權限，並非可還原的封存。刪除專案會依適用清理規則，移除其中的對話、文件，以及專案專屬的保留數值輸入和報告。刪除組織前，任何仍由其單獨擁有的專案，均須移轉予另一個仍存續的擁有者。共同擁有的專案仍由存續的擁有者保有，並移除已刪除組織的關係。刪除專案與刪除帳戶是兩項獨立的操作。",
+                    text: " 刪除活動、專案或組織需要相應權限。刪除後無法復原。刪除專案前，請先刪除已發布的活動。專案中的草稿和文件也會隨專案一起刪除。《隱私權政策》說明了我們如何處理結果及其所依據的資料。只有當組織不再單獨或與他人共同擁有任何專案時，才能刪除該組織。刪除帳戶是另一項操作。",
                   },
                 ],
               },

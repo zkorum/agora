@@ -1,3 +1,4 @@
+import * as m from "#lib/paraglide/messages.js";
 import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
 import { foldSearchText } from "$logic/shared/search-highlights.js";
 
@@ -27,6 +28,43 @@ function opinionVoteCount({ votes }: PolisOpinion) {
   return votes.agree + votes.disagree + votes.pass;
 }
 
+export function mappingSortOptions(hasSnapshot: boolean) {
+  return [
+    { value: "most", label: m.mapping_list_most(), disabled: !hasSnapshot },
+    { value: "least", label: m.mapping_list_least(), disabled: !hasSnapshot },
+    { value: "newest", label: m.gathering_analysis_newest() },
+    { value: "oldest", label: m.gathering_analysis_oldest() },
+  ] as const;
+}
+
+export type MappingSort = ReturnType<
+  typeof mappingSortOptions
+>[number]["value"];
+
+export function sortMappingStatements<T>({
+  rows,
+  sort,
+  voteCount,
+}: {
+  rows: T[];
+  sort: MappingSort;
+  voteCount: (row: T) => number | undefined;
+}) {
+  if (sort === "most" || sort === "least") {
+    const direction = sort === "most" ? -1 : 1;
+    return rows.sort((a, b) => {
+      const left = voteCount(a);
+      const right = voteCount(b);
+      if (left === right) return 0;
+      if (left === undefined) return 1;
+      if (right === undefined) return -1;
+      return direction * (left - right);
+    });
+  }
+  // The catalogue is newest first, even when public attribution omits dates.
+  return sort === "oldest" ? rows.reverse() : rows;
+}
+
 export function mappingOpinionList({
   opinions,
   sort,
@@ -34,7 +72,7 @@ export function mappingOpinionList({
   origin,
 }: {
   opinions: readonly PolisOpinion[];
-  sort: "most" | "least" | "newest" | "oldest";
+  sort: MappingSort;
   votes: "all" | "voted" | "unvoted";
   origin: "all" | "seed" | "participant";
 }): readonly PolisOpinion[] {
@@ -47,12 +85,5 @@ export function mappingOpinionList({
       : opinion.identity.kind === "submitted" ||
           opinion.identity.kind === "deleted-account";
   });
-  if (sort === "most" || sort === "least") {
-    const direction = sort === "most" ? -1 : 1;
-    return rows.sort(
-      (a, b) => direction * (opinionVoteCount(a) - opinionVoteCount(b)),
-    );
-  }
-  // The catalogue is newest first, even when public attribution omits dates.
-  return sort === "oldest" ? rows.reverse() : rows;
+  return sortMappingStatements({ rows, sort, voteCount: opinionVoteCount });
 }

@@ -217,7 +217,11 @@ it("removing a project from the authorized list also discards a late banner read
   const cache = new QueryClient();
   const started = Promise.withResolvers<undefined>();
   const pending = Promise.withResolvers<Response>();
-  const saved = { revision: "a".repeat(64), uploadsEnabled: true };
+  const saved = {
+    revision: "a".repeat(64),
+    uploadsEnabled: true,
+    automaticGradient: "sky",
+  };
   const client = createApiClient({
     apiOrigin: new URL("https://api.example"),
     fetch: vi

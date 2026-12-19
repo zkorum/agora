@@ -25,8 +25,22 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
   let restoring: { id: string; parent: string | undefined } | undefined;
   let current: string | undefined;
   let resumeAfterPop: (() => void) | undefined;
-  let afterClose: (() => void) | undefined;
+  const waiting = new Set<(dismissed: boolean) => void>();
   let pushing: string | undefined;
+
+  function finishDismissal(dismissed: boolean) {
+    if (closing.size || resumeAfterPop) return;
+    for (const resume of waiting) resume(dismissed);
+    waiting.clear();
+  }
+
+  // Wait for the dialog's shallow pop before redirecting. A navigation
+  // elsewhere supersedes the redirect.
+  async function afterDismiss() {
+    await tick();
+    if (!closing.size && !resumeAfterPop) return true;
+    return new Promise<boolean>((resolve) => waiting.add(resolve));
+  }
 
   async function push(id: string) {
     pushing = id;
@@ -65,12 +79,10 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     closing.clear();
     function resume() {
       for (const callback of callbacks) callback?.();
-      const next = afterClose;
-      afterClose = undefined;
-      next?.();
     }
     if (!distance) {
       resume();
+      finishDismissal(true);
       return;
     }
     resumeAfterPop = resume;
@@ -100,6 +112,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     };
   };
   provideDialogHistory({
+    afterDismiss,
     track,
     back(owner) {
       const entry = current && visits.get(current);
@@ -131,7 +144,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     visits.clear();
     closing.clear();
     resumeAfterPop = undefined;
-    afterClose = undefined;
+    finishDismissal(false);
     current = undefined;
   });
 
@@ -150,6 +163,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
       resumeAfterPop = undefined;
       resume();
       flushClosedViews();
+      finishDismissal(true);
       return;
     }
     const reopen = id && forward.get(id)?.reopen;
@@ -195,11 +209,6 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
         sync(id);
       });
     },
-    // A redirect after sign-in must not race the code step's asynchronous pop.
-    async afterDismiss(callback: () => void) {
-      await tick();
-      if (closing.size || resumeAfterPop) afterClose = callback;
-      else callback();
-    },
+    afterDismiss,
   };
 }

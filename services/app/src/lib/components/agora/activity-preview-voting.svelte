@@ -37,9 +37,11 @@
   import type { EditLocalStatement } from "./participant-opinion-action.js";
   import ParticipantQv from "./participant-qv.svelte";
   import ParticipantStatementComposer from "./participant-statement-composer.svelte";
+  import PreviewAnalysisRead from "./preview-analysis-read.svelte";
+  import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
   import {
     previewReportFrame,
-    type PreviewVotingReportInput,
+    type ReadPreviewAnalysis,
   } from "./preview-report-input.js";
   import PublishedPreviewReport from "./published-preview-report.svelte";
   import type {
@@ -51,7 +53,7 @@
 
   let {
     participation,
-    publishedAnalysis,
+    readAnalysis,
     preModerationEnabled,
     rankingOptions,
     showQvCreditBalance,
@@ -70,7 +72,7 @@
   }: {
     participation: Exclude<ParticipationSettings, { kind: "gathering" }>;
     preModerationEnabled: boolean;
-    publishedAnalysis?: PreviewVotingReportInput;
+    readAnalysis?: ReadPreviewAnalysis;
     rankingOptions: QvRankingOptions | undefined;
     showQvCreditBalance: boolean;
     participationMode: ParticipationMode;
@@ -93,6 +95,10 @@
     "participate",
   );
   const tab = $derived(view === "personalRanking" ? "analysis" : view);
+  const reads = $derived(
+    readAnalysis && createPreviewAnalysisReads(readAnalysis),
+  );
+  const publishedAnalysis = $derived(reads?.voting);
   let submissions = $state.raw<readonly LocalStatementSubmission[]>([]);
   let ballot = $state.raw<SubmittedQvBallot>();
   const ballotRows = $derived(restoreQvRows({ items: statements, ballot }));
@@ -106,7 +112,7 @@
           // staged items. Their position is not evidence of seed or linked origin.
           kind:
             manualStatementCount === undefined ||
-            (participation.kind === "prioritizing" && publishedAnalysis)
+            (participation.kind === "prioritizing" && readAnalysis)
               ? "configured"
               : index >= statements.length - manualStatementCount
                 ? "seed"
@@ -126,7 +132,8 @@
   let comparisonVoting = $state.raw<ComparisonVotingHandle>();
   let publishedReport = $state.raw<ParticipantReportHandle>();
   const counts = $derived.by((): ParticipantCounts => {
-    if (publishedAnalysis) {
+    if (reads) {
+      if (!publishedAnalysis) return { kind: "unavailable" };
       const displayed =
         tab === "analysis"
           ? publishedReport?.displayedCounts()
@@ -238,9 +245,10 @@
   add={composerMethod ? { open: openComposer } : undefined}
 >
   {#snippet analysis()}
-    {#if publishedAnalysis}
+    {#if reads && publishedAnalysis}
       <PublishedPreviewReport
         bind:this={publishedReport}
+        {reads}
         analysis={publishedAnalysis}
         mapping={participation.kind === "polis"}
         {closed}
@@ -252,6 +260,8 @@
         {surveyActions}
         {exportAction}
       />
+    {:else if reads}
+      <PreviewAnalysisRead {reads} />
     {:else}
       <ParticipantActivityReport
         allowExternalLinks={false}

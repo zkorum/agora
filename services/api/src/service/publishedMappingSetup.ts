@@ -143,7 +143,7 @@ export async function applyPublishedMappingSetup({
     db: PostgresTransaction;
     userId: string;
     request: Omit<z.infer<typeof Dto.savePublishedMappingSetup>, "saveId">;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
 }) {
     const { conversationSlugId } = request;
     const additions = normalizeSeedOpinionList({
@@ -402,7 +402,7 @@ export async function savePublishedMappingSetup({
     scheduleTranslations,
 }: Scope & {
     request: z.infer<typeof Dto.savePublishedMappingSetup>;
-    voteBuffer: VoteBuffer | undefined;
+    voteBuffer: VoteBuffer;
     valkey: ValkeyRef["current"];
     scheduleTranslations: (ids: number[]) => Promise<void>;
 }) {

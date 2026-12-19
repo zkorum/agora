@@ -1,0 +1,3 @@
+CREATE TYPE "project_banner_gradient" AS ENUM('sky', 'mint', 'lilac', 'peach', 'rose', 'sunshine');--> statement-breakpoint
+ALTER TABLE "project_content" ADD COLUMN "banner_gradient" "project_banner_gradient";--> statement-breakpoint
+ALTER TABLE "project_content" ADD CONSTRAINT "project_content_banner_gradient_excludes_image" CHECK (((("banner_gradient" is null)) or (((("banner_path" is null)) and (("banner_media_asset_id" is null))))));

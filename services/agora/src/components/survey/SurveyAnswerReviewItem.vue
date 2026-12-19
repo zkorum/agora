@@ -40,6 +40,7 @@
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import type { SupportedSpokenLanguageCodes } from "src/shared/languages";
 import type { SurveyFormSnapshot } from "src/shared/types/dto";
+import { getSurveyWriteIn } from "src/utils/survey/answer";
 import { useSurveyQuestionDisplayContent } from "src/utils/translation/useSurveyQuestionDisplayContent";
 import { computed } from "vue";
 
@@ -89,7 +90,11 @@ const answerPreview = computed(() => {
     const optionText = optionTextBySlugId.get(optionSlugId);
     if (optionText === undefined) continue;
 
-    selectedOptionTexts.push(optionText);
+    const text = getSurveyWriteIn({
+      values: currentAnswer.optionTextValues,
+      optionSlugId,
+    });
+    selectedOptionTexts.push(text ? `${optionText}: ${text}` : optionText);
   }
 
   return selectedOptionTexts.length > 0
@@ -121,14 +126,8 @@ const answerPreview = computed(() => {
 }
 
 .survey-question-item__answer {
-  white-space: normal;
+  white-space: pre-wrap;
   color: rgba(0, 0, 0, 0.76);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  -webkit-box-orient: vertical;
   word-break: break-word;
   overflow-wrap: anywhere;
 }

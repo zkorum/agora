@@ -89,6 +89,18 @@ for Compose inputs and image versions.
 
 ## Test
 
+From `services/api`, `pnpm check:architecture` checks static service imports
+and database access in controllers and `src/index.ts`. Service imports of
+controllers and direct Drizzle operations in handlers fail the check.
+[Import cycles](scripts/check-architecture.mjs) are advisory; run
+`pnpm check:architecture --all` to include longer paths. The graph excludes
+tests, generated copies, `import type` and `export type`. Inline `type`
+specifiers can still leave a runtime import. The service boundary applies
+even to type-only imports. Run `node --test eslint/replica-routing.test.mjs`
+to test the typed database rules without starting a database.
+See [architecture checks](../README.md#architecture-checks) for repeated
+database reads and the combined command.
+
 From `services/api`, with Docker or Podman running:
 
 ```bash

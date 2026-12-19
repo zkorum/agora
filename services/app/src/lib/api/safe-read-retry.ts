@@ -51,6 +51,26 @@ export const safeReadRetry = {
   retryDelay: (_failureCount: number, error: Error) => retryDelayMs(error),
 } satisfies Pick<CreateQueryOptions, "networkMode" | "retry" | "retryDelay">;
 
+export async function waitForRead({
+  delayMs,
+  signal,
+}: {
+  delayMs: number;
+  signal: AbortSignal;
+}): Promise<void> {
+  throwIfAborted(signal);
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(finish, delayMs);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+    signal.addEventListener("abort", finish);
+  });
+  throwIfAborted(signal);
+}
+
 /** Reconcile a submission whose inputs must stay out of query keys and caches. */
 export async function readUncachedOutcome<T>({
   read,
@@ -62,6 +82,7 @@ export async function readUncachedOutcome<T>({
   /** A shared cooldown must see the first 429 before other reads start. */
   retryRateLimit?: boolean;
 }): Promise<T> {
+  throwIfAborted(signal);
   try {
     return await read();
   } catch (error) {
@@ -72,9 +93,7 @@ export async function readUncachedOutcome<T>({
       !safeReadRetry.retry(0, error)
     )
       throw error;
-    await new Promise<void>((resolve) =>
-      setTimeout(resolve, retryDelayMs(error)),
-    );
+    await waitForRead({ delayMs: retryDelayMs(error), signal });
     throwIfAborted(signal);
     return await read();
   }

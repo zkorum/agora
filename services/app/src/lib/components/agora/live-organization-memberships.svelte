@@ -22,9 +22,9 @@
     membersHref,
     organizationSettingsHref,
     profileHref,
-    roleLabel,
   } from "./organization-links.js";
   import OrganizationMembershipList from "./organization-membership-list.svelte";
+  import OrganizationMembershipRole from "./organization-membership-role.svelte";
   import OrganizationWorkspaceTabs from "./organization-workspace-tabs.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -120,13 +120,11 @@
         credit={{ name: organization.name, image: organization.imageUrl }}
         size="tile"
       />
-      <div class="min-w-0 wrap-anywhere">
+      <div class="grid min-w-0 justify-items-start gap-1 wrap-anywhere">
         {#if organization.organizationHandle}
           <bdi dir="ltr">@{organization.organizationHandle}</bdi>
         {/if}
-        <p class="text-sm text-ink-light">
-          {m.org_your_role({ role: roleLabel[organization.role]() })}
-        </p>
+        <OrganizationMembershipRole role={organization.role} />
       </div>
     </div>
     {#if organization.description}

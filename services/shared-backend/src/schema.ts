@@ -51,7 +51,10 @@ import {
     type ZodSupportedDisplayLanguageCodes,
     ZodSupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
-import { projectOrganizationAttributionRoleValues } from "@/shared/types/project.js";
+import {
+    projectBannerGradientValues,
+    projectOrganizationAttributionRoleValues,
+} from "@/shared/types/project.js";
 import { organizationRoleValues } from "@/shared/organizationAccess.js";
 import {
     gatheringToPolisGenerationStates,
@@ -76,12 +79,15 @@ import {
     MAX_BYTES_RICH_TEXT_HTML,
     MAX_LENGTH_SURVEY_QUESTION,
     MAX_LENGTH_SURVEY_OPTION,
+    MAX_LENGTH_SURVEY_WRITE_IN,
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_DESCRIPTION_CREATOR,
     MAX_LENGTH_USERNAME,
     MAX_LENGTH_USER_REPORT_EXPLANATION,
     MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML,
     MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
+    exportFailureReasons,
+    importFailureReasons,
 } from "@/shared/shared.js";
 
 const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE_SUBJECT = 140;
@@ -141,262 +147,6 @@ export const bytea = customType<{
     },
 });
 
-// 3 digits standard, because that's what passport use
-// TODO: use that
-// we don't want to reject users with an annoying error because this enum was misconfigured
-// we start without, learn about the existing country code, and adapt
-// export const countryCodeEnum = pgEnum("country_code", [
-//     "AND",
-//     "ARE",
-//     "AFG",
-//     "ATG",
-//     "AIA",
-//     "ALB",
-//     "ARM",
-//     "AGO",
-//     "ATA",
-//     "ARG",
-//     "ASM",
-//     "AUT",
-//     "AUS",
-//     "ABW",
-//     "ALA",
-//     "AZE",
-//     "BIH",
-//     "BRB",
-//     "BGD",
-//     "BEL",
-//     "BFA",
-//     "BGR",
-//     "BHR",
-//     "BDI",
-//     "BEN",
-//     "BLM",
-//     "BMU",
-//     "BRN",
-//     "BOL",
-//     "BES",
-//     "BRA",
-//     "BHS",
-//     "BTN",
-//     "BVT",
-//     "BWA",
-//     "BLR",
-//     "BLZ",
-//     "CAN",
-//     "CCK",
-//     "COD",
-//     "CAF",
-//     "COG",
-//     "CHE",
-//     "CIV",
-//     "COK",
-//     "CHL",
-//     "CMR",
-//     "CHN",
-//     "COL",
-//     "CRI",
-//     "CUB",
-//     "CPV",
-//     "CUW",
-//     "CXR",
-//     "CYP",
-//     "CZE",
-//     "DEU",
-//     "DJI",
-//     "DNK",
-//     "DMA",
-//     "DOM",
-//     "DZA",
-//     "ECU",
-//     "EST",
-//     "EGY",
-//     "ESH",
-//     "ERI",
-//     "ESP",
-//     "ETH",
-//     "FIN",
-//     "FJI",
-//     "FLK",
-//     "FSM",
-//     "FRO",
-//     "FRA",
-//     "GAB",
-//     "GBR",
-//     "GRD",
-//     "GEO",
-//     "GUF",
-//     "GGY",
-//     "GHA",
-//     "GIB",
-//     "GRL",
-//     "GMB",
-//     "GIN",
-//     "GLP",
-//     "GNQ",
-//     "GRC",
-//     "SGS",
-//     "GTM",
-//     "GUM",
-//     "GNB",
-//     "GUY",
-//     "HKG",
-//     "HMD",
-//     "HND",
-//     "HRV",
-//     "HTI",
-//     "HUN",
-//     "IDN",
-//     "IRL",
-//     "ISR",
-//     "IMN",
-//     "IND",
-//     "IOT",
-//     "IRQ",
-//     "IRN",
-//     "ISL",
-//     "ITA",
-//     "JEY",
-//     "JAM",
-//     "JOR",
-//     "JPN",
-//     "KEN",
-//     "KGZ",
-//     "KHM",
-//     "KIR",
-//     "COM",
-//     "KNA",
-//     "PRK",
-//     "KOR",
-//     "KWT",
-//     "CYM",
-//     "KAZ",
-//     "LAO",
-//     "LBN",
-//     "LCA",
-//     "LIE",
-//     "LKA",
-//     "LBR",
-//     "LSO",
-//     "LTU",
-//     "LUX",
-//     "LVA",
-//     "LBY",
-//     "MAR",
-//     "MCO",
-//     "MDA",
-//     "MNE",
-//     "MAF",
-//     "MDG",
-//     "MHL",
-//     "MKD",
-//     "MLI",
-//     "MMR",
-//     "MNG",
-//     "MAC",
-//     "MNP",
-//     "MTQ",
-//     "MRT",
-//     "MSR",
-//     "MLT",
-//     "MUS",
-//     "MDV",
-//     "MWI",
-//     "MEX",
-//     "MYS",
-//     "MOZ",
-//     "NAM",
-//     "NCL",
-//     "NER",
-//     "NFK",
-//     "NGA",
-//     "NIC",
-//     "NLD",
-//     "NOR",
-//     "NPL",
-//     "NRU",
-//     "NIU",
-//     "NZL",
-//     "OMN",
-//     "PAN",
-//     "PER",
-//     "PYF",
-//     "PNG",
-//     "PHL",
-//     "PAK",
-//     "POL",
-//     "SPM",
-//     "PCN",
-//     "PRI",
-//     "PSE",
-//     "PRT",
-//     "PLW",
-//     "PRY",
-//     "QAT",
-//     "REU",
-//     "ROU",
-//     "SRB",
-//     "RUS",
-//     "RWA",
-//     "SAU",
-//     "SLB",
-//     "SYC",
-//     "SDN",
-//     "SWE",
-//     "SGP",
-//     "SHN",
-//     "SVN",
-//     "SJM",
-//     "SVK",
-//     "SLE",
-//     "SMR",
-//     "SEN",
-//     "SOM",
-//     "SUR",
-//     "SSD",
-//     "STP",
-//     "SLV",
-//     "SXM",
-//     "SYR",
-//     "SWZ",
-//     "TCA",
-//     "TCD",
-//     "ATF",
-//     "TGO",
-//     "THA",
-//     "TJK",
-//     "TKL",
-//     "TLS",
-//     "TKM",
-//     "TUN",
-//     "TON",
-//     "TUR",
-//     "TTO",
-//     "TUV",
-//     "TWN",
-//     "TZA",
-//     "UKR",
-//     "UGA",
-//     "UMI",
-//     "USA",
-//     "URY",
-//     "UZB",
-//     "VAT",
-//     "VCT",
-//     "VEN",
-//     "VGB",
-//     "VIR",
-//     "VNM",
-//     "VUT",
-//     "WLF",
-//     "WSM",
-//     "XKX",
-//     "YEM",
-//     "MYT",
-//     "ZAF",
-//     "ZMB",
-//     "ZWE",
-// ]); // warning: german passport has "D" instead of "DEU", so a mapping must be created
 export const sexEnum = pgEnum("sex", ["F", "M", "X"]);
 
 // slight differences from the standard:
@@ -996,24 +746,14 @@ export const exportCancellationReasonEnum = pgEnum(
     ["duplicate_in_batch", "cooldown_active"],
 );
 
-// Export failure reasons (for status="failed")
-// Keep in sync with zodExportFailureReason in shared/src/types/zod.ts
-export const exportFailureReasonEnum = pgEnum("export_failure_reason_enum", [
-    "processing_error",
-    "timeout",
-    "server_restart",
-    "snapshot_deleted",
-    "snapshot_incomplete",
-]);
-
-// Import failure reasons (for status="failed")
-// Keep in sync with zodImportFailureReason in shared/src/types/zod.ts
-export const importFailureReasonEnum = pgEnum("import_failure_reason_enum", [
-    "processing_error",
-    "timeout",
-    "server_restart",
-    "invalid_data_format",
-]);
+export const exportFailureReasonEnum = pgEnum(
+    "export_failure_reason_enum",
+    exportFailureReasons,
+);
+export const importFailureReasonEnum = pgEnum(
+    "import_failure_reason_enum",
+    importFailureReasons,
+);
 
 // Export file types
 export const exportFileTypeEnum = pgEnum("export_file_type_enum", [
@@ -1798,7 +1538,7 @@ export const projectSurveyQuestionTranslationTable = pgTable(
     ],
 );
 
-/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker */
+/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker, export-worker */
 export const projectSurveyAnswerTable = pgTable(
     "project_survey_answer",
     {
@@ -1810,11 +1550,21 @@ export const projectSurveyAnswerTable = pgTable(
         semanticVersion: integer("semantic_version").notNull(),
         // An empty selection records an explicit skip, distinct from no answer.
         selectedOptionIds: uuid("selected_option_ids").array().notNull(),
+        optionTextValues:
+            jsonb("option_text_values").$type<Record<string, string>>(),
+        writeInVersion: uuid("write_in_version"),
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 3 }),
     },
     (t) => [
         primaryKey({ columns: [t.projectId, t.userId, t.questionId] }),
         index("project_survey_answer_user_idx").on(t.userId),
+        uniqueIndex("project_survey_write_in_version_idx")
+            .on(t.writeInVersion)
+            .where(isNotNull(t.writeInVersion)),
+        check(
+            "project_survey_write_in_version",
+            eq(isNull(t.optionTextValues), isNull(t.writeInVersion)),
+        ),
         check(
             "project_survey_answer_version_positive",
             gt(t.semanticVersion, 0),
@@ -1827,6 +1577,11 @@ export const projectSurveyAnswerTable = pgTable(
             ],
         }),
     ],
+);
+
+export const projectBannerGradientEnum = pgEnum(
+    "project_banner_gradient",
+    projectBannerGradientValues,
 );
 
 /** @service api, content-translation-worker */
@@ -1843,6 +1598,7 @@ export const projectContentTable = pgTable(
         body: text("body"),
         bodyPlainText: text("body_plain_text"),
         bannerPath: text("banner_path"),
+        bannerGradient: projectBannerGradientEnum("banner_gradient"),
         bannerMediaAssetId: integer("banner_media_asset_id").references(() => mediaAssetTable.id),
         bannerIsFullPath: boolean("banner_is_full_path")
             .notNull()
@@ -1864,6 +1620,13 @@ export const projectContentTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (table) => [
+        check(
+            "project_content_banner_gradient_excludes_image",
+            sqlOr(
+                isNull(table.bannerGradient),
+                sqlAnd(isNull(table.bannerPath), isNull(table.bannerMediaAssetId)),
+            ),
+        ),
         check(
             "project_content_source_metadata_check",
             sql`((${table.sourceLanguageProvider} IS NULL AND ${table.sourceRawLanguageCode} IS NULL) OR (${table.sourceLanguageProvider} IS NOT NULL AND ${table.sourceRawLanguageCode} IS NOT NULL))`,
@@ -4986,6 +4749,7 @@ export const surveyQuestionOptionTable = pgTable(
         currentContentId: integer("current_content_id")
             .references((): AnyPgColumn => surveyQuestionOptionContentTable.id)
             .unique(),
+        allowsText: boolean("allows_text").default(false).notNull(),
         displayOrder: smallint("display_order").notNull(),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -5217,12 +4981,18 @@ export const surveyAnswerOptionTable = pgTable(
         surveyQuestionOptionId: integer("survey_question_option_id")
             .notNull()
             .references(() => surveyQuestionOptionTable.id),
+        writeIn: varchar("write_in", { length: MAX_LENGTH_SURVEY_WRITE_IN }),
+        writeInVersion: uuid("write_in_version"),
         deletedAt: timestamp("deleted_at", {
             mode: "date",
             precision: 0,
         }),
     },
     (table) => [
+        check(
+            "survey_selection_write_in_version",
+            eq(isNull(table.writeIn), isNull(table.writeInVersion)),
+        ),
         uniqueIndex("survey_answer_option_answer_option_active_uidx")
             .on(table.surveyAnswerId, table.surveyQuestionOptionId)
             .where(sql`${table.deletedAt} IS NULL`),
@@ -7150,6 +6920,7 @@ export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "import_failed",
     "security_add_email",
     "contribution_decision",
+    "participant_moderation",
 ]);
 
 // Submissions identify a single review. Move/restore may recur on the same
@@ -7331,6 +7102,48 @@ export const notificationTable = pgTable(
             t.userId,
             t.securityKey,
         ),
+    ],
+);
+
+// The originating activity scopes the receipt even for a project-wide decision.
+// A bulk-only decision is an audit record, never a participation restriction.
+export const participantModerationTable = pgTable(
+    "participant_moderation",
+    {
+        decisionSlugId: uuid("decision_slug_id").primaryKey(),
+        projectId: integer("project_id").notNull().references(() => projectTable.id),
+        conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+        projectWide: boolean("project_wide").notNull(),
+        userId: uuid("user_id").references(() => userTable.id),
+        moderatorId: uuid("moderator_id").references(() => userTable.id),
+        restriction: text("restriction", { enum: ["contributions", "all"] }),
+        movedCount: integer("moved_count").notNull(),
+        reason: moderationReasonsEnum("reason").notNull(),
+        explanation: text("explanation").notNull(),
+        createdAt: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
+        notificationId: integer("notification_id").unique().references(() => notificationTable.id, { onDelete: "set null" }),
+        liftedAt: timestamp("lifted_at", { precision: 3 }),
+        liftedBy: uuid("lifted_by").references(() => userTable.id),
+        liftSlugId: uuid("lift_slug_id").unique(),
+        liftNotificationId: integer("lift_notification_id").unique().references(() => notificationTable.id, { onDelete: "set null" }),
+    },
+    (t) => [
+        check("participant_moderation_action", sqlOr(
+            sqlAnd(isNull(t.restriction), sql`${t.movedCount} > 0`, isNull(t.liftedAt)),
+            sqlAnd(isNotNull(t.restriction), inArray(t.restriction, ["all", "contributions"]).inlineParams()),
+        )),
+        check("participant_moderation_lift", sqlOr(
+            sqlAnd(isNull(t.liftedAt), isNull(t.liftSlugId)),
+            sqlAnd(isNotNull(t.liftedAt), isNotNull(t.liftSlugId)),
+        )),
+        uniqueIndex("participant_moderation_active_activity").on(t.userId, t.conversationId)
+            .where(sqlAnd(eq(t.projectWide, false), isNull(t.liftedAt), isNotNull(t.restriction))),
+        uniqueIndex("participant_moderation_active_project").on(t.userId, t.projectId)
+            .where(sqlAnd(eq(t.projectWide, true), isNull(t.liftedAt), isNotNull(t.restriction))),
+        index("participant_moderation_project").on(t.projectId, t.createdAt),
+        index("participant_moderation_user").on(t.userId),
+        index("participant_moderation_moderator").on(t.moderatorId),
+        index("participant_moderation_lifted_by").on(t.liftedBy),
     ],
 );
 
@@ -8149,10 +7962,15 @@ export const surveyExportAnswerTable = pgTable(
             () => surveyAnswerOptionTable.id,
             { onDelete: "cascade" },
         ),
+        // Export only the still-current write-in; never copy private text into a snapshot.
+        writeInVersion: uuid("write_in_version"),
         completed: boolean("completed").notNull(),
     },
     (t) => [
         index("survey_export_answer_snapshot_idx").on(t.snapshotId),
+        index("survey_export_write_in_idx")
+            .on(t.writeInVersion)
+            .where(isNotNull(t.writeInVersion)),
         index("survey_export_linked_snapshot_idx")
             .on(t.snapshotId)
             .where(isNotNull(t.responseId)),

@@ -38,6 +38,7 @@
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
   import { opinionList } from "./opinion-list.js";
+  import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import StatementRemovalButton from "./statement-removal-button.svelte";
 
@@ -72,6 +73,7 @@
   } = $props();
 
   const session = getProjectManagementSession();
+  const access = getParticipationAccess();
   const query = createInfiniteQuery(() => {
     const reader = client;
     const slug = conversationSlugId;
@@ -225,6 +227,7 @@
         {entry}
         {closed}
         {allowStatements}
+        {access}
         receipts={pending}
         {refresh}
       />

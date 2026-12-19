@@ -23,6 +23,7 @@ import {
     requirePolisConversation,
 } from "./comment.js";
 import { prepareParticipantStatement } from "./participantStatementAdmission.js";
+import { requireParticipationAllowed } from "./participationRestriction.js";
 import {
     type ContentLanguageMetadata,
     contentLanguageMetadataUpdateValues,
@@ -109,7 +110,8 @@ async function loadOpinion({
     return rows.at(0);
 }
 
-type EditableOpinion = NonNullable<Awaited<ReturnType<typeof loadOpinion>>>;
+type CurrentOpinion = NonNullable<Awaited<ReturnType<typeof loadOpinion>>>;
+type EditableOpinion = CurrentOpinion & { conversationContentId: number };
 
 interface ParticipantEdit {
     userId: string;
@@ -118,7 +120,7 @@ interface ParticipantEdit {
     newSourceVersion: string;
 }
 
-async function validateEdit({
+async function decideEdit({
     db,
     opinion,
     sourceVersion,
@@ -127,12 +129,21 @@ async function validateEdit({
     participant,
 }: {
     db: PostgresJsDatabase;
-    opinion: EditableOpinion;
+    opinion: CurrentOpinion | undefined;
     sourceVersion: string;
     voteBuffer: VoteBuffer;
     checkBufferedVotes?: boolean;
     participant?: ParticipantEdit;
-}): Promise<EditOpinionFailure | undefined> {
+}): Promise<EditOpinionFailure | { success: true; opinion: EditableOpinion }> {
+    if (!opinion) return { success: false, reason: "not_found" };
+    if (!participant && !opinion.isSeed && opinion.authorId) {
+        await requireParticipationAllowed({
+            db,
+            conversationId: opinion.conversationId,
+            userId: opinion.authorId,
+            action: "contribution",
+        });
+    }
     if (participant) {
         if (
             opinion.isSeed ||
@@ -179,7 +190,14 @@ async function validateEdit({
         isHidden: opinion.moderationAction === "hide",
         hasVotes,
     });
-    if (editing.allowed) return undefined;
+    if (editing.allowed)
+        return {
+            success: true,
+            opinion: {
+                ...opinion,
+                conversationContentId: opinion.conversationContentId,
+            },
+        };
     return {
         success: false,
         reason:
@@ -228,16 +246,50 @@ export async function reviewedOpinionTarget({
     ).at(0);
     if (!target) return undefined;
     const opinion = await loadOpinion({ db, opinionSlugId: target.slugId });
-    if (
-        !opinion ||
-        (await validateEdit({ db, opinion, sourceVersion, voteBuffer }))
-    )
-        return undefined;
-    return opinion;
+    const decision = await decideEdit({
+        db,
+        opinion,
+        sourceVersion,
+        voteBuffer,
+    });
+    return decision.success ? decision.opinion : undefined;
 }
 
-/** Caller holds the activity and statement locks and has validated the current source and votes. */
-export async function publishOpinionRevision({
+export async function publishReviewedOpinionRevision({
+    tx,
+    userId,
+    conversationId,
+    sourceVersion,
+    voteBuffer,
+    content,
+    language,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    conversationId: number;
+    sourceVersion: string;
+    voteBuffer: VoteBuffer;
+    content: { html: string; plainText: string };
+    language: ContentLanguageMetadata;
+}) {
+    const opinion = await reviewedOpinionTarget({
+        db: tx,
+        userId,
+        conversationId,
+        sourceVersion,
+        voteBuffer,
+    });
+    if (!opinion || opinion.content === content.html) return undefined;
+    return await publishOpinionRevision({
+        tx,
+        opinion,
+        userId,
+        content,
+        language,
+    });
+}
+
+async function publishOpinionRevision({
     tx,
     opinion,
     userId,
@@ -252,8 +304,6 @@ export async function publishOpinionRevision({
     language: ContentLanguageMetadata;
     publicId?: string;
 }) {
-    if (opinion.conversationContentId === null)
-        throw new Error("Missing activity version");
     const saved = (
         await tx
             .insert(opinionContentTable)
@@ -330,20 +380,19 @@ export async function editOpinion({
     if (!normalized.success)
         return { success: false, reason: normalized.reason };
     const writer = getPrimaryDatabase(db);
-    const initial = await loadOpinion({
-        db: writer,
-        opinionSlugId: request.opinionSlugId,
-    });
-    if (initial === undefined) return { success: false, reason: "not_found" };
     const author = participant && { ...participant, userId };
-    const rejection = await validateEdit({
+    const preflight = await decideEdit({
         participant: author,
         db: writer,
-        opinion: initial,
+        opinion: await loadOpinion({
+            db: writer,
+            opinionSlugId: request.opinionSlugId,
+        }),
         sourceVersion: request.sourceVersion,
         voteBuffer,
     });
-    if (rejection !== undefined) return rejection;
+    if (!preflight.success) return preflight;
+    const initial = preflight.opinion;
     if (!initial.isSeed) {
         await requireImmediateContributionPublication({
             tx: writer,
@@ -394,36 +443,20 @@ export async function editOpinion({
                     ),
                 )
                 .for("update");
-            const opinion = await loadOpinion({
-                db: tx,
-                opinionSlugId: request.opinionSlugId,
-            });
-            if (opinion === undefined)
-                return {
-                    response: {
-                        success: false,
-                        reason: "not_found",
-                    } satisfies EditOpinionFailure,
-                    translationWorkIds: [],
-                };
-            const failure = await validateEdit({
+            const decision = await decideEdit({
                 participant: author,
                 db: tx,
-                opinion,
+                opinion: await loadOpinion({
+                    db: tx,
+                    opinionSlugId: request.opinionSlugId,
+                }),
                 sourceVersion: request.sourceVersion,
                 voteBuffer,
                 checkBufferedVotes: false,
             });
-            if (failure !== undefined)
-                return { response: failure, translationWorkIds: [] };
-            if (opinion.conversationContentId === null)
-                return {
-                    response: {
-                        success: false,
-                        reason: "not_found",
-                    } satisfies EditOpinionFailure,
-                    translationWorkIds: [],
-                };
+            if (!decision.success)
+                return { response: decision, translationWorkIds: [] };
+            const { opinion } = decision;
             const translationWorkIds: number[] = [];
             if (prepared.kind === "changed") {
                 if (!opinion.isSeed) {

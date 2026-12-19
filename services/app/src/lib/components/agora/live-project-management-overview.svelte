@@ -767,8 +767,8 @@
                             variant="quiet"
                             size="control"
                             class="
-                              min-h-11 w-full justify-start gap-3 px-3
-                              text-start whitespace-normal
+                              min-h-11 w-full justify-start gap-3 text-start
+                              [&&]:px-3 [&&]:whitespace-normal
                             "
                             href={managementConversationHref(
                               conversation.conversationSlugId,
@@ -782,7 +782,7 @@
                               ]}
                               aria-hidden="true"
                             ></span>
-                            {m.opinion_feed_title()}
+                            {m.project_conversation_actions_moderate()}
                           </Button>
                         {/if}
                         {#if method}
@@ -790,8 +790,8 @@
                             variant="quiet"
                             size="control"
                             class="
-                              min-h-11 w-full justify-start gap-3 px-3
-                              text-start whitespace-normal
+                              min-h-11 w-full justify-start gap-3 text-start
+                              [&&]:px-3 [&&]:whitespace-normal
                             "
                             disabled={restoredDuplicate !== undefined ||
                               (currentDuplicate !== undefined &&
@@ -820,14 +820,25 @@
                               class="icon-[lucide--copy] size-4 shrink-0"
                               aria-hidden="true"
                             ></span>
-                            {m.project_workspace_activity_duplicate()}
+                            {conversation.status === "draft"
+                              ? m.project_workspace_draft_duplicate()
+                              : m.project_workspace_activity_duplicate()}
                           </Button>
                         {/if}
                         {#if conversation.status === "draft"}
                           {@const draftSlugId = conversation.draftSlugId}
+                          {#if method}
+                            <hr class="my-1 border-sky-lighter" />
+                          {/if}
                           <Button
-                            variant="danger"
+                            variant="quiet"
                             size="control"
+                            class="
+                              min-h-11 w-full justify-start gap-3 text-start
+                              [&&]:px-3 [&&]:whitespace-normal
+                              [&&]:text-red-darkest
+                              [&&]:hover:bg-red-lightest
+                            "
                             aria-haspopup="dialog"
                             onclick={() => {
                               close(() => {
@@ -839,7 +850,11 @@
                               });
                             }}
                           >
-                            {m.participant_statement_draft_discard()}
+                            <span
+                              class="icon-[lucide--trash-2] size-4 shrink-0"
+                              aria-hidden="true"
+                            ></span>
+                            {m.participant_statement_draft_discard()}…
                           </Button>
                         {/if}
                       {/snippet}

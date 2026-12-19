@@ -26,7 +26,14 @@
       border-sky-lighter pb-2
     "
   >
-    <h2 id={headingId} tabindex="-1" class="text-xl font-semibold">
+    <h2
+      id={headingId}
+      tabindex="-1"
+      class="
+        text-lg font-semibold
+        @min-[34rem]/report:text-xl
+      "
+    >
       {#if typeof title === "string"}{title}{:else}{@render title()}{/if}
     </h2>
     {#if action?.kind === "view-more"}

@@ -25,7 +25,7 @@ import {
     fetchProjectAttributions,
     readManagedProjectPresentation,
 } from "./projectPage.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { publishedSource, resolveManagementProject } from "./draftManagementAccess.js";
 import {
     conversationEmailImageOrigins,
     resolveConversationEmailImage,
@@ -163,7 +163,6 @@ import {
     recordEmailOverrideActivation,
 } from "./projectEmailContact.js";
 import { getConversationEmailUpdateActor } from "./conversationEmailUpdateAuthorization.js";
-import { publishedSource } from "./draftManagementAccess.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 
 type ConversationEmailUpdateAuthoringAction = Extract<

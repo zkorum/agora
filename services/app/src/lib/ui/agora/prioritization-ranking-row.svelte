@@ -9,12 +9,14 @@
     id,
     rank,
     content,
+    redactionReason,
     compact,
     children,
   }: {
     id: string;
     rank: number | undefined;
     content: string | null | undefined;
+    redactionReason?: "hidden_by_moderation";
     compact: boolean;
     children?: Snippet;
   } = $props();
@@ -44,9 +46,11 @@
     "
   >
     {#if content === null}
-      <span class="text-statement text-ink-light italic"
-        >{m.statement_deleted()}</span
-      >
+      <span class="text-statement text-ink-light italic">
+        {redactionReason === "hidden_by_moderation"
+          ? m.statement_moderated()
+          : m.statement_deleted()}
+      </span>
     {:else if content !== undefined}
       <PrioritizationItemContent {content} lines={compact ? 2 : undefined} />
     {:else}

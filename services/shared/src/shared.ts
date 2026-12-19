@@ -14,6 +14,7 @@ export const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE = 10_000;
 export const MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML = 16_384;
 export const MAX_LENGTH_SURVEY_QUESTION = 500;
 export const MAX_LENGTH_SURVEY_OPTION = 200;
+export const MAX_LENGTH_SURVEY_WRITE_IN = 500;
 export const PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD = 5;
 export const MAX_LENGTH_NAME_CREATOR = 65;
 export const MAX_LENGTH_DESCRIPTION_CREATOR = 280;
@@ -28,6 +29,20 @@ export const MIN_CONVERSATION_LANGUAGE_DETECTION_CHARS = 2;
 
 // Includes queueing and data ingestion; analysis runs after publication.
 export const MAX_CONVERSATION_IMPORT_DURATION_MS = 3600000;
+
+export const exportFailureReasons = [
+    "processing_error",
+    "timeout",
+    "server_restart",
+    "snapshot_deleted",
+    "snapshot_incomplete",
+] as const;
+export const importFailureReasons = [
+    "processing_error",
+    "timeout",
+    "server_restart",
+    "invalid_data_format",
+] as const;
 
 export function toUnionUndefined<T>(
     value: T | null | undefined,

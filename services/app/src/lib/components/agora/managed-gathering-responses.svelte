@@ -25,6 +25,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -35,6 +36,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import FacilitatorReports from "./facilitator-reports.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
+  import ManagementUnavailable from "./management-unavailable.svelte";
   import { createModerationFeed } from "./moderation-feed.svelte.js";
   import ModerationFeedControls from "./moderation-feed-controls.svelte";
   import ParticipantActionBar from "./participant-action-bar.svelte";
@@ -117,6 +119,7 @@
     { value: "survey", label: m.polis_analysis_survey() },
   ] as const);
   let selected = $state.raw<Response>();
+  let open = $state(false);
   let versionCursors = $state<string[]>([]);
   function reportResponseError(error: unknown) {
     if (section === "moderation" && hasHttpStatus(error, [401, 403])) {
@@ -135,7 +138,7 @@
     managedGatheringHistoryOptions({
       ...scope,
       onSessionError: reportResponseError,
-      client: selected && rows ? scope.client : undefined,
+      client: open && selected && rows ? scope.client : undefined,
       responseSlugId: selected?.responseSlugId ?? "",
       beforeSourceVersion: versionCursors.at(-1),
       scope: section,
@@ -149,18 +152,54 @@
       ? historyQuery.data
       : undefined,
   );
-  let action = $state<"move" | "hide" | "restore">();
+  let action = $state<"move" | "restore">();
   let reason = $state("");
   let stage = $state<"review" | "saving" | "checking" | "unknown" | "failed">(
     "review",
   );
-  let open = $state(false);
+  const busy = $derived(stage === "saving" || stage === "checking");
+  const currentReview = $derived.by(() => {
+    if (!selected || !action) return false;
+    const { responseSlugId, sourceVersion, moderation } = selected;
+    const review = feed.review(responseSlugId);
+    const row = rows?.responses.find(
+      (row) => row.responseSlugId === responseSlugId,
+    );
+    if (
+      !review?.canModerate ||
+      review.sourceVersion !== sourceVersion ||
+      row?.sourceVersion !== sourceVersion ||
+      row.moderation !== moderation
+    )
+      return false;
+    if (!history || historyQuery.isFetching) return true;
+    if ("kind" in history) return false;
+    const latest = history.versions.at(0);
+    return (
+      latest?.sourceVersion === sourceVersion &&
+      latest.moderation === moderation
+    );
+  });
+  let actionOpener: HTMLElement | undefined;
   let mounted = true;
   onDestroy(() => {
     mounted = false;
   });
-  function show(response: Response, next?: typeof action) {
-    if (stage === "unknown") {
+  function show({
+    response,
+    next,
+    opener,
+  }: {
+    response: Response;
+    next?: typeof action;
+    opener: HTMLElement;
+  }) {
+    actionOpener = opener;
+    if (
+      stage === "unknown" &&
+      next &&
+      selected?.responseSlugId === response.responseSlugId
+    ) {
       open = true;
       return;
     }
@@ -172,10 +211,9 @@
     open = true;
   }
   function actionLabel(value: NonNullable<typeof action>) {
-    if (value === "restore") return m.moderation_undo();
-    return value === "hide"
-      ? m.gathering_moderation_hide()
-      : m.moderation_moderate();
+    return value === "restore"
+      ? m.moderation_undo()
+      : m.moderation_moderate_response();
   }
   const dateFormatter = $derived(
     new Intl.DateTimeFormat(getDisplayLocale(), {
@@ -194,13 +232,19 @@
       !response ||
       !next ||
       !note ||
+      !open ||
+      (!checkOnly && !currentReview) ||
       section !== "moderation" ||
       (checkOnly ? stage !== "unknown" : stage !== "review")
     )
       return;
     const { queryKey } = historyOptions;
     const active = () =>
-      mounted && session.userId === userId && selected === response && !!rows;
+      mounted &&
+      open &&
+      session.userId === userId &&
+      selected === response &&
+      !!rows;
     stage = checkOnly ? "checking" : "saving";
     try {
       if (!checkOnly) {
@@ -237,6 +281,7 @@
           observed.moderation !== (next === "restore" ? undefined : next)
         ) {
           stage = "failed";
+          void feed.refresh();
           return;
         }
       }
@@ -260,7 +305,7 @@
 
 <section
   class="
-    mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
+    @container/report mx-auto grid w-full max-w-[1008px] min-w-0 gap-3 p-3
     md:gap-6 md:p-6
   "
 >
@@ -278,7 +323,7 @@
     />
   {/if}
   {#if section === "moderation" && session.userId && !feed.denied && (!feed.result || rows)}
-    <ModerationFeedControls {feed} {conversationSlugId} gatheringMode />
+    <ModerationFeedControls {feed} {conversationSlugId} method="gathering" />
   {/if}
   {#if section === "analysis"}
     <ActivityReadFeedback query={analysis} />
@@ -324,13 +369,18 @@
         <h3
           id={reportHeadingId}
           tabindex="-1"
-          class="text-title-sm font-semibold">{m.authoring_responses()}</h3
+          class="text-panel-title font-semibold">{m.authoring_responses()}</h3
         >
       {/if}
       {#each rows.responses as response (response.responseSlugId)}
         {@const display = response.displayContent}
         {@const review = feed.review(response.responseSlugId)}
-        <article class="grid gap-3 rounded-xl border border-sky-lighter p-4">
+        <article
+          class="
+            grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
+            wrap-anywhere
+          "
+        >
           <strong dir="auto"
             >{response.authorUsername ??
               (response.isSeed
@@ -350,40 +400,46 @@
             })}
           />
           <div class="flex flex-wrap gap-2">
-            <Button
-              variant="quiet"
-              onclick={() => {
-                show(response);
-              }}>{m.gathering_response_versions()}</Button
-            >
+            {#if section === "analysis" || !response.isSeed}
+              <Button
+                variant="quiet"
+                size="control"
+                class="max-w-full wrap-anywhere whitespace-normal"
+                aria-haspopup="dialog"
+                onclick={(
+                  event: MouseEvent & { currentTarget: HTMLElement },
+                ) => {
+                  show({ response, opener: event.currentTarget });
+                }}>{m.gathering_response_versions()}</Button
+              >
+            {/if}
             {#if section === "moderation" && review?.hasHistory}<FacilitatorReports
                 {review}
                 {conversationSlugId}
                 onError={feed.reportError}
                 refresh={feed.refresh}
               />{/if}
-            {#if section === "moderation" && review?.canModerate}
-              {#if response.moderation}
-                <Button
-                  variant="neutral"
-                  onclick={() => {
-                    show(response, "restore");
-                  }}>{m.moderation_undo()}</Button
-                >
-              {:else}
-                <Button
-                  variant="neutral"
-                  onclick={() => {
-                    show(response, "move");
-                  }}>{m.moderation_moderate()}</Button
-                >
-                <Button
-                  variant="neutral"
-                  onclick={() => {
-                    show(response, "hide");
-                  }}>{m.gathering_moderation_hide()}</Button
-                >
-              {/if}
+            {#if section === "moderation" && review && !review.isSeed && !response.isSeed && !response.isOwn}
+              <ContributionReviewActions
+                dir={getTextDirection()}
+                response
+                actionDisabled={feed.query.isError || feed.query.isFetching}
+                {...response.moderation === "hide"
+                  ? {}
+                  : feed.contributionActions(response.responseSlugId)}
+                action={review.canModerate
+                  ? {
+                      kind: response.moderation ? "undo" : "moderate",
+                      onopen: (opener: HTMLElement) => {
+                        show({
+                          response,
+                          next: response.moderation ? "restore" : "move",
+                          opener,
+                        });
+                      },
+                    }
+                  : undefined}
+              />
             {/if}
           </div>
         </article>
@@ -416,19 +472,25 @@
       {/if}
     {/if}
   {:else if report !== undefined || feed.denied || feed.result}
-    <p role="status">{m.participant_conversation_not_found()}</p>
+    <ManagementUnavailable />
   {/if}
 </section>
 
 {#if rows && selected}
   <EditorDialog
     bind:open
-    dirty={false}
-    busy={stage === "saving" || stage === "checking"}
-    guardNavigation={false}
+    dirty={!!action &&
+      (stage === "unknown" || (stage === "review" && !!reason.trim()))}
+    {busy}
     dir={getTextDirection()}
     title={action ? actionLabel(action) : m.gathering_response_versions()}
     closeLabel={m.workspace_dialog_close()}
+    contentProps={{
+      onCloseAutoFocus: (event: Event) => {
+        event.preventDefault();
+        feed.restoreFocus(actionOpener);
+      },
+    }}
     {footer}
   >
     {#if action}
@@ -442,9 +504,13 @@
         label={m.opinion_feed_reason()}
         bind:value={reason}
         readonly={stage !== "review"}
-        inputProps={{ maxlength: 1000, required: true }}
+        inputProps={{ maxlength: 1000, required: true, dir: "auto" }}
       />
-      {#if stage === "failed" || stage === "unknown"}
+      {#if stage === "unknown"}
+        <p role="status">{m.settings_change_unconfirmed()}</p>
+      {:else if stage === "review" && !currentReview}
+        <p role="alert">{m.participant_moderation_changed()}</p>
+      {:else if stage === "failed"}
         <p role="status">{m.authoring_action_failed()}</p>
       {/if}
     {:else}
@@ -471,7 +537,14 @@
           />
         {/each}
         {#each history.moderation as entry, index (`${entry.createdAt}:${index}`)}
-          <p><strong>{actionLabel(entry.action)}</strong> · {entry.reason}</p>
+          <p class="wrap-anywhere"
+            ><strong
+              >{entry.action === "hide"
+                ? m.gathering_moderation_hide()
+                : actionLabel(entry.action)}</strong
+            >
+            · <bdi>{entry.reason}</bdi></p
+          >
         {/each}
         {#if versionCursors.length}
           <Button
@@ -502,19 +575,17 @@
 {/if}
 
 {#snippet footer(close: () => void)}
-  <Button
-    variant="neutral"
-    disabled={stage === "saving" || stage === "checking"}
-    onclick={close}
+  <Button size="control" variant="neutral" disabled={busy} onclick={close}
     >{action && (stage === "review" || stage === "saving")
       ? m.project_create_cancel()
       : m.participant_activity_close_survey()}</Button
   >
   {#if action && stage !== "failed"}
     <Button
+      size="control"
       variant="solid"
-      loading={stage === "saving" || stage === "checking"}
-      disabled={stage === "review" && !reason.trim()}
+      loading={busy}
+      disabled={stage === "review" && (!reason.trim() || !currentReview)}
       onclick={() => void moderate(stage === "unknown")}
     >
       {stage === "unknown" || stage === "checking"

@@ -8,7 +8,7 @@ thumbnail: "/images/resources/ethprague-broad-listening.jpg"
 image: "/images/resources/ethprague-broad-listening.jpg"
 ---
 
-En ETHPrague, Yuting Jiang presentó Agora Citizen Network como una herramienta de deliberación open source para comunidades que enfrentan preguntas complejas y divisivas.
+En ETHPrague, Yuting Jiang presentó Agora Citizen Network como una herramienta de deliberación de código abierto para comunidades que enfrentan preguntas complejas y divisivas.
 
 La idea central es simple: el problema más difícil no es la inteligencia. Es la **coordinación**. Desde el cambio climático hasta la respuesta a pandemias y la gobernanza de la IA, muchos de nuestros mayores desafíos no se deben a una falta de ideas. Son fallas de coordinación.
 
@@ -20,7 +20,7 @@ Esta charla presenta el **Broad Listening** como una forma de pasar de la atenci
 - **Active Listening**: invitar a las personas a participar directamente en una deliberación estructurada.
 - **Passive Listening**: analizar discursos existentes de foros, asambleas, reuniones o conversaciones en línea.
 - **Mapeo de opiniones**: usar patrones de acuerdo y desacuerdo para revelar grupos, tensiones y prioridades compartidas.
-- **Plural Voting**: convertir el consenso a través de las diferencias en una lista de prioridades accionable y ordenada.
+- **Plural Voting**: convertir el consenso entre personas con distintas perspectivas en una lista ordenada de prioridades que se puedan llevar a la práctica.
 - [**Decentralized Deliberation Standard**](https://dds.xyz): una iniciativa que construye un ecosistema de herramientas cívicas interoperables que comparten datos verificables de inteligencia colectiva.
 
 <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 28px 0; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(9, 15, 83, 0.16);">
@@ -33,7 +33,7 @@ Esta charla presenta el **Broad Listening** como una forma de pasar de la atenci
 
 Hola a todas y todos. Muchas gracias por estar aquí en la última sesión de ETHPrague. Me llamo Yuting. Soy la fundadora de Agora Citizen Network.
 
-Agora es una herramienta de deliberación open source que ayuda a las comunidades a mapear desacuerdos y encontrar consenso sobre temas complejos y potencialmente divisivos. En otras palabras, intentamos construir soluciones que ayuden a las comunidades a coordinarse mejor en una época de tecnologías aceleradas y fragmentación creciente.
+Agora es una herramienta de deliberación de código abierto que ayuda a las comunidades a mapear desacuerdos y encontrar consenso sobre temas complejos y potencialmente divisivos. En otras palabras, intentamos construir soluciones que ayuden a las comunidades a coordinarse mejor en una época de tecnologías aceleradas y fragmentación creciente.
 
 Quiero comenzar con una afirmación simple: el problema más difícil del mundo no es la inteligencia. Es la **coordinación**.
 
@@ -59,15 +59,15 @@ Un tipo son las herramientas de **Active Listening**, que invitan a las personas
 
 El otro tipo son las herramientas de **Passive Listening**, que analizan discursos existentes, ya sea de foros o de conversaciones que ya están ocurriendo.
 
-Hay pros y contras, y también tradeoffs. Idealmente deberíamos combinar ambos para asegurar buena calidad y buena cantidad de datos.
+Hay pros y contras, y también hay que hacer concesiones. Lo ideal sería combinar ambos enfoques para obtener suficientes datos de buena calidad.
 
-Un ejemplo famoso de Broad Listening ocurrió en Taiwán, donde el gobierno invitó a 4.000 personas a participar en una consulta abierta usando [pol.is](https://pol.is/) sobre cómo regular Uber. Ciudadanos, taxistas, conductores de Uber, funcionarios del gobierno y otros deliberaron juntos en la plataforma, y los resultados de la deliberación finalmente se convirtieron en legislación.
+Un ejemplo famoso de Broad Listening ocurrió en Taiwán, donde el gobierno invitó a 4000 personas a participar en una consulta abierta usando [pol.is](https://pol.is/) sobre cómo regular Uber. Ciudadanos, taxistas, conductores de Uber, funcionarios del gobierno y otros deliberaron juntos en la plataforma, y los resultados de la deliberación finalmente se convirtieron en legislación.
 
 El año pasado, la ciudad de Tokio también aprovechó el Broad Listening para formular su estrategia 2050.
 
 Inspirados por muchas de estas iniciativas, y aprendiendo de ellas, mi cofundador y yo empezamos a construir Agora, financiado originalmente por Horizon Europe.
 
-El concepto es muy simple. En Agora, los usuarios pueden crear o participar en conversaciones haciendo clic en **de acuerdo**, **en desacuerdo** o **inseguro** sobre las opiniones de los demás. También pueden enviar sus propias opiniones.
+El concepto es muy simple. En Agora, los usuarios pueden crear conversaciones o participar en ellas haciendo clic en **«De acuerdo»**, **«En desacuerdo»** o **«No sé»** para responder a las opiniones de los demás. También pueden enviar sus propias opiniones.
 
 Luego usamos aprendizaje automático para agrupar participantes según cómo votan. Este paso es puramente determinista, lo que significa que no depende del idioma que use la gente. Se basa en patrones de acuerdo y desacuerdo.
 
@@ -83,7 +83,7 @@ Tenemos en cuenta datos demográficos y datos de grupos de opinión para constru
 
 Agora se basa en identificadores descentralizados, o DIDs. Es plenamente compatible con pruebas de conocimiento cero, o ZKPs. Por ahora somos compatibles con [Zupass](https://zupass.org/) y [ZK Passport](https://rarimo.com/), desarrollado por el equipo de Rarimo detrás de Freedom Tool.
 
-Esto permite que las personas prueben ciudadanía, grupo de edad y otros atributos de forma anónima, sin compartir detalles personales. Agora también es completamente open source.
+Esto permite que las personas demuestren su ciudadanía, su grupo de edad y otros atributos de forma anónima, sin compartir detalles personales. Agora también es completamente de código abierto.
 
 Para hacerlo un poco más concreto, actualmente trabajamos con un grupo de facilitadores y sociólogos en un proyecto de desarrollo local en el sur de Francia.
 
@@ -101,7 +101,7 @@ Estas herramientas podrían incluir herramientas de diálogo, soluciones de vota
 
 Por eso también creo que esta conversación pertenece a ETHPrague, donde estamos intentando dar sentido a realidades que son plurales y construir mejores futuros.
 
-Quiero terminar esta lightning talk con un último mensaje: no solo predecimos el futuro. Lo cocreamos.
+Quiero terminar esta breve charla con un último mensaje: no solo predecimos el futuro. Lo cocreamos.
 
 Muchas gracias.
 

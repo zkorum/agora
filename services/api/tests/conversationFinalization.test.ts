@@ -31,10 +31,11 @@ import {
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { deleteUserAccount } from "../src/service/account.js";
+import type { VoteBuffer } from "../src/service/voteBuffer.js";
 import {
-    createVoteBuffer,
-    type VoteBuffer,
-} from "../src/service/voteBuffer.js";
+    createTestVoteBuffer as createVoteBuffer,
+    type TestVote,
+} from "./testVoteBuffer.js";
 import {
     getBufferedVoteKey,
     type VoteBufferInput,
@@ -68,11 +69,11 @@ describe("vote ownership, live eligibility and closing publication", () => {
     const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
-    let vote: VoteBufferInput;
+    let vote: TestVote;
     let cacheContainer: StartedTestContainer | undefined;
     let valkey: GlideClient;
     const buffers: VoteBuffer[] = [];
-    function createBuffer(): VoteBuffer {
+    function createBuffer() {
         const buffer = createVoteBuffer({
             db,
             valkeyRef: { current: valkey },

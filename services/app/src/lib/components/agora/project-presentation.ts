@@ -8,6 +8,24 @@ import {
 import { formatCharacterCount } from "$logic/shared/format-amount.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
+export function describeSurveyOption({
+  label,
+  allowsText,
+  invalidatesAnswers,
+}: {
+  label: string;
+  allowsText: boolean | undefined;
+  invalidatesAnswers: boolean;
+}) {
+  return [
+    `• ${label}`,
+    allowsText && `(${m.survey_allow_option_text()})`,
+    invalidatesAnswers && `(${m.survey_invalidate_option()})`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function getProjectBodyEditorFeedback({
   status,
   error,

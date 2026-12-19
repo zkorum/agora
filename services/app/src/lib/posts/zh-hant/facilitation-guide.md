@@ -69,13 +69,13 @@ Agora 不會取代面對面會議、公共大會、工作坊或線上活動。�
 
 邀請參與者透過連結或 QR code 加入 Agora 對話。隨著人們投票並新增自己的意見，Agora 會開始繪製同意和不同意的模式。
 
-引導者可以使用 Analysis 標籤頁展示參與者在哪些地方總體同意，哪些意見分裂成不同群組，哪些陳述造成最強分歧，以及哪些想法可以成為後續討論的重點。
+引導者可以使用「分析」分頁展示參與者在哪些地方總體同意，哪些意見分裂成不同群組，哪些陳述造成最強分歧，以及哪些想法可以成為後續討論的重點。
 
 <figure style="margin: 1.5rem auto; max-width: 320px;">
-  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Agora 的 Analysis 標籤頁，顯示意見群組和群組摘要" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Agora 的「分析」分頁，顯示意見群組和群組摘要" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
-一個重要的引導提示：如果你要現場展示 Analysis 標籤頁，請考慮先暫停對話。
+一個重要的引導提示：如果你要現場展示「分析」分頁，請考慮先暫停對話。
 
 如果參與者在你展示時繼續投票，分析結果可能會即時變化。人們看著螢幕時，意見群組數量、群組標籤或百分比都可能發生變化，這會讓人困惑。暫停對話可以讓所有人圍繞一個穩定的快照進行討論。
 
@@ -147,7 +147,7 @@ Agora 也與其他解決方案合作，因此可以成為更廣泛的參與和�
 - 哪些種子陳述有助於呈現有意義的差異？
 - 這些陳述是否容易表示同意或不同意？
 - 每條陳述是否只包含一個觀點？
-- 你將在什麼時候展示 Analysis 標籤頁？
+- 你將在什麼時候展示「分析」分頁？
 - 在展示結果時，是否應該暫停對話？
 - 活動或諮詢結束後，輸出將如何被使用？
 - 如果你正在策劃活動，請查看 [Tech4Nature 案例研究](https://www.agoracitizen.network/resources/tech4nature)。

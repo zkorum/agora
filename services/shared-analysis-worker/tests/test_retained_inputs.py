@@ -542,6 +542,8 @@ def test_frame_size_bound_accepts_full_width_database_identifiers() -> None:
         "cell",
         "catalogue",
         "choice",
+        "extra_vote_field",
+        "non_identity_certificate",
         "duplicate_cell",
         "unordered_cells",
         "oversized_frame",
@@ -570,7 +572,9 @@ def test_corrupt_or_incomplete_evidence_is_rejected_without_live_reconstruction(
             )
         )
         row = session.get_one(AnalysisInputSnapshot, stored.id)
-        if damage == "hash":
+        if damage == "non_identity_certificate":
+            session.get_one(AnalysisInputBaseline, stored.id).participant_indices = [1]
+        elif damage == "hash":
             row.input_hash = "0" * 64
         elif damage == "compressed":
             row.payload = b"not compressed"
@@ -589,6 +593,10 @@ def test_corrupt_or_incomplete_evidence_is_rejected_without_live_reconstruction(
             )
             if damage == "catalogue":
                 payload["opinions"] = []
+            elif damage == "extra_vote_field":
+                payload["votes"] = [
+                    {"participant_index": 0, "opinion_index": 0, "vote": 1, "user_id": 1}
+                ]
             elif damage == "sparse_participants":
                 payload["participant_count"] = 2_000_000_000
                 row.participant_count = 2_000_000_000

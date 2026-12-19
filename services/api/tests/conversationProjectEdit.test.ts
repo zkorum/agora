@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { createTestPostgres } from "./testPostgres.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import {
     afterAll,
     beforeAll,
@@ -73,13 +74,22 @@ describe("conversation project editing", () => {
     const enqueueTranslationWork =
         vi.fn<(workIds: number[]) => Promise<void>>();
 
+    function update(data: ReturnType<typeof request>) {
+        return updateConversation({
+            db,
+            userId,
+            data,
+            voteBuffer: createVoteBufferMock(),
+        });
+    }
+
     function save(data: ReturnType<typeof request>) {
         const service = createConversationWriteService({
             db,
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: new RealtimeSSEManager(),
-            voteBuffer: undefined,
+            voteBuffer: createVoteBufferMock(),
             assertComparisonGitHubAllowed: () => undefined,
             enqueueTranslationWork,
         });
@@ -284,9 +294,9 @@ describe("conversation project editing", () => {
                 participationMode: "email_verification",
                 isIndexed: edit.isIndexed,
             });
-            await expect(
-                updateConversation({ db, userId, data }),
-            ).resolves.toMatchObject({ success: true });
+            await expect(update(data)).resolves.toMatchObject({
+                success: true,
+            });
             await expect(
                 getConversationForEdit({
                     db,
@@ -387,7 +397,7 @@ describe("conversation project editing", () => {
                 ? baseRequest.projectChange
                 : undefined,
         });
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(
@@ -461,7 +471,7 @@ describe("conversation project editing", () => {
             bodyPlainText: "Newer description",
         });
 
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(
@@ -508,7 +518,7 @@ describe("conversation project editing", () => {
             conversationId,
             languageCode: "fr",
         });
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(
@@ -565,7 +575,7 @@ describe("conversation project editing", () => {
             });
         const before = await form();
         const data = request();
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         const after = await form();
@@ -577,7 +587,7 @@ describe("conversation project editing", () => {
             expectedProjectSlug: "destination",
             target: { kind: "project", projectSlug: "source" },
         };
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         const returned = await form();
@@ -702,7 +712,7 @@ describe("conversation project editing", () => {
             target: { kind: "project", projectSlug: "destination" },
         };
         data.conversationTitle = "Changed";
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: false,
             reason: "project_assignment_changed",
         });
@@ -716,8 +726,8 @@ describe("conversation project editing", () => {
 
     it("serializes concurrent moves so a stale save cannot win", async () => {
         const results = await Promise.all([
-            updateConversation({ db, userId, data: request() }),
-            updateConversation({ db, userId, data: request() }),
+            update(request()),
+            update(request()),
         ]);
         expect(results).toContainEqual(
             expect.objectContaining({ success: true }),
@@ -733,9 +743,10 @@ describe("conversation project editing", () => {
             .update(projectTable)
             .set({ deletedAt: new Date() })
             .where(eq(projectTable.id, destinationProjectId));
-        expect(
-            await updateConversation({ db, userId, data: request() }),
-        ).toMatchObject({ success: false, reason: "project_not_available" });
+        expect(await update(request())).toMatchObject({
+            success: false,
+            reason: "project_not_available",
+        });
     });
 
     it("rejects moving a locked conversation", async () => {
@@ -745,9 +756,10 @@ describe("conversation project editing", () => {
             moderationAction: "lock",
             moderationReason: "spam",
         });
-        expect(
-            await updateConversation({ db, userId, data: request() }),
-        ).toMatchObject({ success: false, reason: "conversation_locked" });
+        expect(await update(request())).toMatchObject({
+            success: false,
+            reason: "conversation_locked",
+        });
     });
 
     it.each(["source", "destination"])(
@@ -767,9 +779,7 @@ describe("conversation project editing", () => {
                 requiredOwnerCopyCount: 1,
                 acceptedAt: new Date(),
             });
-            expect(
-                await updateConversation({ db, userId, data: request() }),
-            ).toMatchObject({
+            expect(await update(request())).toMatchObject({
                 success: false,
                 reason: "active_delivery_conflict",
             });
@@ -916,7 +926,7 @@ describe("conversation project editing", () => {
                 userId,
                 autoProvisionedDefaultLanguage: "en",
             }),
-            updateConversation({ db, userId, data }),
+            update(data),
         ]);
         expect(response.success).toBe(true);
         expect(
@@ -996,7 +1006,7 @@ describe("conversation project editing", () => {
             .where(eq(conversationTable.id, conversationId));
         const data = request();
         data.conversationEmailUpdateEnabledOverride = false;
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(
@@ -1013,7 +1023,7 @@ describe("conversation project editing", () => {
         data.projectChange = undefined;
         if (data.conversationTypeConfig.conversationType === "polis")
             data.conversationTypeConfig.preferredOpinionGroupCount = 3;
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(
@@ -1071,7 +1081,7 @@ describe("conversation project editing", () => {
         data.projectChange = undefined;
         data.multilingualSetting.additionalLanguageCodes = ["fr"];
         data.conversationTitle = "Edited title";
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
         });
         expect(await db.select().from(conversationContentTable)).toHaveLength(
@@ -1099,7 +1109,7 @@ describe("conversation project editing", () => {
             dynamicTranslationEnabled: false,
             additionalLanguageCodes: ["fr"],
         };
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
+        expect(await update(data)).toMatchObject({
             success: true,
             eagerContentTranslationWorkIds: [],
         });
@@ -1172,14 +1182,7 @@ describe("conversation project editing", () => {
             expectedProjectSlug: "other-source",
             target: { kind: "project", projectSlug: "other-destination" },
         };
-        const results = await Promise.all([
-            updateConversation({ db, userId, data: request() }),
-            updateConversation({
-                db,
-                userId,
-                data: second,
-            }),
-        ]);
+        const results = await Promise.all([update(request()), update(second)]);
         expect(results.every((result) => result.success)).toBe(true);
     });
 
@@ -1218,7 +1221,7 @@ describe("conversation project editing", () => {
     });
 
     it("retains historical scope while enforcing current scope for new Email Updates", async () => {
-        const [update] = await db
+        const [emailUpdate] = await db
             .insert(conversationEmailUpdateTable)
             .values({
                 projectId: sourceProjectId,
@@ -1235,7 +1238,7 @@ describe("conversation project editing", () => {
             })
             .returning({ id: conversationEmailUpdateTable.id });
         const snapshot = {
-            updateId: update.id,
+            updateId: emailUpdate.id,
             projectId: sourceProjectId,
             conversationId,
             conversationTitleSnapshot: "Conversation",
@@ -1244,9 +1247,7 @@ describe("conversation project editing", () => {
         await db
             .insert(conversationEmailUpdateConversationTable)
             .values(snapshot);
-        expect(
-            await updateConversation({ db, userId, data: request() }),
-        ).toMatchObject({ success: true });
+        expect(await update(request())).toMatchObject({ success: true });
         expect(
             (
                 await db.select().from(conversationEmailUpdateConversationTable)
@@ -1255,7 +1256,7 @@ describe("conversation project editing", () => {
         await expect(
             db
                 .insert(conversationEmailUpdateConversationTable)
-                .values({ ...snapshot, updateId: update.id + 1 }),
+                .values({ ...snapshot, updateId: emailUpdate.id + 1 }),
         ).rejects.toThrow();
         await expect(
             db

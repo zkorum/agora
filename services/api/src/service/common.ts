@@ -48,10 +48,15 @@ import {
 } from "@/shared/types/zod.js";
 import { httpErrors } from "@fastify/sensible";
 import { eq, desc, SQL, and, isNotNull, isNull, or } from "drizzle-orm";
+import {
+    ParticipantRestricted,
+    restrictedParticipation,
+    type ParticipationAction,
+} from "./participationRestriction.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
 import sanitizeHtml from "sanitize-html";
-import { createPostModerationPropertyObject } from "./moderation.js";
+import { toModerationProperties } from "./moderationProperties.js";
 import { imagePathToUrl } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { log } from "@/app.js";
@@ -447,13 +452,7 @@ export function useCommonPost() {
                 postItem.body = createCompactHtmlBody(postItem.body);
             }
 
-            const moderationProperties = createPostModerationPropertyObject(
-                postItem.moderationAction,
-                postItem.moderationExplanation,
-                postItem.moderationReason,
-                postItem.moderationCreatedAt,
-                postItem.moderationUpdatedAt,
-            );
+            const moderationProperties = toModerationProperties(postItem);
             const displayCounts = requireConversationDisplayCounts({
                 countsByConversationId:
                     latestViewSnapshotCountsByConversationId,
@@ -703,6 +702,7 @@ export function useCommonPost() {
     }
 
     interface GetPostMetadataFromSlugIdProps {
+        admission?: { userId: string; action: ParticipationAction };
         db: PostgresJsDatabase;
         conversationSlugId: string;
         lastReactedAt?: Date;
@@ -711,10 +711,19 @@ export function useCommonPost() {
     async function getPostParticipationMetadataFromSlugId({
         db,
         conversationSlugId,
+        admission,
     }: GetPostMetadataFromSlugIdProps) {
         const postTableResponse = await db
             .select({
                 id: conversationTable.id,
+                ...(admission && admission.action !== "withdraw"
+                    ? {
+                          restricted: restrictedParticipation({
+                              db,
+                              ...admission,
+                          }),
+                      }
+                    : {}),
                 currentContentId: conversationTable.currentContentId,
                 isIndexed: effectiveConversationIndexingWithProjectLookup(db),
                 participationMode:
@@ -747,6 +756,7 @@ export function useCommonPost() {
         if (post === undefined) {
             throw httpErrors.notFound("Conversation slugId not found");
         }
+        if (post.restricted) throw new ParticipantRestricted(post.restricted);
         const rankingMode =
             post.prioritizationType === "comparisons"
                 ? requireJoinedRankingMode({

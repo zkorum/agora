@@ -184,7 +184,9 @@ for (const outcome of ["published", "unavailable"] as const) {
     });
     if (outcome === "unavailable") {
       await expect(
-        main.getByText(messages.project_create_not_found),
+        main.getByRole("heading", {
+          name: messages.management_unavailable_title,
+        }),
       ).toBeVisible();
       await expect(main.getByText(conversationTitle)).toHaveCount(0);
       await expect(check).toHaveCount(0);

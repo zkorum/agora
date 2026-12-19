@@ -192,7 +192,7 @@ export async function performUserActions({
 
         onOpinionCreated({ ...result, conversationSlugId, userId });
 
-        if (result.success && result.opinionSlugId) {
+        if (result.success) {
             opinionsCreated.push({
                 slugId: result.opinionSlugId,
                 conversationSlugId,
@@ -287,7 +287,7 @@ export async function performUserActions({
 
             onOpinionCreated({ ...opinionResult, conversationSlugId, userId });
 
-            if (opinionResult.success && opinionResult.opinionSlugId) {
+            if (opinionResult.success) {
                 opinionsCreated.push({
                     slugId: opinionResult.opinionSlugId,
                     conversationSlugId,

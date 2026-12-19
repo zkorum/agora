@@ -7,7 +7,7 @@ SvelteKit file-based routing. URL structure maps to folder structure.
 ```
 routes/
   +page.svelte        # Landing page (/)
-  activity-preview/   # Isolated frame opened by a facilitator draft editor
+  activity-preview/   # Isolated frame for draft and published activity editors
   (agora)/           # Product layout group (no URL prefix)
     home/, projects/ # Localized redirects to /manage
     explore/         # Public directories and search
@@ -35,6 +35,27 @@ routes/
   server reads; load private data after hydration.
 - Declare identity requirements in route data. The layout preserves the
   requested address during sign-in. Fastify enforces access to private data.
+
+## Back and Forward
+
+- Push a history entry for a distinct destination or submitted search.
+  Replace incremental filter changes. Give links localized destinations
+  that work on direct entry, reload and opening in a new tab.
+- Use the app's Back link to retrace a known same-tab visit so browser
+  Forward still works. Use [workspace history](../lib/components/agora/workspace-history.ts)
+  and evidence from the current flow. `history.length` and the account's
+  History list cannot identify the previous entry. Without evidence, replace
+  the current entry with the route's safe localized fallback.
+- Restore the returning entry's filters, loaded rows, scroll position and
+  keyboard opener when still authorized. Keep private invitation links,
+  credentials and unsent input out of `history.state`.
+- Follow the [dialog history rules](../lib/ui/README.md#moving-between-dialog-views).
+  When an editor guards navigation, staying or failing to save preserves
+  the URL and edits. After save or discard, resume the intended navigation
+  once. Forward must never repeat a submission.
+
+Examples: [participant History](../../tests/participation-history.test.ts)
+and [filtered Projects](../../tests/session-recovery.test.ts).
 
 ## Sharing
 

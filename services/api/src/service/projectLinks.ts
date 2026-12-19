@@ -7,6 +7,7 @@ import {
 } from "@/shared-backend/db.js";
 import {
     conversationTable,
+    mediaAssetTable,
     projectContentTable,
     projectPublicSlugTable,
     projectTable,
@@ -25,7 +26,7 @@ import {
     activeProjectContent,
     publishedConversation,
 } from "./participantConversationAccess.js";
-import { resolveManagementProject } from "./managementLinks.js";
+import { resolveManagementProject } from "./draftManagementAccess.js";
 import {
     withProjectOwnershipTransaction,
     type ProjectOwnershipDatabase,
@@ -312,6 +313,10 @@ export async function resolveProjectLink({
     );
 }
 
+export type ConversationLink = NonNullable<
+    Awaited<ReturnType<typeof fetchConversationLink>>
+>;
+
 export async function resolveConversationLink({
     db,
     conversationSlugId,
@@ -321,12 +326,7 @@ export async function resolveConversationLink({
     conversationSlugId: string;
     publicSlug?: string;
 }): Promise<
-    | {
-          kind: "standalone";
-          conversationSlugId: string;
-          shareProjectSlug: string | undefined;
-      }
-    | { kind: "branded"; conversationSlugId: string; publicSlug: string }
+    | { kind: "standalone" | "branded"; conversation: ConversationLink }
     | { kind: "fallback"; conversationSlugId: string }
     | undefined
 > {
@@ -336,14 +336,9 @@ export async function resolveConversationLink({
         publicSlug,
     });
     if (conversation === undefined) return undefined;
-    if (publicSlug === undefined)
-        return {
-            kind: "standalone",
-            conversationSlugId,
-            shareProjectSlug: conversation.publicSlug ?? undefined,
-        };
+    if (publicSlug === undefined) return { kind: "standalone", conversation };
     return conversation.publicSlug === publicSlug
-        ? { kind: "branded", conversationSlugId, publicSlug }
+        ? { kind: "branded", conversation }
         : { kind: "fallback", conversationSlugId };
 }
 
@@ -383,10 +378,17 @@ export async function fetchConversationLink({
               );
     const rows = await writer
         .select({
+            conversationSlugId: conversationTable.slugId,
             conversationId: conversationTable.id,
             conversationType: conversationTable.conversationType,
             isClosed: conversationTable.isClosed,
             publicSlug: projectPublicSlugTable.slug,
+            projectId: projectTable.id,
+            projectContentId: projectContentTable.id,
+            bannerGradient: projectContentTable.bannerGradient,
+            bannerAssetSlugId: mediaAssetTable.slugId,
+            bannerPath: projectContentTable.bannerPath,
+            bannerIsFullPath: projectContentTable.bannerIsFullPath,
         })
         .from(conversationTable)
         .innerJoin(
@@ -395,9 +397,10 @@ export async function fetchConversationLink({
         )
         .innerJoin(projectContentTable, activeProjectContent)
         .leftJoin(
-            projectPublicSlugTable,
-            and(currentSlug, listedProject),
+            mediaAssetTable,
+            eq(mediaAssetTable.id, projectContentTable.bannerMediaAssetId),
         )
+        .leftJoin(projectPublicSlugTable, and(currentSlug, listedProject))
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),

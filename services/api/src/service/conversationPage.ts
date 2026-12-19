@@ -1,9 +1,10 @@
 import { httpErrors } from "@fastify/sensible";
-import { requiresContributionApproval } from "./preModerationPolicy.js";
+import { conversationParticipationPolicy } from "./preModerationPolicy.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { Dto } from "@/shared/types/dto.js";
+import { managedMediaUrl } from "@/utils/organizationLogic.js";
 import type { z } from "zod";
 import { readSpokenLanguages } from "./language.js";
 import { readExistingConversationContent } from "./contentTranslation.js";
@@ -11,25 +12,33 @@ import { createContentTranslationAvailabilityService } from "./contentTranslatio
 import { toInitialConversationDisplayContent } from "./conversationContent.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
 import {
-    fetchConversationLink,
+    type ConversationLink,
     resolveConversationLink,
 } from "./projectLinks.js";
-import { fetchConversationProjectContext } from "./projectPage.js";
+import {
+    fetchConversationProjectContext,
+    fetchResolvedBannerImageUrl,
+} from "./projectPage.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { readingTranslationControl } from "./readingTranslation.js";
+
+interface ConversationPageOptions {
+    db: PostgresJsDatabase;
+    conversationSlugId: string;
+    displayLanguage: SupportedDisplayLanguageCodes;
+    readerId?: string;
+    baseImageServiceUrl: string;
+    mediaOrigin: string;
+}
 
 export async function fetchBrandedConversationPage({
     db,
     conversationSlugId,
     publicSlug,
-    displayLanguage,
-    readerId,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-    publicSlug: string;
-    displayLanguage: SupportedDisplayLanguageCodes;
-    readerId?: string;
-}): Promise<z.infer<typeof Dto.brandedConversationResponse>> {
+    ...options
+}: ConversationPageOptions & { publicSlug: string }): Promise<
+    z.infer<typeof Dto.brandedConversationResponse>
+> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
             const link = await resolveConversationLink({
@@ -43,10 +52,9 @@ export async function fetchBrandedConversationPage({
             return {
                 kind: "branded",
                 conversation: await readConversationPage({
-                    tx,
-                    conversationSlugId,
-                    readerId,
-                    displayLanguage,
+                    db: tx,
+                    conversation: link.conversation,
+                    ...options,
                 }),
             };
         },
@@ -57,68 +65,91 @@ export async function fetchBrandedConversationPage({
 export async function fetchConversationPage({
     db,
     conversationSlugId,
-    displayLanguage,
-    readerId,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-    displayLanguage: SupportedDisplayLanguageCodes;
-    readerId?: string;
-}): Promise<z.infer<typeof Dto.fetchConversationPageResponse>> {
+    ...options
+}: ConversationPageOptions): Promise<
+    z.infer<typeof Dto.fetchConversationPageResponse>
+> {
     return await getPrimaryDatabase(db).transaction(
-        async (tx) =>
-            await readConversationPage({
-                tx,
+        async (tx) => {
+            const link = await resolveConversationLink({
+                db: tx,
                 conversationSlugId,
-                readerId,
-                displayLanguage,
-            }),
+            });
+            if (link?.kind !== "standalone")
+                throw httpErrors.notFound("Conversation not found");
+            return await readConversationPage({
+                db: tx,
+                conversation: link.conversation,
+                ...options,
+            });
+        },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
 }
 
 async function readConversationPage({
-    tx,
-    conversationSlugId,
+    db: tx,
     displayLanguage,
     readerId,
-}: {
-    tx: PostgresJsDatabase;
-    conversationSlugId: string;
-    displayLanguage: SupportedDisplayLanguageCodes;
-    readerId?: string;
+    baseImageServiceUrl,
+    mediaOrigin,
+    conversation,
+}: Omit<ConversationPageOptions, "conversationSlugId"> & {
+    conversation: ConversationLink;
 }): Promise<z.infer<typeof Dto.fetchConversationPageResponse>> {
-    const conversation = await fetchConversationLink({
-        db: tx,
-        conversationSlugId,
-    });
-    if (conversation === undefined)
-        throw httpErrors.notFound("Conversation not found");
-
+    const { conversationSlugId } = conversation;
     const { getPreferredContentTranslationAvailabilityForConversation } =
         createContentTranslationAvailabilityService(tx);
-    const [settings, localizedContent, translation, project, spokenLanguages] =
-        await Promise.all([
-            fetchCurrentConversationTypeSettings({
-                db: tx,
-                conversationId: conversation.conversationId,
-            }),
-            readExistingConversationContent({
-                db: tx,
-                conversationSlugId,
-                targetLanguageCode: displayLanguage,
-            }),
-            getPreferredContentTranslationAvailabilityForConversation({
-                conversationSlugId,
-                displayLanguage,
-            }),
-            fetchConversationProjectContext({
-                db: tx,
-                conversationSlugId,
-                currentDisplayLanguage: displayLanguage,
-            }),
-            readerId ? readSpokenLanguages({ db: tx, userId: readerId }) : [],
-        ]);
+    const [
+        settings,
+        localizedContent,
+        translation,
+        project,
+        spokenLanguages,
+        policy,
+        bannerImageUrl,
+    ] = await Promise.all([
+        fetchCurrentConversationTypeSettings({
+            db: tx,
+            conversationId: conversation.conversationId,
+        }),
+        readExistingConversationContent({
+            db: tx,
+            conversationSlugId,
+            targetLanguageCode: displayLanguage,
+        }),
+        getPreferredContentTranslationAvailabilityForConversation({
+            conversationSlugId,
+            displayLanguage,
+        }),
+        fetchConversationProjectContext({
+            db: tx,
+            conversationSlugId,
+            currentDisplayLanguage: displayLanguage,
+        }),
+        readerId ? readSpokenLanguages({ db: tx, userId: readerId }) : [],
+        conversationParticipationPolicy({
+            tx,
+            conversationId: conversation.conversationId,
+            readerId,
+        }),
+        // Unlisted projects can share opaque uploads, but a legacy path
+        // or localized filename could reveal the private project address.
+        conversation.publicSlug
+            ? fetchResolvedBannerImageUrl({
+                  db: tx,
+                  project: conversation,
+                  languageCodes: [displayLanguage],
+                  baseImageServiceUrl,
+                  mediaOrigin,
+              })
+            : conversation.bannerAssetSlugId
+              ? managedMediaUrl({
+                    origin: mediaOrigin,
+                    assetSlugId: conversation.bannerAssetSlugId,
+                })
+              : undefined,
+    ]);
     if (localizedContent === undefined)
         throw httpErrors.notFound("Conversation not found");
 
@@ -139,18 +170,20 @@ async function readConversationPage({
         conversationSlugId,
         presentation: settings.presentation,
         participantStatements: settings.participantStatements,
+        participationRestriction: policy.participationRestriction,
         preModerationEnabled:
             settings.presentation.conversationType === "prioritizing" &&
             settings.presentation.prioritizationType === "qv"
                 ? false
-                : await requiresContributionApproval({
-                      tx,
-                      conversationId: conversation.conversationId,
-                  }),
+                : policy.approvalRequired,
         isClosed: conversation.isClosed,
         projectTitle:
             project?.translatedProjectTitle ?? project?.originalProjectTitle,
         publicProjectSlug: conversation.publicSlug ?? undefined,
+        bannerImageUrl: project ? bannerImageUrl : undefined,
+        bannerGradient: project
+            ? resolveProjectBannerGradient(conversation)
+            : undefined,
         displayContent,
         translation: readingTranslationControl({
             display: displayContent,

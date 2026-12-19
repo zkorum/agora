@@ -3,7 +3,8 @@ import {
   type ParticipantProject,
 } from "#lib/api/agora/participant-project.js";
 import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
-import type { PublishedPreviewAnalysis } from "#lib/api/published-preview-analysis.js";
+import type { ResultsVisibility } from "#lib/api/results-visibility.js";
+import * as m from "#lib/paraglide/messages.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
 import { uncalculatedQvRankingOptions } from "$logic/agora/prioritization-analysis.js";
@@ -11,14 +12,27 @@ import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 
 import type { ChoiceDisplays } from "./activity-survey-config.js";
 import type { AuthoringContent } from "./conversation-authoring.js";
-import {
-  previewSurveyInput,
-  previewVotingReportInput,
-} from "./preview-report-input.js";
 
 export type PreviewStatement = AuthoringContent["statements"][number] & {
   identity?: StatementIdentity;
 };
+
+export type PreviewGatheringCollection =
+  | { visibility: Exclude<ResultsVisibility, "everyone">; responses?: never }
+  | { visibility: "everyone"; responses: readonly GatheringAnalysisResponse[] };
+
+export function gatheringPreviewMessage(
+  collection: PreviewGatheringCollection,
+) {
+  switch (collection.visibility) {
+    case "while_closed":
+      return m.gathering_response_visibility_waiting();
+    case "facilitators_only":
+      return m.participant_gather_private();
+    case "everyone":
+      return undefined;
+  }
+}
 
 /** Project the participant-visible snapshot before passing anything to the iframe.
  * Linked review notes, rejected contributions and private responses belong to the editor. */
@@ -31,11 +45,10 @@ export function activityPreviewInput({
   closed,
   dir,
   linkedGathering = linkedSource?.conversationType === "gathering",
-  collectionRestriction,
-  publishedAnalysis,
+  draftCollection,
+  publishedRestriction,
   activitySurveyDisplays,
   preModerationEnabled = false,
-  publicSourceResponses,
   showQvCreditBalance = true,
 }: {
   settings: ConversationEditorSettings;
@@ -53,11 +66,10 @@ export function activityPreviewInput({
   closed: boolean;
   dir: "ltr" | "rtl";
   linkedGathering?: boolean;
-  collectionRestriction?: "while_closed";
-  publishedAnalysis?: PublishedPreviewAnalysis;
+  draftCollection?: PreviewGatheringCollection;
+  publishedRestriction?: Exclude<ResultsVisibility, "everyone">;
   activitySurveyDisplays?: ChoiceDisplays;
   preModerationEnabled?: boolean;
-  publicSourceResponses?: readonly GatheringAnalysisResponse[];
   showQvCreditBalance?: boolean;
 }) {
   const { participation, linkedConversation } = settings;
@@ -75,50 +87,39 @@ export function activityPreviewInput({
     activityEmailUpdates: settings.settings?.emailUpdates,
   };
   if (participation.kind === "gathering") {
-    let publicResponses: readonly GatheringAnalysisResponse[] | undefined;
-    if (
-      !collectionRestriction &&
-      (!publishedAnalysis ||
-        (publishedAnalysis.kind === "gathering" &&
-          publishedAnalysis.responses !== undefined)) &&
-      gatheringResponsesArePublic({
-        responseVisibility: participation.responseVisibility,
-        linkedSourceId: linkedConversation?.sourceId,
-        source: linkedSource,
-      })
-    ) {
-      const stagedIds = new Set(content.responses.map(({ id }) => id));
-      publicResponses = [
-        ...(publicSourceResponses ?? []),
-        ...(publishedAnalysis?.responses ?? []).filter(
-          ({ responseSlugId }) => !stagedIds.has(responseSlugId),
-        ),
-        ...content.responses.map(({ id, answers }) => ({
-          isSeed: true as const,
-          responseSlugId: id,
-          answers,
-        })),
-      ];
+    const { responseVisibility, ...previewParticipation } = participation;
+    function collection(): PreviewGatheringCollection {
+      if (draftCollection && draftCollection.visibility !== "everyone")
+        return { visibility: draftCollection.visibility };
+      if (publishedRestriction) return { visibility: publishedRestriction };
+      if (
+        !gatheringResponsesArePublic({
+          responseVisibility,
+          linkedSourceId: linkedConversation?.sourceId,
+          source: linkedSource,
+        })
+      )
+        return { visibility: "facilitators_only" };
+
+      return {
+        visibility: "everyone",
+        responses: [
+          ...(draftCollection?.responses ?? []),
+          ...content.responses.map(({ id, answers }) => ({
+            isSeed: true as const,
+            responseSlugId: id,
+            answers,
+          })),
+        ],
+      };
     }
     return {
       ...common,
       activity: {
         kind: "gathering" as const,
-        participation,
+        participation: previewParticipation,
         format: content.format,
-        publicResponses,
-        collectionRestriction:
-          publishedAnalysis?.kind === "restricted" &&
-          publishedAnalysis.reason === "while_closed"
-            ? publishedAnalysis.reason
-            : collectionRestriction,
-        surveyReport:
-          publishedAnalysis?.kind === "gathering"
-            ? previewSurveyInput(publishedAnalysis.survey)
-            : publishedAnalysis?.kind === "restricted" ||
-                publishedAnalysis?.kind === "unavailable"
-              ? publishedAnalysis
-              : undefined,
+        collection: collection(),
       },
     };
   }
@@ -126,10 +127,6 @@ export function activityPreviewInput({
     ...common,
     activity: {
       kind: "voting" as const,
-      publishedAnalysis:
-        publishedAnalysis && publishedAnalysis.kind !== "gathering"
-          ? previewVotingReportInput(publishedAnalysis)
-          : undefined,
       showQvCreditBalance,
       rankingOptions:
         participation.kind === "prioritizing" && participation.method === "qv"

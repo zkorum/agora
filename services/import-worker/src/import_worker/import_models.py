@@ -1,8 +1,17 @@
 from __future__ import annotations
 
-from typing import Literal
+import re
+from typing import Annotated, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    field_validator,
+)
 
 from import_worker.generated_shared_types import MAX_LENGTH_CONVERSATION_TITLE
 
@@ -65,17 +74,29 @@ class ImportPolisResults(BaseModel):
     votes_data: list[PolisVoteRecord]
 
 
+def _decimal_integer(value: object) -> int:
+    if not isinstance(value, str) or not re.fullmatch(r"[+-]?[0-9]+(?:\.0+)?", value.strip()):
+        raise ValueError("Expected a decimal integer")
+    return int(value.partition(".")[0])
+
+
+# The API reads these same cells as JavaScript safe integers.
+CsvInteger = Annotated[int, Field(ge=-(2**53 - 1), le=2**53 - 1), BeforeValidator(_decimal_integer)]
+CsvCount = Annotated[CsvInteger, Field(ge=0)]
+CsvVote = Annotated[Literal[-1, 0, 1], BeforeValidator(_decimal_integer)]
+
+
 class SummaryCsvRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     topic: str = Field(min_length=1, max_length=MAX_LENGTH_CONVERSATION_TITLE)
     url: HttpUrl | Literal[""] | None = None
-    views: int | None = Field(default=None, ge=0)
-    voters: int = Field(ge=0)
-    voters_in_conv: int = Field(alias="voters-in-conv", ge=0)
-    commenters: int = Field(ge=0)
-    comments: int = Field(ge=0)
-    groups: int = Field(ge=0)
+    views: CsvCount | None = None
+    voters: CsvCount
+    voters_in_conv: CsvCount = Field(alias="voters-in-conv")
+    commenters: CsvCount
+    comments: CsvCount
+    groups: CsvCount
     conversation_description: str | Literal[""] | None = Field(
         default=None,
         alias="conversation-description",
@@ -85,43 +106,32 @@ class SummaryCsvRow(BaseModel):
 class CommentCsvRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    timestamp: int
+    timestamp: CsvInteger
     datetime: str
-    comment_id: int = Field(alias="comment-id")
-    author_id: int | Literal[""] = Field(alias="author-id")
+    comment_id: CsvInteger = Field(alias="comment-id")
+    author_id: CsvInteger | Literal[""] = Field(alias="author-id")
     # Display attribution only; imported users are keyed by numeric participant IDs.
     author_name: str | None = Field(default=None, alias="author-name")
-    agrees: int = Field(ge=0)
-    disagrees: int = Field(ge=0)
-    passes: int | None = Field(default=None, ge=0)
-    votes: int | None = Field(default=None, ge=0)
-    moderated: int
-    importance: int | None = Field(default=None, ge=0)
+    agrees: CsvCount
+    disagrees: CsvCount
+    passes: CsvCount | None = None
+    votes: CsvCount | None = None
+    moderated: CsvVote
+    importance: CsvCount | None = None
     comment_body: str = Field(validation_alias=AliasChoices("comment-body", "comment_text"))
 
-    @field_validator("moderated")
+    @field_validator("author_id", mode="before")
     @classmethod
-    def validate_moderated(cls, value: int) -> int:
-        if value not in {-1, 0, 1}:
-            msg = "moderated must be -1, 0, or 1"
-            raise ValueError(msg)
-        return value
+    def trim_author_id(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class VoteCsvRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    timestamp: int
+    timestamp: CsvInteger
     datetime: str
-    comment_id: int = Field(alias="comment-id")
-    voter_id: int = Field(alias="voter-id")
-    vote: int
-    important: int | None = Field(default=None, ge=0, le=1)
-
-    @field_validator("vote")
-    @classmethod
-    def validate_vote(cls, value: int) -> int:
-        if value not in {-1, 0, 1}:
-            msg = "vote must be -1, 0, or 1"
-            raise ValueError(msg)
-        return value
+    comment_id: CsvInteger = Field(alias="comment-id")
+    voter_id: CsvInteger = Field(alias="voter-id")
+    vote: CsvVote
+    important: Annotated[Literal[0, 1], BeforeValidator(_decimal_integer)] | None = None

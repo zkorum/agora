@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+    applyModeration,
+    previewModeration,
+} from "../src/service/participantModeration.js";
 import { Script } from "@valkey/valkey-glide";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api-postgres";
@@ -12,6 +16,7 @@ import * as schema from "../src/shared-backend/schema.js";
 import { gatheringCreation } from "../src/shared/gathering.js";
 import { Dto } from "../src/shared/types/dto.js";
 import * as gathering from "../src/service/gathering.js";
+import { checkPublicGatheringWindow } from "../src/service/gatheringWindow.js";
 import {
     approveContributionSubmission,
     saveContributionSubmission,
@@ -46,9 +51,10 @@ import {
 } from "../src/service/administrator/project.js";
 import { excludeAccountFromLiveInputs } from "../src/service/accountLiveInputs.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
-import type { VoteBuffer } from "../src/service/voteBuffer.js";
+import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { requestGatheringContentTranslation } from "../src/service/gatheringTranslation.js";
 import { createEagerGatheringTranslationWork } from "../src/service/gatheringTranslationScheduling.js";
+import { gatheringTranslationBatches } from "../src/service/gatheringTranslationSources.js";
 import type { ContentDisplayRequest } from "../src/service/displayContent.js";
 import { createTestPostgres } from "./testPostgres.js";
 
@@ -66,6 +72,7 @@ function barrier() {
 }
 
 describe("Gathering backend", () => {
+    const buffer = createVoteBufferMock();
     const pg = createTestPostgres("gathering_test");
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
@@ -132,6 +139,7 @@ describe("Gathering backend", () => {
         });
         const created = await createNewPost({
             db: database,
+            voteBuffer: buffer,
             request,
             normalizedRichText: { body: undefined, seedOpinions: [] },
             authorId: actor.userId,
@@ -376,6 +384,97 @@ describe("Gathering backend", () => {
         spokenLanguages: ["fr"],
     };
 
+    it("revalidates the entire public window when a tail translation, edit or permission changes", async () => {
+        const f = await fixture({ translationEnabled: true });
+        const { conversationSlugId } = f;
+        const tail = await save({
+            f,
+            actor: f.actor,
+            change: { action: "submit", answers: f.answer("Original") },
+        });
+        const { id, gatheringConfigId } = await conversationRow(f);
+        if (gatheringConfigId === null) throw new Error("Missing config");
+        await db.transaction((tx) =>
+            insertInitialGatheringResponses({
+                tx,
+                conversationId: id,
+                configId: gatheringConfigId,
+                responses: Array.from({ length: 100 }, (_, i) => ({
+                    owner: { isSeed: true, authorId: null },
+                    answers: f.answer(`Seed ${String(i)}`),
+                    source: undefined,
+                })),
+            }),
+        );
+        const scope = { db, displayPreferences: frenchDisplay };
+        async function versions() {
+            const page = (beforeResponseId?: number) =>
+                gathering.listGatheringResponses({
+                    ...scope,
+                    didWrite: f.actor.didWrite,
+                    request: {
+                        conversationSlugId,
+                        view: "public",
+                        limit: 100,
+                        beforeResponseId,
+                    },
+                });
+            const head = await page();
+            const last = await page(head.nextCursor);
+            expect(last.responses.map((row) => row.responseSlugId)).toEqual([
+                tail.responseSlugId,
+            ]);
+            return Dto.publicGatheringWindowRequest.parse({
+                conversationSlugId,
+                pageVersions: [head.pageVersion, last.pageVersion],
+            });
+        }
+        const check = (window: Awaited<ReturnType<typeof versions>>) =>
+            checkPublicGatheringWindow({ ...scope, ...window });
+        const original = await versions();
+        expect(await check(original)).toEqual({ status: "current" });
+        const content = first(
+            await db
+                .select()
+                .from(schema.gatheringResponseContentTable)
+                .where(
+                    eq(
+                        schema.gatheringResponseContentTable.publicId,
+                        tail.sourceVersion,
+                    ),
+                ),
+        );
+        await db.insert(schema.gatheringAnswerTranslationTable).values({
+            contentId: content.id,
+            fieldId: first(f.config.responseFormat).fieldId,
+            displayLanguageCode: "fr",
+            translatedValue: "Traduction",
+            sourceLanguageCode: "en",
+        });
+        expect(await check(original)).toEqual({ status: "changed" });
+        const translated = await versions();
+        expect(await check(translated)).toEqual({ status: "current" });
+        await save({
+            f,
+            actor: f.actor,
+            change: {
+                action: "edit",
+                responseSlugId: tail.responseSlugId,
+                sourceVersion: tail.sourceVersion,
+                answers: f.answer("Edited"),
+            },
+        });
+        expect(await check(translated)).toEqual({ status: "changed" });
+        const edited = await versions();
+        await gathering.manageGatheringResultsVisibility({
+            db,
+            conversationSlugId,
+            userId: f.actor.userId,
+            change: { expected: "everyone", visibility: "facilitators_only" },
+        });
+        expect(await check(edited)).toEqual({ status: "restricted" });
+    });
+
     it("translates participant answers only on demand for the requested revision, keeping originals editable", async () => {
         const f = await fixture({ translationEnabled: true });
         const response = await save({
@@ -568,6 +667,7 @@ describe("Gathering backend", () => {
             if (!normalized.success) throw new Error("Invalid statements");
             const result = await createNewPost({
                 db,
+                voteBuffer: buffer,
                 request,
                 createTarget: { projectId: project.id, organizationId },
                 normalizedRichText: normalized.content,
@@ -601,9 +701,25 @@ describe("Gathering backend", () => {
                 userId,
                 projectSlugId,
             });
+        if (conversation.currentContentId === null)
+            throw new Error("Missing title");
+        await db.insert(schema.conversationContentTranslationTable).values([
+            {
+                conversationContentId: conversation.currentContentId,
+                displayLanguageCode: "de",
+                translatedTitle: "Ideen",
+            },
+            {
+                conversationContentId: conversation.currentContentId,
+                displayLanguageCode: "en",
+                translatedTitle: "Ideas",
+                sourceLanguageCode: "ja",
+            },
+        ]);
         const queued: number[] = [];
+        const { queries, instrumented } = recordQueries();
         await saveManagedProjectDefaults({
-            db,
+            db: instrumented,
             userId,
             request: {
                 editToken,
@@ -611,7 +727,7 @@ describe("Gathering backend", () => {
                 projectSlugId,
                 languageSettings: {
                     dynamicTranslationEnabled: true,
-                    targetLanguageCodes: ["fr"],
+                    targetLanguageCodes: ["fr", "de"],
                 },
             },
             googleCloudCredentials: undefined,
@@ -619,8 +735,28 @@ describe("Gathering backend", () => {
                 queued.push(...ids);
             },
         });
+        const titles = queries.filter(
+            (query) =>
+                query.startsWith("select") &&
+                query.includes('"conversation_content_translation"'),
+        );
+        expect(titles).toHaveLength(1);
         const work = schema.contentTranslationWorkTable;
         const activity = schema.conversationTable;
+        const scheduledTitles = await db
+            .select({ language: work.displayLanguageCode })
+            .from(work)
+            .where(
+                and(
+                    eq(work.conversationId, conversation.id),
+                    eq(work.sourceKind, "conversation"),
+                    inArray(work.id, queued),
+                ),
+            );
+        expect(scheduledTitles.map((row) => row.language).sort()).toEqual([
+            "en",
+            "fr",
+        ]);
         const rows = await db
             .select({
                 kind: work.sourceKind,
@@ -880,6 +1016,97 @@ describe("Gathering backend", () => {
         });
         return { queries, instrumented };
     }
+
+    it("checks translation coverage per page across languages, including partially translated seeds", async () => {
+        const f = await create({
+            actor: await identity(),
+            input: {
+                gatheringMode: "new",
+                responseVisibility: "everyone",
+                responseFormat: [field(), { ...field(), label: "Reason" }],
+            },
+        });
+        const conversation = await conversationRow(f);
+        const [proposal, reason] = f.config.responseFormat;
+        await save({
+            f,
+            actor: f.actor,
+            change: {
+                action: "seed",
+                answers: [
+                    { fieldId: proposal.fieldId, value: "Park" },
+                    { fieldId: reason.fieldId, value: "Shade" },
+                ],
+            },
+        });
+        const { currentContentId } = first(
+            await db
+                .select({
+                    currentContentId:
+                        schema.gatheringResponseTable.currentContentId,
+                })
+                .from(schema.gatheringResponseTable)
+                .where(
+                    eq(
+                        schema.gatheringResponseTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+        );
+        if (currentContentId === null) throw new Error("Missing seed");
+        await db.insert(schema.gatheringFieldTranslationTable).values({
+            fieldId: proposal.fieldId,
+            displayLanguageCode: "fr",
+            translatedLabel: "Proposition",
+        });
+        await db.insert(schema.gatheringAnswerTranslationTable).values([
+            {
+                contentId: currentContentId,
+                fieldId: proposal.fieldId,
+                displayLanguageCode: "fr",
+                translatedValue: "Parc",
+            },
+            {
+                contentId: currentContentId,
+                fieldId: reason.fieldId,
+                displayLanguageCode: "fr",
+                translatedValue: "Ombre",
+            },
+            {
+                contentId: currentContentId,
+                fieldId: proposal.fieldId,
+                displayLanguageCode: "de",
+                translatedValue: "Park",
+            },
+        ]);
+        const { queries, instrumented } = recordQueries();
+        const requests: string[] = [];
+        await instrumented.transaction(async (tx) => {
+            for await (const batch of gatheringTranslationBatches({
+                tx,
+                conversationIds: [conversation.id],
+                targetLanguageCodes: ["fr", "de", "es"],
+                scope: { kind: "conversation" },
+            })) {
+                for (const input of batch)
+                    requests.push(
+                        `${input.sourceKind}:${input.targetLanguageCode}`,
+                    );
+            }
+        });
+        expect(requests.sort()).toEqual([
+            "gathering_field:de",
+            "gathering_field:de",
+            "gathering_field:es",
+            "gathering_field:es",
+            "gathering_field:fr",
+            "gathering_response:de",
+            "gathering_response:es",
+        ]);
+        expect(
+            queries.filter((q) => q.startsWith("select")).length,
+        ).toBeLessThanOrEqual(4);
+    });
 
     it("persists 1,000 seeds in four writes and schedules paged translations once without reading text", async () => {
         const f = await fixture({ translationEnabled: true });
@@ -1350,6 +1577,7 @@ describe("Gathering backend", () => {
             const submit = (expectedRevision: number) =>
                 saveContributionSubmission({
                     db,
+                    voteBuffer: buffer,
                     didWrite,
                     request: {
                         conversationSlugId,
@@ -1403,6 +1631,7 @@ describe("Gathering backend", () => {
             };
             await saveContributionSubmission({
                 db,
+                voteBuffer: buffer,
                 didWrite,
                 request: {
                     ...replacement,
@@ -1482,6 +1711,62 @@ describe("Gathering backend", () => {
         });
         expect((await list({ f })).responses).toHaveLength(2);
     });
+    it("keeps a bulk-moved facilitator-only response private and blocks further edits", async () => {
+        const f = await fixture({ visibility: "facilitators" });
+        const actor = await identity();
+        const saved = await save({
+            f,
+            actor,
+            change: { action: "submit", answers: f.answer("Private") },
+        });
+        const target = {
+            conversationSlugId: f.conversationSlugId,
+            contributionSlugId: saved.responseSlugId,
+            scope: "activity" as const,
+        };
+        const viewer = { db, userId: f.actor.userId };
+        const { revision, contributions } = await previewModeration({
+            ...viewer,
+            target,
+        });
+        expect(contributions).toMatchObject([{ text: "Private" }]);
+        const publicEvents = () => db.$count(schema.realtimeEventOutboxTable);
+        const before = await publicEvents();
+        await applyModeration({
+            ...viewer,
+            valkey: undefined,
+            request: {
+                ...target,
+                decisionSlugId: randomUUID(),
+                revision,
+                moveAll: true,
+                restriction: "contributions",
+                reason: "spam",
+                explanation: "",
+            },
+        });
+        expect(await publicEvents()).toBe(before);
+        expect(
+            (await list({ f, actor: f.actor, view: "moderation" })).responses,
+        ).toHaveLength(1);
+        expect(
+            (await list({ f, actor: await identity(), view: "moderation" }))
+                .responses,
+        ).toHaveLength(0);
+        await expect(
+            save({
+                f,
+                actor,
+                change: {
+                    action: "edit",
+                    responseSlugId: saved.responseSlugId,
+                    sourceVersion: saved.sourceVersion,
+                    answers: f.answer("Changed"),
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
     it("protects private lists and history and hides counts when a facilitator is restricted", async () => {
         const f = await fixture({ visibility: "facilitators" });
         const actor = await identity();
@@ -1844,6 +2129,7 @@ describe("Gathering backend", () => {
                     .slice(0, 22);
                 await saveContributionSubmission({
                     db,
+                    voteBuffer: buffer,
                     didWrite: actor.didWrite,
                     request: {
                         conversationSlugId,
@@ -1928,6 +2214,7 @@ describe("Gathering backend", () => {
         const answers = f.answer("Reviewed");
         await saveContributionSubmission({
             db,
+            voteBuffer: buffer,
             didWrite: destination.didWrite,
             request: {
                 conversationSlugId,
@@ -2271,14 +2558,6 @@ describe("Gathering backend", () => {
         expect(first(copy.answers).value).toBe("Independent");
         expect(copy.baseline?.answers).toEqual(copy.answers);
     });
-    const buffer: VoteBuffer = {
-        add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
-        hasBlockingVotes: vi
-            .fn<VoteBuffer["hasBlockingVotes"]>()
-            .mockResolvedValue(false),
-        flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
-        shutdown: vi.fn<VoteBuffer["shutdown"]>().mockResolvedValue(undefined),
-    };
     it("closes and reopens without analysis/scoring work; waiting writes recheck closure", async () => {
         const f = await fixture();
         const actor = await identity();
@@ -2362,17 +2641,30 @@ describe("Gathering backend", () => {
             request: { ...request, action: "restore", reason: "Restored" },
         });
         expect((await list({ f })).responses).toHaveLength(1);
+        const hide = { ...request, action: "hide" as const, reason: "Safety" };
+        await expect(
+            gathering.moderateGatheringResponse({
+                db,
+                didWrite: f.actor.didWrite,
+                request: hide,
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        const staff = await identity();
+        await db
+            .update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, staff.userId));
         await gathering.moderateGatheringResponse({
             db,
-            didWrite: f.actor.didWrite,
-            request: { ...request, action: "hide", reason: "Safety" },
+            didWrite: staff.didWrite,
+            request: hide,
         });
         expect((await list({ f, actor, view: "own" })).responses).toHaveLength(
             0,
         );
         await gathering.moderateGatheringResponse({
             db,
-            didWrite: f.actor.didWrite,
+            didWrite: staff.didWrite,
             request: {
                 ...request,
                 action: "restore",

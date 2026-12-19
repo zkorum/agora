@@ -25,7 +25,7 @@
       <h2
         id={headingId}
         tabindex="-1"
-        class="text-title-sm font-semibold wrap-anywhere"
+        class="text-panel-title font-semibold wrap-anywhere"
       >
         {title}
         {#if count !== undefined}

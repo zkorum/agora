@@ -27,6 +27,12 @@ import {
     type GovernanceConstraint,
 } from "../src/service/organizationIntegrity.js";
 import { lockListedProjectOrganizations } from "../src/service/projectOwnership.js";
+import { createManagedProject } from "../src/service/managedProjectCreation.js";
+import { listProjectManagement } from "../src/service/projectManagement.js";
+import { createProjectBannerEditor } from "../src/service/projectBanner.js";
+import { createManagedMedia } from "../src/service/managedMedia.js";
+import { fetchPublicExplorePage } from "../src/service/exploreProjectPages.js";
+import { Dto } from "../src/shared/types/dto.js";
 import {
     emailTable,
     organizationInvitationEmailFeedbackTable,
@@ -95,6 +101,7 @@ import {
     listIncomingProjectOwnershipInvitations,
     listOutgoingProjectOwnershipInvitations,
     offerProjectOwnership,
+    readManagedProjectOwnership,
     removeProjectOwningOrganization,
     respondToProjectOwnershipInvitation,
     reviewProjectOwnershipInvitation,
@@ -200,6 +207,62 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     });
 
     afterAll(pg.stop, 120_000);
+
+    it("publishes a co-owner's banner choice on Explore and rejects stale resets", async () => {
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 1));
+        await db.insert(schema.projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "shared-project",
+            isCurrent: true,
+        });
+        const images = {
+            mediaOrigin: "https://api.example.org",
+            baseImageServiceUrl: "https://images.example.org/",
+        };
+        const editor = createProjectBannerEditor({
+            db,
+            media: createManagedMedia({ db, settings: undefined }),
+            ...images,
+        });
+        async function explore() {
+            const page = await fetchPublicExplorePage({
+                db,
+                settings: { ...images, displayLanguage: "en" },
+                request: { kind: "search", query: "Shared" },
+            });
+            return page.projects;
+        }
+        const original = await editor.read({ ...project, userId: alice });
+        const gradient = original.automaticGradient === "mint" ? "rose" : "mint";
+        const saved = await editor.save({
+            userId: alice,
+            input: {
+                ...project,
+                expectedRevision: original.revision,
+                change: { kind: "gradient", gradient },
+            },
+        });
+        const reset = (expectedRevision: string) =>
+            editor.save({
+                userId: carol,
+                input: {
+                    ...project,
+                    expectedRevision,
+                    change: { kind: "remove" },
+                },
+            });
+        await expect(reset(original.revision)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(await explore()).toMatchObject([{ bannerGradient: gradient }]);
+        await reset(saved.revision);
+        expect(await explore()).toMatchObject([
+            { bannerGradient: original.automaticGradient },
+        ]);
+    });
 
     const organization = {
         displayName: "Organization",
@@ -2244,6 +2307,115 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         expect(await listPendingOrganizationInvitations(request)).toHaveLength(
             2,
         );
+    });
+
+    it("requires ownership rights in every organization only for shared creation", async () => {
+        await db.insert(organizationMembershipTable).values({
+            organizationId: 2,
+            userId: bob,
+            role: "admin",
+        });
+        const scope = { db, userId: bob };
+        const { organizations } = await getManagedProjectCreationOptions({
+            ...scope,
+            displayLanguage: "en",
+            baseImageServiceUrl: "https://images.example.org",
+            mediaOrigin: "https://api.example.org",
+        });
+        expect(organizations).toMatchObject([
+            {
+                organizationSlugId: rosterOrganizationSlugId,
+                canManageOwners: false,
+            },
+            { canManageOwners: true },
+        ]);
+        const ids = organizations.map((org) => org.organizationSlugId);
+        const create = async (ownerOrganizationSlugIds: string[]) =>
+            await createManagedProject({
+                ...scope,
+                googleCloudCredentials: undefined,
+                request: Dto.createManagedProjectRequest.parse({
+                    projectSlugId:
+                        ownerOrganizationSlugIds.length > 1
+                            ? "shared1"
+                            : "single1",
+                    projectTitle: "Youth consultation",
+                    ownerOrganizationSlugIds,
+                    participationMode: "guest",
+                    emailUpdates: { enabled: false },
+                    languageSettings: {
+                        dynamicTranslationEnabled: false,
+                        targetLanguageCodes: [],
+                    },
+                }),
+            });
+        await expect(create([rosterOrganizationSlugId])).resolves.toMatchObject(
+            {
+                projectSlugId: "single1",
+            },
+        );
+        await expect(create(ids)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(create(ids.toReversed())).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        await db
+            .update(organizationMembershipTable)
+            .set({ role: "admin" })
+            .where(
+                and(
+                    eq(organizationMembershipTable.organizationId, 1),
+                    eq(organizationMembershipTable.userId, bob),
+                ),
+            );
+        const shared = await create(ids);
+        const owners = await db
+            .select({ id: projectOrganizationOwnershipTable.organizationId })
+            .from(projectOrganizationOwnershipTable)
+            .where(
+                eq(
+                    projectOrganizationOwnershipTable.projectId,
+                    shared.projectId,
+                ),
+            );
+        expect(owners.map(({ id }) => id).sort()).toEqual([1, 2]);
+    });
+
+    it("shows the same first localized owner in project navigation and ownership", async () => {
+        await db.insert(schema.organizationLocalizationTable).values([
+            {
+                organizationId: 1,
+                languageCode: "fr",
+                displayName: "Ville",
+                description: "Ville",
+            },
+            {
+                organizationId: 2,
+                languageCode: "fr",
+                displayName: "Conseil",
+                description: "Conseil municipal",
+            },
+        ]);
+        const scope = {
+            db,
+            userId: bob,
+            displayLanguage: "fr",
+            baseImageServiceUrl: "https://images.example.org",
+            mediaOrigin: "https://api.example.org",
+        } satisfies Parameters<typeof listProjectManagement>[0];
+        const { projects } = await listProjectManagement(scope);
+        const shared = projects.find((project) => project.title === "Shared");
+        if (!shared) throw new Error("Missing shared project");
+        const { owners } = await readManagedProjectOwnership({
+            ...scope,
+            projectSlugId: shared.projectSlugId,
+        });
+        expect(shared.managingOrganizationNames).toEqual(["Conseil", "Ville"]);
+        expect(owners.map(({ name }) => name)).toEqual(
+            shared.managingOrganizationNames,
+        );
+        expect(shared.managementOrganizationSlugIds).toEqual([
+            rosterOrganizationSlugId,
+        ]);
     });
 
     it("distinguishes an explicit owner preference from the same New project fallback", async () => {

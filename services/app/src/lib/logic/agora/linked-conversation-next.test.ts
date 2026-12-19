@@ -35,7 +35,7 @@ function source({
 
 it("uses the complete saved order for project hints, never a partial page or catalog order", () => {
   const first = {
-    ...source({ id: "draft:first", conversationType: "gathering" }),
+    ...source({ id: "first", conversationType: "gathering", status: "open" }),
     slugId: "first",
   };
   const last = {
@@ -54,7 +54,7 @@ it("uses the complete saved order for project hints, never a partial page or cat
   const order = orderedLinkedConversations({
     sources,
     conversations: [
-      { status: "draft", draftSlugId: "first" },
+      { status: "open", conversationSlugId: "first" },
       { status: "closed", conversationSlugId: "published" },
       { status: "draft", draftSlugId: "last" },
     ],
@@ -63,27 +63,34 @@ it("uses the complete saved order for project hints, never a partial page or cat
   expect(
     orderedLinkedConversations({
       sources,
-      conversations: [{ status: "draft", draftSlugId: "first" }],
+      conversations: [{ status: "open", conversationSlugId: "first" }],
     }),
   ).toBeUndefined();
   const project = { sources: order ?? [], context: "project" } as const;
-  for (const anchorId of [last.id, published.id]) {
+  expect(
+    facilitatorLinkedNext({ ...project, anchorId: published.id }).suggestions,
+  ).toEqual([{ sourceId: published.id, targetType: "prioritizing" }]);
+  for (const anchorId of [first.id, last.id]) {
     expect(facilitatorLinkedNext({ ...project, anchorId }).suggestions).toEqual(
-      [{ sourceId: anchorId, targetType: "prioritizing" }],
+      [],
     );
   }
+});
+
+it("suggests next steps in Gathering setup only after publication", () => {
+  const draft = source({ id: "g", conversationType: "gathering" });
+  const input = { anchorId: draft.id, context: "activity" } as const;
   expect(
-    facilitatorLinkedNext({ ...project, anchorId: first.id }).suggestions,
+    facilitatorLinkedNext({ ...input, sources: [draft] }).suggestions,
   ).toEqual([]);
   expect(
     facilitatorLinkedNext({
-      ...project,
-      anchorId: first.id,
-      context: "activity",
+      ...input,
+      sources: [{ ...draft, status: "open" }],
     }).suggestions,
   ).toEqual([
-    { sourceId: first.id, targetType: "prioritizing" },
-    { sourceId: first.id, targetType: "polis" },
+    { sourceId: draft.id, targetType: "prioritizing" },
+    { sourceId: draft.id, targetType: "polis" },
   ]);
 });
 
@@ -133,8 +140,14 @@ it("matches amendments on the direct Gathering, not the original collection or a
     id: "a",
     conversationType: "gathering",
     from: "g",
+    status: "closed",
   });
-  const mapping = source({ id: "m", conversationType: "polis", from: "a" });
+  const mapping = source({
+    id: "m",
+    conversationType: "polis",
+    from: "a",
+    status: "open",
+  });
   const sibling = source({
     id: "p",
     conversationType: "prioritizing",

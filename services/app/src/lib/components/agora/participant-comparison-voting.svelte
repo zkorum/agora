@@ -6,6 +6,7 @@
   import { createParticipantComparisonSession } from "$logic/agora/participant-comparison-tasks.js";
   import type { PrioritizationAnalysisItem } from "$logic/agora/prioritization-analysis.js";
   import type { StatementIdentity } from "$logic/agora/statement-identity.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
   import ParticipantOpinionMenu from "$ui/agora/participant-opinion-menu.svelte";
@@ -312,10 +313,13 @@
           {selection}
           linkedGathering={!!participant?.linkedResponses}
           detailsHeader={participant ? readerHeader : undefined}
-          beforeChange={participant?.allowParticipation}
           disabled={paused || !!correction}
-          onchange={(choice: BwsSelection) =>
-            void updateChoice({ task, choice, advance })}
+          onchange={(choice: BwsSelection, trigger?: HTMLInputElement) => {
+            const change = { task, choice, advance };
+            const apply = () => void updateChoice(change);
+            if (!participant || participant.allowParticipation(trigger, apply))
+              apply();
+          }}
         />
       {/snippet}
     </OneAtATime>
@@ -327,7 +331,9 @@
         "
       >
         <p role="status" class="basis-full text-sm wrap-anywhere">
-          {m.participant_comparison_discard({ count: String(discardCount) })}
+          {m.participant_comparison_discard({
+            count: formatExactAmount(discardCount),
+          })}
         </p>
         <ConfirmationActions
           {cancelId}

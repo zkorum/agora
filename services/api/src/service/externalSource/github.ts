@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { httpErrors } from "@fastify/sensible";
 import { encode } from "html-entities";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { eq, and, sql, asc, isNotNull, isNull } from "drizzle-orm";
@@ -17,7 +18,6 @@ import { zodExternalSourceConfig } from "@/shared/types/zod.js";
 import {
     createRankingItem,
     rankingItemVersionValues,
-    markRankingScoringDirty,
     type NormalizedRankingItemContent,
 } from "@/service/rankingItem.js";
 import {
@@ -25,6 +25,7 @@ import {
     lockRankingScoringConfig,
 } from "@/service/comparison.js";
 import { log } from "@/app.js";
+import { scheduleRankingStatsRefresh } from "../comparisonQueue.js";
 import { processUserGeneratedHtml } from "@/shared-app-api/html.js";
 import { removeNonDisplayControlCharacters } from "@/shared/shared.js";
 import {
@@ -156,23 +157,70 @@ const zodGitHubWebhookIssue = z.object({
     milestone: z.object({ title: z.string() }).nullable().default(null),
 });
 
-const zodGitHubWebhookPayload = z.object({
-    action: z.string(),
+const issueEvent = z.object({
     issue: zodGitHubWebhookIssue,
     repository: z.object({
         full_name: z.string(),
     }),
-    label: zodGitHubWebhookLabel.optional(),
 });
 
+const zodGitHubWebhookPayload = z.discriminatedUnion("action", [
+    issueEvent.extend({
+        action: z.enum(["labeled", "unlabeled"]),
+        label: zodGitHubWebhookLabel,
+    }),
+    issueEvent.extend({
+        action: z.enum([
+            "opened",
+            "edited",
+            "closed",
+            "reopened",
+            "assigned",
+            "unassigned",
+            "milestoned",
+            "demilestoned",
+        ]),
+    }),
+]);
+
 export type GitHubWebhookPayload = z.infer<typeof zodGitHubWebhookPayload>;
+
+const supportedActions = new Set<string>(
+    zodGitHubWebhookPayload.options.flatMap(
+        (event) => event.shape.action.options,
+    ),
+);
+const webhookAction = z.object({ action: z.string() });
 
 export function parseWebhookPayload({
     rawPayload,
 }: {
     rawPayload: unknown;
-}): GitHubWebhookPayload {
-    return zodGitHubWebhookPayload.parse(rawPayload);
+}): GitHubWebhookPayload | undefined {
+    const event = webhookAction.safeParse(rawPayload);
+    if (!event.success)
+        throw httpErrors.badRequest("Missing GitHub issue action");
+    if (!supportedActions.has(event.data.action)) return undefined;
+    const parsed = zodGitHubWebhookPayload.safeParse(rawPayload);
+    if (!parsed.success)
+        throw httpErrors.badRequest("Invalid GitHub issue event");
+    return parsed.data;
+}
+
+export function issueUpdate({
+    payload,
+    targetLabel,
+}: {
+    payload: GitHubWebhookPayload;
+    targetLabel: string;
+}) {
+    if ("label" in payload) {
+        if (payload.label.name !== targetLabel) return "ignore";
+        return payload.action === "unlabeled" ? "deactivate" : "upsert";
+    }
+    return payload.issue.labels.some(({ name }) => name === targetLabel)
+        ? "upsert"
+        : "ignore";
 }
 
 // --- Webhook handler ---
@@ -227,20 +275,9 @@ export async function handleIssueWebhook({
         if (!parsed.success) continue;
         if (parsed.data.repository !== repo) continue;
 
-        const targetLabel = parsed.data.label;
-        const issueHasLabel = issue.labels.some((l) => l.name === targetLabel);
-
-        // For "labeled" action, check the label that was just added
-        if (payload.action === "labeled") {
-            const addedLabel = payload.label?.name;
-            if (addedLabel !== targetLabel) continue;
-        }
-
-        // For "unlabeled" action, check if the removed label is the target
-        if (payload.action === "unlabeled") {
-            const removedLabel = payload.label?.name;
-            if (removedLabel !== targetLabel) continue;
-            // Item should be deactivated (canceled) since label was removed
+        const update = issueUpdate({ payload, targetLabel: parsed.data.label });
+        if (update === "ignore") continue;
+        if (update === "deactivate") {
             await deactivateItemByExternalId({
                 db,
                 conversationId: conversation.id,
@@ -250,9 +287,6 @@ export async function handleIssueWebhook({
             });
             continue;
         }
-
-        // For other actions, the issue must have the target label
-        if (!issueHasLabel && payload.action !== "labeled") continue;
 
         if (conversation.currentContentId === null) continue;
 
@@ -569,7 +603,11 @@ async function upsertItemFromGitHubIssue({
         }
     });
 
-    markRankingScoringDirty({ valkey, conversationId, conversationSlugId });
+    void scheduleRankingStatsRefresh({
+        valkey,
+        conversationId,
+        conversationSlugId,
+    });
     return result;
 }
 
@@ -654,7 +692,11 @@ async function deactivateItemByExternalId({
 
     log.info(`[GitHub] Deactivated item from ${externalId} (label removed)`);
 
-    markRankingScoringDirty({ valkey, conversationId, conversationSlugId });
+    void scheduleRankingStatsRefresh({
+        valkey,
+        conversationId,
+        conversationSlugId,
+    });
 }
 
 // --- Sync (initial import) ---

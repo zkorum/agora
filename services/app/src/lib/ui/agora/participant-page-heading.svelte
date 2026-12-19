@@ -2,9 +2,13 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import type { ProjectBannerGradient } from "./project-banner.js";
+  import ProjectBanner from "./project-banner.svelte";
+
   let {
     title,
     coverImageSrc,
+    bannerGradient,
     showCover = true,
     badges,
     titleAction,
@@ -12,6 +16,7 @@
   }: {
     title: string;
     coverImageSrc: string | undefined;
+    bannerGradient: ProjectBannerGradient | undefined;
     showCover?: boolean;
     badges?: Snippet;
     titleAction?: Snippet;
@@ -24,41 +29,54 @@
   class="@container grid min-w-0 grid-cols-1 gap-4"
 >
   {#if showCover}
-    <div
-      aria-hidden="true"
-      class="
-        relative aspect-878/170 min-h-20 w-full min-w-0 overflow-hidden
-        rounded-md gradient-border-light
-      "
-    >
-      {#if coverImageSrc}<img
-          src={coverImageSrc}
-          alt=""
-          class="absolute inset-0 size-full object-cover"
-        />{/if}
-    </div>
+    <ProjectBanner
+      class={`
+        w-full min-w-0 rounded-md
+        ${coverImageSrc ? `aspect-project-banner` : `aspect-878/170 min-h-20`}
+      `}
+      gradient={bannerGradient}
+      src={coverImageSrc}
+    />
   {/if}
-  <div class="grid min-w-0 gap-2">
-    {@render badges?.()}
-    <div class="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
-      <h1
-        dir="auto"
+  <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    {#if badges}
+      <div
         class="
-          min-w-0 flex-1 basis-44 self-center text-title-sm font-bold
-          wrap-anywhere text-ink-darker
-          @min-[37rem]:text-title-md
-        ">{title}</h1
+          flex min-w-0 wrap-anywhere
+          [&>span]:whitespace-normal
+        "
       >
-      {#if titleAction}
-        <div
-          class="
+        {@render badges()}
+      </div>
+    {/if}
+    {#if titleAction}
+      <div
+        class={[
+          `
             ms-auto flex max-w-full flex-wrap items-center justify-end gap-1
             empty:hidden
-          "
-        >
-          {@render titleAction()}
-        </div>
-      {/if}
-    </div>
+          `,
+          !badges &&
+            `
+              @max-[37rem]:grow @max-[37rem]:justify-start
+              @min-[37rem]:self-start
+            `,
+        ]}
+      >
+        {@render titleAction()}
+      </div>
+    {/if}
+    <h1
+      dir="auto"
+      class={[
+        `
+          min-w-0 basis-full text-title-xs font-semibold wrap-anywhere
+          text-ink-darker
+          @min-[37rem]:text-title-md @min-[37rem]:font-bold
+        `,
+        !badges &&
+          `@min-[37rem]:order-first @min-[37rem]:grow @min-[37rem]:basis-44`,
+      ]}>{title}</h1
+    >
   </div>
 </div>
