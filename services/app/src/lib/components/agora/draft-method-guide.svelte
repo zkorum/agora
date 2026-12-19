@@ -77,7 +77,7 @@
     ),
   );
   let open = $state(false);
-  let exampleTitle = $derived(open ? m.demo_trees() : "");
+  let exampleProposal = $derived(open ? m.demo_trees() : "");
 </script>
 
 <!-- Draft saves cannot change these modes, and published Gathering is fixed. -->
@@ -99,21 +99,25 @@
             {#if method.value === "new"}
               <div class="grid gap-4">
                 <Field
-                  label={m.authoring_title()}
-                  bind:value={exampleTitle}
-                  inputProps={{ maxlength: gatheringAnswerLimits.short }}
+                  label={m.gathering_format_proposal()}
+                  multiline
+                  bind:value={exampleProposal}
+                  textareaProps={{
+                    required: true,
+                    maxlength: gatheringAnswerLimits.long,
+                  }}
                 />
                 <div class="rounded-lg bg-sky-white p-3">
                   <h4 class="mb-2 font-semibold"
                     >{m.authoring_response_preview()}</h4
                   >
                   <GatheringAnswerList
-                    fields={exampleTitle.trim()
+                    fields={exampleProposal.trim()
                       ? [
                           {
-                            fieldId: "title",
-                            label: m.authoring_title(),
-                            value: exampleTitle,
+                            fieldId: "proposal",
+                            label: m.gathering_format_proposal(),
+                            value: exampleProposal,
                           },
                         ]
                       : []}
