@@ -284,6 +284,7 @@
         directoryVisibility: project.directoryVisibility,
         organization: namesFormat.format(project.managingOrganizationNames),
         coverImageSrc: project.coverImageUrl,
+        bannerGradient: project.bannerGradient,
         conversationCount: project.conversationCount,
       } satisfies ProjectView,
       href: managementProjectSlugHref(project.projectSlugId),

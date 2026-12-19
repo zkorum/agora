@@ -36,6 +36,7 @@ export function exploreProjectRows(
         card.credits.map(({ displayName }) => displayName),
       ),
       coverImageSrc: card.imageUrl,
+      bannerGradient: card.bannerGradient,
       conversationCount: card.conversationCount,
     },
   }));

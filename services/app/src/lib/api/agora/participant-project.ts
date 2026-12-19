@@ -3,11 +3,13 @@ import type { ProjectAttributionRole } from "$logic/agora/project-attribution.js
 import type { CreateProjectInput } from "$logic/agora/project-creation.js";
 
 import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
+import type { ProjectBannerGradient } from "../../../../../shared/src/types/project.js";
 
 export interface ParticipantProject {
   projectSlug: string;
   projectTitle: string;
   headerBackgroundImageSrc?: string;
+  bannerGradient?: ProjectBannerGradient;
   authentication: CreateProjectInput["authentication"];
   emailUpdates?: CreateProjectInput["emailUpdates"];
   survey?: ProjectSurvey;

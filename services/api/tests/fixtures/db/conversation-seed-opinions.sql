@@ -67,6 +67,8 @@ CREATE TYPE "polis_voting_presentation" AS ENUM('list', 'one_at_a_time');
 
 CREATE TYPE "premium_feature" AS ENUM('survey', 'event_ticket', 'analysis_variants', 'dynamic_translation', 'conversation_email_update');
 
+CREATE TYPE "project_banner_gradient" AS ENUM('sky', 'mint', 'lilac', 'peach', 'rose', 'sunshine');
+
 CREATE TYPE "ranking_item_lifecycle_status" AS ENUM('active', 'completed', 'in_progress', 'canceled');
 
 CREATE TYPE "ranking_mode" AS ENUM('bws', 'pairwise');
@@ -707,6 +709,7 @@ CREATE TABLE "project_content" (
 	"body" text,
 	"body_plain_text" text,
 	"banner_path" text,
+	"banner_gradient" "project_banner_gradient",
 	"banner_media_asset_id" integer,
 	"banner_is_full_path" boolean DEFAULT false NOT NULL,
 	"source_language_code" "spoken_language_code",
@@ -715,6 +718,7 @@ CREATE TABLE "project_content" (
 	"source_language_confidence" real,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0),
+	CONSTRAINT "project_content_banner_gradient_excludes_image" CHECK (((("banner_gradient" is null)) or (((("banner_path" is null)) and (("banner_media_asset_id" is null)))))),
 	CONSTRAINT "project_content_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
 );
 

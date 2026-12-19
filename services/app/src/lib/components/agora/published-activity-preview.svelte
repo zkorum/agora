@@ -293,7 +293,6 @@
           authentication: mode.projectParticipationMode,
         }),
         projectTitle: participant.data?.projectTitle ?? project.title,
-        headerBackgroundImageSrc: project.bannerImageUrl,
         credits: project.attributions.map(
           ({ displayName, imageUrl, ...credit }) => ({
             ...credit,

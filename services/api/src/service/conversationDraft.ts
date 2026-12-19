@@ -39,9 +39,8 @@ import {
     managedLinkedSource,
 } from "./draftManagementAccess.js";
 import { Dto } from "@/shared/types/dto.js";
-import { readProjectPracticeTitle } from "./projectPage.js";
 import { readConversationSettingsDefaults } from "./conversationSettingsDefaults.js";
-import { readPracticeProject, readPracticeProjectSurvey, type PracticePresentationOptions } from "./practiceProject.js";
+import { readPracticeProject, type PracticePresentationOptions } from "./practiceProject.js";
 import { duplicateConversationTitle } from "@/shared/duplicateConversationTitle.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import { DEFAULT_QV_CONFIG } from "@/shared/utils/qv.js";
@@ -1239,22 +1238,22 @@ export function createConversationDraftService({
     async function readDraft({
         target,
         userId,
-        mappingEditor = false,
-        gatheringDisplayLanguage,
-        qvDisplayLanguage,
-        comparisonDisplayLanguage,
-        practicePreview,
+        view,
     }: {
         target:
             | { draftSlugId: string }
             | { draftId: string; projectId?: number; projectSlug?: string };
         userId: string;
-        mappingEditor?: boolean;
-        gatheringDisplayLanguage?: SupportedDisplayLanguageCodes;
-        qvDisplayLanguage?: SupportedDisplayLanguageCodes;
-        comparisonDisplayLanguage?: SupportedDisplayLanguageCodes;
-        practicePreview?: PracticePresentationOptions;
+        view?:
+            | { kind: "mapping-editor" }
+            | { kind: "mapping-preview"; presentation: PracticePresentationOptions }
+            | {
+                  kind: "gathering" | "qv" | "comparisons";
+                  presentation: PracticePresentationOptions;
+              };
     }) {
+        const mapping = view?.kind === "mapping-editor" || view?.kind === "mapping-preview";
+        const editor = mapping ? undefined : view;
         return await primary.transaction(
             async (tx) => {
                 const row = (
@@ -1332,16 +1331,12 @@ export function createConversationDraftService({
                                                 ),
                                       )
                                     : eq(draftTable.slugId, target.draftSlugId),
-                                mappingEditor || practicePreview
+                                mapping
                                     ? eq(draftTable.conversationType, "polis")
-                                    : gatheringDisplayLanguage !== undefined
+                                    : editor?.kind === "gathering"
                                       ? eq(draftTable.conversationType, "gathering")
                                       : undefined,
-                                  gatheringDisplayLanguage === undefined &&
-                                  qvDisplayLanguage === undefined &&
-                                  comparisonDisplayLanguage === undefined
-                                     ? isNull(draftTable.deletedAt)
-                                     : undefined,
+                                editor ? undefined : isNull(draftTable.deletedAt),
                                 canAccessProject({ db: tx, userId }),
                                 or(
                                     isNull(jobs.id),
@@ -1356,24 +1351,16 @@ export function createConversationDraftService({
                 ).at(0);
                 if (!row) return { kind: "unavailable" } as const;
                 if (row.deletedAt !== null) {
-                    if (qvDisplayLanguage !== undefined &&
+                    if (editor && editor.kind !== "gathering" &&
                         (!row.canManageProject ||
                             row.draft.conversationType !== "prioritizing" ||
-                            splitDraftDocument(row.draft.content).content.prioritizationType !== "qv"))
-                        return { kind: "unavailable" } as const;
-                    if (comparisonDisplayLanguage !== undefined &&
-                        (!row.canManageProject ||
-                            row.draft.conversationType !== "prioritizing" ||
-                            splitDraftDocument(row.draft.content).content.prioritizationType !== "comparisons"))
+                            splitDraftDocument(row.draft.content).content.prioritizationType !== editor.kind))
                         return { kind: "unavailable" } as const;
                     return { kind: "discarded", revision: row.draft.revision } as const;
                 }
                 if (row.publishedAt !== null) {
-                    if (qvDisplayLanguage !== undefined &&
-                        (!row.canManageProject || row.publishedPrioritizationType !== "qv"))
-                        return { kind: "unavailable" } as const;
-                    if (comparisonDisplayLanguage !== undefined &&
-                        (!row.canManageProject || row.publishedPrioritizationType !== "comparisons"))
+                    if (editor && editor.kind !== "gathering" &&
+                        (!row.canManageProject || row.publishedPrioritizationType !== editor.kind))
                         return { kind: "unavailable" } as const;
                     return row.conversationSlugId === null
                         ? ({ kind: "unavailable" } as const)
@@ -1384,7 +1371,7 @@ export function createConversationDraftService({
                 }
                 const draft = toDraft(row);
                 const practiceProject = row.practiceProject;
-                if (qvDisplayLanguage !== undefined) {
+                if (editor?.kind === "qv") {
                     if (
                         !row.canManageProject ||
                         draft.content.conversationType !== "prioritizing" ||
@@ -1393,32 +1380,21 @@ export function createConversationDraftService({
                         return { kind: "unavailable" } as const;
                 }
                 if (
-                    comparisonDisplayLanguage !== undefined &&
+                    editor?.kind === "comparisons" &&
                     (!row.canManageProject || !comparisonDraftContent(draft))
                 )
                     return { kind: "unavailable" } as const;
-                const titleLanguage =
-                    gatheringDisplayLanguage ?? qvDisplayLanguage ?? comparisonDisplayLanguage;
-                const [practiceTitle, practiceSurvey] =
-                    titleLanguage !== undefined && row.canManageProject
-                        ? await Promise.all([
-                              practiceProject.currentContentId === null
-                                  ? practiceProject.title
-                                  : readProjectPracticeTitle({
-                                        db: tx,
-                                        projectId: practiceProject.id,
-                                        displayLanguage: titleLanguage,
-                                    }),
-                              readPracticeProjectSurvey({
-                                  db: tx,
-                                  projectId: practiceProject.id,
-                                  displayLanguage: titleLanguage,
-                                  conversationSlugId: undefined,
-                              }),
-                          ])
-                        : [practiceProject.title, undefined];
+                const presentation = editor && row.canManageProject
+                    ? await readPracticeProject({
+                          db: tx,
+                          project: practiceProject,
+                          presentationOptions: editor.presentation,
+                          conversationSlugId: undefined,
+                          includeAttributions: false,
+                      })
+                    : undefined;
                 if (
-                    !mappingEditor &&
+                    view?.kind !== "mapping-editor" &&
                     draft.content.conversationType === "polis" &&
                     !(await hasGatheringSourceAccess({
                         tx,
@@ -1430,7 +1406,7 @@ export function createConversationDraftService({
                 )
                     return { kind: "unavailable" } as const;
                 const gatheringSource =
-                    gatheringDisplayLanguage !== undefined &&
+                    editor?.kind === "gathering" &&
                     draft.linkedConversation?.sourceType === "gathering"
                         ? await readGatheringDraftSource({
                             tx, draftId: draft.id, userId,
@@ -1438,8 +1414,7 @@ export function createConversationDraftService({
                         })
                         : undefined;
                 const publication =
-                    (mappingEditor || titleLanguage !== undefined) ||
-                    gatheringSource !== undefined
+                    view?.kind === "mapping-editor" || editor
                         ? await getDraftProjectScope({
                               db: tx,
                               userId,
@@ -1450,7 +1425,7 @@ export function createConversationDraftService({
                           })
                         : undefined;
                 const preview =
-                    practicePreview &&
+                    view?.kind === "mapping-preview" &&
                     row.canManageProject &&
                     draft.content.conversationType === "polis"
                         ? await readMappingPracticePreview({
@@ -1458,7 +1433,7 @@ export function createConversationDraftService({
                               draft,
                               content: draft.content,
                               project: row.practiceProject,
-                              presentationOptions: practicePreview,
+                              presentationOptions: view.presentation,
                           })
                         : undefined;
                 const { content } = draft;
@@ -1495,10 +1470,10 @@ export function createConversationDraftService({
                     }),
                     draftSlugId: row.draftSlugId,
                     draft,
-                    prioritizingDocument: qvDisplayLanguage !== undefined || comparisonDisplayLanguage !== undefined
+                    prioritizingDocument: editor && editor.kind !== "gathering"
                         ? row.draft.content
                         : undefined,
-                    mappingSeeds: mappingEditor && draft.content.conversationType === "polis"
+                    mappingSeeds: view?.kind === "mapping-editor" && draft.content.conversationType === "polis"
                         ? readMappingDraftSeeds({
                               draftSlugId: row.draftSlugId,
                               document: row.draft.content,
@@ -1507,13 +1482,16 @@ export function createConversationDraftService({
                         : undefined,
                     preview,
                     gatheringSource,
-                    communityResultsVisibility: gatheringDisplayLanguage === undefined
+                    communityResultsVisibility: editor?.kind !== "gathering"
                         ? undefined
                         : readDraftCommunityResultsVisibility(row.draft.content),
-                    practiceProject: {
-                        ...practiceProject,
-                        title: practiceTitle,
-                        survey: practiceSurvey,
+                    practiceProject: presentation && {
+                        title: presentation.title,
+                        bannerGradient: presentation.bannerGradient,
+                        bannerImageUrl: presentation.bannerImageUrl,
+                        preModerationEnabled: presentation.preModerationEnabled,
+                        emailUpdatesEnabled: presentation.emailUpdatesEnabled,
+                        survey: presentation.survey,
                     },
                     projectSlugId: row.canManageProject
                         ? row.projectSlugId
@@ -3123,8 +3101,7 @@ export function createConversationDraftService({
         async previewMapping({
             userId,
             request,
-            displayLanguage,
-            baseImageServiceUrl,
+            ...practicePreview
         }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> &
             PracticePresentationOptions): Promise<
             z.infer<typeof Dto.mappingDraftPreviewResponse>
@@ -3132,7 +3109,7 @@ export function createConversationDraftService({
             const result = await readDraft({
                 userId,
                 target: request,
-                practicePreview: { displayLanguage, baseImageServiceUrl },
+                view: { kind: "mapping-preview", presentation: practicePreview },
             });
             const preview = result.kind === "draft" ? result.preview : undefined;
             return preview ?? { kind: "unavailable" };
@@ -3146,7 +3123,7 @@ export function createConversationDraftService({
             const result = await readDraft({
                 userId,
                 target: request,
-                mappingEditor: true,
+                view: { kind: "mapping-editor" },
             });
             if (result.kind !== "draft")
                 return result.kind === "discarded" ? { kind: "unavailable" } : result;
@@ -3205,20 +3182,21 @@ export function createConversationDraftService({
         async resolveQv({
             userId,
             request,
-            displayLanguage,
-        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
-            displayLanguage: SupportedDisplayLanguageCodes;
-        }): Promise<
-            z.infer<typeof Dto.resolveQvDraftResponse>
-        > {
-            const result = await readDraft({ userId, target: request, qvDisplayLanguage: displayLanguage });
+            ...presentation
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> &
+            PracticePresentationOptions): Promise<z.infer<typeof Dto.resolveQvDraftResponse>> {
+            const result = await readDraft({
+                userId,
+                target: request,
+                view: { kind: "qv", presentation },
+            });
             if (result.kind === "published" || result.kind === "discarded") return result;
             if (result.kind !== "draft" || !result.projectSlugId)
                 return { kind: "unavailable" };
             const { content, revision } = result.draft;
             if (
                 content.conversationType !== "prioritizing" ||
-                content.prioritizationType !== "qv" || !result.editorSettings
+                content.prioritizationType !== "qv" || !result.editorSettings || !result.practiceProject
             )
                 return { kind: "unavailable" };
             return {
@@ -3235,14 +3213,9 @@ export function createConversationDraftService({
                 participationMode:
                     content.participationModeSettingsSource === "conversation_override"
                         ? (content.participationMode ??
-                          result.practiceProject.participationMode)
-                        : result.practiceProject.participationMode,
-                project: {
-                    title: result.practiceProject.title,
-                    preModerationEnabled: result.practiceProject.preModerationEnabled,
-                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
-                    survey: result.practiceProject.survey,
-                },
+                          result.editorSettings.projectParticipationMode)
+                        : result.editorSettings.projectParticipationMode,
+                project: result.practiceProject,
                 emailUpdatesEnabled:
                     content.conversationEmailUpdateEnabledOverride ??
                     result.practiceProject.emailUpdatesEnabled,
@@ -3338,20 +3311,19 @@ export function createConversationDraftService({
         async resolveComparison({
             userId,
             request,
-            displayLanguage,
-        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
-            displayLanguage: SupportedDisplayLanguageCodes;
-        }): Promise<z.infer<typeof Dto.resolveComparisonDraftResponse>> {
+            ...presentation
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> &
+            PracticePresentationOptions): Promise<z.infer<typeof Dto.resolveComparisonDraftResponse>> {
             const result = await readDraft({
                 userId,
                 target: request,
-                comparisonDisplayLanguage: displayLanguage,
+                view: { kind: "comparisons", presentation },
             });
             if (result.kind === "published" || result.kind === "discarded") return result;
             if (result.kind !== "draft" || !result.projectSlugId)
                 return { kind: "unavailable" };
             const content = comparisonDraftContent(result.draft);
-            if (!content || !result.editorSettings) return { kind: "unavailable" };
+            if (!content || !result.editorSettings || !result.practiceProject) return { kind: "unavailable" };
             return {
                 kind: "draft",
                 ...result.editorSettings,
@@ -3364,14 +3336,9 @@ export function createConversationDraftService({
                 }),
                 participationMode:
                     content.participationModeSettingsSource === "conversation_override"
-                        ? (content.participationMode ?? result.practiceProject.participationMode)
-                        : result.practiceProject.participationMode,
-                project: {
-                    title: result.practiceProject.title,
-                    preModerationEnabled: result.practiceProject.preModerationEnabled,
-                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
-                    survey: result.practiceProject.survey,
-                },
+                        ? (content.participationMode ?? result.editorSettings.projectParticipationMode)
+                        : result.editorSettings.projectParticipationMode,
+                project: result.practiceProject,
                 emailUpdatesEnabled:
                     content.conversationEmailUpdateEnabledOverride ??
                     result.practiceProject.emailUpdatesEnabled,
@@ -3401,16 +3368,13 @@ export function createConversationDraftService({
         async resolveGathering({
             userId,
             request,
-            displayLanguage,
-        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
-            displayLanguage: SupportedDisplayLanguageCodes;
-        }): Promise<
-            z.infer<typeof Dto.resolveGatheringDraftResponse>
-        > {
+            ...presentation
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> &
+            PracticePresentationOptions): Promise<z.infer<typeof Dto.resolveGatheringDraftResponse>> {
             const result = await readDraft({
                 userId,
                 target: request,
-                gatheringDisplayLanguage: displayLanguage,
+                view: { kind: "gathering", presentation },
             });
             if (result.kind !== "draft") return result;
             if (
@@ -3421,7 +3385,7 @@ export function createConversationDraftService({
             )
                 return { kind: "unavailable" };
             const { content, revision } = result.draft;
-            if (!result.editorSettings) return { kind: "unavailable" };
+            if (!result.editorSettings || !result.practiceProject) return { kind: "unavailable" };
             return {
                 kind: "draft",
                 defaults: result.editorSettings.defaults,
@@ -3446,14 +3410,11 @@ export function createConversationDraftService({
                 participationMode:
                     content.participationModeSettingsSource === "conversation_override"
                         ? (content.participationMode ??
-                          result.practiceProject.participationMode)
-                        : result.practiceProject.participationMode,
+                          result.editorSettings.projectParticipationMode)
+                        : result.editorSettings.projectParticipationMode,
                 project: {
-                    title: result.practiceProject.title,
-                    preModerationEnabled: result.practiceProject.preModerationEnabled,
-                    participationMode: result.practiceProject.participationMode,
-                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
-                    survey: result.practiceProject.survey,
+                    ...result.practiceProject,
+                    participationMode: result.editorSettings.projectParticipationMode,
                 },
                 emailUpdatesEnabled:
                     content.conversationEmailUpdateEnabledOverride ??

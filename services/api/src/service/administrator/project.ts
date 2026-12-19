@@ -3101,6 +3101,7 @@ async function editProject({
                 ...(bannerChanged
                     ? {
                           bannerPath: data.bannerPath ?? null,
+                          bannerGradient: null,
                           bannerIsFullPath: data.bannerIsFullPath,
                           bannerMediaAssetId: null,
                       }

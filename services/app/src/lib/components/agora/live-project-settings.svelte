@@ -1221,7 +1221,10 @@
             <LiveProjectBanner
               {userId}
               {projectSlugId}
-              disabled={fieldsDisabled || saveBlockedByRead}
+              disabled={fieldsDisabled}
+              settingsReadIssue={saveBlockedByRead
+                ? settingsReadIssue
+                : undefined}
             />
             {#if !saveBlockedByRead}
               {@render linkSettings()}

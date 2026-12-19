@@ -2,9 +2,13 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import type { ProjectBannerGradient } from "./project-banner.js";
+  import ProjectBanner from "./project-banner.svelte";
+
   let {
     title,
     coverImageSrc,
+    bannerGradient,
     showCover = true,
     badges,
     titleAction,
@@ -12,6 +16,7 @@
   }: {
     title: string;
     coverImageSrc: string | undefined;
+    bannerGradient: ProjectBannerGradient | undefined;
     showCover?: boolean;
     badges?: Snippet;
     titleAction?: Snippet;
@@ -24,22 +29,14 @@
   class="@container grid min-w-0 grid-cols-1 gap-4"
 >
   {#if showCover}
-    <div
-      aria-hidden="true"
-      class={[
-        `
-          relative w-full min-w-0 overflow-hidden rounded-md
-          gradient-border-light
-        `,
-        coverImageSrc ? "aspect-project-banner" : "aspect-878/170 min-h-20",
-      ]}
-    >
-      {#if coverImageSrc}<img
-          src={coverImageSrc}
-          alt=""
-          class="absolute inset-0 size-full object-cover"
-        />{/if}
-    </div>
+    <ProjectBanner
+      class={`
+        w-full min-w-0 rounded-md
+        ${coverImageSrc ? `aspect-project-banner` : `aspect-878/170 min-h-20`}
+      `}
+      gradient={bannerGradient}
+      src={coverImageSrc}
+    />
   {/if}
   <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
     {#if badges}

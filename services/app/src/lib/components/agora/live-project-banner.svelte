@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, type Snippet, tick } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
   import {
@@ -8,13 +8,14 @@
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
   import {
+    invalidateProjectBannerViews,
+    matchesProjectBanner,
     projectBannerOptions,
     type ProjectBannerState,
     type SaveProjectBanner,
     saveProjectBanner,
     uploadProjectBanner,
   } from "#lib/api/project-banner.js";
-  import { projectManagementListKey } from "#lib/api/project-management-cache.js";
   import {
     clearUnavailableProjectSettings,
     isProjectSettingsUnavailable,
@@ -27,7 +28,13 @@
     organizationImageMaxBytes,
     organizationImageTypes,
   } from "$logic/agora/organization-profile.js";
+  import {
+    type ProjectBannerGradient,
+    projectBannerGradients,
+  } from "$ui/agora/project-banner.js";
+  import ProjectBanner from "$ui/agora/project-banner.svelte";
   import Button from "$ui/shared/button.svelte";
+  import GradientPicker from "$ui/shared/gradient-picker.svelte";
   import ImagePicker from "$ui/shared/image-picker.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
@@ -40,14 +47,18 @@
     projectSlugId,
     userId,
     disabled,
+    settingsReadIssue,
   }: {
     projectSlugId: string;
     userId: string;
     disabled: boolean;
+    settingsReadIssue: Snippet | undefined;
   } = $props();
 
+  type GradientSelection = ProjectBannerGradient | "automatic";
   type Draft = { revision: string } & (
-    { kind: "replace"; file: File; assetSlugId?: string } | { kind: "remove" }
+    | { kind: "replace"; file: File; assetSlugId?: string }
+    | Exclude<SaveProjectBanner["change"], { kind: "replace" }>
   );
   type Issue =
     | { kind: "failed" | "conflict" | "invalid-image" }
@@ -67,6 +78,7 @@
   let draft = $state.raw<Draft>();
   let issue = $state.raw<Issue>();
   let validating = $state(false);
+  let candidateRevision: string | undefined;
   let saveController = $state.raw<AbortController>();
   let checking = $state(false);
   let mounted = true;
@@ -76,7 +88,7 @@
   const saving = $derived(saveController !== undefined);
   const busy = $derived(saving || checking);
   const frozen = $derived(
-    busy || issue?.kind === "checking" || issue?.kind === "conflict",
+    !client || busy || issue?.kind === "checking" || issue?.kind === "conflict",
   );
   const file = $derived(draft?.kind === "replace" ? draft.file : undefined);
   const options = $derived(
@@ -92,8 +104,24 @@
   );
   const read = createQuery(() => options);
   const readKey = $derived(options.queryKey);
-  const shownUrl = $derived(
-    draft?.kind === "remove" ? undefined : read.data?.banner?.url,
+  const shownUrl = $derived(draft ? undefined : read.data?.banner?.url);
+  const gradients = $derived(projectBannerGradients());
+  const selection = $derived.by((): GradientSelection | undefined => {
+    if (draft?.kind === "gradient") return draft.gradient;
+    if (draft?.kind === "remove") return "automatic";
+    if (file || shownUrl) return undefined;
+    return read.data?.gradient ?? "automatic";
+  });
+  const canSave = $derived(
+    !disabled &&
+      !settingsReadIssue &&
+      !frozen &&
+      !validating &&
+      !read.isFetching &&
+      read.isSuccess &&
+      !!read.data &&
+      !!draft &&
+      (draft.kind !== "replace" || read.data.uploadsEnabled),
   );
 
   function verifyScope(signal: AbortSignal) {
@@ -108,12 +136,20 @@
   };
   async function focusPicker() {
     await tick();
-    document.getElementById(id)?.focus();
+    if (!isCurrent()) return;
+    const controls = document.getElementById(`${id}-controls`);
+    const target =
+      controls?.querySelector<HTMLElement>(
+        '[aria-checked="true"], [aria-pressed="true"]',
+      ) ??
+      controls?.querySelector<HTMLElement>("input:enabled, button:enabled");
+    target?.focus();
   }
   function clearDraft() {
     draft = undefined;
     issue = undefined;
     validating = false;
+    candidateRevision = undefined;
   }
   function close() {
     void cache.cancelQueries({ queryKey: readKey, exact: true });
@@ -134,21 +170,34 @@
     saveController?.abort();
   });
 
-  function select(selection: File | undefined) {
-    if (!selection || !read.data) return;
+  function trackValidation(pending: boolean) {
+    validating = pending;
+    // Decode can outlive a background refresh. Keep the revision the user saw.
+    if (pending) candidateRevision = draft?.revision ?? read.data?.revision;
+  }
+  function selectFile(file: File | undefined) {
+    if (!file || !candidateRevision || frozen || !read.data?.uploadsEnabled)
+      return;
     draft = {
       kind: "replace",
-      file: selection,
-      revision: draft?.revision ?? read.data.revision,
+      file,
+      revision: candidateRevision,
     };
     issue = undefined;
   }
-  function remove() {
-    if (!read.data) return;
-    draft = read.data.banner
-      ? { kind: "remove", revision: draft?.revision ?? read.data.revision }
-      : undefined;
+  function selectGradient(value: GradientSelection) {
+    if (!read.data || frozen || validating) return;
+    const change: SaveProjectBanner["change"] =
+      value === "automatic"
+        ? { kind: "remove" }
+        : { kind: "gradient", gradient: value };
+    draft = matchesProjectBanner({ state: read.data, change })
+      ? undefined
+      : { ...change, revision: draft?.revision ?? read.data.revision };
     issue = undefined;
+  }
+  function remove() {
+    selectGradient("automatic");
     void focusPicker();
   }
   function useSaved() {
@@ -157,20 +206,18 @@
   }
   function keepEdit() {
     if (!draft || !read.data) return;
-    draft = { ...draft, revision: read.data.revision };
+    draft =
+      draft.kind !== "replace" &&
+      matchesProjectBanner({ state: read.data, change: draft })
+        ? undefined
+        : { ...draft, revision: read.data.revision };
     issue = undefined;
     void focusPicker();
   }
   function confirmed(data: ProjectBannerState) {
     void cache.cancelQueries({ queryKey: readKey, exact: true });
     cache.setQueryData(readKey, data);
-    for (const queryKey of [
-      [projectManagementListKey, userId],
-      ["participant-project-page"],
-      ["explore-projects"],
-      ["organization-pages"],
-    ])
-      void cache.invalidateQueries({ queryKey });
+    invalidateProjectBannerViews({ cache, userId });
     clearDraft();
     open = false;
     saved = true;
@@ -195,12 +242,10 @@
       !response.data
     )
       return;
-    const saved = response.data.banner;
-    const matches =
-      attempt.change.kind === "remove"
-        ? saved === undefined
-        : saved?.assetSlugId === attempt.change.assetSlugId;
-    if (attempt.uncertain && matches) {
+    if (
+      attempt.uncertain &&
+      matchesProjectBanner({ state: response.data, change: attempt.change })
+    ) {
       confirmed(response.data);
     } else {
       issue = {
@@ -212,7 +257,11 @@
   async function save() {
     const activeClient = client;
     const edit = draft;
-    if (!activeClient || !edit || frozen || validating) return;
+    if (!activeClient || !edit || !canSave || !read.data) return;
+    if (edit.revision !== read.data.revision) {
+      issue = { kind: "conflict" };
+      return;
+    }
     const controller = new AbortController();
     saveController = controller;
     const { signal } = controller;
@@ -221,6 +270,8 @@
     try {
       if (edit.kind === "remove") {
         change = { kind: "remove" };
+      } else if (edit.kind === "gradient") {
+        change = { kind: "gradient", gradient: edit.gradient };
       } else {
         let assetSlugId = edit.assetSlugId;
         if (!assetSlugId) {
@@ -325,7 +376,8 @@
     },
   }}
 >
-  <div class="grid gap-4 p-1">
+  <div class="grid min-w-0 grid-cols-1 gap-4 p-1">
+    {@render settingsReadIssue?.()}
     {#if read.data === null}
       <p role="status">{m.project_create_not_found()}</p>
     {:else if showReadRetry(read) && issue?.kind !== "checking" && !busy}
@@ -335,8 +387,37 @@
         retry={() => void read.refetch()}
       />
     {:else if !read.data}
-      <div role="progressbar" aria-label={m.project_banner_title()}>
+      <div
+        role="progressbar"
+        aria-label={m.project_banner_title()}
+        class="@container grid gap-3"
+      >
+        <Skeleton class="w-36" />
         <Skeleton class="aspect-project-banner h-auto w-full rounded-xl" />
+        <div class="flex items-center justify-between">
+          <Skeleton class="w-20" />
+          <Skeleton class="h-10 w-28 rounded-full" />
+        </div>
+        <div
+          class="
+            grid grid-cols-2 gap-3
+            @2xs:grid-cols-3
+          "
+        >
+          {#each gradients as gradient (gradient.value)}
+            <div class="grid justify-items-center gap-1.5">
+              <Skeleton
+                class="
+                  h-12 w-full rounded-xl
+                  @sm:h-14
+                "
+              />
+              <Skeleton class="h-5 w-1/2" />
+            </div>
+          {/each}
+        </div>
+        <Skeleton class="h-10 w-36" />
+        <Skeleton class="w-3/4" />
       </div>
     {/if}
 
@@ -359,14 +440,19 @@
             >{m.project_banner_conflict()}</p
           >
           <p class="font-semibold">{m.mapping_draft_current()}</p>
-          {#if read.data.banner}
-            <img
-              class="aspect-project-banner w-full rounded-lg object-cover"
-              src={read.data.banner.url}
-              alt={m.project_header_background_preview()}
-            />
-          {:else}
-            <p>{m.project_banner_no_image()}</p>
+          <ProjectBanner
+            class="aspect-project-banner w-full rounded-xl"
+            gradient={read.data.gradient ?? read.data.automaticGradient}
+            src={read.data.banner?.url}
+            previewAlt={m.project_header_background_preview()}
+          />
+          {#if !read.data.banner}
+            {@const current = read.data.gradient}
+            <p class="text-sm text-ink-light">
+              {current
+                ? gradients.find((item) => item.value === current)?.label
+                : m.project_banner_automatic()}
+            </p>
           {/if}
           <div class="flex flex-wrap gap-2">
             <Button
@@ -390,60 +476,64 @@
             : m.project_banner_save_failed()}</p
         >
       {/if}
-      {#if !read.data.uploadsEnabled}
-        <p role="status">{m.org_profile_uploads_disabled()}</p>
-      {/if}
-      <ImagePicker
-        {id}
-        label={m.project_header_background()}
-        value={file}
-        hasImage={shownUrl !== undefined}
-        disabled={frozen || !read.data.uploadsEnabled}
-        maxBytes={organizationImageMaxBytes}
-        dropArea={{
-          label: m.image_picker_choose(),
-          types: organizationImageTypes,
-          requirements: m.org_image_requirements(),
-        }}
-        onValueChange={select}
-        onPendingChange={(pending: boolean) => {
-          validating = pending;
-        }}
-      >
-        {#snippet renderPreview(attachPreview)}
-          <div
-            class={[
-              "relative w-full overflow-hidden rounded-xl gradient-border-light",
-              attachPreview || shownUrl
-                ? "aspect-project-banner"
-                : "aspect-878/170 min-h-20",
-            ]}
-          >
-            {#if attachPreview}
-              <img
-                class="absolute inset-0 size-full object-cover"
-                {@attach attachPreview}
-                alt={m.project_header_background_preview()}
-              />
-            {:else if shownUrl}
-              <img
-                class="absolute inset-0 size-full object-cover"
+      <div id={`${id}-controls`}>
+        <ImagePicker
+          {id}
+          label={m.project_header_background()}
+          value={file}
+          hasImage={shownUrl !== undefined}
+          alternativeSelection={selection ?? "image"}
+          disabled={frozen || !read.data.uploadsEnabled}
+          maxBytes={organizationImageMaxBytes}
+          dropArea={{
+            compactPreview: "above",
+            label: m.image_picker_choose(),
+            types: organizationImageTypes,
+            requirements: m.org_image_requirements(),
+          }}
+          onValueChange={selectFile}
+          onPendingChange={trackValidation}
+        >
+          {#snippet renderPreview(attachPreview)}
+            <div class="grid min-w-0 grid-cols-1 gap-3 pb-2">
+              <ProjectBanner
+                class="aspect-project-banner w-full rounded-xl"
+                gradient={selection && selection !== "automatic"
+                  ? selection
+                  : read.data?.automaticGradient}
                 src={shownUrl}
-                alt={m.project_header_background_preview()}
+                {attachPreview}
+                previewAlt={m.project_header_background_preview()}
               />
+              <GradientPicker
+                label={m.project_banner_gradient()}
+                items={gradients}
+                automatic={{
+                  value: "automatic",
+                  label: m.project_banner_automatic(),
+                }}
+                value={selection}
+                disabled={frozen || validating}
+                onValueChange={selectGradient}
+              />
+              {#if !read.data?.uploadsEnabled}
+                <p role="status">{m.org_profile_uploads_disabled()}</p>
+              {/if}
+            </div>
+          {/snippet}
+          {#snippet actions()}
+            {#if file ?? shownUrl}
+              <Button
+                type="button"
+                variant="quiet"
+                size="control"
+                disabled={frozen || validating}
+                onclick={remove}>{m.image_picker_remove()}</Button
+              >
             {/if}
-          </div>
-        {/snippet}
-        {#snippet actions()}
-          <Button
-            type="button"
-            variant="quiet"
-            size="control"
-            disabled={frozen || (!file && !shownUrl)}
-            onclick={remove}>{m.image_picker_remove()}</Button
-          >
-        {/snippet}
-      </ImagePicker>
+          {/snippet}
+        </ImagePicker>
+      </div>
     {/if}
   </div>
   {#snippet footer(requestCancel)}
@@ -458,7 +548,7 @@
       type="button"
       size="control"
       loading={saving}
-      disabled={!saving && (!draft || !read.data || validating || frozen)}
+      disabled={!saving && !canSave}
       onclick={save}>{m.project_banner_save()}</Button
     >
   {/snippet}

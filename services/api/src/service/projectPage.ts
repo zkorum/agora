@@ -88,6 +88,8 @@ import {
 } from "@/utils/organizationLogic.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
+import type { ProjectBannerGradient } from "@/shared/types/project.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import { buildTranslationMetadata } from "./contentTranslationContent.js";
@@ -143,6 +145,7 @@ interface ProjectBaseRow {
     subtitle: string | null;
     bodyHtml: string | null;
     bannerPath: string | null;
+    bannerGradient: ProjectBannerGradient | null;
     bannerMediaAssetId: number | null;
     bannerIsFullPath: boolean;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
@@ -346,6 +349,7 @@ async function fetchProjectBase({
             subtitle: projectContentTable.subtitle,
             bodyHtml: projectContentTable.body,
             bannerPath: projectContentTable.bannerPath,
+            bannerGradient: projectContentTable.bannerGradient,
             bannerMediaAssetId: projectContentTable.bannerMediaAssetId,
             bannerIsFullPath: projectContentTable.bannerIsFullPath,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
@@ -1537,29 +1541,6 @@ async function localizeProjectActivityRows({
     });
 }
 
-// The caller has authorized the project's current content in this transaction.
-export async function readProjectPracticeTitle({
-    db,
-    projectId,
-    displayLanguage,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-    displayLanguage: SupportedDisplayLanguageCodes;
-}) {
-    const project = await fetchProjectBase({
-        db,
-        predicate: eq(projectTable.id, projectId),
-    });
-    const { title } = await readManagedProjectPresentation({
-        db,
-        project,
-        displayLanguage,
-        conversationSlugIds: [],
-    });
-    return title;
-}
-
 // Internal projection for callers that already authorized this project.
 export async function readManagedProjectPresentation({
     db,
@@ -2328,6 +2309,7 @@ async function buildProjectShellPayload({
         }),
         dynamicTranslationEnabled: project.dynamicTranslationEnabled,
         bannerVariant: "blue",
+        bannerGradient: resolveProjectBannerGradient(project),
         bannerImageUrl,
         participationCount: aggregateCounts.participationCount,
         voteCount: aggregateCounts.voteCount,
@@ -2712,11 +2694,15 @@ export async function readProjectPracticePresentation({
     projectId,
     displayLanguage,
     baseImageServiceUrl,
+    mediaOrigin,
+    includeAttributions,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
     displayLanguage: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
+    mediaOrigin: string;
+    includeAttributions: boolean;
 }) {
     const project = await fetchProjectBase({
         db,
@@ -2745,17 +2731,18 @@ export async function readProjectPracticePresentation({
             db,
             project,
             baseImageServiceUrl,
-            languageCodes: getDisplayLanguageFallbackChain({
-                languageCode: preferredContentLanguage,
-            }),
+            mediaOrigin,
+            languageCodes: [displayLanguage],
         }),
-        fetchProjectAttributions({
-            db,
-            projectId,
-            baseImageServiceUrl,
-            effectiveLanguageCode: preferredContentLanguage,
-            defaultLanguageCode,
-        }),
+        includeAttributions
+            ? fetchProjectAttributions({
+                  db,
+                  projectId,
+                  baseImageServiceUrl,
+                  effectiveLanguageCode: preferredContentLanguage,
+                  defaultLanguageCode,
+              })
+            : [],
     ]);
     const display = toProjectDisplayContent({
         content: content.localizedContent,
@@ -2769,6 +2756,7 @@ export async function readProjectPracticePresentation({
                 ? display.content.title
                 : project.projectTitle,
         bannerImageUrl,
+        bannerGradient: resolveProjectBannerGradient(project),
         attributions: attributions.map(
             ({ displayName, initials, imageUrl, role }) => ({
                 displayName,
@@ -2870,6 +2858,7 @@ export async function readParticipantProjectOverview({
                 ? display.content
                 : projectOriginalContent(project)),
             bannerImageUrl,
+            bannerGradient: resolveProjectBannerGradient(project),
             contact,
             attributions: attributions.map(
                 ({

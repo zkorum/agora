@@ -266,6 +266,7 @@
           <ParticipantPageHeading
             title={text.title}
             coverImageSrc={project?.bannerImageUrl}
+            bannerGradient={project?.bannerGradient}
             titleRegionAttachment={observeTitle({ title: text.title })}
           >
             {#snippet titleAction()}

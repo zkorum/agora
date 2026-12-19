@@ -46,6 +46,7 @@ import {
     readOrderedDrafts,
 } from "./projectConversationOrderState.js";
 import { readManagedProjectPresentation } from "./projectPage.js";
+import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { getProjectCapabilitiesById } from "./projectAccess.js";
 
 // Editing, reorder and the full overview still require the narrower
@@ -138,6 +139,7 @@ export async function listProjectManagement({
                     title: projectTable.title,
                     directoryVisibility: projectTable.directoryVisibility,
                     bannerPath: projectContentTable.bannerPath,
+                    bannerGradient: projectContentTable.bannerGradient,
                     bannerIsFullPath: projectContentTable.bannerIsFullPath,
                     bannerAssetSlugId: mediaAssetTable.slugId,
                     draftCount: tx.$count(
@@ -281,6 +283,10 @@ export async function listProjectManagement({
                         translation: project.canManage
                             ? summary?.translation
                             : undefined,
+                        bannerGradient: resolveProjectBannerGradient({
+                            projectId: project.id,
+                            bannerGradient: project.bannerGradient,
+                        }),
                         coverImageUrl: project.bannerAssetSlugId
                             ? managedMediaUrl({
                                   origin: mediaOrigin,

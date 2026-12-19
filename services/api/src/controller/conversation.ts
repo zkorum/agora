@@ -28,6 +28,7 @@ interface ConversationOptions {
         "create" | "update" | "saveMappingSetup" | "savePublishedActivity"
     >;
     baseImageServiceUrl: string;
+    mediaOrigin: string;
     queueValkeyRef: ValkeyRef;
     voteBuffer: VoteBuffer;
 }
@@ -42,6 +43,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         refuseUnreviewedDeletion,
         conversationWriteService,
         baseImageServiceUrl,
+        mediaOrigin,
         queueValkeyRef,
         voteBuffer,
     },
@@ -197,6 +199,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
                 ...request.body,
                 displayLanguage: getRequestDisplayLanguage(request),
                 baseImageServiceUrl,
+                mediaOrigin,
             });
         },
     );

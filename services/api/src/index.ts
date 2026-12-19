@@ -383,13 +383,13 @@ server.register(conversationDraftRoutes, {
     prefix: `${apiPrefix}/conversation/draft`,
     service: conversationDraftService,
     auth,
-    baseImageServiceUrl: images.baseImageServiceUrl,
+    ...images,
 });
 server.register(conversationRoutes, {
     ...conversation,
     refuseUnreviewedDeletion,
     conversationWriteService,
-    baseImageServiceUrl: images.baseImageServiceUrl,
+    ...images,
     queueValkeyRef,
     voteBuffer,
 });

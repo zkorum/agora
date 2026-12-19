@@ -51,7 +51,10 @@ import {
     type ZodSupportedDisplayLanguageCodes,
     ZodSupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
-import { projectOrganizationAttributionRoleValues } from "@/shared/types/project.js";
+import {
+    projectBannerGradientValues,
+    projectOrganizationAttributionRoleValues,
+} from "@/shared/types/project.js";
 import { organizationRoleValues } from "@/shared/organizationAccess.js";
 import {
     gatheringToPolisGenerationStates,
@@ -1576,6 +1579,11 @@ export const projectSurveyAnswerTable = pgTable(
     ],
 );
 
+export const projectBannerGradientEnum = pgEnum(
+    "project_banner_gradient",
+    projectBannerGradientValues,
+);
+
 /** @service api, content-translation-worker */
 export const projectContentTable = pgTable(
     "project_content",
@@ -1590,6 +1598,7 @@ export const projectContentTable = pgTable(
         body: text("body"),
         bodyPlainText: text("body_plain_text"),
         bannerPath: text("banner_path"),
+        bannerGradient: projectBannerGradientEnum("banner_gradient"),
         bannerMediaAssetId: integer("banner_media_asset_id").references(() => mediaAssetTable.id),
         bannerIsFullPath: boolean("banner_is_full_path")
             .notNull()
@@ -1611,6 +1620,13 @@ export const projectContentTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (table) => [
+        check(
+            "project_content_banner_gradient_excludes_image",
+            sqlOr(
+                isNull(table.bannerGradient),
+                sqlAnd(isNull(table.bannerPath), isNull(table.bannerMediaAssetId)),
+            ),
+        ),
         check(
             "project_content_source_metadata_check",
             sql`((${table.sourceLanguageProvider} IS NULL AND ${table.sourceRawLanguageCode} IS NULL) OR (${table.sourceLanguageProvider} IS NOT NULL AND ${table.sourceRawLanguageCode} IS NOT NULL))`,

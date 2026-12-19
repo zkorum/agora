@@ -4995,12 +4995,24 @@ export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraft
 }
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
     'participationMode': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectParticipationModeEnum;
 }
 
+export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectBannerGradientEnum];
 export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfProjectParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -5781,12 +5793,25 @@ export type ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfParticipatio
 
 export interface ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
-    'bannerImageUrl'?: string;
     'attributions': Array<ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectAttributionsInner>;
 }
+
+export const ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectBannerGradientEnum];
+
 export interface ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectAttributionsInner {
     'displayName': string;
     'initials': string;
@@ -6163,10 +6188,24 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChange 
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProject {
     'title': string;
+    'bannerGradient'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum;
+    'bannerImageUrl'?: string;
     'preModerationEnabled': boolean;
     'emailUpdatesEnabled': boolean;
     'survey'?: Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner>;
 }
+
+export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGradientEnum];
+
 /**
  * @type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner
  */
@@ -13421,10 +13460,23 @@ export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInner {
     'sourceVersion': string;
     'createdAt': string;
     'imageUrl'?: string;
+    'bannerGradient'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum;
     'conversationCount': number;
     'weeklyParticipantCount'?: number;
     'credits': Array<ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInner>;
 }
+
+export const ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum = typeof ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum[keyof typeof ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerBannerGradientEnum];
+
 export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInner {
     'role': ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCreditsInnerRoleEnum;
     'displayName': string;
@@ -16872,8 +16924,32 @@ export interface ApiV1ProjectManagementAttributionsUploadPost200Response {
 export interface ApiV1ProjectManagementBannerReadPost200Response {
     'revision': string;
     'uploadsEnabled': boolean;
+    'automaticGradient': ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum;
+    'gradient'?: ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum;
     'banner'?: ApiV1ProjectManagementBannerReadPost200ResponseBanner;
 }
+
+export const ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum = typeof ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum[keyof typeof ApiV1ProjectManagementBannerReadPost200ResponseAutomaticGradientEnum];
+export const ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum = typeof ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum[keyof typeof ApiV1ProjectManagementBannerReadPost200ResponseGradientEnum];
+
 export interface ApiV1ProjectManagementBannerReadPost200ResponseBanner {
     'url': string;
     'assetSlugId'?: string;
@@ -16881,8 +16957,34 @@ export interface ApiV1ProjectManagementBannerReadPost200ResponseBanner {
 export interface ApiV1ProjectManagementBannerSavePostRequest {
     'projectSlugId': string;
     'expectedRevision': string;
-    'change': ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChange;
+    'change': ApiV1ProjectManagementBannerSavePostRequestChange;
 }
+/**
+ * @type ApiV1ProjectManagementBannerSavePostRequestChange
+ */
+export type ApiV1ProjectManagementBannerSavePostRequestChange = ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf | ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChangeOneOf1 | ApiV1ProjectManagementBannerSavePostRequestChangeOneOf;
+
+export interface ApiV1ProjectManagementBannerSavePostRequestChangeOneOf {
+    'kind': ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum;
+    'gradient': ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum;
+}
+
+export const ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum = {
+    Gradient: 'gradient',
+} as const;
+
+export type ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum = typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum[keyof typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfKindEnum];
+export const ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum = typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum[keyof typeof ApiV1ProjectManagementBannerSavePostRequestChangeOneOfGradientEnum];
+
 export interface ApiV1ProjectManagementConversationOrderReadPost200Response {
     'revision': number;
     'conversations': Array<ApiV1ProjectManagementConversationOrderReadPost200ResponseConversationsInner>;
@@ -17136,6 +17238,7 @@ export interface ApiV1ProjectManagementListPost200ResponseProjectsInner {
     'description'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'coverImageUrl'?: string;
+    'bannerGradient'?: ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum;
     'directoryVisibility': ApiV1ProjectManagementListPost200ResponseProjectsInnerDirectoryVisibilityEnum;
     'managingOrganizationNames': Array<string>;
     'managementOrganizationSlugIds': Array<string>;
@@ -17149,6 +17252,16 @@ export const ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum = 
 } as const;
 
 export type ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum = typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum[keyof typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum];
+export const ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum = typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum[keyof typeof ApiV1ProjectManagementListPost200ResponseProjectsInnerBannerGradientEnum];
 export const ApiV1ProjectManagementListPost200ResponseProjectsInnerDirectoryVisibilityEnum = {
     Listed: 'listed',
     Unlisted: 'unlisted',
@@ -17911,6 +18024,7 @@ export interface ApiV1ProjectPageFetchPost200ResponseProject {
     'displayContent': ApiV1ProjectContentFetchPost200Response;
     'dynamicTranslationEnabled': boolean;
     'bannerVariant': ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum;
+    'bannerGradient'?: ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum;
     'bannerImageUrl'?: string;
     'participationCount': number;
     'voteCount': number;
@@ -17927,6 +18041,16 @@ export const ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum = {
 } as const;
 
 export type ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum = typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum[keyof typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum];
+export const ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum = typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum[keyof typeof ApiV1ProjectPageFetchPost200ResponseProjectBannerGradientEnum];
 
 export interface ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInner {
     'role': ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnum;
@@ -18107,10 +18231,23 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'bodyHtml'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'bannerImageUrl'?: string;
+    'bannerGradient'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum;
     'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
     'attributions': Array<ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner>;
     'conversationCount': number;
 }
+
+export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = {
+    Sky: 'sky',
+    Mint: 'mint',
+    Lilac: 'lilac',
+    Peach: 'peach',
+    Rose: 'rose',
+    Sunshine: 'sunshine',
+} as const;
+
+export type ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum[keyof typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum];
+
 export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner {
     'displayName': string;
     'description'?: string;

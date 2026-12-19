@@ -106,7 +106,9 @@ async function setup(page: Page) {
     }),
   );
   await page.route("**/api/v1/project/management/banner/read", (route) =>
-    route.fulfill({ json: { revision, uploadsEnabled: false } }),
+    route.fulfill({
+      json: { revision, uploadsEnabled: false, automaticGradient: "sky" },
+    }),
   );
   await page.route("**/api/v1/project/management/ownership/read", (route) =>
     route.fulfill({
@@ -571,6 +573,64 @@ test("Back from a loaded activity restores the project and its cards", async ({
   await expect(main.getByRole("heading", { name: title })).toBeVisible();
   await expect(activity.first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("a lost banner save checks the exact gradient and keeps the edit on conflict", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 720 });
+  const initial = "0".repeat(64);
+  const concurrent = "1".repeat(64);
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/banner/read", (route) =>
+    route.fulfill({
+      json: {
+        revision: [initial, concurrent, "2".repeat(64)][writes.length],
+        uploadsEnabled: false,
+        automaticGradient: "mint",
+        gradient: [undefined, "peach", "mint"][writes.length],
+      },
+    }),
+  );
+  await page.route("**/api/v1/project/management/banner/save", (route) => {
+    expectBearerToken(route.request());
+    writes.push(route.request().postDataJSON());
+    return route.abort("connectionreset");
+  });
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", {
+      name: `Edit: ${messages.project_create_name}`,
+      exact: true,
+    })
+    .click();
+  const opener = page.getByRole("button", {
+    name: messages.project_banner_title,
+  });
+  await opener.click();
+  const mint = page.getByRole("radio", { name: messages.project_banner_mint });
+  const save = page.getByRole("button", { name: messages.project_banner_save });
+  await expect(save).toBeDisabled();
+  await mint.press("Space");
+  await expect(mint).toBeChecked();
+  await save.click();
+  await expect(page.getByText(messages.project_banner_conflict)).toBeVisible();
+  await expect(mint).toBeChecked();
+  await page
+    .getByRole("button", { name: messages.project_banner_keep_edit })
+    .click();
+  await expect(mint).toBeFocused();
+  await save.click();
+  await expect(page.getByText(messages.project_banner_saved)).toBeAttached();
+  await expect(opener).toBeFocused();
+  expect(writes).toEqual(
+    [initial, concurrent].map((expectedRevision) => ({
+      projectSlugId,
+      expectedRevision,
+      change: { kind: "gradient", gradient: "mint" },
+    })),
+  );
 });
 
 test("closing the credits editor while loading lets the overview finish its read", async ({

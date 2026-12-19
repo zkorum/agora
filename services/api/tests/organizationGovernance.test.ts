@@ -29,6 +29,9 @@ import {
 import { lockListedProjectOrganizations } from "../src/service/projectOwnership.js";
 import { createManagedProject } from "../src/service/managedProjectCreation.js";
 import { listProjectManagement } from "../src/service/projectManagement.js";
+import { createProjectBannerEditor } from "../src/service/projectBanner.js";
+import { createManagedMedia } from "../src/service/managedMedia.js";
+import { fetchPublicExplorePage } from "../src/service/exploreProjectPages.js";
 import { Dto } from "../src/shared/types/dto.js";
 import {
     emailTable,
@@ -204,6 +207,62 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     });
 
     afterAll(pg.stop, 120_000);
+
+    it("publishes a co-owner's banner choice on Explore and rejects stale resets", async () => {
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 1));
+        await db.insert(schema.projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "shared-project",
+            isCurrent: true,
+        });
+        const images = {
+            mediaOrigin: "https://api.example.org",
+            baseImageServiceUrl: "https://images.example.org/",
+        };
+        const editor = createProjectBannerEditor({
+            db,
+            media: createManagedMedia({ db, settings: undefined }),
+            ...images,
+        });
+        async function explore() {
+            const page = await fetchPublicExplorePage({
+                db,
+                settings: { ...images, displayLanguage: "en" },
+                request: { kind: "search", query: "Shared" },
+            });
+            return page.projects;
+        }
+        const original = await editor.read({ ...project, userId: alice });
+        const gradient = original.automaticGradient === "mint" ? "rose" : "mint";
+        const saved = await editor.save({
+            userId: alice,
+            input: {
+                ...project,
+                expectedRevision: original.revision,
+                change: { kind: "gradient", gradient },
+            },
+        });
+        const reset = (expectedRevision: string) =>
+            editor.save({
+                userId: carol,
+                input: {
+                    ...project,
+                    expectedRevision,
+                    change: { kind: "remove" },
+                },
+            });
+        await expect(reset(original.revision)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(await explore()).toMatchObject([{ bannerGradient: gradient }]);
+        await reset(saved.revision);
+        expect(await explore()).toMatchObject([
+            { bannerGradient: original.automaticGradient },
+        ]);
+    });
 
     const organization = {
         displayName: "Organization",

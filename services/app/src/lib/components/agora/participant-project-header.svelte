@@ -36,6 +36,7 @@
     <ParticipantPageHeading
       {title}
       coverImageSrc={project.headerBackgroundImageSrc}
+      bannerGradient={project.bannerGradient}
       titleRegionAttachment={observeTitle({ title, activity })}
     >
       {#snippet badges()}

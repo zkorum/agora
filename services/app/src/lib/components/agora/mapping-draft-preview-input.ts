@@ -50,7 +50,6 @@ export function mappingDraftPreviewInput({
         authentication:
           preferences?.projectParticipationMode ?? draft.participationMode,
       }),
-      headerBackgroundImageSrc: draft.project.bannerImageUrl,
       credits: draft.project.attributions.map(
         ({ displayName, imageUrl, ...credit }) => ({
           ...credit,

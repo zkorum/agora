@@ -84,6 +84,7 @@ describe("published activity save", () => {
             refuseUnreviewedDeletion: vi.fn(),
             conversationWriteService: writes,
             baseImageServiceUrl: "https://images.example.com",
+            mediaOrigin: "https://api.example.com",
             queueValkeyRef: { current: undefined },
             voteBuffer: {
                 add: vi.fn(),

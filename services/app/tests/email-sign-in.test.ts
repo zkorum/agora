@@ -288,7 +288,11 @@ for (const recovery of [
           break;
         case "/api/v1/project/management/banner/read":
           await route.fulfill({
-            json: { revision: "0".repeat(64), uploadsEnabled: false },
+            json: {
+              revision: "0".repeat(64),
+              uploadsEnabled: false,
+              automaticGradient: "sky",
+            },
           });
           break;
         case "/api/v1/project/management/settings/get":

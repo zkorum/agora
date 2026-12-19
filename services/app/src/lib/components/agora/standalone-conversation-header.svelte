@@ -153,6 +153,7 @@
         title={text.title}
         showCover={!embedded}
         coverImageSrc={project?.bannerImageUrl}
+        bannerGradient={project?.bannerGradient}
         titleRegionAttachment={observeTitle({
           title: text.title,
           parentTitle: conversation.projectTitle,

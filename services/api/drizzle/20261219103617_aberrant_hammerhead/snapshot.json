@@ -1,0 +1,112 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "bb1ae69a-409a-4357-8d6c-f3770e81e07a",
+  "prevIds": [
+    "8fddcf34-c327-4eff-b30d-512157aea2ad"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "project_banner_gradient"
+      ],
+      "writes": [
+        "s|enum|public.project_banner_gradient",
+        "n|enum|public.project_banner_gradient",
+        "e|enum|public.project_banner_gradient",
+        "n|type|public.project_banner_gradient"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project_content",
+        "banner_gradient"
+      ],
+      "writes": [
+        "s|col|public.project_content.banner_gradient",
+        "n|col|public.project_content.banner_gradient",
+        "e|col|public.project_content.banner_gradient"
+      ],
+      "reads": [
+        "n|tbl|public.project_content",
+        "n|sch|public",
+        "n|enum|public.project_banner_gradient"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_content"
+      ],
+      "writes": [
+        "s|ck|public.project_content.project_content_banner_gradient_excludes_image",
+        "n|ck|public.project_content.project_content_banner_gradient_excludes_image",
+        "e|ck|public.project_content.project_content_banner_gradient_excludes_image",
+        "n|con|public.project_content.project_content_banner_gradient_excludes_image"
+      ],
+      "reads": [
+        "n|tbl|public.project_content",
+        "n|sch|public",
+        "n|col|public.project_content.banner_gradient",
+        "n|col|public.project_content.banner_path",
+        "n|col|public.project_content.banner_media_asset_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "project_banner_gradient",
+        "values": [
+          "sky",
+          "mint",
+          "lilac",
+          "peach",
+          "rose",
+          "sunshine"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_content",
+        "name": "banner_gradient",
+        "type": "project_banner_gradient",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_content",
+        "name": "project_content_banner_gradient_excludes_image",
+        "value": "(((\"banner_gradient\" is null)) or ((((\"banner_path\" is null)) and ((\"banner_media_asset_id\" is null)))))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

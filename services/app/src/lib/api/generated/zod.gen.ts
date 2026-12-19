@@ -10442,6 +10442,14 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({
@@ -10487,6 +10495,14 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({
@@ -10537,6 +10553,14 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
         imageUrl: z.string().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         conversationCount: z.int().gte(0).lte(9007199254740991),
         weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
         credits: z.array(z.object({
@@ -10662,6 +10686,14 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             }).optional()
         }).optional(),
         bannerImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         contact: z.union([
             z.object({
                 firstName: z.string().min(1).max(65),
@@ -27127,6 +27159,15 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
         })),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
@@ -27407,6 +27448,15 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         ]),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
@@ -27725,6 +27775,15 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
         })).optional(),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
@@ -28102,6 +28161,15 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
             })])).optional(),
         project: z.object({
             title: z.string(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
+            bannerImageUrl: z.url().optional(),
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
@@ -28125,7 +28193,6 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
                     minSelections: z.int().lte(9007199254740991),
                     maxSelections: z.int().lte(9007199254740991).optional()
                 })])).optional(),
-            bannerImageUrl: z.url().optional(),
             attributions: z.array(z.object({
                 displayName: z.string().min(1).max(65),
                 initials: z.string().min(1).max(4),
@@ -30737,6 +30804,15 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
     linkedGathering: z.boolean(),
     project: z.object({
         title: z.string(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
+        bannerImageUrl: z.url().optional(),
         preModerationEnabled: z.boolean(),
         emailUpdatesEnabled: z.boolean(),
         survey: z.array(z.union([z.object({
@@ -30760,7 +30836,6 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
                 minSelections: z.int().lte(9007199254740991),
                 maxSelections: z.int().lte(9007199254740991).optional()
             })])).optional(),
-        bannerImageUrl: z.url().optional(),
         attributions: z.array(z.object({
             displayName: z.string().min(1).max(65),
             initials: z.string().min(1).max(4),
@@ -31344,6 +31419,14 @@ export const zPostApiV1ProjectPageFetchResponse = z.object({
             'purple',
             'green'
         ]),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         bannerImageUrl: z.url().optional(),
         participationCount: z.int().gte(0).lte(9007199254740991),
         voteCount: z.int().gte(0).lte(9007199254740991),
@@ -31912,6 +31995,14 @@ export const zPostApiV1ProjectConversationFetchResponse = z.object({
             'purple',
             'green'
         ]),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         bannerImageUrl: z.url().optional(),
         participationCount: z.int().gte(0).lte(9007199254740991),
         voteCount: z.int().gte(0).lte(9007199254740991),
@@ -32066,6 +32157,14 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
             }).optional()
         }).optional(),
         coverImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         managingOrganizationNames: z.array(z.string()),
         managementOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
@@ -34162,6 +34261,22 @@ export const zPostApiV1ProjectManagementAttributionsSaveResponse = z.object({
 export const zPostApiV1ProjectManagementBannerReadResponse = z.object({
     revision: z.string().regex(/^[a-f0-9]{64}$/),
     uploadsEnabled: z.boolean(),
+    automaticGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]),
+    gradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     banner: z.object({
         url: z.url(),
         assetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
@@ -34181,6 +34296,22 @@ export const zPostApiV1ProjectManagementBannerUploadResponse = z.object({
 export const zPostApiV1ProjectManagementBannerSaveResponse = z.object({
     revision: z.string().regex(/^[a-f0-9]{64}$/),
     uploadsEnabled: z.boolean(),
+    automaticGradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]),
+    gradient: z.enum([
+        'sky',
+        'mint',
+        'lilac',
+        'peach',
+        'rose',
+        'sunshine'
+    ]).optional(),
     banner: z.object({
         url: z.url(),
         assetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
@@ -34394,6 +34525,14 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             imageUrl: z.string().optional(),
+            bannerGradient: z.enum([
+                'sky',
+                'mint',
+                'lilac',
+                'peach',
+                'rose',
+                'sunshine'
+            ]).optional(),
             conversationCount: z.int().gte(0).lte(9007199254740991),
             weeklyParticipantCount: z.int().lte(9007199254740991).optional(),
             credits: z.array(z.object({

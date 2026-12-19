@@ -22528,6 +22528,17 @@
                                                             "imageUrl": {
                                                                 "type": "string"
                                                             },
+                                                            "bannerGradient": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "sky",
+                                                                    "mint",
+                                                                    "lilac",
+                                                                    "peach",
+                                                                    "rose",
+                                                                    "sunshine"
+                                                                ]
+                                                            },
                                                             "conversationCount": {
                                                                 "type": "integer",
                                                                 "minimum": 0,
@@ -22703,6 +22714,17 @@
                                                             },
                                                             "imageUrl": {
                                                                 "type": "string"
+                                                            },
+                                                            "bannerGradient": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "sky",
+                                                                    "mint",
+                                                                    "lilac",
+                                                                    "peach",
+                                                                    "rose",
+                                                                    "sunshine"
+                                                                ]
                                                             },
                                                             "conversationCount": {
                                                                 "type": "integer",
@@ -23009,6 +23031,17 @@
                                                     },
                                                     "imageUrl": {
                                                         "type": "string"
+                                                    },
+                                                    "bannerGradient": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "sky",
+                                                            "mint",
+                                                            "lilac",
+                                                            "peach",
+                                                            "rose",
+                                                            "sunshine"
+                                                        ]
                                                     },
                                                     "conversationCount": {
                                                         "type": "integer",
@@ -23496,6 +23529,17 @@
                                                 "bannerImageUrl": {
                                                     "type": "string",
                                                     "format": "uri"
+                                                },
+                                                "bannerGradient": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "sky",
+                                                        "mint",
+                                                        "lilac",
+                                                        "peach",
+                                                        "rose",
+                                                        "sunshine"
+                                                    ]
                                                 },
                                                 "contact": {
                                                     "anyOf": [
@@ -85138,6 +85182,21 @@
                                                         "title": {
                                                             "type": "string"
                                                         },
+                                                        "bannerGradient": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "sky",
+                                                                "mint",
+                                                                "lilac",
+                                                                "peach",
+                                                                "rose",
+                                                                "sunshine"
+                                                            ]
+                                                        },
+                                                        "bannerImageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
                                                         },
@@ -87405,6 +87464,21 @@
                                                         "title": {
                                                             "type": "string"
                                                         },
+                                                        "bannerGradient": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "sky",
+                                                                "mint",
+                                                                "lilac",
+                                                                "peach",
+                                                                "rose",
+                                                                "sunshine"
+                                                            ]
+                                                        },
+                                                        "bannerImageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
                                                         },
@@ -89259,6 +89333,21 @@
                                                     "properties": {
                                                         "title": {
                                                             "type": "string"
+                                                        },
+                                                        "bannerGradient": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "sky",
+                                                                "mint",
+                                                                "lilac",
+                                                                "peach",
+                                                                "rose",
+                                                                "sunshine"
+                                                            ]
+                                                        },
+                                                        "bannerImageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
                                                         },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
@@ -91554,6 +91643,21 @@
                                                         "title": {
                                                             "type": "string"
                                                         },
+                                                        "bannerGradient": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "sky",
+                                                                "mint",
+                                                                "lilac",
+                                                                "peach",
+                                                                "rose",
+                                                                "sunshine"
+                                                            ]
+                                                        },
+                                                        "bannerImageUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
                                                         },
@@ -91669,10 +91773,6 @@
                                                                     }
                                                                 ]
                                                             }
-                                                        },
-                                                        "bannerImageUrl": {
-                                                            "type": "string",
-                                                            "format": "uri"
                                                         },
                                                         "attributions": {
                                                             "type": "array",
@@ -109014,6 +109114,21 @@
                                                 "title": {
                                                     "type": "string"
                                                 },
+                                                "bannerGradient": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "sky",
+                                                        "mint",
+                                                        "lilac",
+                                                        "peach",
+                                                        "rose",
+                                                        "sunshine"
+                                                    ]
+                                                },
+                                                "bannerImageUrl": {
+                                                    "type": "string",
+                                                    "format": "uri"
+                                                },
                                                 "preModerationEnabled": {
                                                     "type": "boolean"
                                                 },
@@ -109129,10 +109244,6 @@
                                                             }
                                                         ]
                                                     }
-                                                },
-                                                "bannerImageUrl": {
-                                                    "type": "string",
-                                                    "format": "uri"
                                                 },
                                                 "attributions": {
                                                     "type": "array",
@@ -115615,6 +115726,17 @@
                                                         "green"
                                                     ]
                                                 },
+                                                "bannerGradient": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "sky",
+                                                        "mint",
+                                                        "lilac",
+                                                        "peach",
+                                                        "rose",
+                                                        "sunshine"
+                                                    ]
+                                                },
                                                 "bannerImageUrl": {
                                                     "type": "string",
                                                     "format": "uri"
@@ -117827,6 +117949,17 @@
                                                         "green"
                                                     ]
                                                 },
+                                                "bannerGradient": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "sky",
+                                                        "mint",
+                                                        "lilac",
+                                                        "peach",
+                                                        "rose",
+                                                        "sunshine"
+                                                    ]
+                                                },
                                                 "bannerImageUrl": {
                                                     "type": "string",
                                                     "format": "uri"
@@ -118359,6 +118492,17 @@
                                                     "coverImageUrl": {
                                                         "type": "string",
                                                         "format": "uri"
+                                                    },
+                                                    "bannerGradient": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "sky",
+                                                            "mint",
+                                                            "lilac",
+                                                            "peach",
+                                                            "rose",
+                                                            "sunshine"
+                                                        ]
                                                     },
                                                     "directoryVisibility": {
                                                         "type": "string",
@@ -128882,6 +129026,28 @@
                                         "uploadsEnabled": {
                                             "type": "boolean"
                                         },
+                                        "automaticGradient": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sky",
+                                                "mint",
+                                                "lilac",
+                                                "peach",
+                                                "rose",
+                                                "sunshine"
+                                            ]
+                                        },
+                                        "gradient": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sky",
+                                                "mint",
+                                                "lilac",
+                                                "peach",
+                                                "rose",
+                                                "sunshine"
+                                            ]
+                                        },
                                         "banner": {
                                             "type": "object",
                                             "properties": {
@@ -128902,7 +129068,8 @@
                                     },
                                     "required": [
                                         "revision",
-                                        "uploadsEnabled"
+                                        "uploadsEnabled",
+                                        "automaticGradient"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -129021,6 +129188,33 @@
                                                     "kind": {
                                                         "type": "string",
                                                         "enum": [
+                                                            "gradient"
+                                                        ]
+                                                    },
+                                                    "gradient": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "sky",
+                                                            "mint",
+                                                            "lilac",
+                                                            "peach",
+                                                            "rose",
+                                                            "sunshine"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "kind",
+                                                    "gradient"
+                                                ],
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "kind": {
+                                                        "type": "string",
+                                                        "enum": [
                                                             "remove"
                                                         ]
                                                     }
@@ -129058,6 +129252,28 @@
                                         "uploadsEnabled": {
                                             "type": "boolean"
                                         },
+                                        "automaticGradient": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sky",
+                                                "mint",
+                                                "lilac",
+                                                "peach",
+                                                "rose",
+                                                "sunshine"
+                                            ]
+                                        },
+                                        "gradient": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sky",
+                                                "mint",
+                                                "lilac",
+                                                "peach",
+                                                "rose",
+                                                "sunshine"
+                                            ]
+                                        },
                                         "banner": {
                                             "type": "object",
                                             "properties": {
@@ -129078,7 +129294,8 @@
                                     },
                                     "required": [
                                         "revision",
-                                        "uploadsEnabled"
+                                        "uploadsEnabled",
+                                        "automaticGradient"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -130261,6 +130478,17 @@
                                                             },
                                                             "imageUrl": {
                                                                 "type": "string"
+                                                            },
+                                                            "bannerGradient": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "sky",
+                                                                    "mint",
+                                                                    "lilac",
+                                                                    "peach",
+                                                                    "rose",
+                                                                    "sunshine"
+                                                                ]
                                                             },
                                                             "conversationCount": {
                                                                 "type": "integer",

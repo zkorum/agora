@@ -91,7 +91,11 @@ const gathering = {
   settings: draftSettings.settings,
   ...practiceContext,
   kind: "draft",
-  project: { ...project, participationMode: "guest" },
+  project: {
+    ...project,
+    participationMode: "guest",
+    bannerImageUrl: "https://images.example.org/garden.png",
+  },
   responseVisibility: "everyone",
   draft: {
     ...draft,
@@ -1436,6 +1440,9 @@ for (const scenario of [
       await expect(gear).toBeFocused();
     }
     if (scenario.endpoint === "gathering") {
+      await page.route(gathering.project.bannerImageUrl, (route) =>
+        route.fulfill({ path: "static/images/agora-logo.png" }),
+      );
       await stageGatheringVisibility(
         messages.conversation_settings_facilitators,
       );
@@ -1553,6 +1560,9 @@ for (const scenario of [
         break;
       }
       case "Gathering":
+        await expect(
+          practice.locator(`img[src="${gathering.project.bannerImageUrl}"]`),
+        ).toBeVisible();
         await expect(
           practice.getByText(messages.participant_gather_private, {
             exact: true,

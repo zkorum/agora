@@ -21,12 +21,20 @@ interface ConversationDraftOptions {
     service: ReturnType<typeof createConversationDraftService>;
     auth: Pick<RequestAuthentication, "requireAuthenticatedUserId">;
     baseImageServiceUrl: string;
+    mediaOrigin: string;
 }
 
 export const conversationDraftRoutes: FastifyPluginCallbackZod<
     ConversationDraftOptions
-> = (routes, { service, auth, baseImageServiceUrl }, done) => {
+> = (routes, { service, auth, baseImageServiceUrl, mediaOrigin }, done) => {
     const identities = new WeakMap<FastifyRequest, string>();
+    function presentation(request: FastifyRequest) {
+        return {
+            displayLanguage: getRequestDisplayLanguage(request),
+            baseImageServiceUrl,
+            mediaOrigin,
+        };
+    }
 
     routes.addHook("onRequest", async (request, reply) => {
         reply.header("Cache-Control", "no-store");
@@ -186,7 +194,7 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             await service.resolveQv({
                 userId: userId(request),
                 request: request.body,
-                displayLanguage: getRequestDisplayLanguage(request),
+                ...presentation(request),
             }),
     );
     routes.post(
@@ -329,7 +337,7 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             await service.resolveComparison({
                 userId: userId(request),
                 request: request.body,
-                displayLanguage: getRequestDisplayLanguage(request),
+                ...presentation(request),
             }),
     );
     routes.post(
@@ -425,7 +433,7 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             await service.resolveGathering({
                 userId: userId(request),
                 request: request.body,
-                displayLanguage: getRequestDisplayLanguage(request),
+                ...presentation(request),
             }),
     );
     routes.post(
@@ -566,8 +574,7 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             await service.previewMapping({
                 userId: userId(request),
                 request: request.body,
-                displayLanguage: getRequestDisplayLanguage(request),
-                baseImageServiceUrl,
+                ...presentation(request),
             }),
     );
     routes.post(

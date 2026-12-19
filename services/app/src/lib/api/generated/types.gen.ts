@@ -3276,6 +3276,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                 sourceVersion: string;
                 createdAt: string;
                 imageUrl?: string;
+                bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
                 conversationCount: number;
                 weeklyParticipantCount?: number;
                 credits: Array<{
@@ -3308,6 +3309,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                 sourceVersion: string;
                 createdAt: string;
                 imageUrl?: string;
+                bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
                 conversationCount: number;
                 weeklyParticipantCount?: number;
                 credits: Array<{
@@ -3367,6 +3369,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
             sourceVersion: string;
             createdAt: string;
             imageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             conversationCount: number;
             weeklyParticipantCount?: number;
             credits: Array<{
@@ -3462,6 +3465,7 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 };
             };
             bannerImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             contact?: {
                 firstName: string;
                 lastName?: string;
@@ -14466,6 +14470,8 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
@@ -14954,6 +14960,8 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
@@ -15335,6 +15343,8 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
@@ -15824,6 +15834,8 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
         }>;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
@@ -15847,7 +15859,6 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
                 minSelections: number;
                 maxSelections?: number;
             }>;
-            bannerImageUrl?: string;
             attributions: Array<{
                 displayName: string;
                 initials: string;
@@ -18394,6 +18405,8 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
         linkedGathering: boolean;
         project: {
             title: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+            bannerImageUrl?: string;
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
@@ -18417,7 +18430,6 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
                 minSelections: number;
                 maxSelections?: number;
             }>;
-            bannerImageUrl?: string;
             attributions: Array<{
                 displayName: string;
                 initials: string;
@@ -19783,6 +19795,7 @@ export type PostApiV1ProjectPageFetchResponses = {
             };
             dynamicTranslationEnabled: boolean;
             bannerVariant: 'blue' | 'purple' | 'green';
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             bannerImageUrl?: string;
             participationCount: number;
             voteCount: number;
@@ -20180,6 +20193,7 @@ export type PostApiV1ProjectConversationFetchResponses = {
             };
             dynamicTranslationEnabled: boolean;
             bannerVariant: 'blue' | 'purple' | 'green';
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             bannerImageUrl?: string;
             participationCount: number;
             voteCount: number;
@@ -20287,6 +20301,7 @@ export type PostApiV1ProjectManagementListResponses = {
                 };
             };
             coverImageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             directoryVisibility: 'listed' | 'unlisted';
             managingOrganizationNames: Array<string>;
             managementOrganizationSlugIds: Array<string>;
@@ -22440,6 +22455,8 @@ export type PostApiV1ProjectManagementBannerReadResponses = {
     200: {
         revision: string;
         uploadsEnabled: boolean;
+        automaticGradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        gradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         banner?: {
             url: string;
             assetSlugId?: string;
@@ -22479,6 +22496,9 @@ export type PostApiV1ProjectManagementBannerSaveData = {
             kind: 'replace';
             assetSlugId: string;
         } | {
+            kind: 'gradient';
+            gradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        } | {
             kind: 'remove';
         };
     };
@@ -22494,6 +22514,8 @@ export type PostApiV1ProjectManagementBannerSaveResponses = {
     200: {
         revision: string;
         uploadsEnabled: boolean;
+        automaticGradient: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
+        gradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
         banner?: {
             url: string;
             assetSlugId?: string;
@@ -22829,6 +22851,7 @@ export type PostApiV1OrganizationProfileResponses = {
             sourceVersion: string;
             createdAt: string;
             imageUrl?: string;
+            bannerGradient?: 'sky' | 'mint' | 'lilac' | 'peach' | 'rose' | 'sunshine';
             conversationCount: number;
             weeklyParticipantCount?: number;
             credits: Array<{

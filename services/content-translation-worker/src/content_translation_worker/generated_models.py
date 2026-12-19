@@ -263,6 +263,15 @@ class ModerationReasonEnum(StrEnum):
     other = "other"
 
 
+class ProjectBannerGradient(StrEnum):
+    sky = "sky"
+    mint = "mint"
+    lilac = "lilac"
+    peach = "peach"
+    rose = "rose"
+    sunshine = "sunshine"
+
+
 class ProjectContentTranslationSourceKind(StrEnum):
     manual = "manual"
     machine = "machine"
@@ -859,6 +868,15 @@ class ProjectContent(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     banner_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_gradient: Mapped[ProjectBannerGradient | None] = mapped_column(
+        SaEnum(
+            ProjectBannerGradient,
+            name="project_banner_gradient",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
     banner_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     banner_is_full_path: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(

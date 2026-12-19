@@ -30,7 +30,11 @@ export function practiceProject({
 }: {
   project: Pick<
     MappingDraftPreview["project"],
-    "title" | "emailUpdatesEnabled" | "survey"
+    | "title"
+    | "bannerGradient"
+    | "bannerImageUrl"
+    | "emailUpdatesEnabled"
+    | "survey"
   >;
   authentication: ParticipationMode;
 }): ParticipantProject {
@@ -38,6 +42,8 @@ export function practiceProject({
     // The preview uses a local survey/preference key, never a project URL.
     projectSlug: "practice-preview",
     projectTitle: project.title,
+    headerBackgroundImageSrc: project.bannerImageUrl,
+    bannerGradient: project.bannerGradient,
     credits: [],
     authentication,
     emailUpdates: project.emailUpdatesEnabled ? "ask" : "off",

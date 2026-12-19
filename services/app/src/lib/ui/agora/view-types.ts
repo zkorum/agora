@@ -12,6 +12,8 @@ import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
+import type { ProjectBannerGradient } from "./project-banner.js";
+
 export type ConversationMetric =
   "participants" | "votes" | "comparisons" | "responses";
 export type CloseActionMenu = (afterClose?: () => void) => void;
@@ -76,6 +78,7 @@ export interface ProjectView {
   description: string;
   organization: string;
   coverImageSrc?: string;
+  bannerGradient?: ProjectBannerGradient;
   directoryVisibility?: "listed" | "unlisted";
   conversationCount: number;
   participantCount?: number;

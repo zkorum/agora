@@ -7,6 +7,7 @@ import {
     readOrganizationHandleRequest,
 } from "./organization-handles.js";
 import { projectSurveySchema } from "../projectSurvey.js";
+import { projectBannerGradientValues } from "./project.js";
 import {
     conversationLinkSlugIdSchema,
     projectAddressSchema,
@@ -843,6 +844,7 @@ const zodProjectPageProject = z
         displayContent: zodProjectDisplayedContent,
         dynamicTranslationEnabled: z.boolean(),
         bannerVariant: z.enum(["blue", "purple", "green"]),
+        bannerGradient: z.enum(projectBannerGradientValues).optional(),
         bannerImageUrl: z.url().optional(),
         participationCount: z.number().int().nonnegative(),
         voteCount: z.number().int().nonnegative(),
@@ -5194,12 +5196,13 @@ export class Dto {
     );
     private static practiceProject = z.strictObject({
         title: z.string(),
+        bannerGradient: zodProjectPageProject.shape.bannerGradient,
+        bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
         preModerationEnabled: z.boolean(),
         emailUpdatesEnabled: z.boolean(),
         survey: Dto.practiceSurvey.optional(),
     });
     private static practiceProjectPresentation = Dto.practiceProject.extend({
-        bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
         attributions: z.array(
             zodProjectPageAttribution.pick({
                 displayName: true,
@@ -6001,6 +6004,7 @@ export class Dto {
                 description: z.string().optional(),
                 translation: readingTranslation.optional(),
                 coverImageUrl: z.url().optional(),
+                bannerGradient: zodProjectPageProject.shape.bannerGradient,
                 directoryVisibility: zodProjectDirectoryVisibility,
                 managingOrganizationNames: z.array(z.string()),
                 managementOrganizationSlugIds: z.array(Dto.managementSlugId),
@@ -6300,6 +6304,7 @@ export class Dto {
                     bodyHtml: z.string().optional(),
                     translation: readingTranslation.optional(),
                     bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
+                    bannerGradient: zodProjectPageProject.shape.bannerGradient,
                     contact: zodProjectPageContact.optional(),
                     attributions: z.array(
                         zodProjectPageAttribution
