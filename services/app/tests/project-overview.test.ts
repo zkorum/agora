@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { z } from "zod";
 
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
@@ -245,6 +246,103 @@ test("New activity stays dismissible while sources load and only reports creatio
   }
 });
 
+test("New activity and its source selection share one dialog through loading, Back and creation", async ({
+  page,
+}) => {
+  await setup(page);
+  const source = {
+    slugId: "garden01",
+    title: "Garden ideas",
+    conversationType: "gathering",
+    status: "closed",
+  };
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [source] } }),
+  );
+  const fieldId = crypto.randomUUID();
+  const contributions = {
+    sourceType: "gathering",
+    responseFormat: [
+      { fieldId, label: "Idea", required: true, characterLimit: 200 },
+    ],
+    responses: ["More trees", "Wider paths"].map((value, index) => ({
+      responseSlugId: `idea${String(index)}`,
+      sourceVersion: crypto.randomUUID(),
+      answers: [{ fieldId, value }],
+    })),
+  };
+  const loading = Promise.withResolvers<undefined>();
+  const contributionsPath = "**/conversation/draft/linked/contributions";
+  await page.route(contributionsPath, (route) =>
+    route.fulfill({ json: contributions }),
+  );
+  await page.route(
+    contributionsPath,
+    async (route) => {
+      await loading.promise;
+      await route.fulfill({ status: 503 });
+    },
+    { times: 2 },
+  );
+  await page.route("**/conversation/draft/linked/create", (route) =>
+    route.fulfill({
+      json: z
+        .object({ draftSlugId: z.string() })
+        .parse(route.request().postDataJSON()),
+    }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const create = button(messages.project_workspace_activity_create);
+  const type = dialog.getByRole("radio", {
+    name: messages.project_detail_prioritization,
+  });
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: source.title }).click();
+  await type.click();
+  try {
+    await create.click();
+    await expect(dialog.getByRole("progressbar")).toBeVisible();
+    await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  } finally {
+    loading.resolve(undefined);
+  }
+  await button(messages.auth_retry).click();
+  await expect(dialog.getByText("2 selected")).toBeVisible();
+  await expect(dialog).toHaveAccessibleName(messages.linked_picker_choose);
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    1,
+  );
+  await page.goBack();
+  await expect(create).toBeFocused();
+  await expect(type).toBeChecked();
+  await expect(dialog.getByRole("combobox")).toContainText(source.title);
+  await create.press("Enter");
+  const first = dialog.getByRole("checkbox", { name: "More trees" });
+  await first.uncheck();
+  await button(messages.project_detail_new_conversation).click();
+  await expect(button(messages.editor_keep_editing)).toBeFocused();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(first).not.toBeChecked();
+  await expect(button(messages.project_detail_new_conversation)).toBeFocused();
+  await page.goBack();
+  await expect(button(messages.editor_keep_editing)).toBeFocused();
+  await page.goBack();
+  await expect(first).not.toBeChecked();
+  await button(messages.linked_picker_apply).click();
+  await expect(page).toHaveURL(/\/manage\/draft\/[\w-]+$/);
+  await page.goBack();
+  await expect(page).toHaveURL(projectPath);
+  await expect(dialog).toHaveCount(0);
+});
+
 test("a Mapping follow-up recommends only approved statements and keeps choices across views", async ({
   page,
 }) => {
@@ -317,6 +415,18 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
     name: messages.linked_picker_choose,
   });
   await expect(picker.getByText("2 selected")).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await picker
+    .getByRole("button", {
+      name: messages.project_detail_new_conversation,
+      exact: true,
+    })
+    .click();
+  const create = activity.getByRole("button", {
+    name: messages.project_workspace_activity_create,
+  });
+  await expect(create).toBeFocused();
+  await create.click();
   const rows = picker.getByRole("checkbox");
   await expect(rows.first()).toHaveAccessibleName(/Proposal 101/);
   await expect(rows.first()).toBeChecked();
@@ -351,6 +461,7 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
   await expect(
     page.getByText(messages.linked_picker_recommended_help),
   ).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
   await page
     .getByRole("button", { name: messages.linked_picker_choose, exact: true })
     .click();

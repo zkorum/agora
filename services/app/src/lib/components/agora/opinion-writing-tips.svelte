@@ -43,7 +43,10 @@
       back,
       body,
       dismiss,
-      restore: () => void restore(onreturn),
+      restore(event) {
+        event.preventDefault();
+        void restore(onreturn);
+      },
     });
   }
 

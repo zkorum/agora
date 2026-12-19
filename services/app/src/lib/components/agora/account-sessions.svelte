@@ -301,6 +301,7 @@
     >
   </div>
   <Dialog
+    internal
     open={!!confirmation}
     rootProps={{
       onOpenChange: (open) => {

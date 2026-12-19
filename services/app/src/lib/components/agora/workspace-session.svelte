@@ -116,8 +116,11 @@
     AccountSettingsUser,
     WorkspaceSessionControls,
   } from "./view-types.js";
-  import type { getDeletionDialog } from "./workspace-deletion-context.js";
-  import { provideDeletionDialog } from "./workspace-deletion-context.js";
+  import {
+    deletionDialogHost,
+    type getDeletionDialog,
+    provideDeletionDialog,
+  } from "./workspace-deletion-context.js";
 
   let {
     requiredIdentity,
@@ -346,6 +349,7 @@
   }
 
   let deletionDialog = $state<ReturnType<typeof getDeletionDialog>>();
+  const deletionHost = deletionDialogHost.provide();
   provideDeletionDialog({
     open(target) {
       deletionDialog?.open(target);
@@ -681,7 +685,7 @@
     }
   });
 
-  function finishAuthentication({
+  async function finishAuthentication({
     userId,
     projectSlugId,
     returnTo,
@@ -707,21 +711,10 @@
     if (!href) return;
     const destination = new URL(href, page.url.href).href;
     const currentIntent = intent;
-    const redirect = () => {
-      if (intent !== currentIntent || !active()) return;
-      postSignInDestination = destination;
-      void openPostSignInDestination({ href, destination });
-    };
-    if (signIn && dialogHistory) void dialogHistory.afterDismiss(redirect);
-    else redirect();
-  }
-  async function openPostSignInDestination({
-    href,
-    destination,
-  }: {
-    href: string;
-    destination: string;
-  }) {
+    if (signIn && dialogHistory && !(await dialogHistory.afterDismiss()))
+      return;
+    if (intent !== currentIntent || !active()) return;
+    postSignInDestination = destination;
     try {
       await goto(href);
     } catch (error) {
@@ -789,7 +782,7 @@
           pendingSignup = undefined;
           storePendingSignup(undefined);
           showGuestSignInSuccess(outcome.kind);
-          finishAuthentication({
+          void finishAuthentication({
             userId: current.userId,
             returnTo: pending.returnTo,
           });
@@ -812,7 +805,7 @@
       pendingSignup = undefined;
       storePendingSignup(undefined);
       if (result.kind === "signup")
-        finishAuthentication({ ...result, returnTo: pending.returnTo });
+        void finishAuthentication({ ...result, returnTo: pending.returnTo });
     } catch (error) {
       if (pendingSignup === pending) {
         reportSessionError(error);
@@ -1498,7 +1491,11 @@
 
 {#if signedInUserId}
   {#key `${signedInUserId}:${page.url.href}`}
-    <LiveDeletionDialog bind:this={deletionDialog} userId={signedInUserId} />
+    <LiveDeletionDialog
+      bind:this={deletionDialog}
+      userId={signedInUserId}
+      host={deletionHost()}
+    />
   {/key}
 {/if}
 
@@ -1612,7 +1609,7 @@
     onerror={reportSessionError}
     onauthenticated={(result: Parameters<typeof finishAuthentication>[0]) => {
       if (signIn?.resumeSubscription) subscriptionOwner = result.userId;
-      finishAuthentication({ ...result, returnTo: signIn?.returnTo });
+      void finishAuthentication({ ...result, returnTo: signIn?.returnTo });
     }}
     onclose={() => {
       signIn = undefined;

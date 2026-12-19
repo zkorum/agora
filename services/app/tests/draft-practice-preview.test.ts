@@ -304,6 +304,55 @@ async function openMappingEditor({
   return { save, done };
 }
 
+test("AI usage opens inside the Mapping statement editor and Back preserves the draft", async ({
+  page,
+}) => {
+  await page.route(
+    "https://challenges.cloudflare.com/turnstile/v0/api.js?*",
+    (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `window.turnstile = {
+        render(node, options) {
+          queueMicrotask(() => options.callback("suggestion-token"));
+          return "widget";
+        },
+        reset() {}, remove() {}
+      };`,
+      }),
+  );
+  await page.route("**/draft/mapping/seed-suggestions/generate", (route) =>
+    route.fulfill({ status: 422 }),
+  );
+  await page.route("**/conversation/ai/usage", (route) =>
+    route.fulfill({ json: { usedPercent: 100 } }),
+  );
+  await openMappingEditor({
+    page,
+    current: () => ({ ...mapping, canRequestSeedSuggestions: true }),
+  });
+  await page
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("textbox");
+  await field.fill("Trees by the school");
+  await dialog
+    .getByRole("button", { name: messages.authoring_request_seed_suggestions })
+    .click();
+  const usage = dialog.getByRole("link", { name: messages.settings_ai_usage });
+  await usage.click();
+  await expect(dialog).toHaveAccessibleName(messages.settings_ai_usage);
+  await expect(dialog.getByText(messages.ai_allowance_help)).toBeVisible();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await dialog
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  await expect(page).toHaveURL(draftUrl);
+  await expect(field).toHaveText("Trees by the school");
+  await expect(usage).toBeFocused();
+});
+
 test("draft Settings keeps local input and keyboard Retry through a failed refresh", async ({
   page,
 }) => {

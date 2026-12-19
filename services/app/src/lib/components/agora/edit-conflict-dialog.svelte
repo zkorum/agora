@@ -34,6 +34,7 @@
 </script>
 
 <Dialog
+  internal
   bind:open={
     () => true,
     (open) => {

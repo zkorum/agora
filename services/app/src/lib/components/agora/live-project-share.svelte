@@ -482,6 +482,7 @@
       </div>
     </Disclosure>
     <Dialog
+      internal
       bind:open={confirmingRename}
       headingRole="confirmation"
       dir={getTextDirection()}

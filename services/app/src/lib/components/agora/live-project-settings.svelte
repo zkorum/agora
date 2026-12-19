@@ -869,6 +869,7 @@
 
 {#snippet impactConfirmation(owner: ImpactReview["owner"])}
   <Dialog
+    internal="decision"
     headingRole="confirmation"
     dir={getTextDirection()}
     bind:open={
@@ -1123,8 +1124,6 @@
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
       },
-      escapeKeydownBehavior: busy ? "ignore" : "close",
-      interactOutsideBehavior: busy ? "ignore" : "close",
     }}
   >
     {#if unavailable}

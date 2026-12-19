@@ -15,6 +15,7 @@
   import { getDisplayLanguageItems } from "$logic/shared/display-language.js";
   import Button from "$ui/shared/button.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
@@ -22,6 +23,7 @@
 
   import AccountDeletionDangerZone from "./account-deletion-danger-zone.svelte";
   import AccountSessions from "./account-sessions.svelte";
+  import { aiUsageDialogHost } from "./ai-allowance-notice.js";
   import AiUsage from "./ai-usage.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import EmailSubscriptions from "./email-subscriptions.svelte";
@@ -64,6 +66,7 @@
   // A local settings opening must not follow an identity change or reopen
   // later, even when the workspace returns to the same anonymous state.
   const settingsOwner = $derived(account?.userId ?? deletion);
+  const usageHost = aiUsageDialogHost.provide();
   const ownerToken = $derived({ owner: settingsOwner });
   let openedFor = $state.raw<typeof ownerToken>();
   let opener: HTMLElement | undefined;
@@ -362,9 +365,23 @@
   </Combobox>
 {/snippet}
 
-<!-- The AI usage link can be followed from an open statement editor.
-     Mount the Settings portal after it so the editor stays underneath. -->
-{#key accountPage === "ai-usage"}
+{#if accountPage === "ai-usage" && account && usageHost()}
+  <Dialog
+    internal="routed"
+    host={usageHost()}
+    {dir}
+    title={m.settings_ai_usage()}
+    closeLabel={m.workspace_dialog_close()}
+    open
+    rootProps={{
+      onOpenChange: (next) => {
+        if (!next) oncloseAccountLocation?.();
+      },
+    }}
+  >
+    {#key account.userId}<AiUsage {account} />{/key}
+  </Dialog>
+{:else}
   <EditorDialog
     bind:open={
       () => openedFor === ownerToken || (accountLocation && !!account),
@@ -610,4 +627,4 @@
       </div>
     {/if}
   </EditorDialog>
-{/key}
+{/if}

@@ -432,6 +432,7 @@
       {:else if dialog.action !== "offer"}
         {@const removing = dialog.action === "remove"}
         <EditorDialog
+          internal
           bind:open={
             () => dialog !== undefined,
             (open) => {

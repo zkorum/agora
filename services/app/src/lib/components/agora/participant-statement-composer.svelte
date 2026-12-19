@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -248,7 +247,7 @@
     if (form && document.activeElement === form) event?.preventDefault();
   }
 
-  async function restoreTriggerFocus(event: Event) {
+  function restoreTriggerFocus(event: Event) {
     if (suspended) {
       event.preventDefault();
       return;
@@ -259,15 +258,7 @@
     const trigger = focusTarget();
     if (!trigger) return;
     trigger.focus({ preventScroll: true });
-    if (document.activeElement === trigger) {
-      event.preventDefault();
-      return;
-    }
-    // Saving/discarding closes two focus scopes at once. If the decision
-    // trapped the first attempt, recover only otherwise-lost focus.
-    await tick();
-    if (trigger.isConnected && document.activeElement === document.body)
-      trigger.focus({ preventScroll: true });
+    if (document.activeElement === trigger) event.preventDefault();
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -340,7 +331,7 @@
     forceMount: open,
     class: suspended ? "invisible" : undefined,
     onOpenAutoFocus: focusEditor,
-    onCloseAutoFocus: (event: Event) => void restoreTriggerFocus(event),
+    onCloseAutoFocus: restoreTriggerFocus,
   }}
 >
   <form

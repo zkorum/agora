@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import type { LinkedMappingAnalysis } from "#lib/api/linked-draft.js";
@@ -73,6 +73,7 @@
         };
     pending?: boolean;
     live?: LinkedContributionPager & {
+      placeholder?: { content: Snippet; description?: string };
       analysis: LinkedMappingAnalysis | undefined;
       unloadedResponseIds?: ReadonlySet<string>;
       generationCheck?: Snippet;
@@ -139,7 +140,8 @@
       ? m.linked_mapping_choose_responses()
       : undefined,
   );
-  let picking = $state(false);
+  const placeholder = $derived(live?.placeholder);
+  let picking = $state(untrack(() => mode.kind === "follow-up"));
   let sourceId = $state<string>();
   let scope = $state<LinkedConversation["selection"]>("specific");
   let outputLanguageCode = $state<DetectedSourceLanguageCode>();
@@ -177,8 +179,9 @@
   // Local draft writes replace the link object. An equivalent refresh is safe.
   const conflict = $derived(
     picking &&
-      opening?.link !== link &&
-      JSON.stringify(opening?.link) !== JSON.stringify(link),
+      opening !== undefined &&
+      opening.link !== link &&
+      JSON.stringify(opening.link) !== JSON.stringify(link),
   );
   const chosenSource = $derived(
     compatible.find((item) => item.id === sourceId),
@@ -325,9 +328,11 @@
       if (commit({ value, action: "apply" })) picking = false;
     }
   }
-  onMount(() => {
-    if (mode.kind === "follow-up") show();
-  });
+  // Snapshot the first usable page once; paging or refreshing must not reset edits.
+  function initializeSelection() {
+    if (picking && !opening && !placeholder && !pending) untrack(show);
+  }
+  $effect.pre(initializeSelection);
   async function restart() {
     show();
     await tick();
@@ -636,7 +641,8 @@
 
 {#if !published}
   <EditorDialog
-    {dirty}
+    internal
+    dirty={!placeholder && dirty}
     busy={pending || applying}
     saveOnExit={mode.kind === "follow-up" || targetType === "polis"
       ? undefined
@@ -647,8 +653,10 @@
     bind:open={picking}
     {dir}
     title={m.linked_picker_choose()}
-    description={help}
+    description={placeholder ? placeholder.description : help}
     closeLabel={m.workspace_dialog_close()}
+    children={placeholder?.content ?? controls}
+    footer={placeholder ? undefined : footer}
     contentProps={{
       inert: !picking,
       onCloseAutoFocus: (event: Event) => {
@@ -661,7 +669,8 @@
         }
       },
     }}
-  >
+  />
+  {#snippet controls()}
     <fieldset
       disabled={pending || applying || conflict}
       class="grid min-w-0 gap-4"
@@ -841,38 +850,38 @@
       {:else if conflict}<p role="alert">{m.linked_picker_conflict()}</p>
       {:else if failure}<p role="alert">{m.authoring_action_failed()}</p>{/if}
     </fieldset>
-    {#snippet footer(requestClose)}
-      <div class="flex w-full flex-wrap justify-end gap-2.5">
-        {@render live?.generationCheck?.()}
-        <Button
-          variant="neutral"
-          disabled={pending || applying}
-          onclick={requestClose}>{m.project_create_cancel()}</Button
+  {/snippet}
+  {#snippet footer(requestClose: () => void)}
+    <div class="flex w-full flex-wrap justify-end gap-2.5">
+      {@render live?.generationCheck?.()}
+      <Button
+        variant="neutral"
+        disabled={pending || applying}
+        onclick={requestClose}>{m.project_create_cancel()}</Button
+      >
+      {#if conflict}
+        <Button variant="solid" disabled={pending} onclick={restart}
+          >{m.linked_picker_change()}</Button
         >
-        {#if conflict}
-          <Button variant="solid" disabled={pending} onclick={restart}
-            >{m.linked_picker_change()}</Button
-          >
-        {:else}
-          <Button
-            variant="solid"
-            loading={applying}
-            disabled={!applying &&
-              (pending ||
-                !draftSource ||
-                (mode.kind === "follow-up" && !mode.onconfirm) ||
-                (live?.requireChange && !dirty))}
-            onclick={apply}
-            >{failure === "apply"
-              ? m.auth_retry()
-              : targetType === "polis" &&
-                  !planningMapping &&
-                  draftSource?.contributions.length
-                ? m.linked_mapping_generate()
-                : m.linked_picker_apply()}</Button
-          >
-        {/if}
-      </div>
-    {/snippet}
-  </EditorDialog>
+      {:else}
+        <Button
+          variant="solid"
+          loading={applying}
+          disabled={!applying &&
+            (pending ||
+              !draftSource ||
+              (mode.kind === "follow-up" && !mode.onconfirm) ||
+              (live?.requireChange && !dirty))}
+          onclick={apply}
+          >{failure === "apply"
+            ? m.auth_retry()
+            : targetType === "polis" &&
+                !planningMapping &&
+                draftSource?.contributions.length
+              ? m.linked_mapping_generate()
+              : m.linked_picker_apply()}</Button
+        >
+      {/if}
+    </div>
+  {/snippet}
 {/if}

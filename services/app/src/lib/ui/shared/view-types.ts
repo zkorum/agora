@@ -2,6 +2,8 @@ import type { Button, Dialog, RadioGroup } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
 
+import type { DialogHost } from "./dialog-views.js";
+
 export type CollectionTextSnippet = Snippet<
   [title: string, description?: string]
 >;
@@ -139,8 +141,9 @@ export interface DialogVisit {
 
 export interface DialogProps {
   title: string;
-  /** Use the enclosing dialog's focus scope when present. */
-  internal?: boolean;
+  /** Decisions pause navigation and routed views already have a history entry. */
+  internal?: boolean | "decision" | "routed";
+  host?: DialogHost;
   reopen?: () => void;
   registerContent?: Attachment<HTMLDivElement>;
   viewGuard?: {

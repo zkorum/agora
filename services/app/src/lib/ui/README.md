@@ -149,18 +149,26 @@ individual buttons or assigning them fixed widths.
 
 ### Moving between dialog views
 
-- **A list and its detail are one dialog.** The method guide and export history
-  change the title and body in place. Header Back names the parent view; it
+- **Successive views share one dialog.** Use `internal` on a child `Dialog` or
+  `EditorDialog`. It reuses the enclosing dialog's overlay and focus scope on
+  mobile and desktop, and works standalone when opened directly. Keep the
+  same dialog mounted through loading, retry, and success, as in the linked
+  activity picker. Header Back names the parent view; it
   returns focus to the row that opened the detail, or a suitable fallback if
   the row is gone. Close dismisses the whole dialog. Completing a preview can
   offer that same return action without opening another sheet.
+- **Workspace views can use the opener's dialog.** If the view must live
+  outside the editor, use `createDialogHostContext` to register the opener's
+  dialog while mounted. Pass its `host` to the internal view. Use
+  `internal="routed"` when the URL already owns that step, as in AI usage.
 - **A sequence of questions uses form navigation.** Onboarding, survey preview,
   and survey editing share `project-survey-navigation.svelte`. Keep Previous
   and Next beside the question count in the footer. The form owns validation,
   skipping and completion; the dialog doesn't need to know about questions.
-- **An interruption can be a child dialog.** An unsaved-changes decision must
-  keep its parent editor and draft intact. Let `editor-dialog.svelte` coordinate
-  save/discard and replay an attempted navigation only after the decision.
+- **An unsaved-changes decision pauses navigation.** `EditorDecisionDialog`
+  uses `internal="decision"` to keep the editor mounted without adding a
+  history entry. Back, Escape and Close return to editing. Let
+  `editor-dialog.svelte` replay an attempted navigation after save or discard.
 
 Choose browser history separately from presentation. An anchored menu on
 desktop can become a sheet on mobile without becoming a new destination.

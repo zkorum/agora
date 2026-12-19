@@ -48,6 +48,7 @@
 {/snippet}
 
 <Dialog
+  internal="decision"
   headingRole="confirmation"
   bind:open={
     () => mode !== undefined,
@@ -58,10 +59,7 @@
   {dir}
   closeDisabled={pending}
   contentProps={{
-    class:
-      saveConfirmation && pending
-        ? "overflow-y-auto data-nested-open:invisible"
-        : "overflow-y-auto",
+    class: "overflow-y-auto",
     onCloseAutoFocus: onclosefocus,
     onOpenAutoFocus(event: Event) {
       const keep = document.getElementById(keepId);

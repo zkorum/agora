@@ -20,7 +20,11 @@
   import { getSeedOpinionComparisonKey } from "../../../../../shared/src/seedOpinions.js";
   import { MAX_SEED_SUGGESTION_EXISTING_STATEMENTS } from "../../../../../shared/src/types/dto.js";
   import { SEED_SUGGESTIONS_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
-  import { aiUsageHref, showAiNotice } from "./ai-allowance-notice.js";
+  import {
+    aiUsageDialogHost,
+    aiUsageHref,
+    showAiNotice,
+  } from "./ai-allowance-notice.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
@@ -43,6 +47,7 @@
   } = $props();
 
   const session = getProjectManagementSession();
+  aiUsageDialogHost.register();
   const cache = useQueryClient();
   function handleStale(
     requested: MappingSuggestionTarget,

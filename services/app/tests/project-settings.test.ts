@@ -222,7 +222,7 @@ test("long project descriptions can be read and followed without opening the edi
   ).toBeFocused();
 });
 
-test("project deletion warns before confirming and Escape cancels without deleting", async ({
+test("project deletion shares the Settings dialog and returns focus before confirmation", async ({
   page,
 }) => {
   await setupProject(page);
@@ -242,37 +242,34 @@ test("project deletion warns before confirming and Escape cancels without deleti
     return route.fulfill({ json: { kind: "removed" } });
   });
   await page.goto(`${projectPath}/settings`);
-  const settings = page.getByRole("dialog", {
-    name: messages.project_detail_settings,
-  });
-  const remove = settings.getByRole("button", {
+  const dialog = page.getByRole("dialog");
+  const remove = dialog.getByRole("button", {
     name: messages.project_delete_action,
     exact: true,
   });
   await remove.click();
-  const dialog = page.getByRole("dialog", {
-    name: m.conversation_delete_title({ title: projectTitle }),
-  });
   await expect(
     dialog.getByRole("button", {
       name: messages.project_create_cancel,
       exact: true,
     }),
   ).toBeFocused();
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toHaveAccessibleName(messages.project_detail_settings);
   await expect(remove).toBeFocused();
   expect(confirmations).toBe(0);
   await remove.click();
+  await expect(dialog).toHaveAccessibleName(
+    m.conversation_delete_title({ title: projectTitle }),
+  );
   await expect(
     dialog.getByText(messages.project_delete_description),
   ).toBeVisible();
   await expect(
     dialog.getByText(messages.workspace_delete_irreversible),
   ).toBeVisible();
-  await dialog
-    .getByRole("button", { name: messages.project_delete_action })
-    .click();
+  await remove.click();
   await expect(page).toHaveURL("/manage");
   await expect(dialog).toHaveCount(0);
   expect(confirmations).toBe(1);
@@ -770,6 +767,46 @@ test("the project survey shows errors on submit and focuses the first invalid fi
   await expect(maximum).toHaveAttribute("aria-invalid", "true");
   await maximum.press("Backspace");
   await expect(maximum).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("Escape cancels survey confirmation during save on exit and keeps the edits", async ({
+  page,
+}) => {
+  const { commit, writes } = await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button(messages.project_survey_age).click();
+  await button(messages.project_survey_apply).click();
+  await commit();
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  const edit = dialog.getByRole("button", {
+    name: new RegExp(messages.survey_edit_questions),
+  });
+  await edit.click();
+  const prompt = dialog.getByRole("textbox", {
+    name: m.project_survey_question({ number: "1" }),
+    exact: true,
+  });
+  await prompt.fill("How old is your oldest child?");
+  await dialog
+    .getByRole("checkbox", { name: messages.survey_invalidate_question })
+    .check();
+  await button(messages.project_survey_apply).click();
+  await expect(edit).toBeFocused();
+  await page.goBack();
+  await button(messages.conversation_settings_save).click();
+  await expect(dialog).toHaveAccessibleName(
+    messages.project_survey_review_confirm_title,
+  );
+  await expect(page.locator("[data-dialog-overlay]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(prompt).toHaveValue("How old is your oldest child?");
+  expect(writes).toHaveLength(1);
 });
 
 test("project survey wording corrections save directly; invalidated answers require confirmation", async ({

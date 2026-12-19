@@ -22,6 +22,10 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import Button from "$ui/shared/button.svelte";
+  import {
+    type DialogHost,
+    getDialogHistory,
+  } from "$ui/shared/dialog-views.js";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import EditorDialog from "./editor-dialog.svelte";
@@ -31,7 +35,9 @@
   } from "./management-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
 
-  let { userId }: { userId: string } = $props();
+  let { userId, host }: { userId: string; host: DialogHost | undefined } =
+    $props();
+  const dialogHistory = getDialogHistory();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const origin = untrack(() => page.url.href);
@@ -116,8 +122,12 @@
     remember();
     status = "ready";
     shown = false;
-    await refreshAfterRemoval({ cache, userId, target: value });
-    if (!current(generation) || navigating.type !== null) return;
+    const [dismissed] = await Promise.all([
+      dialogHistory?.afterDismiss(),
+      refreshAfterRemoval({ cache, userId, target: value }),
+    ]);
+    if (dismissed === false || !current(generation) || navigating.type !== null)
+      return;
     if (value.kind !== "draft") {
       showSuccessToast({
         id: `${value.kind}-deleted`,
@@ -228,6 +238,8 @@
 
 {#if shown}
   <EditorDialog
+    internal
+    {host}
     open={shown}
     onLocalClose={close}
     dirty={false}

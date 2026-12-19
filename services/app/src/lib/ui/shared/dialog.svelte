@@ -37,11 +37,13 @@
     closeDisabled = false,
     backAction,
     internal = false,
+    host,
     registerContent,
     viewGuard,
     reopen,
   }: DialogProps = $props();
-  const parent = getDialogViews();
+  const enclosing = getDialogViews();
+  const parent = $derived(host ?? enclosing);
   const history = getDialogHistory();
   const hosted = $derived(internal && !!parent);
   const visiting = $derived(hosted && open);
@@ -53,7 +55,11 @@
   const visibleTitle = $derived(active?.title ?? title);
   const back = $derived(active ? active.back : backAction);
   const hasBack = $derived(!!active || !!back);
-  const locked = $derived(closeDisabled || stack.some((view) => view.disabled));
+  const locked = $derived(
+    active?.navigation === "decision"
+      ? !!active.disabled
+      : closeDisabled || stack.some((view) => view.disabled),
+  );
   let backRef = $state.raw<HTMLElement | null>(null);
   let editorBody: HTMLDivElement | undefined;
   let editorSize = $state.raw<{ width: number; height: number }>();
@@ -106,9 +112,12 @@
     const reopen = visit.reopen;
     return history?.track({
       owner: id,
-      guarded: () => locked || !!visit.guarded?.(),
+      guarded: () =>
+        locked || active?.navigation === "decision" || !!visit.guarded?.(),
       dismiss: () => {
-        if (!locked) visit.dismiss();
+        if (locked) return;
+        if (active?.navigation === "decision") active.dismiss();
+        else visit.dismiss();
       },
       reopen:
         reopen &&
@@ -130,8 +139,11 @@
     }
     const host = contentRef;
     const opener = document.activeElement;
+    const previous = active;
     views.add(view);
-    const leave = trackVisit(view);
+    // A prompt must not change the history delta of a pending navigation.
+    // A routed view already has its own entry.
+    const leave = view.navigation ? undefined : trackVisit(view);
     void focusView(view);
     return () => {
       views.delete(view);
@@ -140,9 +152,18 @@
       const resume = async () => {
         await tick();
         if (!host?.isConnected || !open) return;
-        if (exiting) requestOpen(false);
-        else if (view.restore) view.restore();
-        else if (opener instanceof HTMLElement && opener.isConnected)
+        if (active !== previous) return;
+        const event = new Event("closeAutoFocus", { cancelable: true });
+        view.restore?.(event);
+        if (exiting) {
+          requestOpen(false);
+          return;
+        }
+        if (
+          !event.defaultPrevented &&
+          opener instanceof HTMLElement &&
+          opener.isConnected
+        )
           opener.focus({ preventScroll: true });
       };
       if (leave) leave(() => void resume());
@@ -155,6 +176,7 @@
     if (!parent || !visiting) return;
     return parent({
       id,
+      navigation: typeof internal === "string" ? internal : undefined,
       get title() {
         return title;
       },
@@ -204,13 +226,7 @@
           };
         }),
       get restore() {
-        const restore = contentProps.onCloseAutoFocus;
-        return (
-          restore &&
-          (() => {
-            restore(new Event("closeAutoFocus", { cancelable: true }));
-          })
-        );
+        return contentProps.onCloseAutoFocus;
       },
     });
   }
@@ -242,6 +258,10 @@
     if (!next && locked) return;
     if (!next && active) {
       const view = active;
+      if (view.navigation) {
+        view.dismiss();
+        return;
+      }
       const finish = () => {
         exitFrom = view;
       };
@@ -262,7 +282,8 @@
     // by the nested dialog that supplied the Back action.
     if (typeof back === "object") {
       if (!history?.back(active?.id ?? id)) back.dismiss();
-    } else if (active && !history?.back(id)) active.dismiss();
+    } else if (active && (active.navigation || !history?.back(id)))
+      active.dismiss();
   }
 
   function escape(event: KeyboardEvent) {
