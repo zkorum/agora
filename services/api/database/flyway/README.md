@@ -16,6 +16,13 @@ use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
 
 For upgrades from V0118.2, drain exports and stop writers before migrating.
+[V0120.6](V0120.6__install_governance_and_retention_guards.sql) stops if an
+active organization lacks an active Admin or an active project lacks an active
+owner. Keep writers stopped and review each case. Confirm who should have
+access before assigning roles or ownership. For a deleted user's personal
+workspace, verify it is empty and unshared before soft-deleting the organization
+and its default project. Then rerun `pnpm db:migrate`.
+
 [V0125.6](V0125.6__retire_empty_imported_workspaces.sql) soft-deletes empty
 personal workspaces created for imported participants by V0071.1. It stops
 for review if ownership or content differs from the generated defaults.
