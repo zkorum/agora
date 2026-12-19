@@ -429,7 +429,8 @@ describe("language store", () => {
     });
     const store = useLanguageStore();
     await store.setConversationLanguageFallback("fr");
-    await store.updateSpokenLanguages({ newLanguages: ["fr"] });
+    await store.updateSpokenLanguages({ newLanguages: ["fr", "fr"] });
+    expect(store.spokenLanguages).toEqual(["fr"]);
     expect(mocks.updateLanguagePreferences).toHaveBeenCalledExactlyOnceWith({
       spokenLanguages: ["fr"],
     });
