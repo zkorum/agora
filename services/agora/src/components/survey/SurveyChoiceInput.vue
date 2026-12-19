@@ -5,6 +5,7 @@
   >
     <ZKSelect
       v-if="usesDropdown"
+      class="choice-input__select"
       :model-value="dropdownModelValue"
       :clearable="!isRequired"
       :label="selectOptionLabel"
@@ -15,47 +16,101 @@
       :counter="isMultipleSelection"
       :max-values="maxSelections"
       :popup-bottom-boundary="popupBottomBoundary"
+      :disable="disabled"
       @update:model-value="handleDropdownUpdate"
+      @popup-show="handleDropdownShow"
+      @popup-hide="handleDropdownHide"
     />
-    <template v-else>
-      <div v-for="option in options" :key="option.value">
-        <q-checkbox
-          v-if="isMultipleSelection"
-          class="choice-input__checkbox"
-          :model-value="selectedMultiOptionSlugIds.includes(option.value)"
-          :label="option.label"
-          :dense="props.density === 'compact'"
+    <div v-for="option in visibleOptions" :key="option.value">
+      <q-checkbox
+        v-if="!usesDropdown && isMultipleSelection"
+        class="choice-input__checkbox"
+        :model-value="option.selected"
+        :disable="disabled"
+        :label="option.label"
+        :dense="props.density === 'compact'"
+        @update:model-value="
+          (selected) =>
+            handleMultiToggle({
+              optionSlugId: option.value,
+              selected: selected === true,
+            })
+        "
+      />
+      <SurveySelectableOption
+        v-else-if="!usesDropdown"
+        :label="option.label"
+        :disabled="disabled"
+        :selected="option.selected"
+        :density="props.density"
+        @select="handleSingleSelect({ optionSlugId: option.value })"
+      />
+      <div
+        v-if="option.showText"
+        :id="`${inputId}-field-${option.value}`"
+        ref="textFields"
+        class="choice-input__text"
+        :class="{ 'choice-input__text--nested': !usesDropdown }"
+      >
+        <label
+          :id="`${inputId}-label-${option.value}`"
+          :for="`${inputId}-${option.value}`"
+          >{{ t("label", { option: option.label }) }}</label
+        >
+        <q-input
+          :for="`${inputId}-${option.value}`"
+          :aria-labelledby="`${inputId}-label-${option.value}`"
+          :aria-describedby="privacyId"
+          :model-value="option.text"
+          outlined
+          dense
+          autogrow
+          counter
+          type="textarea"
+          v-bind="{ dir: 'auto' }"
+          :maxlength="MAX_LENGTH_SURVEY_WRITE_IN"
+          :disable="disabled"
+          :error="!isPostgresText(option.text)"
+          :error-message="t('invalid')"
           @update:model-value="
-            (selected) =>
-              handleMultiToggle({
-                optionSlugId: option.value,
-                selected: selected === true,
+            (value) =>
+              (optionTextValues = {
+                ...optionTextValues,
+                [option.value]: String(value ?? ''),
               })
           "
         />
-        <SurveySelectableOption
-          v-else
-          :label="option.label"
-          :selected="selectedSingleOptionSlugId === option.value"
-          :density="props.density"
-          @select="handleSingleSelect({ optionSlugId: option.value })"
-        />
       </div>
-    </template>
+    </div>
+    <p
+      v-if="visibleOptions.some((option) => option.showText)"
+      :id="privacyId"
+      class="choice-input__privacy"
+    >
+      {{ t("privacy") }}
+    </p>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { isPostgresText, MAX_LENGTH_SURVEY_WRITE_IN } from "src/shared/shared";
 import type { SurveyChoiceDisplay } from "src/shared/types/zod";
+import { getSurveyWriteIn } from "src/utils/survey/answer";
 import { shouldUseSurveyChoiceDropdown } from "src/utils/survey/config";
-import { computed } from "vue";
+import { computed, useId, useTemplateRef, watch } from "vue";
 
 import ZKSelect from "../ui-library/ZKSelect.vue";
 import SurveySelectableOption from "./SurveySelectableOption.vue";
+import {
+  type SurveyWriteInTranslations,
+  surveyWriteInTranslations,
+} from "./surveyWriteIn.i18n";
 
 interface ChoiceOption {
   label: string;
   value: string;
+  allowsText: boolean;
 }
 
 const props = withDefaults(
@@ -63,6 +118,7 @@ const props = withDefaults(
     choiceDisplay: SurveyChoiceDisplay;
     isMultipleSelection: boolean;
     isRequired: boolean;
+    disabled: boolean;
     options: readonly ChoiceOption[];
     selectedSingleOptionSlugId: string | null;
     selectedMultiOptionSlugIds: readonly string[];
@@ -80,6 +136,17 @@ const emit = defineEmits<{
   "update:selectedSingleOptionSlugId": [value: string | null];
   "update:selectedMultiOptionSlugIds": [value: string[]];
 }>();
+const optionTextValues = defineModel<Record<string, string>>(
+  "optionTextValues",
+  { required: true }
+);
+const { t } = useComponentI18n<SurveyWriteInTranslations>(
+  surveyWriteInTranslations
+);
+const inputId = useId();
+const privacyId = useId();
+const textFields = useTemplateRef<HTMLElement[]>("textFields");
+let dropdownOpen = false;
 const usesDropdown = computed(() => {
   return shouldUseSurveyChoiceDropdown({
     choiceDisplay: props.choiceDisplay,
@@ -94,6 +161,71 @@ const dropdownModelValue = computed<string | string[] | null>(() => {
 
   return props.selectedSingleOptionSlugId;
 });
+
+const selectedIds = computed(
+  () =>
+    new Set(
+      props.isMultipleSelection
+        ? props.selectedMultiOptionSlugIds
+        : props.selectedSingleOptionSlugId === null
+          ? []
+          : [props.selectedSingleOptionSlugId]
+    )
+);
+
+const visibleOptions = computed(() => {
+  const options = props.options.map((option) => {
+    const selected = selectedIds.value.has(option.value);
+    const showText = option.allowsText && selected;
+    const text = showText
+      ? (getSurveyWriteIn({
+          values: optionTextValues.value,
+          optionSlugId: option.value,
+        }) ?? "")
+      : "";
+    return { ...option, selected, showText, text };
+  });
+  return usesDropdown.value
+    ? options.filter((option) => option.showText)
+    : options;
+});
+
+let pendingReveal: string | undefined;
+function revealOptionText() {
+  if (pendingReveal === undefined) return;
+  const field = textFields.value?.find(
+    (element) => element.id === `${inputId}-field-${pendingReveal}`
+  );
+  pendingReveal = undefined;
+  field?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function handleDropdownShow() {
+  dropdownOpen = true;
+}
+function handleDropdownHide() {
+  dropdownOpen = false;
+  revealOptionText();
+}
+watch(
+  selectedIds,
+  (selected, previous) => {
+    const values = Object.entries(optionTextValues.value);
+    if (values.some(([id]) => !selected.has(id))) {
+      optionTextValues.value = Object.fromEntries(
+        values.filter(([id]) => selected.has(id))
+      );
+    }
+    const added = props.options.find(
+      (option) =>
+        option.allowsText &&
+        selected.has(option.value) &&
+        !previous.has(option.value)
+    );
+    if (added) pendingReveal = added.value;
+    if (!dropdownOpen && pendingReveal) revealOptionText();
+  },
+  { flush: "post" }
+);
 
 function handleSingleSelect({ optionSlugId }: { optionSlugId: string }): void {
   if (!props.isRequired && props.selectedSingleOptionSlugId === optionSlugId) {
@@ -141,6 +273,29 @@ function handleDropdownUpdate(value: string | string[] | null): void {
 
 .choice-input--spaced {
   gap: 0.75rem;
+}
+
+.choice-input__select {
+  // Quasar scales a 133%-wide floating label down to fit the field.
+  overflow-x: clip;
+}
+
+.choice-input__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 0.75rem;
+}
+
+.choice-input__text--nested {
+  margin-inline-start: 2.225rem;
+}
+
+.choice-input__privacy {
+  margin: 0;
+  font-size: 0.85rem;
+  color: $color-text-weak;
 }
 
 .choice-input__checkbox {

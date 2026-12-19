@@ -20,11 +20,16 @@ import {
 } from "src/utils/query/viewerScope";
 
 import { updateConversationQueryCache } from "../post/useConversationQuery";
+import { predatesProjectSurveyEdit } from "./surveyConfigQuery";
 import { isLiveSurveyResultsQueryKey } from "./surveyQueryKeys";
 
 export type SurveyWriteResponse =
   | SurveyAnswerSaveResponse
   | SurveyResponseWithdrawResponse;
+export type SurveyWriteSource = Pick<
+  SurveyFormSnapshot,
+  "surveyConfigId" | "projectSurvey"
+>;
 type SurveyVersion = Pick<
   SurveyFormSnapshot,
   "surveyConfigId" | "currentRevision"
@@ -74,28 +79,33 @@ export function getCachedSurveyForm({
 
 export function isObsoleteSurveyResult({
   response,
-  sourceSurveyConfigId,
+  source,
   ...context
 }: SurveyCacheContext & {
   response: SurveyWriteResponse;
-  sourceSurveyConfigId: number | undefined;
+  source: SurveyWriteSource | undefined;
 }): boolean {
   const latest = getCachedSurveyForm(context);
-  if (latest === undefined) return false;
-  if ("recovery" in response && response.recovery?.kind === "survey") {
-    return isNewerSurveyVersion({
-      current: latest,
-      incoming: response.recovery.form,
-    });
-  }
-  if (response.success && "surveyConfigId" in response) {
-    return isNewerSurveyVersion({ current: latest, incoming: response });
-  }
+  const recovery = "recovery" in response ? response.recovery : undefined;
+  if (recovery?.kind === "no_survey")
+    return (
+      latest !== undefined &&
+      source !== undefined &&
+      latest.surveyConfigId > source.surveyConfigId
+    );
+  // A single-question acknowledgement only applies to the submitted form.
+  const form = recovery?.form;
+  const incoming =
+    form ??
+    (response.success && "surveyConfigId" in response ? response : undefined);
+  if (!incoming) return false;
   return (
-    "recovery" in response &&
-    response.recovery?.kind === "no_survey" &&
-    sourceSurveyConfigId !== undefined &&
-    latest.surveyConfigId > sourceSurveyConfigId
+    predatesProjectSurveyEdit({
+      queryClient: context.queryClient,
+      project: form ? form.projectSurvey : source?.projectSurvey,
+    }) ||
+    (latest !== undefined &&
+      isNewerSurveyVersion({ current: latest, incoming }))
   );
 }
 

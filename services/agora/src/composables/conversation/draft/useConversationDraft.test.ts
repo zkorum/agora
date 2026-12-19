@@ -40,26 +40,18 @@ describe("conversation family state", () => {
   });
 
   it.each([false, true])(
-    "keeps the draft and removes retired survey inputs (mixed=%s)",
+    "keeps choice write-ins while dropping standalone text questions (mixed=%s)",
     async (mixed) => {
       const choice = {
         ...createEmptySurveyQuestion({ displayOrder: 1 }),
         questionText: "Choose a route",
         options: [
           { optionText: "North", displayOrder: 0 },
-          { optionText: "South", displayOrder: 1 },
+          { optionText: "Other", displayOrder: 1, allowsText: true },
         ],
       };
       const storedQuestions: unknown[] = [{ questionType: "free_text" }];
-      if (mixed) {
-        storedQuestions.push({
-          ...choice,
-          options: choice.options.map((option) => ({
-            ...option,
-            allowsText: true,
-          })),
-        });
-      }
+      if (mixed) storedQuestions.push(choice);
       localStorage.setItem(
         "conversationDraft",
         JSON.stringify({

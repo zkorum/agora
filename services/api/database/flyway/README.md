@@ -51,7 +51,10 @@ calendar month. Existing limits are preserved.
 ## Optional survey write-ins
 
 Apply V0134 and V0134.1 together before enabling the updated API, Mapping
-analysis and export workers, and Svelte app. These forward migrations add
+analysis and export workers, and Svelte and Vue apps. Deploy the API before
+Vue and forward `X-Agora-Survey-Write-Ins` through any proxy. The updated
+Vue client sends `1` to request write-in fields; the API omits them for
+older Vue sessions with strict response validators. These forward migrations add
 optional text to selected choices in activity and project surveys. They do
 not recover text retired by V0124 or restore standalone text questions.
 Turning off a write-in field clears its saved text. The triggers revoke
@@ -70,8 +73,9 @@ Mixed activity surveys retain their choice questions, option IDs, selections,
 and order. Text-only activity surveys stop gating participation. The most
 recent configuration ID still versions the combined participant form; frozen
 choice reports and rankings also retain the identifiers they need. Project surveys
-already accepted only choices. Drafts lose retired questions and write-in
-settings without losing their other content.
+already accepted only choices. Vue builds released with V0124 removed retired
+questions and write-in settings when restoring drafts. The updated Vue client
+keeps choice write-in settings still present in a draft.
 
 The migration marks tracked owner export objects for activities with survey
 history for removal. A previously exported write-in may already have

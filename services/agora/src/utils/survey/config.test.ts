@@ -2,7 +2,10 @@ import type { SurveyConfig } from "src/shared/types/zod";
 import { describe, expect, it } from "vitest";
 
 import {
+  areSurveyConfigsEqual,
   buildSurveyConfigForSave,
+  summarizeSurveyConfigChanges,
+  surveyConfigForUpdate,
 } from "./config";
 
 function createChoiceSurveyConfig(): SurveyConfig {
@@ -30,6 +33,51 @@ function createChoiceSurveyConfig(): SurveyConfig {
 }
 
 describe("buildSurveyConfigForSave", () => {
+  it("sends a checkbox-only edit on the existing option and leaves untouched settings alone", () => {
+    const original = createChoiceSurveyConfig();
+    original.questions[0].options = [
+      {
+        optionSlugId: "bike",
+        optionText: "Bike",
+        displayOrder: 0,
+        allowsText: false,
+      },
+      { optionSlugId: "other", optionText: "Other", displayOrder: 1 },
+    ];
+    const edited = structuredClone(original);
+    const other = edited.questions[0].options[1];
+    other.allowsText = true;
+    expect(areSurveyConfigsEqual({ left: original, right: edited })).toBe(
+      false
+    );
+    expect(
+      summarizeSurveyConfigChanges({
+        previousSurveyConfig: original,
+        nextSurveyConfig: edited,
+      })
+    ).toMatchObject({
+      updatedOptionCount: 1,
+      addedOptionCount: 0,
+      removedOptionCount: 0,
+    });
+    const update = surveyConfigForUpdate({ original, edited });
+    expect(update.questions[0].options).toEqual([
+      { optionSlugId: "bike", optionText: "Bike", displayOrder: 0 },
+      {
+        optionSlugId: "other",
+        optionText: "Other",
+        displayOrder: 1,
+        allowsText: true,
+      },
+    ]);
+    other.allowsText = false;
+    expect(areSurveyConfigsEqual({ left: original, right: edited })).toBe(true);
+    expect(
+      surveyConfigForUpdate({ original: update, edited }).questions[0]
+        .options[1].allowsText
+    ).toBe(false);
+  });
+
   it("rejects an added empty question instead of dropping the survey", () => {
     const surveyConfig = createChoiceSurveyConfig();
     surveyConfig.questions[0].questionText = "";

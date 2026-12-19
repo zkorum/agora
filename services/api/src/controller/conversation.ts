@@ -13,6 +13,7 @@ import { readPublishedPreviewContext } from "@/service/publishedParticipationSet
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import type { VoteBuffer } from "@/service/voteBuffer.js";
 import { Dto } from "@/shared/types/dto.js";
+import { acceptsSurveyWriteIns, legacySurveyConfig } from "./legacySurvey.js";
 import { getRequestDisplayLanguage } from "./request.js";
 import type { RequestAuthenticator } from "./requestAuthentication.js";
 
@@ -95,11 +96,21 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         async (request) => {
             const { conversationSlugId } = request.body;
             const userId = await requireEditor({ request, conversationSlugId });
-            return await getConversationForEdit({
+            const result = await getConversationForEdit({
                 db,
                 conversationSlugId,
                 userId,
             });
+            if (
+                !result.success ||
+                !result.surveyConfig ||
+                acceptsSurveyWriteIns(request)
+            )
+                return result;
+            return {
+                ...result,
+                surveyConfig: legacySurveyConfig(result.surveyConfig),
+            };
         },
     );
 

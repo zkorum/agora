@@ -22,12 +22,14 @@ function createQuestion(): Extract<
       {
         optionSlugId: "other",
         optionText: "Other",
+        allowsText: true,
         displayOrder: 1,
       },
     ],
     currentAnswer: {
       questionType: "choice",
       optionSlugIds: ["other"],
+      optionTextValues: { other: "Train" },
     },
     isPassed: false,
     isStale: false,
@@ -44,15 +46,78 @@ function createDraft() {
   const scope = effectScope();
   scopes.push(scope);
   const question = ref(createQuestion());
+  const loading = ref(false);
   const viewerUserId = ref("viewer1");
   const draft = scope.run(() =>
-    useSurveyAnswerDraft({ question, viewerUserId })
+    useSurveyAnswerDraft({
+      question: () => (loading.value ? undefined : question.value),
+      viewerUserId,
+    })
   );
   if (draft === undefined) throw new Error("Expected active test scope");
-  return { question, draft, viewerUserId };
+  return { question, draft, viewerUserId, loading };
 }
 
 describe("survey draft hydration", () => {
+  it("keeps an unsaved write-in through refresh and explicitly clears saved text", async () => {
+    const { question, draft, loading } = createDraft();
+    expect(draft.optionTextValues.value.other).toBe("Train");
+    expect(draft.hasDraftChanged.value).toBe(false);
+    draft.optionTextValues.value.other = "  Bus  ";
+    expect(draft.hasDraftChanged.value).toBe(true);
+    loading.value = true;
+    await nextTick();
+    expect(draft.isDraftReady.value).toBe(false);
+    expect(draft.draftAnswer.value).toBeUndefined();
+    loading.value = false;
+    await nextTick();
+    expect(draft.draftAnswer.value?.optionTextValues).toEqual({ other: "Bus" });
+    expect(question.value.currentAnswer?.optionTextValues).toEqual({
+      other: "Train",
+    });
+    draft.optionTextValues.value.other = " ";
+    expect(draft.hasDraftChanged.value).toBe(true);
+    expect(draft.draftAnswer.value).toEqual({
+      questionType: "choice",
+      optionSlugIds: ["other"],
+      optionTextValues: {},
+    });
+  });
+
+  it("drops unsaved text if the field is disabled during editing", async () => {
+    const { question, draft } = createDraft();
+    draft.optionTextValues.value.other = "Bus";
+    question.value = {
+      ...question.value,
+      options: question.value.options.map((o) => ({ ...o, allowsText: false })),
+      currentAnswer: { questionType: "choice", optionSlugIds: ["other"] },
+    };
+    await nextTick();
+    expect(draft.optionTextValues.value).toEqual({});
+    expect(draft.selectedSingleOptionSlugId.value).toBe("other");
+    expect(draft.hasDraftChanged.value).toBe(false);
+  });
+
+  it("keeps a new selection without resubmitting a write-in cleared during editing", async () => {
+    const { question, draft } = createDraft();
+    question.value = {
+      ...question.value,
+      constraints: { type: "choice", minSelections: 1, maxSelections: 2 },
+    };
+    await nextTick();
+    draft.selectedMultiOptionSlugIds.value.push("bicycle");
+    question.value = {
+      ...question.value,
+      currentAnswer: { questionType: "choice", optionSlugIds: ["other"] },
+    };
+    await nextTick();
+    expect(draft.draftAnswer.value).toEqual({
+      questionType: "choice",
+      optionSlugIds: ["other", "bicycle"],
+      optionTextValues: {},
+    });
+  });
+
   it("does not carry an unsaved answer into a new semantic question version", async () => {
     const { question, draft } = createDraft();
     draft.selectedSingleOptionSlugId.value = "bicycle";
@@ -110,6 +175,7 @@ describe("survey draft hydration", () => {
     draft.selectedSingleOptionSlugId.value = "bicycle";
     viewerUserId.value = "viewer2";
     await nextTick();
+    expect(draft.optionTextValues.value).toEqual({});
     expect(draft.selectedSingleOptionSlugId.value).toBeNull();
     expect(draft.isDraftReady.value).toBe(false);
     question.value = {

@@ -2795,6 +2795,14 @@ export async function saveSurveyAnswer({
             };
         }
 
+        // Disabling and reopening a field clears its text without changing
+        // the question's semantic version. Reconfirm edits from an older form.
+        if (
+            answer?.optionTextValues !== undefined &&
+            knownSurveyRevision !== walkthrough.formVersion.currentRevision
+        )
+            return await recoverChangedSurvey();
+
         if (project && projectQuestion) {
             if (
                 (projectQuestion.definition.semanticVersion ?? 1) !==

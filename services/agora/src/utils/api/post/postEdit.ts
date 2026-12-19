@@ -9,6 +9,7 @@ import { isVueConversationType } from "src/utils/vueConversationType";
 
 import { api } from "../client";
 import { useCommonApi } from "../common";
+import { withSurveyWriteIns } from "../survey/withSurveyWriteIns";
 
 export function useBackendPostEditApi() {
   const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
@@ -32,7 +33,7 @@ export function useBackendPostEditApi() {
       api
     ).apiV1ConversationGetForEditPost(
       params,
-      createRawAxiosRequestConfig({ encodedUcan })
+      withSurveyWriteIns(createRawAxiosRequestConfig({ encodedUcan }))
     );
 
     const data = Dto.getConversationForEditResponse.parse(response.data);

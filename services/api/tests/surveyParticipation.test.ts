@@ -41,6 +41,10 @@ import type {
 } from "../src/shared/types/zod.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { Dto } from "../src/shared/types/dto.js";
+import {
+    legacySurveyConfig,
+    legacySurveySave,
+} from "../src/controller/legacySurvey.js";
 
 process.env.NODE_ENV = "test";
 process.env.CORS_ORIGIN_LIST = "http://localhost:9000";
@@ -111,6 +115,19 @@ describe("survey participation and persistence", () => {
             },
         });
         await db.execute(sql.raw(readDbFixtureSql("survey-participation.sql")));
+        // This fixture has no export tables. Install just the field-clearing triggers.
+        const writeIns = readFileSync(
+            new URL(
+                "../database/flyway/V0134.1__revoke_survey_write_ins.sql",
+                import.meta.url,
+            ),
+            "utf8",
+        );
+        const start = writeIns.indexOf(
+            "CREATE FUNCTION clear_disabled_activity_write_ins()",
+        );
+        if (start < 0) throw new Error("Missing write-in triggers");
+        await db.execute(sql.raw(writeIns.slice(start)));
         // Question/option IDs are global integers; their display orders are smallints.
         await db.execute(
             sql`ALTER TABLE survey_question ALTER COLUMN id RESTART WITH 40000`,
@@ -483,12 +500,7 @@ describe("survey participation and persistence", () => {
         expect(await db.select().from(surveyResponseTable)).toHaveLength(0);
     });
 
-    it("resumes one project-first walkthrough and withdraws each scope independently", async () => {
-        const {
-            fetchSurveyForm,
-            getSurveyParticipationStatus,
-            withdrawSurveyResponse,
-        } = await surveyModulePromise;
+    async function configureProjectSurvey() {
         const project = (
             await db.select({ id: projectTable.id }).from(projectTable)
         ).at(0);
@@ -499,7 +511,7 @@ describe("survey participation and persistence", () => {
             label,
             allowsText: label === "Yes",
         }));
-        await db.insert(projectSurveyRevisionTable).values({
+        const revision = {
             projectId: project.id,
             revision: 1,
             definition: {
@@ -515,10 +527,66 @@ describe("survey participation and persistence", () => {
                     },
                 ],
             },
-        });
+        } satisfies typeof projectSurveyRevisionTable.$inferInsert;
+        await db.insert(projectSurveyRevisionTable).values(revision);
         await db
             .insert(projectSurveyQuestionIdentityTable)
             .values({ projectId: project.id, questionId });
+        return { project, options, revision };
+    }
+
+    it("returns the updated project question when its write-in was disabled before submission", async () => {
+        const { fetchSurveyForm } = await surveyModulePromise;
+        const { revision, options } = await configureProjectSurvey();
+        const form = await fetchSurveyForm({
+            db,
+            conversationSlugId,
+            participantId,
+        });
+        const option = options[0];
+        const question = form.questions[0];
+        const submission = {
+            questionSlugId: question.questionSlugId,
+            expectedQuestionSemanticVersion: question.currentSemanticVersion,
+            knownSurveyRevision: form.currentRevision,
+            answer: {
+                questionType: "choice",
+                optionSlugIds: [option.id],
+                optionTextValues: { [option.id]: "Details" },
+            } satisfies SurveyAnswerSubmission,
+        };
+        expect((await save(submission)).success).toBe(true);
+        await db.insert(projectSurveyRevisionTable).values({
+            ...revision,
+            revision: 2,
+            definition: {
+                questions: revision.definition.questions.map((q) => ({
+                    ...q,
+                    options: options.map((o) => ({ ...o, allowsText: false })),
+                })),
+            },
+        });
+        const result = await save(submission);
+        if (
+            result.success ||
+            result.reason !== "survey_changed" ||
+            result.recovery.kind !== "survey"
+        )
+            throw new Error("Expected a revised project survey");
+        expect(result.recovery.form.projectSurvey?.revision).toBe(2);
+        expect(result.recovery.form.questions[0].currentAnswer).toEqual({
+            questionType: "choice",
+            optionSlugIds: [option.id],
+        });
+    });
+
+    it("resumes one project-first walkthrough and withdraws each scope independently", async () => {
+        const {
+            fetchSurveyForm,
+            getSurveyParticipationStatus,
+            withdrawSurveyResponse,
+        } = await surveyModulePromise;
+        const { project, options } = await configureProjectSurvey();
         const [otherPolis] = await db
             .insert(polisConversationConfigTable)
             .values({})
@@ -1059,6 +1127,93 @@ describe("survey participation and persistence", () => {
                 allowsText: true,
             }),
         );
+    });
+
+    it("recovers a stale write-in without restoring cleared text after a field is reopened", async () => {
+        await configure();
+        const { question, other } = await firstQuestion();
+        const submission = {
+            questionSlugId: question.slugId,
+            knownSurveyRevision: 1,
+            answer: {
+                questionType: "choice",
+                optionSlugIds: [other.slugId],
+                optionTextValues: { [other.slugId]: "Train" },
+            } satisfies SurveyAnswerSubmission,
+        };
+        await save(submission);
+        for (const allowsText of [false, true]) {
+            await editSurvey(({ questions }) => ({
+                questions: questions.map((q) => ({
+                    ...q,
+                    options: q.options.map((option) =>
+                        option.optionSlugId === other.slugId
+                            ? { ...option, allowsText }
+                            : option,
+                    ),
+                })),
+            }));
+            expect(await save(submission)).toMatchObject({
+                success: false,
+                reason: "survey_changed",
+                recovery: {
+                    kind: "survey",
+                    routeResolution: {
+                        kind: "question",
+                        questionSlugId: question.slugId,
+                    },
+                },
+            });
+            const saved = (await loadState()).answersByQuestionId.get(
+                question.id,
+            );
+            expect(saved?.optionSlugIds).toEqual([other.slugId]);
+            expect(saved?.optionTextValues).toBeUndefined();
+        }
+    });
+
+    it("preserves write-ins across legacy edits and saves without returning them to older Vue clients", async () => {
+        await configure({ maxSelections: 2 });
+        const { question, first, other } = await firstQuestion();
+        const questionSlugId = question.slugId;
+        const optionTextValues = { [other.slugId]: "Train" };
+        await save({
+            questionSlugId,
+            answer: {
+                questionType: "choice",
+                optionSlugIds: [other.slugId],
+                optionTextValues,
+            },
+        });
+        await editSurvey((config) => {
+            const legacy = legacySurveyConfig(config);
+            expect(legacy.questions[0].options[1]).not.toHaveProperty(
+                "allowsText",
+            );
+            legacy.questions[0].choiceDisplay = "dropdown";
+            return legacy;
+        });
+        const answer: SurveyAnswerSubmission = {
+            questionType: "choice",
+            optionSlugIds: [first.slugId, other.slugId],
+        };
+        const result = legacySurveySave(
+            await save({ questionSlugId, knownSurveyRevision: 1, answer }),
+        );
+        if (!result.success || result.recovery?.kind !== "survey")
+            throw new Error("Expected the updated survey after the edit");
+        for (const item of [
+            result.savedQuestion,
+            result.recovery.form.questions[0],
+        ]) {
+            expect(item.options[1]).not.toHaveProperty("allowsText");
+            expect(item.currentAnswer).toEqual(answer);
+        }
+        expect((await firstQuestion()).other.allowsText).toBe(true);
+        expect(
+            (await loadState()).answersByQuestionId.get(question.id)
+                ?.optionTextValues,
+        ).toEqual(optionTextValues);
     });
 
     it("keeps an optional write-in on its selected choice and clears it independently", async () => {

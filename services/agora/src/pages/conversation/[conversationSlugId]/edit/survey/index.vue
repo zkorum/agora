@@ -145,6 +145,7 @@ import {
   buildSurveyConfigForSave,
   cloneSurveyConfig,
   summarizeSurveyConfigChanges,
+  surveyConfigForUpdate,
 } from "src/utils/survey/config";
 import { useNotify } from "src/utils/ui/notify";
 import { computed, ref } from "vue";
@@ -393,7 +394,10 @@ async function saveSurvey(): Promise<void> {
 
   try {
     await updateSurveyConfigMutation.mutateAsync({
-      surveyConfig: normalizedSurveyConfigResult.surveyConfig,
+      surveyConfig: surveyConfigForUpdate({
+        original: originalSurveyConfig.value,
+        edited: normalizedSurveyConfigResult.surveyConfig,
+      }),
     });
   } catch {
     isSaving.value = false;

@@ -32,7 +32,10 @@ import {
 } from "vue";
 
 import type { useBackendSurveyApi } from "./survey";
-import { refreshSurveyConfigQueries } from "./surveyConfigQuery";
+import {
+  refreshProjectSurveyForms,
+  refreshSurveyConfigQueries,
+} from "./surveyConfigQuery";
 
 const api = vi.hoisted(() => ({
   saveSurveyAnswer:
@@ -288,6 +291,88 @@ function mountReads(queryClient: QueryClient) {
 }
 
 describe("survey lookahead and writer recovery", () => {
+  it("refreshes only older forms of the edited project, including a late first read", async () => {
+    const projectForm = {
+      ...completedForm,
+      projectSurvey: { projectId: 23, revision: 1 },
+      questions: completedForm.questions.map((question) => ({
+        ...question,
+        scope: "project",
+        options: question.options.map((option) => ({
+          ...option,
+          allowsText: true,
+        })),
+        currentAnswer: {
+          ...question.currentAnswer,
+          optionTextValues: { bicycle: "Cargo bike" },
+        },
+      })),
+    } satisfies SurveyFormData;
+    const saved = { projectId: 23, revision: 2 };
+    const fresh = {
+      ...completedForm,
+      projectSurvey: saved,
+      currentRevision: 2,
+    };
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.fetchSurveyForm>>>();
+    api.checkSurveyStatus.mockResolvedValue({
+      status: "success",
+      data: completedStatus,
+    });
+    api.fetchSurveyForm
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ status: "success", data: fresh });
+    const { queryClient } = mountWithdrawal({ cache: false, prefetch: true });
+    await vi.waitFor(() => expect(api.fetchSurveyForm).toHaveBeenCalledOnce());
+    const key = (slug: string) =>
+      getSurveyFormQueryKey({
+        conversationSlugId: slug,
+        viewerScope,
+        displayLanguage: "en",
+        spokenLanguages: [],
+      });
+    queryClient.setQueryData(key("older"), projectForm);
+    queryClient.setQueryData(key("current"), fresh);
+    queryClient.setQueryData(key("activity-only"), completedForm);
+    await refreshProjectSurveyForms({ queryClient, saved });
+    expect(queryClient.getQueryData(key("older"))).toBeUndefined();
+    expect(queryClient.getQueryData(key("current"))).toEqual(fresh);
+    expect(queryClient.getQueryData(key("activity-only"))).toEqual(
+      completedForm
+    );
+    pending.resolve({ status: "success", data: projectForm });
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(formKey)).toEqual(fresh)
+    );
+    expect(api.fetchSurveyForm).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a pending first read from another project finish without restarting it", async () => {
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.fetchSurveyForm>>>();
+    api.fetchSurveyForm.mockReturnValueOnce(pending.promise);
+    api.checkSurveyStatus.mockResolvedValue({
+      status: "success",
+      data: completedStatus,
+    });
+    const { queryClient } = mountWithdrawal({ cache: false, prefetch: true });
+    await vi.waitFor(() => expect(api.fetchSurveyForm).toHaveBeenCalledOnce());
+    await refreshProjectSurveyForms({
+      queryClient,
+      saved: { projectId: 23, revision: 2 },
+    });
+    const data = {
+      ...completedForm,
+      projectSurvey: { projectId: 24, revision: 1 },
+    };
+    pending.resolve({ status: "success", data });
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(formKey)).toEqual(data)
+    );
+    expect(api.fetchSurveyForm).toHaveBeenCalledOnce();
+  });
+
   it("does not store a late prefetched answer after the viewer changes", async () => {
     const pending =
       Promise.withResolvers<Awaited<ReturnType<typeof api.fetchSurveyForm>>>();
@@ -776,6 +861,77 @@ describe("survey lookahead and writer recovery", () => {
     pending.resolve({ status: "success", data: savedSurveyFixture });
     await expect(saving).resolves.toBeUndefined();
     expect(queryClient.getQueryData(formKey)).toEqual(newer);
+  });
+
+  it("keeps the project refresh running when an older save returns only a question", async () => {
+    const { queryClient, save } = mountWithdrawal();
+    const form = {
+      ...completedForm,
+      projectSurvey: { projectId: 23, revision: 1 },
+    };
+    queryClient.setQueryData(formKey, form);
+    const reads = mountReads(queryClient);
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.saveSurveyAnswer>>>();
+    api.saveSurveyAnswer.mockReturnValue(pending.promise);
+    const saving = save({
+      questionSlugId: "question-one",
+      expectedQuestionSemanticVersion: 1,
+      knownSurveyRevision: 1,
+      answer: null,
+    });
+    await vi.waitFor(() => expect(api.saveSurveyAnswer).toHaveBeenCalledOnce());
+    const fresh =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.fetchSurveyForm>>>();
+    api.fetchSurveyForm.mockReturnValueOnce(fresh.promise);
+    const saved = { projectId: 23, revision: 2 };
+    const refreshing = refreshProjectSurveyForms({ queryClient, saved });
+    await vi.waitFor(() => expect(api.fetchSurveyForm).toHaveBeenCalledOnce());
+    pending.resolve({ status: "success", data: savedSurveyFixture });
+    await expect(saving).resolves.toBeUndefined();
+    const updated = { ...form, projectSurvey: saved, currentRevision: 2 };
+    fresh.resolve({ status: "success", data: updated });
+    await refreshing;
+    expect(reads.data.value).toEqual(updated);
+  });
+
+  it("does not restore an old project form from save recovery after the form cache was cleared", async () => {
+    const { queryClient, save } = mountWithdrawal();
+    const form = {
+      ...completedForm,
+      projectSurvey: { projectId: 23, revision: 1 },
+    };
+    queryClient.setQueryData(formKey, form);
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.saveSurveyAnswer>>>();
+    api.saveSurveyAnswer.mockReturnValue(pending.promise);
+    const saving = save({
+      questionSlugId: "question-one",
+      expectedQuestionSemanticVersion: 1,
+      knownSurveyRevision: 1,
+      answer: null,
+    });
+    await vi.waitFor(() => expect(api.saveSurveyAnswer).toHaveBeenCalledOnce());
+    await refreshProjectSurveyForms({
+      queryClient,
+      saved: { projectId: 23, revision: 2 },
+    });
+    pending.resolve({
+      status: "success",
+      data: {
+        success: false,
+        reason: "survey_changed",
+        participationStatus:
+          participationRejectionFixture("survey_required").participationStatus,
+        recovery: {
+          kind: "survey",
+          form,
+          routeResolution: { kind: "summary" },
+        },
+      },
+    });
+    await expect(saving).resolves.toBeUndefined();
+    expect(queryClient.getQueryData(formKey)).toBeUndefined();
   });
 
   it("accepts a recreated questionnaire with a newer instance ID and lower revision", async () => {

@@ -191,6 +191,21 @@ afterEach(() => {
 });
 
 describe("survey answer review translations", () => {
+  it("pairs literal participant text with the translated option by ID", () => {
+    const question = choiceQuestion();
+    const { container } = mountReview({
+      ...question,
+      currentAnswer: {
+        questionType: "choice",
+        optionSlugIds: ["farming", "other"],
+        optionTextValues: { other: "<b>Mon métier</b>" },
+      },
+    });
+    const answer = container.querySelector(".survey-question-item__answer");
+    expect(answer?.textContent).toBe("Farming, Other: <b>Mon métier</b>");
+    expect(answer?.querySelector("b")).toBeNull();
+  });
+
   it.each<LocalizedContentTranslationStatus>(["pending", "running"])(
     "updates automatically when a %s translation completes",
     async (translationStatus) => {
@@ -237,9 +252,7 @@ describe("survey answer review translations", () => {
     getButton({ container, label: "Show original (French)" }).click();
     await vi.waitFor(() => {
       expect(container.textContent).toContain("Votre activité ?");
-      expect(container.textContent).toContain(
-        "Agriculture, Autre"
-      );
+      expect(container.textContent).toContain("Agriculture, Autre");
     });
 
     getButton({ container, label: "Show translation" }).click();
@@ -261,15 +274,18 @@ describe("survey answer review translations", () => {
       expect(container.textContent).toContain("Your occupation?");
       expect(container.textContent).toContain("Farming, Other");
     });
-    expect(api.requestContentTranslation).toHaveBeenCalledWith({
-      subject: {
-        kind: "survey_question",
-        conversationSlugId: "hLdan18",
-        questionSlugId: "question1",
+    expect(api.requestContentTranslation).toHaveBeenCalledWith(
+      {
+        subject: {
+          kind: "survey_question",
+          conversationSlugId: "hLdan18",
+          questionSlugId: "question1",
+        },
+        targetLanguageCode: "en",
+        requestMode: "queue_if_missing",
       },
-      targetLanguageCode: "en",
-      requestMode: "queue_if_missing",
-    }, expect.any(AbortSignal));
+      expect.any(AbortSignal)
+    );
   });
 
   it("shows original content without a translation control when translation is unavailable", () => {

@@ -34,6 +34,12 @@ import {
     savePublishedActivitySurvey,
 } from "@/service/publishedActivitySurvey.js";
 import * as surveyService from "@/service/survey.js";
+import {
+    acceptsSurveyWriteIns,
+    legacySurveyQuestion,
+    legacySurveySave,
+    legacySurveyWithdrawal,
+} from "./legacySurvey.js";
 
 const surveyResultsRateLimitConfig = {
     max: 60,
@@ -100,12 +106,19 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             body: Dto.surveyFormFetchRequest,
             response: { 200: Dto.surveyFormFetchResponse },
         },
-        handler: async (request) =>
-            await surveyPresentation.readForm({
+        handler: async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            const form = await surveyPresentation.readForm({
                 conversationSlugId: request.body.conversationSlugId,
                 personalizationUserId: await auth.getOptionalReaderId(request),
                 headerDisplayLanguage: getRequestDisplayLanguage(request),
-            }),
+            });
+            if (!form.success || acceptsSurveyWriteIns(request)) return form;
+            return {
+                ...form,
+                questions: form.questions.map(legacySurveyQuestion),
+            };
+        },
     });
     api.route({
         method: "POST",
@@ -287,7 +300,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         },
         handler: async (request) => {
             const { didWrite } = await auth.verifyUcan(request);
-            return await surveyService.saveSurveyAnswer({
+            const result = await surveyService.saveSurveyAnswer({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
                 questionSlugId: request.body.questionSlugId,
@@ -304,6 +317,9 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                 getEmailUpdateOnboardingAction:
                     conversationEmailUpdateService.getParticipationOnboardingAction,
             });
+            return acceptsSurveyWriteIns(request)
+                ? result
+                : legacySurveySave(result);
         },
     });
     api.route({
@@ -353,8 +369,8 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         handler: async (request) => {
             const { didWrite, deviceStatus } =
                 await auth.requireGuestOrLoggedIn(request);
-            if (request.body.activity)
-                return await surveyService.withdrawSurveyResponse({
+            if (request.body.activity) {
+                const result = await surveyService.withdrawSurveyResponse({
                     db,
                     ...request.body.activity,
                     projectId: request.body.projectId,
@@ -367,6 +383,10 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                     getEmailUpdateOnboardingAction:
                         conversationEmailUpdateService.getParticipationOnboardingAction,
                 });
+                return acceptsSurveyWriteIns(request)
+                    ? result
+                    : legacySurveyWithdrawal(result);
+            }
             await withdrawProjectSurveyResponse({
                 db,
                 userId: deviceStatus.userId,
@@ -385,7 +405,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         },
         handler: async (request) => {
             const { didWrite } = await auth.verifyUcan(request);
-            return await surveyService.withdrawSurveyResponse({
+            const result = await surveyService.withdrawSurveyResponse({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
                 expectedForm: request.body.expectedForm,
@@ -398,6 +418,9 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                     conversationEmailUpdateService.getParticipationOnboardingAction,
                 valkey: queueValkeyRef.current,
             });
+            return acceptsSurveyWriteIns(request)
+                ? result
+                : legacySurveyWithdrawal(result);
         },
     });
     api.route({

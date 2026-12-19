@@ -539,6 +539,13 @@
           </div>
         </ZKCard>
 
+        <ProjectSurveyWriteIns
+          v-if="selectedProject.permissions.canUpdate && viewerScope.userId"
+          :key="`survey:${viewerScope.userId}:${selectedProject.projectSlug}`"
+          class="card-background"
+          :project-slug="selectedProject.projectSlug"
+        />
+
         <ProjectDocumentManager
           :key="selectedProject.projectSlug"
           class="card-background"
@@ -881,6 +888,7 @@ import {
 import ProjectConversationUpdatesActivation from "src/components/administrator/project/ProjectConversationUpdatesActivation.vue";
 import ProjectDocumentManager from "src/components/administrator/project/ProjectDocumentManager.vue";
 import ProjectExternalOrganizationLocalizationEditor from "src/components/administrator/project/ProjectExternalOrganizationLocalizationEditor.vue";
+import ProjectSurveyWriteIns from "src/components/administrator/project/ProjectSurveyWriteIns.vue";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
 import ConversationLanguageSettingDialog from "src/components/newConversation/dialog/ConversationLanguageSettingDialog.vue";
 import ConversationLanguageSettingsRow from "src/components/newConversation/dialog/ConversationLanguageSettingsRow.vue";

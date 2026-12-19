@@ -4,9 +4,12 @@ import {
   type ApiV1SurveyAnswerSavePostRequest,
   DefaultApiAxiosParamCreator,
   DefaultApiFactory,
+  ProjectApiAxiosParamCreator,
+  ProjectApiFactory,
 } from "src/api";
 import {
   Dto,
+  type SaveProjectSurveyRequest,
   type SurveyAnswerSaveResponse,
   type SurveyCompletionCountsResponse,
   type SurveyConfigDeleteResponse,
@@ -29,6 +32,7 @@ import type { z } from "zod";
 import { api } from "../client";
 import type { AxiosErrorResponse, AxiosSuccessResponse } from "../common";
 import { useCommonApi } from "../common";
+import { withSurveyWriteIns } from "./withSurveyWriteIns";
 
 export function useBackendSurveyApi() {
   const {
@@ -76,7 +80,9 @@ export function useBackendSurveyApi() {
         api
       ).apiV1SurveyFormFetchPost(
         params,
-        await createOptionalAuthConfig({ url, options, signal })
+        withSurveyWriteIns(
+          await createOptionalAuthConfig({ url, options, signal })
+        )
       );
 
       return {
@@ -156,7 +162,7 @@ export function useBackendSurveyApi() {
         api
       ).apiV1SurveyAnswerSavePost(
         params,
-        createRawAxiosRequestConfig({ encodedUcan })
+        withSurveyWriteIns(createRawAxiosRequestConfig({ encodedUcan }))
       );
       if (!isCurrent()) return { status: "cancelled" };
 
@@ -204,7 +210,7 @@ export function useBackendSurveyApi() {
           api
         ).apiV1ProjectSurveyResponseWithdrawPost(
           request,
-          createRawAxiosRequestConfig({ encodedUcan })
+          withSurveyWriteIns(createRawAxiosRequestConfig({ encodedUcan }))
         );
         return {
           status: "success",
@@ -223,7 +229,7 @@ export function useBackendSurveyApi() {
         api
       ).apiV1SurveyResponseWithdrawPost(
         params,
-        createRawAxiosRequestConfig({ encodedUcan })
+        withSurveyWriteIns(createRawAxiosRequestConfig({ encodedUcan }))
       );
 
       return {
@@ -233,6 +239,50 @@ export function useBackendSurveyApi() {
     } catch (error) {
       return createAxiosErrorResponse(error);
     }
+  }
+
+  async function fetchProjectSurvey({
+    projectSlug,
+    signal,
+  }: {
+    projectSlug: string;
+    signal: AbortSignal;
+  }) {
+    const params = Dto.fetchProjectSurveyRequest.parse({ projectSlug });
+    const { url, options } =
+      await ProjectApiAxiosParamCreator().apiV1ProjectSurveyFetchPost(params);
+    const encodedUcan = await buildEncodedUcan(url, options);
+    const response = await ProjectApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1ProjectSurveyFetchPost(
+      params,
+      createRawAxiosRequestConfig({ encodedUcan, signal })
+    );
+    return Dto.projectSurveyAuthoringResponse.parse(response.data);
+  }
+
+  async function saveProjectSurvey({
+    request,
+    signal,
+  }: {
+    request: SaveProjectSurveyRequest;
+    signal: AbortSignal;
+  }) {
+    const params = Dto.saveProjectSurveyRequest.parse(request);
+    const { url, options } =
+      await ProjectApiAxiosParamCreator().apiV1ProjectSurveySavePost(params);
+    const encodedUcan = await buildEncodedUcan(url, options);
+    const response = await ProjectApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1ProjectSurveySavePost(
+      params,
+      createRawAxiosRequestConfig({ encodedUcan, signal })
+    );
+    return Dto.projectSurveyAuthoringResponse.parse(response.data);
   }
 
   async function updateSurveyConfig({
@@ -357,6 +407,8 @@ export function useBackendSurveyApi() {
   }
 
   return {
+    fetchProjectSurvey,
+    saveProjectSurvey,
     fetchSurveyForm,
     checkSurveyStatus,
     saveSurveyAnswer,
