@@ -904,7 +904,7 @@ test("project survey wording corrections save directly; invalidated answers requ
 test("the project survey automatically switches from inline choices to search at nine options", async ({
   page,
 }) => {
-  await openSurvey(page);
+  const { commit, writes } = await openSurvey(page);
   const dialog = page.getByRole("dialog");
   const customQuestion = dialog.getByRole("group", {
     name: m.project_survey_question({ number: "1" }),
@@ -938,6 +938,12 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("textbox", { name: m.project_survey_option({ number: "9" }) })
     .fill("Not listed");
+  const allowText = dialog.getByRole("checkbox", {
+    name: `${messages.survey_allow_option_text} · ${m.project_survey_option({ number: "9" })}`,
+    exact: true,
+  });
+  await allowText.press("Space");
+  await expect(allowText).toBeChecked();
   await required.check();
   await preview.click();
   const search = dialog.getByRole("combobox");
@@ -952,4 +958,47 @@ test("the project survey automatically switches from inline choices to search at
   await expect(page.getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: "Not listed" }).click();
   await expect(search).toHaveValue("Not listed");
+  const detail = dialog.getByRole("textbox", {
+    name: m.survey_option_text({ option: "Not listed" }),
+  });
+  await expect(detail).toHaveAccessibleDescription(
+    messages.survey_option_text_privacy,
+  );
+  await detail.fill("Somewhere else");
+  await search.fill("18");
+  await page.getByRole("option", { name: "18–24" }).click();
+  await expect(detail).toHaveCount(0);
+  await search.fill("listed");
+  await page.getByRole("option", { name: "Not listed" }).click();
+  await expect(detail).toHaveValue("");
+  await dialog
+    .getByRole("button", { name: messages.project_survey_finish_preview })
+    .click();
+  await expect(preview).toBeFocused();
+  await expect(allowText).toBeChecked();
+  await dialog
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  await commit();
+  expect(writes[0].questions[0].options[8]).toMatchObject({
+    label: "Not listed",
+    allowsText: true,
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  await expect(allowText).toBeChecked();
+  const warning = dialog.getByText(messages.survey_option_text_clear_warning);
+  await expect(warning).toHaveCount(0);
+  await allowText.press("Space");
+  await expect(allowText).toHaveAccessibleDescription(
+    messages.survey_option_text_clear_warning,
+  );
+  await expect(warning).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await allowText.press("Space");
+  await expect(warning).toHaveCount(0);
 });

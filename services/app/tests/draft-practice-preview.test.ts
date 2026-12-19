@@ -1313,7 +1313,7 @@ for (const scenario of [
                 {
                   ...question,
                   prompt: "Which neighborhood?",
-                  options: ["Riverside", "Uptown"],
+                  options: [{ label: "Riverside" }, { label: "Uptown" }],
                 },
               ],
             },
@@ -1321,7 +1321,7 @@ for (const scenario of [
               {
                 ...question,
                 prompt: "How do you travel?",
-                options: ["Walking", "Cycling"],
+                options: [{ label: "Walking" }, { label: "Cycling" }],
               },
             ],
             kind: "draft",

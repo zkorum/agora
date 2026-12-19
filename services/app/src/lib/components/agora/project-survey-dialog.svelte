@@ -302,7 +302,9 @@
       starter.maxSelections === undefined &&
       starter.isPublicAggregateSuppressionEnabled &&
       starter.options.length === 2 &&
-      starter.options.every((option) => option.label === "")
+      starter.options.every(
+        (option) => option.label === "" && !option.allowsText,
+      )
     ) {
       questions = [question];
     } else questions.push(question);
@@ -952,6 +954,10 @@
               number: formatExactAmount(oi + 1),
             })}
             {@const optionId = `${fieldId}-${option.id}`}
+            {@const clearWarningId =
+              confirmedOption?.allowsText && !option.allowsText
+                ? `${optionId}-clear-warning`
+                : undefined}
             {@const optionError = surveyTextError({
               field: "label",
               issue: attemptedFields?.has(option)
@@ -1039,6 +1045,32 @@
             {#if optionError}
               {@render fieldError(`${optionId}-error`, optionError)}
             {/if}
+            <div class="-mt-2 min-w-0 ps-4 text-sm wrap-anywhere">
+              <CheckboxField
+                label={m.survey_allow_option_text()}
+                aria-label={`${m.survey_allow_option_text()} · ${optionName}`}
+                aria-describedby={clearWarningId}
+                disabled={pending}
+                bind:checked={
+                  () => option.allowsText ?? false,
+                  (checked: boolean) => {
+                    // Dirty tracking distinguishes an omitted flag from false.
+                    if (!checked && confirmedOption?.allowsText === undefined)
+                      delete option.allowsText;
+                    else option.allowsText = checked;
+                  }
+                }
+              />
+              {#if clearWarningId}
+                <p
+                  id={clearWarningId}
+                  role="status"
+                  class="ps-7 text-red-darkest"
+                >
+                  {m.survey_option_text_clear_warning()}
+                </p>
+              {/if}
+            </div>
             {#if confirmedOption && option.label.trim() !== confirmedOption.label.trim()}
               <SurveyMeaningChangeField
                 label={m.survey_invalidate_option()}

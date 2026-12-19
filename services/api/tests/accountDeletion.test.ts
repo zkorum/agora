@@ -208,6 +208,8 @@ describe("account deletion and guest participation", () => {
                 .returning(),
         );
         const moved = { projectId: guest.projectId, questionId: randomUUID() };
+        const choice = randomUUID();
+        const guestVersion = randomUUID();
         const withheld = { projectId: other.id, questionId: randomUUID() };
         const withdrawn = { projectId: other.id, questionId: randomUUID() };
         await db
@@ -219,7 +221,9 @@ describe("account deletion and guest participation", () => {
                 ...moved,
                 userId: guest.userId,
                 semanticVersion: 1,
-                selectedOptionIds: [],
+                selectedOptionIds: [choice],
+                optionTextValues: { [choice]: "By train" },
+                writeInVersion: guestVersion,
             },
             {
                 ...withheld,
@@ -256,6 +260,33 @@ describe("account deletion and guest participation", () => {
             .from(schema.projectSurveyAnswerTable)
             .where(eq(schema.projectSurveyAnswerTable.userId, userId));
         expect(answers).toHaveLength(3);
+        const movedAnswers = await db
+            .select()
+            .from(schema.projectSurveyAnswerTable)
+            .where(
+                eq(
+                    schema.projectSurveyAnswerTable.questionId,
+                    moved.questionId,
+                ),
+            );
+        expect(movedAnswers).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    userId: guest.userId,
+                    optionTextValues: null,
+                    writeInVersion: null,
+                }),
+                expect.objectContaining({
+                    userId,
+                    selectedOptionIds: [choice],
+                    optionTextValues: { [choice]: "By train" },
+                    writeInVersion: expect.any(String),
+                }),
+            ]),
+        );
+        expect(movedAnswers.map((row) => row.writeInVersion)).not.toContain(
+            guestVersion,
+        );
         expect(answers).toEqual(
             expect.arrayContaining([
                 { questionId: moved.questionId, deletedAt: null },

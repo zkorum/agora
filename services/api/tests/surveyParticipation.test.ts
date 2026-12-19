@@ -208,10 +208,12 @@ describe("survey participation and persistence", () => {
         questionCount = 1,
         maxSelections = 1,
         optionalQuestion = false,
+        allowsText = true,
     }: {
         questionCount?: number;
         maxSelections?: number;
         optionalQuestion?: boolean;
+        allowsText?: boolean;
     } = {}) {
         const { setSurveyConfigForConversation } = await surveyModulePromise;
         const surveyConfig: SurveyConfig = {
@@ -229,7 +231,7 @@ describe("survey participation and persistence", () => {
                 },
                 options: [
                     { optionText: "Bicycle", displayOrder: 0 },
-                    { optionText: "Other", displayOrder: 1 },
+                    { optionText: "Other", displayOrder: 1, allowsText },
                 ],
             })),
         };
@@ -495,6 +497,7 @@ describe("survey participation and persistence", () => {
         const options = ["Yes", "No"].map((label) => ({
             id: randomUUID(),
             label,
+            allowsText: label === "Yes",
         }));
         await db.insert(projectSurveyRevisionTable).values({
             projectId: project.id,
@@ -572,10 +575,16 @@ describe("survey participation and persistence", () => {
             await submit(first, {
                 questionType: "choice",
                 optionSlugIds: [selected.id],
+                optionTextValues: { [selected.id]: "Project detail" },
             }),
         );
         expect(saved).toMatchObject({
             success: true,
+            savedQuestion: {
+                currentAnswer: {
+                    optionTextValues: { [selected.id]: "Project detail" },
+                },
+            },
             justCompleted: false,
             routeResolution: {
                 kind: "question",
@@ -1011,6 +1020,83 @@ describe("survey participation and persistence", () => {
             throw new Error("Missing fixture question or options");
         return { question, first, other };
     }
+
+    it("keeps a completed survey when optional text is enabled on the existing Other choice", async () => {
+        const { fetchSurveyForm, getSurveyParticipationStatus } =
+            await surveyModulePromise;
+        await configure({ allowsText: false });
+        const { question, other } = await firstQuestion();
+        const answer: SurveyAnswerSubmission = {
+            questionType: "choice",
+            optionSlugIds: [other.slugId],
+        };
+        await save({ questionSlugId: question.slugId, answer });
+        await editSurvey(({ questions }) => ({
+            questions: questions.map((q) => ({
+                ...q,
+                options: q.options.map((option) =>
+                    option.optionSlugId === other.slugId
+                        ? { ...option, allowsText: true }
+                        : option,
+                ),
+            })),
+        }));
+        const reader = { db, conversationSlugId, participantId };
+        expect(await getSurveyParticipationStatus(reader)).toMatchObject({
+            surveyGate: { canParticipate: true, status: "complete_valid" },
+            routeResolution: { kind: "summary" },
+        });
+        const form = await fetchSurveyForm(reader);
+        expect(form.questions[0]).toMatchObject({
+            currentAnswer: answer,
+            isCurrentAnswerValid: true,
+            isStale: false,
+            currentSemanticVersion: question.currentSemanticVersion,
+        });
+        expect(form.questions[0].options).toContainEqual(
+            expect.objectContaining({
+                optionSlugId: other.slugId,
+                allowsText: true,
+            }),
+        );
+    });
+
+    it("keeps an optional write-in on its selected choice and clears it independently", async () => {
+        await configure({ maxSelections: 2 });
+        const { question, first, other } = await firstQuestion();
+        const submit = (optionTextValues?: Record<string, string>) =>
+            save({
+                questionSlugId: question.slugId,
+                answer: {
+                    questionType: "choice",
+                    optionSlugIds: [first.slugId, other.slugId],
+                    optionTextValues,
+                },
+            });
+        const saved = async () =>
+            (await loadState()).answersByQuestionId.get(question.id);
+        expect(other.allowsText).toBe(true);
+        await expect(
+            submit({ [first.slugId]: "No field here" }),
+        ).rejects.toMatchObject({
+            statusCode: 400,
+        });
+        await submit({ [other.slugId]: "Train" });
+        expect((await saved())?.optionTextValues).toEqual({
+            [other.slugId]: "Train",
+        });
+        await submit({ [other.slugId]: "Bus" });
+        await submit();
+        expect((await saved())?.optionTextValues).toEqual({
+            [other.slugId]: "Bus",
+        });
+        await submit({});
+        expect((await saved())?.optionTextValues).toBeUndefined();
+        expect((await saved())?.optionSlugIds).toEqual([
+            first.slugId,
+            other.slugId,
+        ]);
+    });
 
     it("lets another participant finish while the first participant's transaction is still open", async () => {
         const { saveSurveyAnswer } = await surveyModulePromise;

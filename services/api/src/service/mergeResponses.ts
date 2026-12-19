@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
     and,
     eq,
@@ -42,6 +43,7 @@ export async function reconcilePrivateResponses({
             questionId: project.questionId,
             semanticVersion: project.semanticVersion,
             selectedOptionIds: project.selectedOptionIds,
+            optionTextValues: project.optionTextValues,
         })
         .from(project)
         .where(
@@ -66,15 +68,20 @@ export async function reconcilePrivateResponses({
         await db
             .insert(project)
             .values(
-                projects
-                    .slice(offset, offset + 500)
-                    .map((row) => ({ ...row, userId: verifiedUserId })),
+                projects.slice(offset, offset + 500).map((row) => ({
+                    ...row,
+                    userId: verifiedUserId,
+                    // A guest checkpoint must never resolve to the new account.
+                    writeInVersion: row.optionTextValues ? randomUUID() : null,
+                })),
             )
             .onConflictDoUpdate({
                 target: [project.projectId, project.userId, project.questionId],
                 set: {
                     semanticVersion: sql`excluded.semantic_version`,
                     selectedOptionIds: sql`excluded.selected_option_ids`,
+                    optionTextValues: sql`excluded.option_text_values`,
+                    writeInVersion: sql`excluded.write_in_version`,
                     deletedAt: null,
                 },
                 setWhere: isNotNull(project.deletedAt),
@@ -84,7 +91,12 @@ export async function reconcilePrivateResponses({
     if (projectIds.length) {
         await db
             .update(project)
-            .set({ deletedAt: now, selectedOptionIds: [] })
+            .set({
+                deletedAt: now,
+                selectedOptionIds: [],
+                optionTextValues: null,
+                writeInVersion: null,
+            })
             .where(
                 and(
                     eq(project.userId, guestUserId),

@@ -78,6 +78,7 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyAggregateSnapshot,
     SurveyChoiceSelection,
     SurveyConfig,
+    SurveyExportAnswer,
     User,
     VoteEnumSimple,
 )
@@ -649,7 +650,7 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
                             "multiple": True,
                             "required": True,
                             "options": [
-                                {"id": o, "label": label}
+                                {"id": o, "label": label, "allowsText": o == options[0]}
                                 for o, label in zip(options, ["East", "West"], strict=True)
                             ],
                         }
@@ -664,8 +665,12 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
                 question_id=question,
                 semantic_version=1,
                 selected_option_ids=options,
+                option_text_values={options[0]: "Private detail"},
+                write_in_version=UUID(int=version),
             )
-            for user in [fixture.prepared.participants[0].user_id, UUID(int=999)]
+            for version, user in enumerate(
+                [fixture.prepared.participants[0].user_id, UUID(int=999)], start=201
+            )
         )
         if initial_close:
             parent.closing_analysis_uses_live_inputs = captured_mode == AnalysisInputMode.live
@@ -706,6 +711,11 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
                 ConversationViewSnapshot, binding.original_view_snapshot_id
             ).is_closed
         assert session.scalar(select(func.count()).select_from(OpinionGroupUser)) == 6
+        assert session.scalars(
+            select(SurveyExportAnswer.write_in_version).where(
+                SurveyExportAnswer.write_in_version.is_not(None)
+            )
+        ).all() == [UUID(int=201)]
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == 2
         assert session.scalar(select(func.count()).select_from(AnalysisSurveyChoiceCapture)) == int(
             initial_close

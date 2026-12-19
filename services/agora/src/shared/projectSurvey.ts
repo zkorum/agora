@@ -20,6 +20,7 @@ const surveyText = z
 const option = z.strictObject({
     id: surveyItemId,
     label: surveyText.max(MAX_LENGTH_SURVEY_OPTION),
+    allowsText: z.boolean().optional(),
     semanticVersion,
 });
 

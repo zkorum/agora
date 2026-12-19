@@ -77,6 +77,7 @@ import {
     MAX_BYTES_RICH_TEXT_HTML,
     MAX_LENGTH_SURVEY_QUESTION,
     MAX_LENGTH_SURVEY_OPTION,
+    MAX_LENGTH_SURVEY_WRITE_IN,
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_DESCRIPTION_CREATOR,
     MAX_LENGTH_USERNAME,
@@ -1535,7 +1536,7 @@ export const projectSurveyQuestionTranslationTable = pgTable(
     ],
 );
 
-/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker */
+/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker, export-worker */
 export const projectSurveyAnswerTable = pgTable(
     "project_survey_answer",
     {
@@ -1547,11 +1548,21 @@ export const projectSurveyAnswerTable = pgTable(
         semanticVersion: integer("semantic_version").notNull(),
         // An empty selection records an explicit skip, distinct from no answer.
         selectedOptionIds: uuid("selected_option_ids").array().notNull(),
+        optionTextValues:
+            jsonb("option_text_values").$type<Record<string, string>>(),
+        writeInVersion: uuid("write_in_version"),
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 3 }),
     },
     (t) => [
         primaryKey({ columns: [t.projectId, t.userId, t.questionId] }),
         index("project_survey_answer_user_idx").on(t.userId),
+        uniqueIndex("project_survey_write_in_version_idx")
+            .on(t.writeInVersion)
+            .where(isNotNull(t.writeInVersion)),
+        check(
+            "project_survey_write_in_version",
+            eq(isNull(t.optionTextValues), isNull(t.writeInVersion)),
+        ),
         check(
             "project_survey_answer_version_positive",
             gt(t.semanticVersion, 0),
@@ -4723,6 +4734,7 @@ export const surveyQuestionOptionTable = pgTable(
         currentContentId: integer("current_content_id")
             .references((): AnyPgColumn => surveyQuestionOptionContentTable.id)
             .unique(),
+        allowsText: boolean("allows_text").default(false).notNull(),
         displayOrder: smallint("display_order").notNull(),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -4954,12 +4966,18 @@ export const surveyAnswerOptionTable = pgTable(
         surveyQuestionOptionId: integer("survey_question_option_id")
             .notNull()
             .references(() => surveyQuestionOptionTable.id),
+        writeIn: varchar("write_in", { length: MAX_LENGTH_SURVEY_WRITE_IN }),
+        writeInVersion: uuid("write_in_version"),
         deletedAt: timestamp("deleted_at", {
             mode: "date",
             precision: 0,
         }),
     },
     (table) => [
+        check(
+            "survey_selection_write_in_version",
+            eq(isNull(table.writeIn), isNull(table.writeInVersion)),
+        ),
         uniqueIndex("survey_answer_option_answer_option_active_uidx")
             .on(table.surveyAnswerId, table.surveyQuestionOptionId)
             .where(sql`${table.deletedAt} IS NULL`),
@@ -7886,10 +7904,15 @@ export const surveyExportAnswerTable = pgTable(
             () => surveyAnswerOptionTable.id,
             { onDelete: "cascade" },
         ),
+        // Export only the still-current write-in; never copy private text into a snapshot.
+        writeInVersion: uuid("write_in_version"),
         completed: boolean("completed").notNull(),
     },
     (t) => [
         index("survey_export_answer_snapshot_idx").on(t.snapshotId),
+        index("survey_export_write_in_idx")
+            .on(t.writeInVersion)
+            .where(isNotNull(t.writeInVersion)),
         index("survey_export_linked_snapshot_idx")
             .on(t.snapshotId)
             .where(isNotNull(t.responseId)),

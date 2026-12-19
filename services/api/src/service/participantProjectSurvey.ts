@@ -1,4 +1,7 @@
 import { httpErrors } from "@fastify/sensible";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { surveyWriteIns } from "./surveyWriteIns.js";
 import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
 import type { RankingRefreshTarget } from "./comparisonQueue.js";
 import {
@@ -41,7 +44,7 @@ import { readProjectSurveyTranslations } from "./projectSurveyTranslation.js";
 
 type Answer = Pick<
     typeof projectSurveyAnswerTable.$inferSelect,
-    "selectedOptionIds" | "semanticVersion"
+    "selectedOptionIds" | "semanticVersion" | "optionTextValues"
 >;
 interface ProjectQuestion {
     definition: ProjectSurveyQuestion;
@@ -136,6 +139,8 @@ export async function loadParticipantProjectSurvey({
             ? await db
                   .select({
                       questionId: projectSurveyAnswerTable.questionId,
+                      optionTextValues:
+                          projectSurveyAnswerTable.optionTextValues,
                       selectedOptionIds:
                           projectSurveyAnswerTable.selectedOptionIds,
                       semanticVersion: projectSurveyAnswerTable.semanticVersion,
@@ -218,6 +223,7 @@ function projectAnswerState({
                 ? {
                       questionType: "choice" as const,
                       optionSlugIds: answer.selectedOptionIds,
+                      optionTextValues: answer.optionTextValues ?? undefined,
                   }
                 : undefined,
     };
@@ -244,6 +250,7 @@ function projectQuestionFormItem(
         options: q.options.map((option, displayOrder) => ({
             optionSlugId: option.id,
             optionText: option.label,
+            allowsText: option.allowsText,
             displayOrder,
         })),
     };
@@ -275,19 +282,35 @@ export async function saveParticipantProjectAnswer({
         throw httpErrors.badRequest("Invalid project survey selection");
     if (answer === null && q.required && question.answer === undefined)
         return { answer: undefined, comparisonRefreshes: [] };
+    const previous = question.answer;
+    const optionTextValues =
+        surveyWriteIns({
+            answer,
+            enabled: q.options
+                .filter((option) => option.allowsText)
+                .map((option) => option.id),
+            previous:
+                previous?.semanticVersion === (q.semanticVersion ?? 1)
+                    ? previous.optionTextValues
+                    : undefined,
+        }) ?? null;
     const values = {
+        optionTextValues,
+        writeInVersion: optionTextValues ? randomUUID() : null,
         selectedOptionIds: answer?.optionSlugIds ?? [],
         semanticVersion: q.semanticVersion ?? 1,
         deletedAt: answer === null && q.required ? now : null,
     };
-    const previous = question.answer;
-    if (
+    const sameSelections =
         values.deletedAt === null &&
         previous?.semanticVersion === values.semanticVersion &&
         previous.selectedOptionIds.length === values.selectedOptionIds.length &&
         values.selectedOptionIds.every((id) =>
             previous.selectedOptionIds.includes(id),
-        )
+        );
+    if (
+        sameSelections &&
+        isDeepStrictEqual(previous.optionTextValues, optionTextValues)
     ) {
         return { answer: previous, comparisonRefreshes: [] };
     }
@@ -306,6 +329,7 @@ export async function saveParticipantProjectAnswer({
         db,
         projectId,
         userId,
+        writeInOnly: sameSelections,
     });
     return {
         answer: values.deletedAt === null ? values : undefined,
@@ -370,7 +394,7 @@ export async function withdrawProjectAnswersInTransaction({
 }) {
     const withdrawn = await db
         .update(projectSurveyAnswerTable)
-        .set({ deletedAt: now })
+        .set({ deletedAt: now, optionTextValues: null, writeInVersion: null })
         .where(
             and(
                 eq(projectSurveyAnswerTable.projectId, projectId),

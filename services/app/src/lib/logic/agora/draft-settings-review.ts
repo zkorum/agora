@@ -74,6 +74,7 @@ function questionKey(q: Question) {
     displayOrder(q.options).map((option) => [
       option.optionSlugId,
       option.optionText,
+      option.allowsText ?? false,
       option.textChangeIsSemantic ?? false,
     ]),
   ]);

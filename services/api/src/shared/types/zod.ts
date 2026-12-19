@@ -8,6 +8,8 @@ import {
     MAX_LENGTH_TITLE,
     MAX_LENGTH_CONVERSATION_TITLE,
     MAX_LENGTH_SURVEY_OPTION,
+    MAX_LENGTH_SURVEY_WRITE_IN,
+    isPostgresText,
     MAX_LENGTH_SURVEY_QUESTION,
     MIN_LENGTH_USERNAME,
     MAX_LENGTH_USERNAME,
@@ -935,6 +937,7 @@ export const zodSurveyQuestionOption = z
     .object({
         optionSlugId: zodSlugId.optional(),
         optionText: z.string().min(1).max(MAX_LENGTH_SURVEY_OPTION),
+        allowsText: z.boolean().optional(),
         displayOrder: z.number().int().nonnegative(),
         textChangeIsSemantic: z.boolean().optional(),
     })
@@ -1141,15 +1144,31 @@ export const zodSurveyCompletionCounts = z
     })
     .strict();
 
-export const zodSurveyAnswerSubmission = z.strictObject({
-    questionType: zodSurveyQuestionType,
-    optionSlugIds: z
-        .array(participantOptionId)
-        .refine(
-            (ids) => new Set(ids).size === ids.length,
-            "Choice selections must be unique",
+export const zodSurveyAnswerSubmission = z
+    .strictObject({
+        questionType: zodSurveyQuestionType,
+        optionTextValues: z
+            .record(
+                z.string(),
+                z
+                    .string()
+                    .max(MAX_LENGTH_SURVEY_WRITE_IN)
+                    .trim()
+                    .refine(isPostgresText),
+            )
+            .optional(),
+        optionSlugIds: z
+            .array(participantOptionId)
+            .refine(
+                (ids) => new Set(ids).size === ids.length,
+                "Choice selections must be unique",
+            ),
+    })
+    .refine(({ optionSlugIds, optionTextValues }) =>
+        Object.keys(optionTextValues ?? {}).every((id) =>
+            optionSlugIds.includes(id),
         ),
-});
+    );
 export const zodSurveyAnswerDraft = zodSurveyAnswerSubmission;
 
 const zodSurveyQuestionFormItemFields = {

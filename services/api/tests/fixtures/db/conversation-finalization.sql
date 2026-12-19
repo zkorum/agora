@@ -965,8 +965,11 @@ CREATE TABLE "project_survey_answer" (
 	"question_id" uuid,
 	"semantic_version" integer NOT NULL,
 	"selected_option_ids" uuid[] NOT NULL,
+	"option_text_values" jsonb,
+	"write_in_version" uuid,
 	"deleted_at" timestamp(3),
 	CONSTRAINT "project_survey_answer_pkey" PRIMARY KEY("project_id","user_id","question_id"),
+	CONSTRAINT "project_survey_write_in_version" CHECK (("option_text_values" is null) = ("write_in_version" is null)),
 	CONSTRAINT "project_survey_answer_version_positive" CHECK ("semantic_version" > 0)
 );
 
@@ -1359,7 +1362,10 @@ CREATE TABLE "survey_answer_option" (
 	"survey_answer_id" integer NOT NULL,
 	"survey_question_id" integer NOT NULL,
 	"survey_question_option_id" integer NOT NULL,
-	"deleted_at" timestamp(0)
+	"write_in" varchar(500),
+	"write_in_version" uuid,
+	"deleted_at" timestamp(0),
+	CONSTRAINT "survey_selection_write_in_version" CHECK (("write_in" is null) = ("write_in_version" is null))
 );
 
 CREATE TABLE "survey_answer" (
@@ -1677,6 +1683,8 @@ CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_o
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
 
 CREATE INDEX "project_survey_answer_user_idx" ON "project_survey_answer" ("user_id");
+
+CREATE UNIQUE INDEX "project_survey_write_in_version_idx" ON "project_survey_answer" ("write_in_version") WHERE ("write_in_version" is not null);
 
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("deleted_at" is null);
 

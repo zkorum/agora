@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { surveyWriteIns } from "./surveyWriteIns.js";
 import { isDeepStrictEqual } from "node:util";
 import { lockGatheringIdentity } from "./gatheringAccess.js";
 import { matchLegacySurveyGroups } from "./legacySurveyGroups.js";
@@ -560,6 +561,7 @@ export interface ActiveSurveyOptionRecord {
     currentContentId?: number | null;
     displayOrder: number;
     optionText: string;
+    allowsText?: boolean;
     sourceLanguageCode?: string | null;
     sourceLanguageConfidence?: number | null;
 }
@@ -591,6 +593,7 @@ export interface StoredSurveyAnswer {
     answerId: number;
     answeredQuestionSemanticVersion: number;
     optionSlugIds: string[];
+    optionTextValues?: Record<string, string>;
 }
 
 export interface SurveyParticipantState {
@@ -628,12 +631,20 @@ async function loadSurveyAnswers({
                 isNull(surveyAnswerTable.deletedAt),
             ),
         );
-    const optionsByAnswerId = groupSurveyAnswerOptionRows(
-        await loadSurveyAnswerOptionRows({
-            db,
-            answerIds: answerRows.map((answer) => answer.answerId),
-        }),
-    );
+    const rows = await loadSurveyAnswerOptionRows({
+        db,
+        answerIds: answerRows.map((answer) => answer.answerId),
+        includeWriteIns: true,
+    });
+    const optionsByAnswerId = groupSurveyAnswerOptionRows(rows);
+    const texts = new Map<number, Record<string, string>>();
+    for (const { answerId, optionSlugId, writeIn } of rows) {
+        if (writeIn)
+            texts.set(answerId, {
+                ...texts.get(answerId),
+                [optionSlugId]: writeIn,
+            });
+    }
     return new Map(
         answerRows.map((answer) => [
             answer.surveyQuestionId,
@@ -642,6 +653,7 @@ async function loadSurveyAnswers({
                 answeredQuestionSemanticVersion:
                     answer.answeredQuestionSemanticVersion,
                 optionSlugIds: optionsByAnswerId.get(answer.answerId) ?? [],
+                optionTextValues: texts.get(answer.answerId),
             },
         ]),
     );
@@ -676,6 +688,7 @@ export function surveyQuestionToConfig({
         options: question.options.map((option) => ({
             optionSlugId: option.slugId,
             optionText: option.optionText,
+            allowsText: option.allowsText,
             displayOrder: option.displayOrder,
         })),
     } satisfies SurveyQuestionConfig;
@@ -710,6 +723,7 @@ function activityAnswerState({
             : {
                   questionType: "choice",
                   optionSlugIds: storedAnswer.optionSlugIds,
+                  optionTextValues: storedAnswer.optionTextValues,
               };
     const valid =
         candidateAnswer !== undefined &&
@@ -925,6 +939,7 @@ async function loadActivitySurveyQuestions({
                       questionId: surveyQuestionOptionTable.surveyQuestionId,
                       optionId: surveyQuestionOptionTable.id,
                       optionSlugId: surveyQuestionOptionTable.slugId,
+                      allowsText: surveyQuestionOptionTable.allowsText,
                       currentContentId:
                           surveyQuestionOptionTable.currentContentId,
                       displayOrder: surveyQuestionOptionTable.displayOrder,
@@ -960,6 +975,7 @@ async function loadActivitySurveyQuestions({
         existingOptions.push({
             id: option.optionId,
             slugId: option.optionSlugId,
+            allowsText: option.allowsText,
             currentContentId: option.currentContentId,
             displayOrder: option.displayOrder,
             optionText: option.optionText,
@@ -1084,7 +1100,7 @@ export async function softDeleteSurveyResponseAnswers({
 
     await db
         .update(surveyAnswerOptionTable)
-        .set({ deletedAt: now })
+        .set({ deletedAt: now, writeIn: null, writeInVersion: null })
         .where(
             and(
                 inArray(surveyAnswerOptionTable.surveyAnswerId, answerIds),
@@ -1159,8 +1175,9 @@ async function insertSurveyQuestion({
         const insertedOptions = await db
             .insert(surveyQuestionOptionTable)
             .values(
-                options.map(({ slugId, displayOrder }) => ({
+                options.map(({ slugId, displayOrder, allowsText }) => ({
                     slugId,
+                    allowsText,
                     surveyQuestionId,
                     displayOrder,
                     createdAt: now,
@@ -1394,6 +1411,7 @@ async function replaceActivitySurvey({
                     .insert(surveyQuestionOptionTable)
                     .values({
                         slugId: option.optionSlugId ?? generateRandomSlugId(),
+                        allowsText: option.allowsText,
                         surveyQuestionId: existingQuestion.id,
                         currentContentId: null,
                         displayOrder: option.displayOrder,
@@ -1440,14 +1458,20 @@ async function replaceActivitySurvey({
                     .update(surveyQuestionOptionTable)
                     .set({
                         currentContentId: insertedOptionContent[0].id,
+                        allowsText: option.allowsText,
                         displayOrder: option.displayOrder,
                         updatedAt: now,
                     })
                     .where(eq(surveyQuestionOptionTable.id, existingOption.id));
-            } else if (existingOption.displayOrder !== option.displayOrder) {
+            } else if (
+                existingOption.displayOrder !== option.displayOrder ||
+                (option.allowsText !== undefined &&
+                    option.allowsText !== existingOption.allowsText)
+            ) {
                 await db
                     .update(surveyQuestionOptionTable)
                     .set({
+                        allowsText: option.allowsText,
                         displayOrder: option.displayOrder,
                         updatedAt: now,
                     })
@@ -1676,6 +1700,9 @@ export function surveyReviewToken({
                     q.isPassed,
                     q.isStale,
                     q.currentAnswer?.optionSlugIds.toSorted(),
+                    Object.entries(
+                        q.currentAnswer?.optionTextValues ?? {},
+                    ).sort(),
                 ]),
             ]),
         )
@@ -2464,6 +2491,17 @@ async function persistSurveyAnswer({
     const selectedOptions = question.options.filter((option) =>
         selectedSlugIds.has(option.slugId),
     );
+    const optionTextValues = surveyWriteIns({
+        answer,
+        enabled: selectedOptions
+            .filter((option) => option.allowsText)
+            .map((option) => option.slugId),
+        previous:
+            previousAnswer?.answeredQuestionSemanticVersion ===
+            question.currentSemanticVersion
+                ? previousAnswer.optionTextValues
+                : undefined,
+    });
     if (
         previousAnswer?.optionSlugIds.some(
             (slugId) => !selectedSlugIds.has(slugId),
@@ -2472,7 +2510,7 @@ async function persistSurveyAnswer({
         const selectedIds = selectedOptions.map((option) => option.id);
         await db
             .update(surveyAnswerOptionTable)
-            .set({ deletedAt: now })
+            .set({ deletedAt: now, writeIn: null, writeInVersion: null })
             .where(
                 and(
                     eq(
@@ -2530,8 +2568,14 @@ async function persistSurveyAnswer({
     const previousSelectedSlugIds = new Set(
         previousAnswer?.optionSlugIds ?? [],
     );
+    const previousText = new Map(
+        Object.entries(previousAnswer?.optionTextValues ?? {}),
+    );
+    const nextText = new Map(Object.entries(optionTextValues ?? {}));
     const changedOptions = selectedOptions.filter(
-        (option) => !previousSelectedSlugIds.has(option.slugId),
+        ({ slugId }) =>
+            !previousSelectedSlugIds.has(slugId) ||
+            previousText.get(slugId) !== nextText.get(slugId),
     );
     if (changedOptions.length > 0) {
         await db
@@ -2541,14 +2585,29 @@ async function persistSurveyAnswer({
                     surveyAnswerId: savedAnswer.id,
                     surveyQuestionId: question.id,
                     surveyQuestionOptionId: option.id,
+                    writeIn: nextText.get(option.slugId) ?? null,
+                    writeInVersion: nextText.has(option.slugId)
+                        ? randomUUID()
+                        : null,
                 })),
             )
-            .onConflictDoNothing();
+            .onConflictDoUpdate({
+                target: [
+                    surveyAnswerOptionTable.surveyAnswerId,
+                    surveyAnswerOptionTable.surveyQuestionOptionId,
+                ],
+                targetWhere: isNull(surveyAnswerOptionTable.deletedAt),
+                set: {
+                    writeIn: sql`excluded.write_in`,
+                    writeInVersion: sql`excluded.write_in_version`,
+                },
+            });
     }
     return {
         answerId: savedAnswer.id,
         answeredQuestionSemanticVersion: question.currentSemanticVersion,
         optionSlugIds: selectedOptions.map((option) => option.slugId),
+        optionTextValues,
     };
 }
 
@@ -2891,19 +2950,31 @@ export async function saveSurveyAnswer({
                 configChanged: false,
             });
 
+            // A Mapping report must pin new write-ins even when eligibility is unchanged.
+            const writeIns = answersByQuestionId.get(
+                question.id,
+            )?.optionTextValues;
+            const needsExportCapture =
+                conversation.conversationType === "polis" &&
+                writeIns !== undefined &&
+                !isDeepStrictEqual(
+                    writeIns,
+                    loadedSurveyState.answersByQuestionId.get(question.id)
+                        ?.optionTextValues,
+                );
             const analysisRefreshScheduled =
-                shouldRecomputeAnalysisForSurveyTransition({
-                    previousSurveyGateStatus: previousSurveyGate.status,
-                    nextSurveyGateStatus: nextSurveyGate.status,
-                })
-                    ? await scheduleConversationAnalysisForParticipantSurveyTransition(
-                          {
-                              db: tx,
-                              conversation,
-                              participantId,
-                          },
-                      )
-                    : false;
+                (needsExportCapture ||
+                    shouldRecomputeAnalysisForSurveyTransition({
+                        previousSurveyGateStatus: previousSurveyGate.status,
+                        nextSurveyGateStatus: nextSurveyGate.status,
+                    })) &&
+                (await scheduleConversationAnalysisForParticipantSurveyTransition(
+                    {
+                        db: tx,
+                        conversation,
+                        participantId,
+                    },
+                ));
 
             return {
                 response: {

@@ -129,9 +129,9 @@ RESOURCES = {
         key="variant_id group_id statement_id",
     ),
     "survey-answers": resource(
-        "Disclosable checkpoint responses from counted participants.",
+        "Activity responses and completed project survey write-ins from counted participants.",
         columns="answer_id:integer participant_id:integer question_id:string "
-        "option_id:string question:string answer:string "
+        "option_id:string question:string answer:string write_in:string "
         "skipped:boolean completion_recorded:boolean",
         key="answer_id",
     ),
@@ -152,6 +152,7 @@ RESOURCES = {
     ),
 }
 DEFINITIONS = {
+    "write_in": "Optional text added to the selected choice. Only the choice counts in totals.",
     "skipped": "A blank answer was recorded for a question that could be skipped.",
     "completion_recorded": "Survey completion was recorded. Repeated on answer rows; "
     "a completion with no current answers has one row with no question or skip.",

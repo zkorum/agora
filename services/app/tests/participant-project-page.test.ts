@@ -2215,13 +2215,22 @@ test("participant onboarding revisits saved survey questions and Close skips the
               currentSemanticVersion: 1,
               isCurrentAnswerValid: saved,
               currentAnswer: saved
-                ? { questionType: "choice", optionSlugIds: ["yes"] }
+                ? {
+                    questionType: "choice",
+                    optionSlugIds: ["yes"],
+                    optionTextValues:
+                      questionSlugId === "first"
+                        ? { yes: "By train" }
+                        : undefined,
+                  }
                 : undefined,
               options: (questionSlugId === "first"
                 ? original
                 : translated
               ).options.map((option, index) => ({
                 ...option,
+                allowsText:
+                  questionSlugId === "first" && option.optionSlugId === "yes",
                 displayOrder: index,
               })),
               displayContent:
@@ -2250,6 +2259,9 @@ test("participant onboarding revisits saved survey questions and Close skips the
   );
   await page.route("**/participant/onboarding/survey/save", (route) => {
     saves++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      answer: { optionSlugIds: ["yes"], optionTextValues: { yes: "By train" } },
+    });
     return route.fulfill({
       json: { saved: true, participationStatus: question("last") },
     });
@@ -2261,6 +2273,8 @@ test("participant onboarding revisits saved survey questions and Close skips the
   await expect(progress).toHaveJSProperty("max", 3);
   const oui = dialog.getByRole("radio", { name: "Oui" });
   await oui.check();
+  const detail = dialog.getByRole("textbox");
+  await detail.fill("By train");
   const translate = dialog.getByRole("button", {
     name: en.participant_translation_show_translation,
   });
@@ -2269,6 +2283,7 @@ test("participant onboarding revisits saved survey questions and Close skips the
   await expect(oui).toBeChecked();
   await translate.click();
   await expect(yes).toBeChecked();
+  await expect(detail).toHaveValue("By train");
   await expect(dialog).toContainText("Continue?");
   await dialog
     .getByRole("button", { name: en.participant_translation_show_original })
@@ -2281,6 +2296,7 @@ test("participant onboarding revisits saved survey questions and Close skips the
   await expect(progress).toHaveJSProperty("value", 2);
   await page.goBack();
   await expect(oui).toBeChecked();
+  await expect(detail).toHaveValue("By train");
   await page.goForward();
   await expect(dialog.getByText("Question last")).toBeVisible();
   await dialog
@@ -3707,10 +3723,13 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
   await expect(page).toHaveURL(/view=approved/);
 });
 
-test("Survey results and saved answers switch project wording locally without changing the selected option", async ({
+async function openSavedSurvey({
   page,
   projectApi,
-}) => {
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+}) {
   projectApi.allowSignedRead = true;
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 3;
@@ -3718,6 +3737,7 @@ test("Survey results and saved answers switch project wording locally without ch
   const questionSlugId = "9cf74e9d-8883-4b5d-8e51-1a01497ae101";
   const north = "f3490ea1-7b9d-42ad-9873-f5a672008591";
   const south = "93bad13d-9988-4219-a784-d75864a1dd3f";
+  const saved = { text: "Near the station" };
   const sourceContent = {
     questionText: "Quartier",
     options: [
@@ -3738,11 +3758,6 @@ test("Survey results and saved answers switch project wording locally without ch
       ],
     },
   };
-  let requests = 0;
-  await page.route("**/content-translation/request", (route) => {
-    requests++;
-    return route.abort();
-  });
   await page.route("**/participant/onboarding/survey/read", (route) =>
     route.fulfill({
       json: {
@@ -3772,9 +3787,15 @@ test("Survey results and saved answers switch project wording locally without ch
             isStale: false,
             currentSemanticVersion: 1,
             isCurrentAnswerValid: true,
-            currentAnswer: { questionType: "choice", optionSlugIds: [north] },
+            answeredQuestionSemanticVersion: 1,
+            currentAnswer: {
+              questionType: "choice",
+              optionSlugIds: [north],
+              optionTextValues: { [north]: saved.text },
+            },
             options: sourceContent.options.map((o, displayOrder) => ({
               ...o,
+              allowsText: o.optionSlugId === north,
               displayOrder,
             })),
             displayContent,
@@ -3825,33 +3846,219 @@ test("Survey results and saved answers switch project wording locally without ch
     name: en.polis_analysis_survey_results,
   });
   await expect(results).toContainText("District");
+  const review = page.getByRole("button", {
+    name: en.participant_survey_review,
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog");
+  const edit = dialog.getByRole("button", {
+    name: en.participant_survey_manage_edit_answer,
+  });
+  return { results, review, dialog, edit, saved, north };
+}
+
+test("Survey results and saved answers switch project wording locally without changing the selected option", async ({
+  page,
+  projectApi,
+}) => {
+  let requests = 0;
+  await page.route("**/content-translation/request", (route) => {
+    requests++;
+    return route.abort();
+  });
+  const { results, review, dialog, edit, saved } = await openSavedSurvey({
+    page,
+    projectApi,
+  });
   await results
     .getByRole("button", { name: en.participant_translation_show_original })
     .click();
   await expect(results).toContainText("Quartier");
   await expect(results).toContainText("Sud");
-  const review = page.getByRole("button", {
-    name: en.participant_survey_review,
-    exact: true,
-  });
-  await expect(review).toBeVisible();
+  await expect(results).not.toContainText(saved.text);
   await review.click();
-  const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("North");
   await dialog
     .getByRole("button", { name: en.participant_translation_show_original })
     .click();
   await expect(dialog).toContainText("Nord");
   await expect(dialog).not.toContainText("Sud");
-  await dialog
-    .getByRole("button", { name: en.participant_survey_manage_edit_answer })
-    .click();
+  await expect(dialog).toContainText(saved.text);
+  await edit.click();
+  const detail = dialog.getByRole("textbox");
+  await expect(detail).toHaveValue(saved.text);
   await dialog.getByRole("radio", { name: "South" }).check();
+  await expect(detail).toHaveCount(0);
   await dialog
     .getByRole("button", { name: en.participant_translation_show_original })
     .click();
   await expect(dialog.getByRole("radio", { name: "Sud" })).toBeChecked();
+  await dialog.getByRole("radio", { name: "Nord" }).check();
+  await expect(detail).toHaveValue("");
   expect(requests).toBe(0);
+});
+
+test("a lost survey save checks the exact write-in and retries only reads", async ({
+  page,
+  projectApi,
+}) => {
+  const { results, review, dialog, edit, saved, north } = await openSavedSurvey(
+    { page, projectApi },
+  );
+  await review.click();
+  await edit.click();
+  const detail = dialog.getByRole("textbox");
+  await expect(detail).toHaveValue(saved.text);
+  await detail.fill("Near the park");
+  const reply = Promise.withResolvers<undefined>();
+  let saves = 0;
+  await page.route("**/participant/onboarding/survey/save", async (route) => {
+    saves++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      answer: {
+        optionSlugIds: [north],
+        optionTextValues: { [north]: "Near the park" },
+      },
+    });
+    await reply.promise;
+    await route.abort("connectionreset");
+  });
+  const done = dialog.getByRole("button", { name: en.authoring_done });
+  try {
+    await done.click();
+    await expect(detail).toBeDisabled();
+    await expect(done).toBeDisabled();
+  } finally {
+    reply.resolve(undefined);
+  }
+  const check = dialog.getByRole("button", { name: en.org_check_again });
+  await expect(check).toBeEnabled();
+  // The first read returned the same choice with the old text. A failed
+  // recheck must keep the intended edit available for another confirmation.
+  let attempts = 0;
+  await page.route("**/participant/onboarding/survey/read", (route) => {
+    if (++attempts <= 2) return route.fulfill({ status: 503 });
+    return route.fallback();
+  });
+  await check.press("Enter");
+  await expect.poll(() => attempts).toBe(2);
+  await expect(check).toBeEnabled();
+  await expect(check).toBeFocused();
+  saved.text = "Near the park";
+  await check.press("Enter");
+  await expect(edit).toBeFocused();
+  await expect(dialog).toContainText(saved.text);
+  await expect(results).not.toContainText(saved.text);
+  expect(saves).toBe(1);
+});
+
+test("a rejected survey edit keeps the draft until an explicit resubmission", async ({
+  page,
+  projectApi,
+}) => {
+  const { review, edit, dialog } = await openSavedSurvey({ page, projectApi });
+  await review.click();
+  await edit.click();
+  const detail = dialog.getByRole("textbox");
+  await detail.fill("Near the market");
+  let saves = 0;
+  await page.route("**/participant/onboarding/survey/save", (route) => {
+    saves++;
+    return route.fulfill({ status: saves === 1 ? 429 : 409 });
+  });
+  const done = dialog.getByRole("button", { name: en.authoring_done });
+  await done.click();
+  const error = dialog.getByText(en.participant_survey_save_error);
+  await expect(error).toBeVisible();
+  await expect(detail).toHaveValue("Near the market");
+  await detail.fill("Near the playground");
+  await expect(error).toHaveCount(0);
+  expect(saves).toBe(1);
+  await done.click();
+  await expect(dialog.getByText(en.participant_survey_changed)).toBeVisible();
+  await expect(done).toBeEnabled();
+  await expect(detail).toHaveValue("Near the playground");
+  expect(saves).toBe(2);
+});
+
+test("a failed refresh after saving a survey offers a read-only retry inside My answers", async ({
+  page,
+  projectApi,
+}) => {
+  const { review, edit, dialog, saved } = await openSavedSurvey({
+    page,
+    projectApi,
+  });
+  await review.click();
+  await edit.click();
+  const detail = dialog.getByRole("textbox");
+  await expect(detail).toHaveValue(saved.text);
+  await detail.fill("Near the library");
+  let saves = 0;
+  let reads = 0;
+  await page.route("**/participant/onboarding/survey/read", (route) => {
+    if (saves && ++reads <= 2) return route.fulfill({ status: 503 });
+    return route.fallback();
+  });
+  await page.route("**/participant/onboarding/survey/save", (route) => {
+    saves++;
+    saved.text = "Near the library";
+    return route.fulfill({
+      json: { saved: true, participationStatus: { status: "ready" } },
+    });
+  });
+  await dialog.getByRole("button", { name: en.authoring_done }).click();
+  const retry = dialog.getByRole("button", { name: en.auth_retry });
+  await expect(retry).toBeEnabled();
+  await expect(edit).not.toBeVisible();
+  await retry.press("Enter");
+  await expect(dialog).toContainText(saved.text);
+  await expect(edit).toBeEnabled();
+  expect(saves).toBe(1);
+});
+
+test("Back during a survey save keeps a later edit independent of the first visit", async ({
+  page,
+  projectApi,
+}) => {
+  const { review, edit, dialog, saved } = await openSavedSurvey({
+    page,
+    projectApi,
+  });
+  const detail = dialog.getByRole("textbox");
+  await review.click();
+  await edit.click();
+  await detail.fill("First edit");
+  const release = Promise.withResolvers<undefined>();
+  const save = "**/participant/onboarding/survey/save";
+  const finished = Promise.withResolvers<undefined>();
+  let saves = 0;
+  await page.route(save, async (route) => {
+    saves++;
+    await release.promise;
+    await route.fulfill({
+      json: { saved: true, participationStatus: { status: "ready" } },
+    });
+    finished.resolve(undefined);
+  });
+  try {
+    const sending = page.waitForRequest(save);
+    await dialog.getByRole("button", { name: en.authoring_done }).click();
+    await sending;
+    await page.goBack();
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await expect(detail).toHaveValue(saved.text);
+    await detail.fill("New draft");
+  } finally {
+    release.resolve(undefined);
+  }
+  await finished.promise;
+  await expect(detail).toHaveValue("New draft");
+  await expect(detail).toBeEnabled();
+  await page.goBack();
+  await expect(edit).toBeFocused();
+  expect(saves).toBe(1);
 });
 
 test("Mapping Survey follows the selected checkpoint and returns to current answers", async ({

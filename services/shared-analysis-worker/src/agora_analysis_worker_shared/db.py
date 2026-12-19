@@ -3473,6 +3473,7 @@ def persist_survey_aggregate_snapshots(
                 "question_content_id": None,
                 "option_content_id": None,
                 "option_selection_id": None,
+                "write_in_version": None,
             }
             for question in config.questions:
                 answer = response.answers_by_question_id.get(question.id)
@@ -3496,6 +3497,9 @@ def persist_survey_aggregate_snapshots(
                                     **fields,
                                     "option_content_id": option.content_id,
                                     "option_selection_id": selection,
+                                    "write_in_version": answer.write_in_versions.get(
+                                        option.slug_id
+                                    ),
                                 }
                             )
                 elif not question.is_required:
@@ -3503,7 +3507,7 @@ def persist_survey_aggregate_snapshots(
             # Completion survives clearing the last answer, but not withdrawal of the response.
             if response.completed:
                 answer_values.append(base)
-    for chunk in batched(answer_values, max_rows_per_insert(column_count=7), strict=False):
+    for chunk in batched(answer_values, max_rows_per_insert(column_count=8), strict=False):
         session.execute(sqlalchemy_insert(SurveyExportAnswer).values(chunk))
 
     return aggregate_ids
@@ -3735,12 +3739,14 @@ def _fetch_survey_responses(
             answer_id: [] for answer_id in answer_ids
         }
         selections: dict[int, dict[str, int]] = {}
+        write_in_versions: dict[int, dict[str, uuid.UUID]] = {}
         if answer_ids:
             option_rows = session.execute(
                 select(
                     SurveyAnswerOption.survey_answer_id,
                     SurveyQuestionOption.slug_id,
                     SurveyAnswerOption.id,
+                    SurveyAnswerOption.write_in_version,
                 )
                 .join(
                     SurveyQuestionOption,
@@ -3760,6 +3766,10 @@ def _fetch_survey_responses(
                     row.slug_id
                 )
                 selections.setdefault(row.survey_answer_id, {})[row.slug_id] = row.id
+                if row.write_in_version is not None:
+                    write_in_versions.setdefault(row.survey_answer_id, {})[row.slug_id] = (
+                        row.write_in_version
+                    )
         for row in answer_rows:
             answers_by_response_id.setdefault(row.survey_response_id, {})[
                 row.survey_question_id
@@ -3769,6 +3779,7 @@ def _fetch_survey_responses(
                 option_slug_ids=option_slug_ids_by_answer_id.get(row.id, []),
                 answer_id=row.id,
                 selections=selections.get(row.id, {}),
+                write_in_versions=write_in_versions.get(row.id, {}),
             )
 
     responses_by_conversation_id: dict[int, list[SurveyResponseSnapshot]] = {

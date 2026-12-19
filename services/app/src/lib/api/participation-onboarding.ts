@@ -72,6 +72,28 @@ export function participationStatusOptions({
   });
 }
 
+/** Shared by the cached form and the uncached check after a lost save reply. */
+export async function readParticipationSurvey({
+  client,
+  conversationSlugId,
+  locale,
+  signal,
+}: Omit<ParticipationRead, "viewerId"> & { signal: AbortSignal }) {
+  const { data } = await boundedBallotRequest({
+    signal,
+    request: (signal) =>
+      postApiV1ConversationParticipantOnboardingSurveyRead({
+        client,
+        body: { conversationSlugId },
+        headers: apiLanguageHeaders(locale),
+        signal,
+        throwOnError: true,
+        cache: "no-store",
+      }),
+  });
+  return data;
+}
+
 export function participationSurveyOptions({
   client,
   conversationSlugId,
@@ -89,21 +111,8 @@ export function participationSurveyOptions({
     // Onboarding and My answers share this private snapshot. Release it only
     // once the last observer leaves, including when switching Analysis tabs.
     gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const { data } = await boundedBallotRequest({
-        signal,
-        request: (signal) =>
-          postApiV1ConversationParticipantOnboardingSurveyRead({
-            client,
-            body: { conversationSlugId },
-            headers,
-            signal,
-            throwOnError: true,
-            cache: "no-store",
-          }),
-      });
-      return data;
-    },
+    queryFn: ({ signal }) =>
+      readParticipationSurvey({ client, conversationSlugId, locale, signal }),
     ...safeReadRetry,
     refetchOnReconnect: true,
   });

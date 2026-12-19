@@ -6176,17 +6176,21 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurve
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<string>;
+    'options': Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner>;
     'multiple': boolean;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf1 {
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<string>;
+    'options': Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner>;
     'multiple': boolean;
     'minSelections': number;
     'maxSelections'?: number;
+}
+export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOfOptionsInner {
+    'label': string;
+    'allowsText'?: boolean;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettings {
     'preModerationEnabledOverride'?: boolean | null;
@@ -10810,6 +10814,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurve
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner {
     'id': string;
     'label': string;
+    'allowsText'?: boolean;
     'semanticVersion'?: number;
 }
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig {
@@ -18721,6 +18726,7 @@ export interface ApiV1SurveyAnswerSavePostRequest {
 }
 export interface ApiV1SurveyAnswerSavePostRequestAnswer {
     'questionType': ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum;
+    'optionTextValues'?: { [key: string]: string; };
     'optionSlugIds': Array<ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId>;
 }
 
@@ -18785,6 +18791,7 @@ export type ApiV1SurveyConfigUpdatePostRequestSurveyConfigQuestionsInnerChoiceDi
 export interface ApiV1SurveyConfigUpdatePostRequestSurveyConfigQuestionsInnerOptionsInner {
     'optionSlugId'?: string;
     'optionText': string;
+    'allowsText'?: boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
 }
@@ -18871,6 +18878,7 @@ export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraintsTyp
 
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer {
     'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum;
+    'optionTextValues'?: { [key: string]: string; };
     'optionSlugIds': Array<ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId>;
 }
 
@@ -18943,6 +18951,7 @@ export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner {
     'optionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
     'optionText': string;
+    'allowsText'?: boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
 }

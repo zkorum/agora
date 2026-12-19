@@ -231,6 +231,7 @@ export async function guestReview({
                 answer: answer.id,
                 version: answer.answeredQuestionSemanticVersion,
                 choice: option.surveyQuestionOptionId,
+                writeInVersion: option.writeInVersion,
             })
             .from(survey)
             .leftJoin(
@@ -264,6 +265,7 @@ export async function guestReview({
                 question: project.questionId,
                 version: project.semanticVersion,
                 options: project.selectedOptionIds,
+                writeInVersion: project.writeInVersion,
             })
             .from(project)
             .where(

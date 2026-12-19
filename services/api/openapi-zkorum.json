@@ -71395,6 +71395,9 @@
                                                                             "minLength": 1,
                                                                             "maxLength": 200
                                                                         },
+                                                                        "allowsText": {
+                                                                            "type": "boolean"
+                                                                        },
                                                                         "displayOrder": {
                                                                             "type": "integer",
                                                                             "minimum": 0,
@@ -71427,6 +71430,13 @@
                                                                         "enum": [
                                                                             "choice"
                                                                         ]
+                                                                    },
+                                                                    "optionTextValues": {
+                                                                        "type": "object",
+                                                                        "additionalProperties": {
+                                                                            "type": "string",
+                                                                            "maxLength": 500
+                                                                        }
                                                                     },
                                                                     "optionSlugIds": {
                                                                         "type": "array",
@@ -72035,6 +72045,9 @@
                                                                             "minLength": 1,
                                                                             "maxLength": 200
                                                                         },
+                                                                        "allowsText": {
+                                                                            "type": "boolean"
+                                                                        },
                                                                         "displayOrder": {
                                                                             "type": "integer",
                                                                             "minimum": 0,
@@ -72067,6 +72080,13 @@
                                                                         "enum": [
                                                                             "choice"
                                                                         ]
+                                                                    },
+                                                                    "optionTextValues": {
+                                                                        "type": "object",
+                                                                        "additionalProperties": {
+                                                                            "type": "string",
+                                                                            "maxLength": 500
+                                                                        }
                                                                     },
                                                                     "optionSlugIds": {
                                                                         "type": "array",
@@ -73629,6 +73649,13 @@
                                                     "choice"
                                                 ]
                                             },
+                                            "optionTextValues": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                    "type": "string",
+                                                    "maxLength": 500
+                                                }
+                                            },
                                             "optionSlugIds": {
                                                 "type": "array",
                                                 "items": {
@@ -73824,6 +73851,9 @@
                                                                         "minLength": 1,
                                                                         "maxLength": 200
                                                                     },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "displayOrder": {
                                                                         "type": "integer",
                                                                         "minimum": 0,
@@ -73856,6 +73886,13 @@
                                                                     "enum": [
                                                                         "choice"
                                                                     ]
+                                                                },
+                                                                "optionTextValues": {
+                                                                    "type": "object",
+                                                                    "additionalProperties": {
+                                                                        "type": "string",
+                                                                        "maxLength": 500
+                                                                    }
                                                                 },
                                                                 "optionSlugIds": {
                                                                     "type": "array",
@@ -74134,6 +74171,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -74166,6 +74206,13 @@
                                                                                                 "enum": [
                                                                                                     "choice"
                                                                                                 ]
+                                                                                            },
+                                                                                            "optionTextValues": {
+                                                                                                "type": "object",
+                                                                                                "additionalProperties": {
+                                                                                                    "type": "string",
+                                                                                                    "maxLength": 500
+                                                                                                }
                                                                                             },
                                                                                             "optionSlugIds": {
                                                                                                 "type": "array",
@@ -75598,6 +75645,9 @@
                                                                                                             "minLength": 1,
                                                                                                             "maxLength": 200
                                                                                                         },
+                                                                                                        "allowsText": {
+                                                                                                            "type": "boolean"
+                                                                                                        },
                                                                                                         "displayOrder": {
                                                                                                             "type": "integer",
                                                                                                             "minimum": 0,
@@ -75630,6 +75680,13 @@
                                                                                                         "enum": [
                                                                                                             "choice"
                                                                                                         ]
+                                                                                                    },
+                                                                                                    "optionTextValues": {
+                                                                                                        "type": "object",
+                                                                                                        "additionalProperties": {
+                                                                                                            "type": "string",
+                                                                                                            "maxLength": 500
+                                                                                                        }
                                                                                                     },
                                                                                                     "optionSlugIds": {
                                                                                                         "type": "array",
@@ -76214,6 +76271,13 @@
                                                 "enum": [
                                                     "choice"
                                                 ]
+                                            },
+                                            "optionTextValues": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                    "type": "string",
+                                                    "maxLength": 500
+                                                }
                                             },
                                             "optionSlugIds": {
                                                 "type": "array",
@@ -76941,6 +77005,9 @@
                                                                                                             "minLength": 1,
                                                                                                             "maxLength": 200
                                                                                                         },
+                                                                                                        "allowsText": {
+                                                                                                            "type": "boolean"
+                                                                                                        },
                                                                                                         "displayOrder": {
                                                                                                             "type": "integer",
                                                                                                             "minimum": 0,
@@ -76973,6 +77040,13 @@
                                                                                                         "enum": [
                                                                                                             "choice"
                                                                                                         ]
+                                                                                                    },
+                                                                                                    "optionTextValues": {
+                                                                                                        "type": "object",
+                                                                                                        "additionalProperties": {
+                                                                                                            "type": "string",
+                                                                                                            "maxLength": 500
+                                                                                                        }
                                                                                                     },
                                                                                                     "optionSlugIds": {
                                                                                                         "type": "array",
@@ -78231,6 +78305,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -78263,6 +78340,13 @@
                                                                                                 "enum": [
                                                                                                     "choice"
                                                                                                 ]
+                                                                                            },
+                                                                                            "optionTextValues": {
+                                                                                                "type": "object",
+                                                                                                "additionalProperties": {
+                                                                                                    "type": "string",
+                                                                                                    "maxLength": 500
+                                                                                                }
                                                                                             },
                                                                                             "optionSlugIds": {
                                                                                                 "type": "array",
@@ -79151,6 +79235,9 @@
                                                                         "type": "string",
                                                                         "minLength": 1,
                                                                         "maxLength": 200
+                                                                    },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "displayOrder": {
                                                                         "type": "integer",
@@ -81433,6 +81520,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
                                                                                     "exclusiveMinimum": true,
@@ -81522,6 +81612,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
@@ -81661,6 +81754,9 @@
                                                                             "type": "string",
                                                                             "minLength": 1,
                                                                             "maxLength": 200
+                                                                        },
+                                                                        "allowsText": {
+                                                                            "type": "boolean"
                                                                         },
                                                                         "displayOrder": {
                                                                             "type": "integer",
@@ -81875,6 +81971,9 @@
                                                                         "minLength": 1,
                                                                         "maxLength": 200
                                                                     },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "displayOrder": {
                                                                         "type": "integer",
                                                                         "minimum": 0,
@@ -82048,6 +82147,9 @@
                                                                         "minLength": 1,
                                                                         "maxLength": 200
                                                                     },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "displayOrder": {
                                                                         "type": "integer",
                                                                         "minimum": 0,
@@ -82169,6 +82271,9 @@
                                                                         "type": "string",
                                                                         "minLength": 1,
                                                                         "maxLength": 200
+                                                                    },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "displayOrder": {
                                                                         "type": "integer",
@@ -82339,6 +82444,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
                                                                                     "exclusiveMinimum": true,
@@ -82428,6 +82536,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
@@ -82575,6 +82686,9 @@
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
                                                                             },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
+                                                                            },
                                                                             "semanticVersion": {
                                                                                 "type": "integer",
                                                                                 "exclusiveMinimum": true,
@@ -82662,6 +82776,9 @@
                                                                                 "type": "string",
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
+                                                                            },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
                                                                             },
                                                                             "semanticVersion": {
                                                                                 "type": "integer",
@@ -82796,6 +82913,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
                                                                                     "exclusiveMinimum": true,
@@ -82885,6 +83005,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
@@ -84940,6 +85063,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -85037,7 +85163,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -85071,7 +85209,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -85891,6 +86041,9 @@
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
                                                                             },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
+                                                                            },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
                                                                                 "minimum": 0,
@@ -86203,6 +86356,9 @@
                                                                                 "type": "string",
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
+                                                                            },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
                                                                             },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
@@ -86517,6 +86673,9 @@
                                                                                 "type": "string",
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
+                                                                            },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
                                                                             },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
@@ -87182,6 +87341,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -87268,7 +87430,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -87302,7 +87476,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -88062,6 +88248,9 @@
                                                                                 "type": "string",
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
+                                                                            },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
                                                                             },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
@@ -88952,6 +89141,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -89093,7 +89285,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -89127,7 +89331,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -89497,6 +89713,9 @@
                                                                                 "type": "string",
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
+                                                                            },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
                                                                             },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
@@ -91008,6 +91227,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -91235,7 +91457,19 @@
                                                                     "options": {
                                                                         "type": "array",
                                                                         "items": {
-                                                                            "type": "string"
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "label": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "label"
+                                                                            ],
+                                                                            "additionalProperties": false
                                                                         }
                                                                     },
                                                                     "multiple": {
@@ -91269,7 +91503,19 @@
                                                                     "options": {
                                                                         "type": "array",
                                                                         "items": {
-                                                                            "type": "string"
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "label": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "label"
+                                                                            ],
+                                                                            "additionalProperties": false
                                                                         }
                                                                     },
                                                                     "multiple": {
@@ -91333,7 +91579,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -91367,7 +91625,19 @@
                                                                             "options": {
                                                                                 "type": "array",
                                                                                 "items": {
-                                                                                    "type": "string"
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "label": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "label"
+                                                                                    ],
+                                                                                    "additionalProperties": false
                                                                                 }
                                                                             },
                                                                             "multiple": {
@@ -91955,6 +92225,9 @@
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
                                                                             },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
+                                                                            },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
                                                                                 "minimum": 0,
@@ -92465,6 +92738,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -92857,6 +93133,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -93097,6 +93376,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -93325,6 +93607,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -93586,6 +93871,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -94159,6 +94447,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -94551,6 +94842,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -94791,6 +95085,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -95019,6 +95316,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -95280,6 +95580,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -96600,6 +96903,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -96992,6 +97298,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -97232,6 +97541,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -97460,6 +97772,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -97721,6 +98036,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -98264,6 +98582,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -98656,6 +98977,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -98896,6 +99220,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -99124,6 +99451,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -99385,6 +99715,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -99880,6 +100213,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
                                                                                         "minimum": 0,
@@ -100270,6 +100606,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
                                                                                         "minimum": 0,
@@ -100508,6 +100847,9 @@
                                                                                                 "minLength": 1,
                                                                                                 "maxLength": 200
                                                                                             },
+                                                                                            "allowsText": {
+                                                                                                "type": "boolean"
+                                                                                            },
                                                                                             "displayOrder": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 0,
@@ -100734,6 +101076,9 @@
                                                                                                 "type": "string",
                                                                                                 "minLength": 1,
                                                                                                 "maxLength": 200
+                                                                                            },
+                                                                                            "allowsText": {
+                                                                                                "type": "boolean"
                                                                                             },
                                                                                             "displayOrder": {
                                                                                                 "type": "integer",
@@ -100992,6 +101337,9 @@
                                                                                                 "type": "string",
                                                                                                 "minLength": 1,
                                                                                                 "maxLength": 200
+                                                                                            },
+                                                                                            "allowsText": {
+                                                                                                "type": "boolean"
                                                                                             },
                                                                                             "displayOrder": {
                                                                                                 "type": "integer",
@@ -101458,6 +101806,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -101850,6 +102201,9 @@
                                                                                             "minLength": 1,
                                                                                             "maxLength": 200
                                                                                         },
+                                                                                        "allowsText": {
+                                                                                            "type": "boolean"
+                                                                                        },
                                                                                         "displayOrder": {
                                                                                             "type": "integer",
                                                                                             "minimum": 0,
@@ -102090,6 +102444,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
                                                                                                     "minimum": 0,
@@ -102318,6 +102675,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -102579,6 +102939,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "displayOrder": {
                                                                                                     "type": "integer",
@@ -103480,6 +103843,9 @@
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
                                                                             },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
+                                                                            },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
                                                                                 "minimum": 0,
@@ -103892,6 +104258,9 @@
                                                                                 "minLength": 1,
                                                                                 "maxLength": 200
                                                                             },
+                                                                            "allowsText": {
+                                                                                "type": "boolean"
+                                                                            },
                                                                             "displayOrder": {
                                                                                 "type": "integer",
                                                                                 "minimum": 0,
@@ -104148,6 +104517,9 @@
                                                                                         "type": "string",
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
+                                                                                    },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
@@ -104428,6 +104800,9 @@
                                                                                         "type": "string",
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
+                                                                                    },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
@@ -105809,6 +106184,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "displayOrder": {
                                                                                     "type": "integer",
                                                                                     "minimum": 0,
@@ -106653,6 +107031,9 @@
                                                                         "type": "string",
                                                                         "minLength": 1,
                                                                         "maxLength": 200
+                                                                    },
+                                                                    "allowsText": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "displayOrder": {
                                                                         "type": "integer",
@@ -108658,7 +109039,19 @@
                                                                     "options": {
                                                                         "type": "array",
                                                                         "items": {
-                                                                            "type": "string"
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "label": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "label"
+                                                                            ],
+                                                                            "additionalProperties": false
                                                                         }
                                                                     },
                                                                     "multiple": {
@@ -108692,7 +109085,19 @@
                                                                     "options": {
                                                                         "type": "array",
                                                                         "items": {
-                                                                            "type": "string"
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "label": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "label"
+                                                                            ],
+                                                                            "additionalProperties": false
                                                                         }
                                                                     },
                                                                     "multiple": {
@@ -109455,6 +109860,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
                                                                                         "minimum": 0,
@@ -110176,6 +110584,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
                                                                                         "minimum": 0,
@@ -110804,6 +111215,9 @@
                                                                                         "type": "string",
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
+                                                                                    },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
@@ -111462,6 +111876,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
                                                                                         "minimum": 0,
@@ -111583,6 +112000,9 @@
                                                                                         "type": "string",
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
+                                                                                    },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "displayOrder": {
                                                                                         "type": "integer",
@@ -118500,6 +118920,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
                                                                                     "exclusiveMinimum": true,
@@ -118589,6 +119012,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
@@ -118862,6 +119288,9 @@
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
                                                                                     },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
+                                                                                    },
                                                                                     "semanticVersion": {
                                                                                         "type": "integer",
                                                                                         "exclusiveMinimum": true,
@@ -118949,6 +119378,9 @@
                                                                                         "type": "string",
                                                                                         "minLength": 1,
                                                                                         "maxLength": 200
+                                                                                    },
+                                                                                    "allowsText": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "semanticVersion": {
                                                                                         "type": "integer",
@@ -119180,6 +119612,9 @@
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
                                                                                 },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
                                                                                     "exclusiveMinimum": true,
@@ -119269,6 +119704,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "semanticVersion": {
                                                                                     "type": "integer",
@@ -119603,6 +120041,9 @@
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
                                                                                                 },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
+                                                                                                },
                                                                                                 "semanticVersion": {
                                                                                                     "type": "integer",
                                                                                                     "exclusiveMinimum": true,
@@ -119692,6 +120133,9 @@
                                                                                                     "type": "string",
                                                                                                     "minLength": 1,
                                                                                                     "maxLength": 200
+                                                                                                },
+                                                                                                "allowsText": {
+                                                                                                    "type": "boolean"
                                                                                                 },
                                                                                                 "semanticVersion": {
                                                                                                     "type": "integer",
@@ -122526,6 +122970,9 @@
                                                                                     "type": "string",
                                                                                     "minLength": 1,
                                                                                     "maxLength": 200
+                                                                                },
+                                                                                "allowsText": {
+                                                                                    "type": "boolean"
                                                                                 },
                                                                                 "displayOrder": {
                                                                                     "type": "integer",

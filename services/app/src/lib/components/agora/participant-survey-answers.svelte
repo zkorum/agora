@@ -21,6 +21,8 @@
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { surveyOptionText } from "$logic/agora/participant-survey-answer.js";
+  import type { ParticipantSurveyScope } from "$state/agora/participant-surveys.svelte.js";
   import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -67,8 +69,28 @@
       ? query.data
       : undefined,
   );
-  type Scope = "project" | "activity";
-  const scopes: Scope[] = ["project", "activity"];
+  const readFailed = $derived(
+    showReadRetry(query) || query.data?.success === false,
+  );
+  function selectedOptions({
+    isPassed,
+    currentAnswer,
+    options,
+  }: NonNullable<typeof form>["questions"][number]) {
+    if (isPassed) return [];
+    if (!currentAnswer) return undefined;
+    const selected = new Set(currentAnswer.optionSlugIds);
+    return options
+      .filter(({ optionSlugId }) => selected.has(optionSlugId))
+      .map(({ optionSlugId: id, optionText: label, allowsText }) => ({
+        id,
+        label,
+        text: allowsText
+          ? surveyOptionText({ id, values: currentAnswer.optionTextValues })
+          : undefined,
+      }));
+  }
+  const scopes: ParticipantSurveyScope[] = ["project", "activity"];
   const byId = $derived(
     new Map(form?.questions.map((q) => [q.questionSlugId, q])),
   );
@@ -83,18 +105,7 @@
             prompt: q.questionText,
             required: q.isRequired,
             stale: q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
-            selectedOptions: q.isPassed
-              ? []
-              : q.currentAnswer
-                ? q.options
-                    .filter((o) =>
-                      q.currentAnswer?.optionSlugIds.includes(o.optionSlugId),
-                    )
-                    .map((o) => ({
-                      id: o.optionSlugId,
-                      label: o.optionText,
-                    }))
-                : undefined,
+            selectedOptions: selectedOptions(q),
           })),
       }))
       .filter((section) => section.questions.length),
@@ -157,7 +168,7 @@
     scope,
     trigger,
   }: {
-    scope: Scope;
+    scope: ParticipantSurveyScope;
     trigger: HTMLElement;
   }) {
     const saved = sections
@@ -185,6 +196,7 @@
     if (open && !action)
       (
         document.getElementById(focus) ??
+        document.getElementById(`${id}-retry`) ??
         document.getElementById(`${id}-summary`)
       )?.focus();
   }
@@ -196,12 +208,17 @@
   }
   async function finish(changed = false) {
     const current = action;
-    await refresh();
-    if (controller.signal.aborted || action !== current) return;
-    notice = changed ? m.participant_survey_changed() : "";
-    if (action && child) {
-      child = { ...child, finished: true };
+    if (!current || !child || child.finished) return;
+    // Back during the refresh must not leave a completed edit in Forward.
+    child = { ...child, finished: true };
+    busy = true;
+    try {
+      await refresh();
+      if (controller.signal.aborted || action !== current) return;
+      notice = changed ? m.participant_survey_changed() : "";
       history.back();
+    } finally {
+      busy = false;
     }
   }
   async function remove() {
@@ -283,7 +300,11 @@
   }
 </script>
 
-{#snippet reading(questionId: string, scope: Scope, render: SurveyQuestionBody)}
+{#snippet reading(
+  questionId: string,
+  scope: ParticipantSurveyScope,
+  render: SurveyQuestionBody,
+)}
   {@const question = byId.get(questionId)}
   {#if question}
     <SurveyQuestionTranslation
@@ -300,12 +321,17 @@
   {/if}
 {/snippet}
 
-{#if (showReadRetry(query) && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
+{#snippet retry()}
   <Button
+    id={`${id}-retry`}
     variant="neutral"
     loading={query.isFetching}
     onclick={() => void query.refetch()}>{m.auth_retry()}</Button
   >
+{/snippet}
+
+{#if !open && readFailed && !hasHttpStatus(query.error, 404)}
+  {@render retry()}
 {/if}
 {#if sections.length && (started || (incomplete && !form?.isClosed))}
   <ParticipantReportSurveyActions
@@ -314,7 +340,7 @@
     required={!!incomplete}
     saved={started}
     {review}
-    begin={form?.isClosed ? undefined : start}
+    begin={form?.isClosed || readFailed ? undefined : start}
   />
 {/if}
 {#if open}
@@ -385,19 +411,23 @@
           {locale}
           {viewerId}
           reviewing
-          disabled={!form?.canEdit}
+          disabled={!form?.canEdit || !!child?.finished}
           resolution={{ kind: "question", questionSlugId: action.questionId }}
           onstatus={({ saved }) => finish(!saved)}
           onrecovered={() => finish()}
           onrecheck={() => finish(true)}
         />
       {:else}
-        <div id={`${id}-summary`} tabindex="-1">
+        <div id={`${id}-summary`} tabindex="-1" class="grid gap-3">
+          {#if readFailed}
+            <p role="status">{m.participant_conversation_load_error()}</p>
+            {@render retry()}
+          {/if}
           <ParticipantSurveySummary
             {id}
             {reading}
             {sections}
-            activityOpen={!!form?.canEdit}
+            activityOpen={!!form?.canEdit && !readFailed && !busy}
             onedit={({
               questionId,
               trigger,
@@ -407,7 +437,7 @@
             }) => {
               begin({ kind: "edit", questionId }, trigger);
             }}
-            onwithdraw={withdraw}
+            onwithdraw={readFailed || busy ? undefined : withdraw}
           />
         </div>
       {/if}

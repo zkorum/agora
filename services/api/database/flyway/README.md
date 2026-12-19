@@ -48,6 +48,16 @@ V0133.1 seeds a missing `bedrock` row in `ai_budget_policy` with limits of USD 2
 per operation, USD 5 per user over a rolling 30 days and USD 100 per UTC
 calendar month. Existing limits are preserved.
 
+## Optional survey write-ins
+
+Apply V0134 and V0134.1 together before enabling the updated API, Mapping
+analysis and export workers, and Svelte app. These forward migrations add
+optional text to selected choices in activity and project surveys. They do
+not recover text retired by V0124 or restore standalone text questions.
+Turning off a write-in field clears its saved text. The triggers revoke
+export references when text changes and release them when a checkpoint is
+retired. The selected choices remain available for aggregate reporting.
+
 ## Topics and survey free-text retirement
 
 Drain the API and workers that use activity surveys (analysis, scoring, credit

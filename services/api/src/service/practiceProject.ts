@@ -45,9 +45,10 @@ export async function readPracticeProjectSurvey({
             required: question.required,
             isPublicAggregateSuppressionEnabled:
                 question.isPublicAggregateSuppressionEnabled,
-            options: question.options.map(
-                ({ id, label }) => bundle?.translatedOptions[id] ?? label,
-            ),
+            options: question.options.map(({ id, label, allowsText }) => ({
+                label: bundle?.translatedOptions[id] ?? label,
+                allowsText,
+            })),
             ...(question.multiple
                 ? {
                       multiple: true as const,

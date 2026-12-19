@@ -15,9 +15,10 @@ export function practiceSurvey(
       minSelections: 1 as const,
       ...question,
       id: localSurveyId({ kind: "question", index }),
-      options: question.options.map((label) => ({
+      options: question.options.map(({ label, allowsText }) => ({
         id: localSurveyId({ kind: "option", index: optionIndex++ }),
         label,
+        allowsText,
       })),
     })),
   };

@@ -11,6 +11,7 @@ from export_worker.capture import (
     Roster,
     ServedFrame,
     capture_individual_answers,
+    capture_project_write_ins,
     capture_survey_aggregates,
 )
 from export_worker.tables import Capture
@@ -19,6 +20,7 @@ from export_worker.tables import Capture
 def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, tmp_path):
     models = [
         m.SurveyExportAnswer,
+        m.SurveyAnswerOption,
         m.SurveyResponse,
         m.SurveyQuestion,
         m.SurveyQuestionOption,
@@ -51,6 +53,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                 id=1,
                 survey_question_id=1,
                 slug_id="option01",
+                allows_text=True,
                 current_content_id=2,
                 display_order=0,
                 created_at=now,
@@ -76,6 +79,17 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                 )
             )
         for index, person in enumerate((counted, survey_only, withdrawn), start=1):
+            version = uuid4()
+            conn.execute(
+                insert(m.SurveyAnswerOption).values(
+                    id=index,
+                    survey_answer_id=index,
+                    survey_question_id=1,
+                    survey_question_option_id=1,
+                    write_in="Private",
+                    write_in_version=version,
+                )
+            )
             conn.execute(
                 insert(m.SurveyResponse).values(
                     id=index,
@@ -100,6 +114,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                         answer_id=index,
                         option_content_id=snapshot,
                         option_selection_id=index,
+                        write_in_version=version,
                         completed=True,
                     )
                 )
@@ -109,6 +124,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
         roster.ids.update({counted: 4, withdrawn: 7})
         capture_individual_answers(session, out=out, roster=roster, snapshot_id=1)
     [answer] = out.rows("survey-answers")
+    assert answer["write_in"] == "Private"
     assert (answer["participant_id"], answer["question"], answer["answer"]) == (
         4,
         "Question v1",
@@ -128,6 +144,92 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
     [completion] = out.rows("survey-answers")
     assert completion["participant_id"] == 4 and completion["completion_recorded"]
     assert completion["question"] is None and completion["answer"] is None
+
+
+def test_project_write_in_requires_the_counted_version_and_current_permission(
+    postgres_db, tmp_path
+):
+    models = [
+        m.SurveyExportAnswer,
+        m.ProjectSurveyAnswer,
+        m.SurveyAggregateSnapshot,
+        m.SurveyChoiceCaptureSource,
+        m.SurveyAggregateQuestion,
+        m.SurveyAggregateOption,
+        m.Conversation,
+    ]
+    m.Base.metadata.create_all(postgres_db, tables=[model.__table__ for model in models])
+    now = datetime.now()
+    user, question, choice, version = (uuid4() for _ in range(4))
+    with Session(postgres_db) as session, session.begin():
+        session.add_all(
+            [
+                m.Conversation(
+                    id=1,
+                    project_id=1,
+                    slug_id="activity",
+                    conversation_type="polis",
+                    participation_mode="guest",
+                    language_settings_source="project_inherited",
+                    created_at=now,
+                    updated_at=now,
+                    last_reacted_at=now,
+                ),
+                m.SurveyAggregateSnapshot(
+                    id=1,
+                    conversation_id=1,
+                    analysis_snapshot_id=1,
+                    survey_choice_capture_id=1,
+                    suppression_threshold=5,
+                    export_answers_captured=True,
+                    created_at=now,
+                ),
+                m.SurveyChoiceCaptureSource(
+                    id=1, capture_id=1, project_id=1, project_survey_revision=1
+                ),
+                m.SurveyAggregateQuestion(
+                    id=1,
+                    capture_id=1,
+                    source_id=1,
+                    project_question_id=question,
+                    question_order=0,
+                    question_type="choice",
+                    question_text="How?",
+                    is_required=False,
+                    question_semantic_version=1,
+                    created_at=now,
+                ),
+                m.SurveyAggregateOption(
+                    id=1,
+                    survey_aggregate_question_id=1,
+                    project_option_id=choice,
+                    option_order=0,
+                    option_text="Other",
+                    created_at=now,
+                ),
+                m.ProjectSurveyAnswer(
+                    project_id=1,
+                    user_id=user,
+                    question_id=question,
+                    semantic_version=1,
+                    selected_option_ids=[str(choice)],
+                    option_text_values={str(choice): "Train"},
+                    write_in_version=version,
+                ),
+                m.SurveyExportAnswer(snapshot_id=1, completed=True, write_in_version=version),
+            ]
+        )
+    with closing(Capture(tmp_path)) as out, Session(postgres_db) as session:
+        out.include("survey-answers")
+        roster = Roster(out=out, owner=True)
+        roster.ids[user] = 3
+        enabled = {(question, choice)}
+        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=set())
+        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=enabled)
+        session.execute(update(m.ProjectSurveyAnswer).values(write_in_version=uuid4()))
+        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=enabled)
+    [answer] = out.rows("survey-answers")
+    assert (answer["participant_id"], answer["answer"], answer["write_in"]) == (3, "Other", "Train")
 
 
 @pytest.mark.parametrize(

@@ -256,8 +256,11 @@ CREATE TABLE "project_survey_answer" (
 	"question_id" uuid,
 	"semantic_version" integer NOT NULL,
 	"selected_option_ids" uuid[] NOT NULL,
+	"option_text_values" jsonb,
+	"write_in_version" uuid,
 	"deleted_at" timestamp(3),
 	CONSTRAINT "project_survey_answer_pkey" PRIMARY KEY("project_id","user_id","question_id"),
+	CONSTRAINT "project_survey_write_in_version" CHECK (("option_text_values" is null) = ("write_in_version" is null)),
 	CONSTRAINT "project_survey_answer_version_positive" CHECK ("semantic_version" > 0)
 );
 
@@ -478,7 +481,10 @@ CREATE TABLE "survey_answer_option" (
 	"survey_answer_id" integer NOT NULL,
 	"survey_question_id" integer NOT NULL,
 	"survey_question_option_id" integer NOT NULL,
-	"deleted_at" timestamp(0)
+	"write_in" varchar(500),
+	"write_in_version" uuid,
+	"deleted_at" timestamp(0),
+	CONSTRAINT "survey_selection_write_in_version" CHECK (("write_in" is null) = ("write_in_version" is null))
 );
 
 CREATE TABLE "survey_answer" (
@@ -566,6 +572,7 @@ CREATE TABLE "survey_question_option" (
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
+	"allows_text" boolean DEFAULT false NOT NULL,
 	"display_order" smallint NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
@@ -711,6 +718,8 @@ CREATE INDEX "opinion_conversation_active_idx" ON "opinion" ("conversation_id","
 CREATE INDEX "opinion_conversation_active_created_id_idx" ON "opinion" ("conversation_id","created_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);
 
 CREATE INDEX "project_survey_answer_user_idx" ON "project_survey_answer" ("user_id");
+
+CREATE UNIQUE INDEX "project_survey_write_in_version_idx" ON "project_survey_answer" ("write_in_version") WHERE ("write_in_version" is not null);
 
 CREATE UNIQUE INDEX "project_survey_translation_active_unique" ON "project_survey_question_translation" ("project_id","revision","question_id","display_language_code") WHERE ("deleted_at" is null);
 

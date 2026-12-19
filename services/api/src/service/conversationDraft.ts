@@ -560,7 +560,10 @@ async function readMappingPracticePreview({
                             (left, right) =>
                                 left.displayOrder - right.displayOrder,
                         )
-                        .map(({ optionText }) => optionText),
+                        .map(({ optionText, allowsText }) => ({
+                            label: optionText,
+                            allowsText,
+                        })),
                     ...(maxSelections === 1
                         ? { multiple: false as const }
                         : {

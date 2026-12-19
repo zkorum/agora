@@ -8,20 +8,26 @@ import {
 interface SurveyAnswerOptionRow {
     answerId: number;
     optionSlugId: string;
+    writeIn?: string | null;
 }
 
 export async function loadSurveyAnswerOptionRows({
     db,
     answerIds,
+    includeWriteIns = false,
 }: {
     db: PostgresJsDatabase;
     answerIds: number[];
+    includeWriteIns?: boolean;
 }): Promise<SurveyAnswerOptionRow[]> {
     if (answerIds.length === 0) return [];
     return await db
         .select({
             answerId: surveyAnswerOptionTable.surveyAnswerId,
             optionSlugId: surveyQuestionOptionTable.slugId,
+            ...(includeWriteIns
+                ? { writeIn: surveyAnswerOptionTable.writeIn }
+                : {}),
         })
         .from(surveyAnswerOptionTable)
         .innerJoin(

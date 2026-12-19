@@ -5175,7 +5175,12 @@ export class Dto {
         prompt: z.string(),
         required: z.boolean(),
         isPublicAggregateSuppressionEnabled: z.boolean(),
-        options: z.array(z.string()),
+        options: z.array(
+            z.strictObject({
+                label: z.string(),
+                allowsText: z.boolean().optional(),
+            }),
+        ),
     });
     private static practiceSurvey = z.array(
         z.discriminatedUnion("multiple", [

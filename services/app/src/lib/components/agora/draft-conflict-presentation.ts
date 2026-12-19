@@ -10,7 +10,10 @@ import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
 
 import { htmlToCountedText } from "../../../../../shared/src/richText.js";
 import { surveyDisplayOrder } from "./activity-survey-config.js";
-import { projectParticipationModeLabel } from "./project-presentation.js";
+import {
+  describeSurveyOption,
+  projectParticipationModeLabel,
+} from "./project-presentation.js";
 
 type Question = NonNullable<Settings["surveyConfig"]>["questions"][number];
 const toggle = (enabled: boolean | undefined) =>
@@ -31,9 +34,12 @@ function describeQuestion(q: Question) {
     `${m.activity_survey_display()}: ${display[q.choiceDisplay]}`,
     `${m.survey_participant_answer_required()}: ${toggle(q.isRequired)}`,
     `${m.survey_response_privacy()}: ${toggle(q.isPublicAggregateSuppressionEnabled)}`,
-    ...surveyDisplayOrder(q.options).map(
-      (o) =>
-        `• ${o.optionText}${o.textChangeIsSemantic ? ` (${m.survey_invalidate_option()})` : ""}`,
+    ...surveyDisplayOrder(q.options).map((option) =>
+      describeSurveyOption({
+        label: option.optionText,
+        allowsText: option.allowsText,
+        invalidatesAnswers: option.textChangeIsSemantic ?? false,
+      }),
     ),
   ]
     .filter(Boolean)

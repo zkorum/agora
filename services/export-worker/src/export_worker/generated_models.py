@@ -1448,6 +1448,21 @@ class ProjectOrganizationOwnership(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class ProjectSurveyAnswer(Base):
+    __tablename__ = "project_survey_answer"
+
+    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    question_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    semantic_version: Mapped[int] = mapped_column(Integer)
+    selected_option_ids: Mapped[list[str]] = mapped_column(
+        ARRAY(Uuid(as_uuid=False)).with_variant(JSON(), "sqlite"),
+    )
+    option_text_values: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    write_in_version: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class ProjectSurveyRevision(Base):
     __tablename__ = "project_survey_revision"
 
@@ -1617,6 +1632,8 @@ class SurveyAnswerOption(Base):
     survey_answer_id: Mapped[int] = mapped_column(Integer)
     survey_question_id: Mapped[int] = mapped_column(Integer)
     survey_question_option_id: Mapped[int] = mapped_column(Integer)
+    write_in: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    write_in_version: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
@@ -1666,6 +1683,7 @@ class SurveyExportAnswer(Base):
     question_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     option_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     option_selection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    write_in_version: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     completed: Mapped[bool] = mapped_column(Boolean)
 
 
@@ -1737,6 +1755,7 @@ class SurveyQuestionOption(Base):
     slug_id: Mapped[str] = mapped_column(String(8))
     survey_question_id: Mapped[int] = mapped_column(Integer)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    allows_text: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     display_order: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)

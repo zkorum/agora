@@ -671,6 +671,7 @@ CREATE TABLE "survey_question_option" (
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
+	"allows_text" boolean DEFAULT false NOT NULL,
 	"display_order" smallint NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
