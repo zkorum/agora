@@ -15,6 +15,22 @@ discards the backlog and tries to send `resync_required` before closing.
 A write that stalls for 10 seconds also closes the stream. After a gap without
 a usable cursor, discard potentially stale reports and read current state.
 
+## Activity save receipts
+
+Each activity save uses one client-generated `saveId` for the entire batch.
+After a lost reply, both outcome endpoints check current access and match
+the user, resource and `saveId` on the primary:
+
+- `conversation/draft/save/outcome` returns the [original saved revision](tests/conversationDraft.test.ts)
+  even after a later edit. [Draft saves](src/service/conversationDraft.ts)
+  commit the receipt and revision together. Reusing a `saveId` causes a conflict.
+- `conversation/management/activity/outcome` reports whether the
+  [published activity save](src/service/publishedActivitySave.ts) has a receipt.
+
+`saved: false` means no matching receipt was visible at read time. The
+original request may still be in flight. [Check again](../app/README.md#recovering-uncertain-writes)
+without resubmitting.
+
 ## Feature access
 
 Surveys, opinion-group variants, dynamic translation and Conversation Email

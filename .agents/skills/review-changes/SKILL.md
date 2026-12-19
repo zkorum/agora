@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code and missing or outdated instructions.
+description: Review and improve a task's code, configuration, documentation and translations. Use for change reviews, README reviews, simplification or a final pass on correctness, type safety, security, performance, dead code, loading, navigation, recovery and missing or outdated instructions.
 ---
 
 # Review changes
@@ -96,6 +96,37 @@ upgrading an existing deployment must do differently. Check only affected paths.
   index, check existing ones, compare plans and timings with and without it,
   and weigh its write cost. `EXPLAIN (ANALYZE, BUFFERS)` executes the statement;
   profile writes on disposable local data.
+
+### Loading, navigation and recovery
+
+Trace the affected journey from the user's action through the API and any
+worker back to what the user sees. Check only the cases the change can affect:
+
+- **Loading and refresh:** Compare a fast visit, a slow first load and a
+  cached refresh. Watch for flashes, layout shifts, premature empty or sign-in
+  states and lost input. Check [local feedback](../../../services/app/src/lib/ui/README.md#loading-and-notifications),
+  including paging, accessible announcements and reduced motion.
+- **Navigation:** Try [Back and Forward](../../../services/app/src/routes/README.md#back-and-forward)
+  from an in-app visit and a direct link. Check focus, scroll, filters and
+  unsaved edits when leaving or dismissing a dialog mid-request.
+- **Reads:** Fail the first read and a refresh. Can keyboard users retry
+  locally without losing focus? Check offline recovery and reconnect. Preserve
+  authorized content during an outage. After access loss or an account switch,
+  verify that late replies and Back cannot restore private data.
+- **Submissions:** Try repeat activation, rejection, conflict and a lost reply
+  after commit. Check optimistic updates against concurrent edits. Once saved,
+  fail the refresh: Retry must repeat only the read. Verify the resulting
+  state and number of writes.
+- **API and workers:** Can a fresh, authorized read confirm the
+  [exact operation](../../../services/api/FEATURES.md#activity-save-receipts)
+  after a concurrent edit? Can the client distinguish denial, throttling and
+  outages, respect `Retry-After` and read job status after a missed event?
+  Check duplicate delivery and a worker restart after a side effect but
+  before recording success.
+
+Use [targeted Playwright checks](../../../services/app/README.md#testing) for
+browser behavior. When persistence or delivery changes, verify the stored
+outcome or worker effect independently of simulated HTTP responses.
 
 ## Verify and report
 

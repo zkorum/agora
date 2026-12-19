@@ -115,12 +115,19 @@ Run these from the applicable service directory. See the README or package scrip
 | Service | Commands |
 | --- | --- |
 | `agora` | `pnpm lint:fix`, `pnpm test` (see test lifecycle below) |
-| `app` | `pnpm lint:fix`, `pnpm check`, `pnpm test:unit`, `pnpm test:e2e` |
+| `app` | `pnpm lint:fix`, `pnpm check`, `pnpm test:unit`, `pnpm test:e2e`, `pnpm test:api-recovery` |
 | `api` | `pnpm lint`, `pnpm test` |
 | `conversation-email-update-worker` | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test` |
 | `math-updater`, `scoring-worker` | `make test`, `make lint`, `make typecheck` |
 
 When explicitly asked for `lint:fix`, run only that service's `lint:fix` unless the user requests broader verification.
+
+### Loading, navigation and recovery
+
+Before finishing changes to navigation, asynchronous UI, caching, sessions
+or user-visible API or worker behavior, [review the affected journey](.agents/skills/review-changes/SKILL.md#loading-navigation-and-recovery).
+Include backend-only changes. Verify the relevant slow, interrupted and
+failed paths with targeted checks and report material gaps.
 
 ### Test lifecycle
 
@@ -291,8 +298,9 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Use Svelte 5 runes and keep routes thin with the Routes → Components → UI hierarchy. Use `$ui`, `$components`, `$logic`, and `$state` aliases. Use explicit module extensions with native `#lib/*` package imports. Avoid barrel re-exports and keep imports within the app or its approved shared code. Never keep user data in module-level `$state()`.
 - Use generated Fetch SDK operations and response validators directly. Fix contract mismatches at the source; add a wrapper only when it owns behavior such as caching or recovery.
 - Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
-- Treat read-only POSTs as queries. Retry transient reads once, then offer Retry in the affected section. Preserve same-account content and drafts. Never automatically replay a submission; if its response is lost, check the outcome with a read.
-- [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): use [confirmWrite](services/app/src/lib/api/write-recovery.ts) with a reference known before sending. For immutable content, generate `newSourceVersion` and confirm that exact UUID through an authorized primary read.
+- Follow the [loading and feedback conventions](services/app/src/lib/ui/README.md#loading-and-notifications) and [Back and Forward rules](services/app/src/routes/README.md#back-and-forward). Preserve authorized content and drafts during refresh.
+- Treat read-only POSTs as queries. Use [safeReadRetry](services/app/src/lib/api/safe-read-retry.ts) for at most one transient retry, then offer Retry in the affected section.
+- [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): never automatically replay a submission. Keep a reference known before sending and check the exact outcome with an authorized primary read. For immutable content, generate `newSourceVersion` and confirm that UUID.
 - Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.

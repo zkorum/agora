@@ -65,8 +65,10 @@ The initial document request carries no session credential. The browser uses
 its IndexedDB key to sign the session check and subsequent private reads.
 Treat identity as pending during SSR and discovery: render public content,
 but wait to show login prompts or request a reader’s ballot. A background
-refresh can keep using the last confirmed session. See the
-[route map](src/routes/README.md).
+refresh can keep using the last confirmed session. See
+[Back and Forward](src/routes/README.md#back-and-forward),
+[loading and notifications](src/lib/ui/README.md#loading-and-notifications)
+and [dialog transitions](src/lib/ui/README.md#moving-between-dialog-views).
 
 Vue serves the legal directory, privacy policy, terms and community guidelines.
 Preserve anonymous access to `/legal/`, `/legal/privacy/`, `/legal/terms/` and
@@ -86,23 +88,24 @@ describe specific preview and live scenarios.
 
 ## Recovering uncertain writes
 
-Use `confirmWrite` from `#lib/api/write-recovery.js` for explicit submissions.
-Create the reference **before** sending. Gathering and Mapping identify a new
-content version with `newSourceVersion` (`crypto.randomUUID()`), moderation
-uses the submission slug and revision, and withdrawal checks the specific
-response slug. Each activity save uses one `saveId` for the entire batch.
-Drafts check `conversation/draft/save/outcome` for the exact resulting revision;
-published activities check `conversation/management/activity/outcome`.
-Matching text or an empty list is not proof.
+Create the reference **before** sending: `newSourceVersion` (`crypto.randomUUID()`)
+for new Gathering or Mapping content, submission slug and revision for
+moderation, response slug for withdrawal, or `saveId` for an
+[activity batch](../api/FEATURES.md#activity-save-receipts).
+Matching text or an empty list cannot prove success.
 
-Pass the generated SDK write once and a signed, uncached outcome read scoped
-to the author and activity. Fastify checks the reference on the primary even
-if another revision is current. A definite rejection throws. On uncertainty
-only the read retries. If still unconfirmed, retain the input and reference;
-**Check again** calls the helper without `write`. Ignore late results after
-the viewer or visit changes. Refresh the authorized current view on success.
-Test by forwarding the HTTP request to Fastify, dropping the committed reply
-and verifying the saved result and exactly one write.
+Use the [recovery helpers](src/lib/api/write-recovery.ts) to submit once:
+
+- [Draft saves](src/lib/api/draft-save-recovery.ts) use `confirmWrite` when
+  acknowledgment suffices. **Check again** calls it without `write`.
+- [Comparison ballots](src/lib/api/comparison-ballot.ts) need fresh authorized
+  data even after acknowledgment, so use `sendWrite` followed by `recheckWrite`.
+
+A definite rejection throws. If the reply is lost or unreadable, keep the
+input and reference. Retry only the signed, uncached outcome read. Ignore
+late results after the viewer or visit changes. Preserve newer edits when
+rolling back optimistic updates. If a refresh fails after a confirmed save,
+retry only the refresh.
 
 ## OpenAPI client
 
@@ -152,9 +155,11 @@ require per-event validation.
   challenge tokens out of shared caches.
 - Private routes declare `requiredIdentity` in page data. The layout retains
   the requested URL through sign-in. Fastify authorizes protected operations.
-- Treat read-only POSTs as queries. Retry transient reads once, retain
-  same-account data and drafts, then offer a local retry. Never automatically
-  resend a submission. If a reply is lost, check the outcome with a read.
+- Treat read-only POSTs as queries. Key them by resource, reader, language,
+  filters and revision as applicable. Pass the query's abort signal to the SDK.
+  [safeReadRetry](src/lib/api/safe-read-retry.ts) respects `Retry-After` and
+  retries transient failures at most once. Keep authorized content and drafts
+  during outages, offer local Retry and recheck stale active reads on reconnect.
 
 ### Translation and live results
 
@@ -230,13 +235,15 @@ Paraglide output.
 | `pnpm lint` / `pnpm lint:fix` | ESLint and Prettier                                      |
 | `pnpm test:unit --run`        | Vitest logic, state and lint-policy tests                |
 | `pnpm test:e2e`               | Playwright application and participant project flows     |
-| `pnpm test:api-recovery`      | HTTP failures and recovery                               |
+| `pnpm test:api-recovery`      | Separate HTTP recovery suite, excluded from `test:e2e`   |
 | `pnpm test:storybook`         | Browser checks against a separate static Storybook build |
 
 Use `.test.ts` for tests. Keep logic tests next to their source and routed
 browser tests in `tests/`. Exercise keyboard, focus, layout, RTL and lifecycle
 behavior in Playwright. Test transport failures at the HTTP boundary so the
-real client handles delays, disconnections and lost replies.
+real client handles delays and disconnections. For lost replies, forward the
+request to Fastify, drop the response after commit and verify the persisted
+result and exactly one write.
 
 For manual recovery checks, run `pnpm dev:api-scenario unavailable unavailable ok`
 and, in a second terminal, `VITE_API_ORIGIN=http://127.0.0.1:4184 pnpm dev`.
