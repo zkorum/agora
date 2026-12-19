@@ -8,7 +8,7 @@ thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5
 image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
 ---
 
-[零知识证明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)常被描述成隐私保护的完整答案。在公民科技中，这个承诺尤其有吸引力：一个人可以证明自己有资格参与、是唯一的真实个体、超过某个年龄，或居住在某个司法辖区，而无需公开完整身份证件。
+[零知识证明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)常被描述成隐私保护的完整答案。在公民科技中，这个承诺尤其有吸引力：一个人可以证明自己有资格参与、是唯一的真实个体、超过某个年龄，或居住在某个司法辖区，而无需透露任何可识别个人身份的信息（PII）。
 
 这个承诺是真实的，但范围也比听起来更窄。
 
@@ -55,7 +55,7 @@ image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_
 
 - 验证方，也就是请求证明的平台，不应被盲目信任。除非系统让这种行为变得困难并可审计，否则它可能一直试图去匿名化用户。
 - 签发方被信任来识别持有人并签发有效凭证，但不应被信任去知道该凭证之后在哪里、何时、为何被使用。
-- 签发方和验证方不应能够通过合谋来识别用户。
+- 即使签发方和验证方合谋，也不应能通过用户出示的证明识别其身份。
 - 专有客户端代码、钱包代码和验证方前端都应被视为风险面，除非它们开源、可检查，并最好经过第三方审计。
 
 这与主流社交媒体模型非常不同。当前模式通常要求用户相信平台会负责任地收集、保存和保护个人数据。互联网平台的历史已经给了用户很多怀疑这种信任的理由。

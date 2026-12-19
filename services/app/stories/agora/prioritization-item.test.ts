@@ -14,14 +14,14 @@ test("refunding seven credits updates both the visible balance and the meter", a
     name: messages.participant_qv_credits,
   });
   await expect(
-    footer.getByText("0 / 65 credits left", { exact: true }),
+    footer.getByText("Credits left: 0 / 65", { exact: true }),
   ).toBeVisible();
   await expect(meter).toHaveAttribute("aria-valuenow", "0");
 
   await page
     .getByRole("button", { name: /^Increase votes for: Keep the current/ })
     .click();
-  const balance = "7 / 65 credits left";
+  const balance = "Credits left: 7 / 65";
   await expect(footer.getByText(balance, { exact: true })).toBeVisible();
   await expect(meter).toHaveAttribute("aria-valuetext", balance);
   await expect(meter).toHaveAttribute("aria-valuemax", "65");
@@ -35,7 +35,7 @@ test("a zero credit allowance shows the balance without an invalid meter range",
     "/iframe.html?id=agora-quadratic-voting--zero-budget&viewMode=story",
   );
   await expect(
-    page.getByText("0 / 0 credits left", { exact: true }),
+    page.getByText("Credits left: 0 / 0", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("meter")).toHaveCount(0);
 });

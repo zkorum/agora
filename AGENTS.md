@@ -281,3 +281,14 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.
 - Test API recovery at the HTTP boundary so the real client handles delays, disconnects, and lost responses after writes.
+
+#### Localization
+
+- Follow the [localization guide](services/app/LOCALIZATION.md) for terminology,
+  tone, forms of address, typography and native-speaker decisions.
+- When a task changes user-facing copy or how it is used, run one final review
+  with an independent subagent per affected locale, in parallel where possible.
+  Include all locales for new source copy or changes in meaning. Review only
+  the affected messages in context, including unchanged translations.
+- Resolve confirmed issues, run the relevant localization checks and flag
+  uncertain editorial decisions. Avoid unrelated stylistic rewrites.

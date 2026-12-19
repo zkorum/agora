@@ -35,15 +35,15 @@ Der Prozess war bewusst leichtgewichtig. Teilnehmende nahmen freiwillig teil und
 
 ## Was sichtbar wurde
 
-Einer der Effekte des Pilots war, wie er die Textur der Teilnahme veränderte.
+Das Pilotprojekt veränderte unter anderem die Art und Weise, wie sich die Menschen beteiligten.
 
-Menschen, die in einem großen Raum vielleicht nicht die Hand heben würden, konnten dennoch beitragen. Remote-Teilnehmende waren nicht länger nur zum Zuschauen beschränkt – sie waren Teil desselben Dialograumes. Für manche Menschen war es bedeutungsvoll, einfach zu sehen, wo ihre Ansichten im Verhältnis zu denen anderer standen.
+Menschen, die sich in einem großen Saal vielleicht nicht zu Wort melden würden, konnten dennoch etwas beitragen. Wer online teilnahm, konnte sich über das Zuschauen hinaus am selben Dialog beteiligen. Für manche Menschen war es schon wertvoll zu sehen, wie sich ihre Ansichten zu denen anderer verhielten.
 
 Wie ein Teilnehmender später reflektierte:
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
-  <p style="margin-bottom: 10px; font-style: italic;">"Agora ließ die Veranstaltung lebendig und interaktiv wirken, wobei die Teilnehmenden aktiv Gedanken teilten und in Echtzeit reagierten, während die Live-Analysen Trends klar erkennen ließen. Es hat die Diskussion wirklich zum Leben erweckt und eine kollaborative und inklusive Atmosphäre gefördert."</p>
-  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Teilnehmender der Veranstaltung, UN Abteilung für politische und Friedensfördernde Angelegenheiten</p>
+  <p style="margin-bottom: 10px; font-style: italic;">„Agora ließ die Veranstaltung lebendig und interaktiv wirken, wobei die Teilnehmenden aktiv Gedanken teilten und in Echtzeit reagierten, während die Live-Analysen Trends klar erkennen ließen. Es hat die Diskussion wirklich zum Leben erweckt und eine kollaborative und inklusive Atmosphäre gefördert.“</p>
+  <p style="margin: 0;"><strong>— Nicolas Adegboyega</strong>, Teilnehmer der Veranstaltung, UN-Abteilung für politische Angelegenheiten und Friedenskonsolidierung</p>
 </div>
 
 Für die Organisatoren ergab sich anstelle einer langen Liste qualitativer Rückmeldungen, die später interpretiert werden müssten, eine strukturierte Übersicht der Perspektiven: Bereiche der Übereinstimmung, Bereiche der Divergenz und Themen, die eine weitere Diskussion erforderten.
@@ -52,21 +52,21 @@ Für die Organisatoren ergab sich anstelle einer langen Liste qualitativer Rück
 
 <div style="background: #f0f9ff; border-left: 4px solid #090F53; padding: 20px; margin: 20px 0; border-radius: 4px;">
   <ul style="margin: 0; list-style: none; padding: 0;">
-    <li style="margin-bottom: 8px;"><strong>108</strong> Teilnehmende nahmen an der Konsultation teil.</li>
-    <li style="margin-bottom: 8px;"><strong>85</strong> Es wurden unterschiedliche Perspektiven geteilt.</li>
-    <li style="margin-bottom: 8px;"><strong>1,063</strong> Es wurden Stimmen zu den Beiträgen abgegeben.</li>
-    <li><strong>2</strong> Es wurden eingehende Analysen nach der Veranstaltung durchgeführt, die Muster aufdeckten, die während der Live-Diskussionen nicht sofort sichtbar waren.</li>
+    <li style="margin-bottom: 8px;"><strong>108</strong> Mitglieder nahmen an der Konsultation teil.</li>
+    <li style="margin-bottom: 8px;"><strong>85</strong> unterschiedliche Perspektiven wurden eingebracht.</li>
+    <li style="margin-bottom: 8px;"><strong>1.063</strong> Stimmen wurden zu den Beiträgen abgegeben.</li>
+    <li><strong>2</strong> eingehende Analysen nach der Veranstaltung deckten Muster auf, die während der Live-Diskussionen nicht sofort sichtbar waren.</li>
   </ul>
 </div>
 
 Über die Teilnahmequoten hinaus war das bedeutendere Ergebnis die Nachhaltigkeit. Die Diskussion verschwand nicht, als die Veranstaltung endete. Teilnehmende und Veranstalter konnten die Diskussion erneut aufgreifen, Bereiche der Konvergenz und Divergenz erkunden und über die breitere Landschaft der Ansichten nachdenken.
 
-Anstatt eines Moment des Austauschs wurde die Konsultation zu einem gemeinsamen Bezugspunkt – etwas, das sich im Laufe der Zeit entwickeln und erneut betrachtet werden konnte.
+Aus einem kurzen Moment des Austauschs wurde ein gemeinsamer Bezugspunkt – etwas, das sich im Laufe der Zeit entwickeln und erneut betrachtet werden konnte.
 
 ## Was dieser Pilot war und was er nicht war
 
 Dies war keine Abstimmung. Es führte nicht zu verbindlichen Entscheidungen. Es zielte nicht darauf ab, einen Konsens zu erzeugen.
 
-Was es bot, war etwas Bescheideneres, aber Nützliches: **eine Möglichkeit, auf größere Weise genauer zuzuhören.**
+Das Pilotprojekt bot etwas Bescheideneres, aber Nützliches: **eine Möglichkeit, auch bei vielen Beteiligten genauer zuzuhören.**
 
 Für die UNESCO MIL Alliance deutete dieses Experiment auf einen ergänzenden Ansatz für die globale Konsultation hin – einen, der die Teilnahme erweitern kann, ohne die Komplexität zu vereinfachen.

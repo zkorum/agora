@@ -32,7 +32,7 @@ Jean-Lou 从另一个方向抵达同一地点。通过气候传播工作以及�
 
 随着 Jean-Lou 和其他引导者使用 Agora，一个问题自然出现：当群体已经达成共识，接下来做什么？
 
-[优先级模式](https://www.agoracitizen.network/resources/facilitation-guide)是我们的答案：参与者比较小组方案，Agora 生成共同排序。对话模式显示群体在哪里达成一致；优先级模式显示现在什么最重要。你可以在[《30个人能在一天内就 AI 规则达成一致吗？》](https://www.agoracitizen.network/resources/ai-charter-workshop)中看到实际案例。我们与 Jean-Lou 共同组织了这场工作坊，一家 AI 初创公司的团队共同撰写并排序了自己的 AI 章程。
+[优先级模式](https://www.agoracitizen.network/resources/facilitation-guide)是我们的答案：参与者每次比较少量选项，Agora 生成共同排序。对话模式显示群体在哪里达成一致；优先级模式显示现在什么最重要。你可以在[《30个人能在一天内就 AI 规则达成一致吗？》](https://www.agoracitizen.network/resources/ai-charter-workshop)中看到实际案例。我们与 Jean-Lou 共同组织了这场工作坊，一家 AI 初创公司的团队共同撰写并排序了自己的 AI 章程。
 
 每次部署都塑造了产品，而每项新功能最终都会服务所有引导者，而不只是提出需求的客户。
 

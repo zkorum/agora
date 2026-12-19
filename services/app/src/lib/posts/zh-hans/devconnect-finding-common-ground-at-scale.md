@@ -48,7 +48,7 @@ image: "https://i.ytimg.com/vi/phw1AlQs8DY/hqdefault.jpg"
 
 这些想法引导我们创立了 Agora，而欧洲也成为了非常合适的地方。
 
-欧盟正在投入数十亿欧元资助 d/acc 技术：去中心化、民主化和防御性的技术。尤其是 [Next Generation Internet](https://www.ngi.eu/)，每年大约提供 5000 万欧元资助开源软件项目。
+欧盟正在投入数十亿欧元资助 d/acc 技术：去中心化、民主化和防御性的技术。尤其是 [Next Generation Internet](https://www.ngi.eu/)，大约提供 5000 万欧元资助开源软件项目。
 
 我们申请了两次，都被拒绝了。但每一次我们都收到了反馈，可以继续迭代和改进。第三次，我们获得了一笔资助。之后我们又获得了一笔，再后来还获得了法国政府的资助。
 

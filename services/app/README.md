@@ -207,6 +207,9 @@ belong to SvelteKit. Never import implementation code from the Vue service.
 
 ### Localization and assets
 
+Follow the [localization guide](LOCALIZATION.md) when writing or reviewing
+interface copy and translated resources.
+
 [Inlang settings](project.inlang/settings.json) define display locales.
 Edit `messages/*.json`; Paraglide generates the runtime. Localized URLs take
 precedence over preferences. Arabic, Persian and Hebrew pages render RTL on

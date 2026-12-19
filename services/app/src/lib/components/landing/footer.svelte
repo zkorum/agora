@@ -73,31 +73,31 @@
       {#if showFunding}
         <!-- EU Funding Acknowledgement -->
         <Text size="xs" class="mt-4 max-w-md text-muted-foreground">
-          {m.footer_eu_funding_1()}
-          <a
-            href="https://trustchain.ngi.eu/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="
-              underline transition-opacity
-              hover:opacity-70
-            "
-          >
-            NGI TRUSTCHAIN
-          </a>
-          {m.footer_eu_funding_2()}
-          <a
-            href="https://ngisargasso.eu/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="
-              underline transition-opacity
-              hover:opacity-70
-            "
-          >
-            NGI SARGASSO
-          </a>
-          {m.footer_eu_funding_3()}
+          {#each m.footer_eu_funding.parts() as part, i (i)}
+            {#if part.type === "text"}
+              {part.value}
+            {:else if part.type === "markup-standalone" && part.name === "trustchain"}
+              <a
+                href="https://trustchain.ngi.eu/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="
+                  underline transition-opacity
+                  hover:opacity-70
+                ">NGI TRUSTCHAIN</a
+              >
+            {:else if part.type === "markup-standalone" && part.name === "sargasso"}
+              <a
+                href="https://ngisargasso.eu/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="
+                  underline transition-opacity
+                  hover:opacity-70
+                ">NGI SARGASSO</a
+              >
+            {/if}
+          {/each}
         </Text>
       {/if}
     </div>

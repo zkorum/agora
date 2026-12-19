@@ -8,7 +8,10 @@
     PolisOpinion,
     PolisOpinionGroup,
   } from "$logic/agora/polis-analysis.js";
-  import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+  import {
+    formatExactAmount as fmt,
+    formatPercent,
+  } from "$logic/shared/format-amount.js";
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -186,15 +189,16 @@
         ]}
       >
         {#each shown.cells ?? [] as cell (cell.value)}
+          {@const percent = formatPercent(cell.percent / 100)}
           <span class="inline-flex items-center gap-1 whitespace-nowrap"
             ><span class={["size-2 rounded-full", cell.color]}
             ></span>{#if showCounts}
               {m.polis_analysis_cell_description({
                 label: cell.label,
                 count: fmt(cell.count),
-                percent: fmt(cell.percent),
+                percent,
               })}
-            {:else}{fmt(cell.percent)}% {cell.label}{/if}</span
+            {:else}{percent} {cell.label}{/if}</span
           >
         {/each}
       </span>
@@ -206,7 +210,7 @@
         m.polis_analysis_cell_description({
           label: c.label,
           count: fmt(c.count),
-          percent: fmt(c.percent),
+          percent: formatPercent(c.percent / 100),
         }),
       )
       .join(", ") ?? m.polis_analysis_no_observations()}</span
@@ -296,7 +300,7 @@
             {#if row.cells}
               {#each row.cells as cell (cell.value)}<td class="py-1"
                   >{fmt(cell.count)}<span class="block text-xs text-ink-light"
-                    >{fmt(cell.percent)}%</span
+                    >{formatPercent(cell.percent / 100)}</span
                   ></td
                 >{/each}
             {:else}<td colspan="4">{m.polis_analysis_no_observations()}</td

@@ -22,9 +22,9 @@ _Der Diskussionsmodus zeigt, worüber sich die Gruppe einig ist. Im Priorisierun
 
 Ein Trainingstag zu KI folgt meist einem bekannten Schema: Expertenvorträge, eine lebhafte Diskussion, ein paar Haftnotizen. Jeder lernt etwas, aber es wird nichts entschieden. Die Ergebnisse bleiben im Raum, oft geprägt von den lautesten oder ranghöchsten Stimmen.
 
-Für Leviathan waren die Einsätze konkret. Teammitglieder nutzten KI-Tools auf unterschiedliche Weise und in unterschiedlichem Umfang, ohne gemeinsame Regeln. Einige Fragen betrafen Risiken: Können die Pläne und Parameter der Unternehmensmaschinen in einen externen KI-Assistenten gelangen? Andere berührten die Identität des Unternehmens: Das Unternehmen fördert eine Reduzierung des Energieverbrauchs seiner Maschinen um 30 %, wie viel energieintensiver KI-Einsatz ist damit vereinbar?
+Für Leviathan ging es um ganz konkrete Fragen. Teammitglieder nutzten KI-Tools auf unterschiedliche Weise und in unterschiedlichem Umfang, ohne gemeinsame Regeln. Einige Fragen betrafen Risiken: Dürfen die Pläne und Parameter der Maschinen des Unternehmens in einen externen KI-Assistenten eingegeben werden? Andere berührten die Identität des Unternehmens: Leviathan wirbt damit, den Energieverbrauch seiner Maschinen um 30 % zu senken. Wie viel energieintensiver KI-Einsatz ist damit vereinbar?
 
-Das Ziel des Tages war explizit: nicht nur Bewusstsein zu schaffen, sondern mit einem ersten Entwurf einer Charta zur KI-Nutzung zu gehen, der vom Team geschrieben und getragen wird.
+Das Ziel des Tages war klar: Neben einem besseren Bewusstsein für das Thema sollte am Ende ein erster Entwurf einer Charta zur KI-Nutzung stehen, den das Team selbst verfasst und mitträgt.
 
 ## Vor dem Tag: Von der Praxis zu Startaussagen
 
@@ -36,53 +36,53 @@ Die Startaussagen basierten auf den eigenen Erfahrungen des Teams, nicht auf ein
 
 Die Antworten wurden zu Startaussagen synthetisiert: konkrete, diskutierbare Vorschläge in der eigenen Sprache des Teams. Einige waren Regeln, einige gute Praktiken und einige offene Spannungsfelder. Zum Beispiel:
 
-- "Wir sollten KI nutzen, um Berichte, die Ingenieure bereits verfasst haben, umzuformulieren und zu klären, niemals um den Inhalt selbst zu generieren."
-- "Wir sollten externe KI-Assistenten für alles verbieten, was die Pläne, Diagramme und technischen Parameter unserer Maschinen betrifft."
-- "Bevor wir ein neues KI-Tool einführen, sollten wir seinen ökologischen Fußabdruck gegen die Zeit oder Qualität abwägen, die es tatsächlich spart."
-- "Wir sollten die Nutzung von KI fördern, um während der Konstruktion schnell Größen- oder Berechnungsoptionen zu erkunden, wobei die Ingenieure die endgültige Entscheidung treffen."
+- „Wir sollten KI nutzen, um Berichte, die Ingenieure bereits verfasst haben, umzuformulieren und verständlicher zu machen, niemals um den Inhalt selbst zu generieren.“
+- „Wir sollten externe KI-Assistenten für alles verbieten, was die Pläne, Diagramme und technischen Parameter unserer Maschinen betrifft.“
+- „Bevor wir ein neues KI-Tool einführen, sollten wir seinen ökologischen Fußabdruck gegen den tatsächlichen Zeit- oder Qualitätsgewinn abwägen.“
+- „Wir sollten die Nutzung von KI fördern, um während der Konstruktion schnell Größen- oder Berechnungsoptionen zu erkunden, wobei die Ingenieure die endgültige Entscheidung treffen.“
 
-Die Beschreibung der Diskussion setzte den Maßstab für neue Beiträge: Ein konkreter Vorschlag übertrifft ein abstraktes Prinzip. Anstatt "wir müssen verantwortlich sein", schreiben Sie "wir sollten immer KI-generierte Zahlen vor der Einreichung an den Kunden überprüfen".
+Die Beschreibung der Diskussion setzte den Maßstab für neue Beiträge: Ein konkreter Vorschlag übertrifft ein abstraktes Prinzip. Schreiben Sie statt „Wir müssen verantwortungsvoll handeln“ lieber „Wir sollten KI-generierte Zahlen immer überprüfen, bevor wir sie an den Kunden weitergeben“.
 
 ## Während des Tages: Eine Diskussion, von morgens bis nachmittags offen
 
-Die Agora-Diskussion **"Wie wollen wir KI in unserem Unternehmen einsetzen?"** wurde um 9:00 Uhr live eröffnet, wobei alle von ihrem Telefon teilnahmen. Sie blieb den ganzen Tag offen, mit einem QR-Code zur Anzeige.
+Die Agora-Diskussion **„Wie wollen wir KI in unserem Unternehmen einsetzen?“** wurde um 9:00 Uhr live eröffnet. Alle nahmen mit ihrem Smartphone teil. Die Diskussion blieb den ganzen Tag offen, der QR-Code blieb sichtbar.
 
-Von den Teilnehmenden wurde gebeten:
+Die Teilnehmenden wurden gebeten:
 
-- Zu jeder Aussage mit "Stimme zu", "Stimme nicht zu" oder "Unsicher" abzustimmen
-- Neue Ideen einzubringen
-- Regelmäßig zurückzukommen, um über neue Aussagen abzustimmen
+- zu jeder Aussage mit „Stimme zu“, „Stimme nicht zu“ oder „Unsicher“ abzustimmen,
+- neue Ideen einzubringen,
+- regelmäßig zurückzukommen, um über neue Aussagen abzustimmen.
 
-Das Programm wechselte zwischen kurzen Vorträgen und Diskussionen: wie KI funktioniert, ihre ökologischen und gesellschaftlichen Auswirkungen, Prinzipien für demokratische digitale Technologien und durchdachte Anwendungen in Forschung und Ingenieurwesen. Jede Sitzung endete mit einer Aufforderung, die Teilnehmenden zurück zu Agora zu schicken, um abzustimmen und Aussagen hinzuzufügen. Die Vorträge befeuerten die Diskussion, und die Diskussion befeuerte die nächste Diskussion.
+Das Programm wechselte zwischen kurzen Vorträgen und Diskussionen: wie KI funktioniert, ihre ökologischen und gesellschaftlichen Auswirkungen, Prinzipien für demokratische digitale Technologien und durchdachte Anwendungen in Forschung und Ingenieurwesen. Am Ende jeder Sitzung wurden die Teilnehmenden aufgefordert, auf Agora abzustimmen und Aussagen hinzuzufügen. Die Vorträge regten die Diskussion auf Agora an, und diese lieferte Stoff für die nächste Gesprächsrunde.
 
-Um 15:45 Uhr fasste die Gruppe einen Rückblick zusammen, um die Karte gemeinsam zu lesen. Die kontroversen Aussagen wurden benannt und vermerkt, nicht geglättet. Ziel war es, die Gruppe als Ganzes zu sehen: nicht "was ich denke", sondern wo das Team steht, bevor man sich auf gemeinsame Grundlagen konzentrierte.
+Um 15:45 Uhr nahm sich die Gruppe Zeit, die Karte gemeinsam zu betrachten. Die kontroversen Aussagen wurden benannt und festgehalten, ohne die Unterschiede zu verwischen. Bevor es um die Gemeinsamkeiten ging, sollte die Gruppe als Ganzes sichtbar werden: Wo steht das Team insgesamt, unabhängig davon, „was ich denke“?
 
 ## Wichtigste Ergebnisse: Gemeinsame Grundlagen und lebhafte Meinungsverschiedenheiten
 
-Am Ende des Tages hatten **25 Teilnehmende 730 Stimmen für 42 Aussagen abgegeben**. Nur 6 waren Startaussagen; die anderen 36 wurden von den Teilnehmenden im Laufe des Tages verfasst.
+Am Ende des Tages hatten **25 Teilnehmende 730 Stimmen zu 42 Aussagen abgegeben**. Nur 6 waren Startaussagen; die anderen 36 wurden von den Teilnehmenden im Laufe des Tages verfasst.
 
 ### Was alle vereinbart haben
 
-Agora identifizierte **10 Aussagen, die von beiden Meinungsgruppen angenommen wurden**. Der gemeinsame Nenner bildete einen klaren Kern:
+Agora identifizierte **10 Aussagen, die in beiden Meinungsgruppen Zustimmung fanden**. Der gemeinsame Nenner bildete einen klaren Kern:
 
-- **Verifizieren:** KI für wissenschaftliche und technische Zwecke nur verwenden, wenn Sie zur ursprünglichen Quelle zurückkehren. Bei 84 % Zustimmung war dies die am meisten unterstützte Aussage des Tages.
-- **Offenlegen:** Technische Dokumente, die mit KI erstellt wurden, müssen dies angeben (68 %, niemand widersprach).
-- **Schützen:** keine externen KI-Assistenten für alles, was die Pläne, Diagramme und Parameter der Maschinen des Unternehmens betrifft (68 %, niemand widersprach). Alle an eine KI gesendeten Unternehmensdaten müssen von dem Unternehmen genehmigt werden (60 %).
-- **Schulen:** jeder neue Mitarbeiter lernt von Tag eins an die intern genehmigten KI-Nutzungen (64 %).
+- **Verifizieren:** KI nur dann zur Recherche über wissenschaftliche und technische Entwicklungen nutzen, wenn die Originalquelle geprüft wird. Mit 84 % Zustimmung war dies die am stärksten unterstützte Aussage des Tages.
+- **Offenlegen:** In technischen Dokumenten, die mit KI erstellt wurden, muss dies angegeben werden (68 %, niemand widersprach).
+- **Schützen:** Keine externen KI-Assistenten für Aufgaben verwenden, die die Pläne, Diagramme und Parameter der Maschinen des Unternehmens betreffen (68 %, niemand widersprach). Das Unternehmen muss alle Unternehmensdaten freigeben, die an eine KI gesendet werden (60 %).
+- **Schulen:** Neue Mitarbeitende erfahren vom ersten Tag an, welche KI-Anwendungen intern zugelassen sind (64 %).
 
 Bemerkenswert ist, dass **7 der 10 Konsensaussagen von den Teilnehmenden während des Tages verfasst wurden**, nicht von den Organisatoren.
 
 ### Was die Runde teilte
 
-- "Bevor Sie eine Frage an die KI stellen, sollte das Personal zuerst prüfen, ob kompetente Kollegen die Antwort nicht bereits haben."
-- "Sollten wir unsere eigene, für das Unternehmen einzigartige KI entwickeln?"
+- „Bevor Mitarbeitende eine Frage an die KI stellen, sollten sie prüfen, ob fachkundige Kollegen die Antwort bereits kennen.“
+- „Sollten wir unsere eigene, für das Unternehmen einzigartige KI entwickeln?“
 
-Die Gruppe war also nicht einfach in Befürworter und Gegner der KI gespalten. Nur 8 % sprachen sich dafür aus, im Unternehmen ganz auf KI zu verzichten. Wo es keine Einigung gab, hielt das Team die offenen Fragen für die Charta fest.
+Die Gruppe war also nicht einfach in Befürworter und Gegner der KI gespalten. Nur 8 % sprachen sich dafür aus, im Unternehmen ganz auf KI zu verzichten. Wo es keine Einigung gab, hielt das Team die offenen Fragen für die Charta fest.
 
 ### Zwei Meinungsgruppen
 
-- **Pragmatiker (15 Personen, 60 %):** sehen KI als nützliches Werkzeug, wenn sie verantwortungsvoll eingesetzt wird. Alle unterstützten KI für die technische Überwachung mit Quellenprüfung und für die Automatisierung mühsamer Prozesse. Sie wünschen sich den Schutz persönlicher Daten und dass KI-Abonnements vom Unternehmen bezahlt werden.
-- **Humanisten (6 Teilnehmende, 24%):** setzen menschliches Fachwissen und Interaktion an erste Stelle. 83% sind der Meinung, dass die gesellschaftlichen und ökologischen Kosten generativer KI die Vorteile bei der Beschleunigung von Aufgaben bei weitem übersteigen, verglichen mit 20% der Pragmatiker. Zwei Drittel sind sich einig, dass KI einen Prozess, der menschliche Interaktion beinhaltet, niemals vollständig automatisieren sollte.
+- **Pragmatiker (15 Personen, 60 %):** Sie sehen KI als nützliches Werkzeug, wenn sie verantwortungsvoll eingesetzt wird. Alle befürworteten den Einsatz von KI für die Recherche über technische Entwicklungen mit Quellenprüfung und für die Automatisierung mühsamer Prozesse. Sie wünschen sich, dass persönliche Daten geschützt werden und das Unternehmen die KI-Abonnements bezahlt.
+- **Humanisten (6 Teilnehmende, 24 %):** Sie setzen menschliches Fachwissen und Interaktion an erste Stelle. 83 % sind der Meinung, dass die gesellschaftlichen und ökologischen Kosten generativer KI die Vorteile bei der Beschleunigung von Aufgaben bei Weitem übersteigen, verglichen mit 20 % der Pragmatiker. Zwei Drittel sind sich einig, dass KI einen Prozess, der menschliche Interaktion beinhaltet, niemals vollständig automatisieren sollte.
 
 **Nicht gruppierte Teilnehmende (4 Teilnehmende)** haben weniger als 7 Aussagen bewertet.
 
@@ -90,30 +90,30 @@ Die Gruppe war also nicht einfach in Befürworter und Gegner der KI gespalten. N
 
 Der Konsens zeigt einem Team, worin es sich einig ist. Er sagt ihm nicht, wo es anfangen soll. Deshalb blieb der Tag nicht bei der Karte.
 
-Die 10 Aussagen, die einen übergreifenden Konsens erreichten, wurden in eine zweite Agora-Diskussion überführt, diesmal im Priorisierungsmodus. Die Teilnehmenden rangierten diese gegeneinander. Das Ziel war nicht Vollständigkeit, sondern eine kurze Liste, die sowohl im Konsens als auch in der Priorität hervorsticht.
+Die 10 Aussagen, die einen übergreifenden Konsens erreichten, wurden in eine zweite Agora-Diskussion überführt, diesmal im Priorisierungsmodus. Die Teilnehmenden brachten sie in eine Rangfolge. Ziel war eine kurze Liste mit Aussagen, die sowohl breite Zustimmung fanden als auch hohe Priorität hatten.
 
 Zu den am höchsten eingestuften gemeinsamen Prioritäten gehörten:
 
 1. Wir sollten vorsichtig sein mit den vertraulichen Inhalten, die wir bei der Nutzung von KI preisgeben könnten, um Datenlecks, Prozessdiebstahl und Ähnliches zu verhindern.
-2. Wir erlauben KI, die wissenschaftliche und technische Überwachung (Zusammenfassungen von Artikeln und Patenten) zu beschleunigen, unter der Voraussetzung, dass wir uns vor dem Verlassen auf die Informationen immer auf die Originalquelle beziehen.
+2. Wir erlauben den Einsatz von KI, um die Recherche über wissenschaftliche und technische Entwicklungen zu beschleunigen (Zusammenfassungen von Artikeln und Patenten), sofern wir immer die Originalquelle prüfen, bevor wir uns auf die Informationen verlassen.
 3. Wenn KI für Forschung verwendet wird, muss der Nutzer mindestens einige der Quellen überprüfen.
 
-Um 16:30 Uhr wurde der auf der Rangfolge basierende Entwurf der Charta vorgelesen. Das Team nahm ihn als lebendiges Dokument an. Die Idee eines zufällig ausgewählten Ausschusses, der ihn alle drei Monate überprüft, wurde diskutiert.
+Um 16:30 Uhr wurde der auf der Rangfolge basierende Entwurf der Charta vorgelesen. Das Team nahm ihn als lebendiges Dokument an. Die Idee eines zufällig ausgewählten Ausschusses, der ihn alle drei Monate überprüft, wurde diskutiert.
 
-## Warum das wichtig ist: Sinnstiftung, nicht Brainstorming
+## Warum das wichtig ist: gemeinsame Auswertung statt Brainstorming
 
-Ein Brainstorming sammelt Ideen. Sinnstiftung zeigt einer Gruppe, was sie tatsächlich denkt. Agoras Karte gab dem Raum zwei Ansatzpunkte: eine gemeinsame Basis zum Aufbau und strittige Punkte, die es wert sind, diskutiert zu werden. Die Teilnehmenden konnten dort tiefer gehen, wo sie sich uneinig waren, und zusammenarbeiten, wo sie bereits einig waren.
+Ein Brainstorming sammelt Ideen. Die gemeinsame Auswertung zeigt einer Gruppe, was sie tatsächlich denkt. Agoras Karte gab der Gruppe zwei Ansatzpunkte: eine gemeinsame Basis, auf der sie aufbauen konnte, und strittige Punkte, die es wert waren, diskutiert zu werden. Die Teilnehmenden konnten dort tiefer gehen, wo sie sich uneinig waren, und zusammenarbeiten, wo sie sich bereits einig waren.
 
 Die beiden Modi beantworten zwei unterschiedliche Fragen:
 
-- **Diskussionsmodus:** worauf einigen wir uns, trotz unserer Unterschiede?
-- **Priorisierungsmodus:** von dem, worauf wir uns einigen, was ist am wichtigsten?
+- **Diskussionsmodus:** Worauf einigen wir uns trotz unserer Unterschiede?
+- **Priorisierungsmodus:** Was ist uns von dem, worauf wir uns einigen, am wichtigsten?
 
 Zusammen verwandeln sie einen Tag Gespräche in ein Ergebnis, das das Team in die Hand nimmt. Die Regeln wurden weder von der Geschäftsleitung noch von den Moderatoren vorgegeben. Sie kamen von den Teilnehmenden, die sie anwenden werden.
 
 ## Ausblick
 
-Das Charter ist so konzipiert, dass es sich weiterentwickelt, wenn sich die Werkzeuge, die Art ihrer Nutzung und das Team selbst verändern. Eine diskutierte Idee, um es relevant zu halten, war ein zufällig ausgewähltes Komitee, das es alle drei Monate überprüft.
+Die Charta ist so konzipiert, dass sie sich weiterentwickelt, wenn sich die Werkzeuge, die Art ihrer Nutzung und das Team selbst verändern. Eine Idee, um sie aktuell zu halten, war ein zufällig ausgewählter Ausschuss, der sie alle drei Monate überprüft.
 
 Das Format lässt sich weit über KI hinaus anwenden: Jede Organisation, die vor einer gemeinsamen Entscheidung steht, kann denselben Weg einschlagen.
 

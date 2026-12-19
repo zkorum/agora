@@ -1048,20 +1048,25 @@
           border-t border-sky-lighter pt-4 text-center text-sm text-ink-light
         "
       >
-        {m.auth_legal()}
-        <a
-          class="text-primary-base underline"
-          href="https://www.agoracitizen.app/legal/terms/"
-          target="_blank"
-          rel="noopener noreferrer">{m.settings_terms_of_service()}</a
-        >
-        {m.auth_and()}
-        <a
-          class="text-primary-base underline"
-          href="https://www.agoracitizen.app/legal/privacy/"
-          target="_blank"
-          rel="noopener noreferrer">{m.settings_privacy_policy()}</a
-        >{m.auth_legal_end()}
+        {#each m.auth_legal.parts() as part, i (i)}
+          {#if part.type === "text"}
+            {part.value}
+          {:else if part.type === "markup-standalone" && part.name === "terms"}
+            <a
+              class="text-primary-base underline"
+              href="https://www.agoracitizen.app/legal/terms/"
+              target="_blank"
+              rel="noopener noreferrer">{m.settings_terms_of_service()}</a
+            >
+          {:else if part.type === "markup-standalone" && part.name === "privacy"}
+            <a
+              class="text-primary-base underline"
+              href="https://www.agoracitizen.app/legal/privacy/"
+              target="_blank"
+              rel="noopener noreferrer">{m.settings_privacy_policy()}</a
+            >
+          {/if}
+        {/each}
       </p>
     {:else if view.step === "code"}
       {@const recipient = view.recipient}

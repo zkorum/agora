@@ -8,21 +8,21 @@ thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5
 image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
 ---
 
-Les [preuves à divulgation nulle de connaissance](https://en.wikipedia.org/wiki/Zero-knowledge_proof), ou preuves zero-knowledge (ZKP), sont souvent présentées comme une réponse complète à la protection de la vie privée. Dans les technologies civiques, la promesse est particulièrement forte : une personne peut prouver qu'elle est éligible pour participer, qu'elle est unique, qu'elle a plus d'un certain âge ou qu'elle réside dans une juridiction, sans révéler tout le contenu de son document d'identité.
+Les [preuves à divulgation nulle de connaissance](https://en.wikipedia.org/wiki/Zero-knowledge_proof), ou preuves zero-knowledge (ZKP), sont souvent présentées comme une réponse complète à la protection de la vie privée. Dans les technologies civiques, la promesse est particulièrement forte : une personne peut prouver qu'elle est éligible pour participer, qu'elle est unique, qu'elle a plus d'un certain âge ou qu'elle réside dans une juridiction, sans révéler tout le contenu de son document d'identité.
 
 Cette promesse est réelle. Elle est aussi plus limitée qu'elle n'en a l'air.
 
 Une preuve à divulgation nulle de connaissance protège une preuve. Elle ne protège pas automatiquement l'adresse IP, l'empreinte du navigateur, le numéro de téléphone, l'adresse e-mail, l'implémentation du portefeuille numérique, l'appareil, le système d'exploitation, ni les nombreux horodatages et signaux comportementaux créés autour de la preuve. Si ces couches ne sont pas conçues avec soin, un vérificateur peut encore apprendre qui est l'utilisateur.
 
-Cet article adapte une [présentation](https://docs.google.com/presentation/d/e/2PACX-1vRKRJW4-ZUHso3o-KzzwemuezH7ifLENCpvJCr9552PlRHzOtyxetsLM-4ghHDwCA/pub?start=false&loop=false&delayms=3000) donnée à [NGI TrustChain](https://trustchain.ngi.eu/) en septembre 2024. L'idée centrale est simple : les ZKP sont une brique importante pour une participation civique respectueuse de la vie privée, mais la vie privée est une propriété de toute la pile technique.
+Cet article adapte une [présentation](https://docs.google.com/presentation/d/e/2PACX-1vRKRJW4-ZUHso3o-KzzwemuezH7ifLENCpvJCr9552PlRHzOtyxetsLM-4ghHDwCA/pub?start=false&loop=false&delayms=3000) donnée à [NGI TrustChain](https://trustchain.ngi.eu/) en septembre 2024. L'idée centrale est simple : les ZKP sont une brique importante pour une participation civique respectueuse de la vie privée, mais la vie privée est une propriété de toute la pile technique.
 
 ## Pourquoi l'identité entre dans les plateformes civiques
 
 Tous les espaces en ligne n'ont pas besoin de vérification d'identité. Il existe de très bons cas d'usage pour des communautés purement pseudonymes, où les utilisateurs participent avec des pseudonymes persistants et de la réputation plutôt qu'avec des justificatifs formels.
 
-Les plateformes de participation civique font face à un problème différent. Si l'objectif est de recueillir une contribution publique significative, de résister au spam, de réduire la propagande computationnelle ou de soutenir des processus « une personne, une voix », le système a besoin d'une forme de résistance aux attaques Sybil. En pratique, il peut devoir savoir qu'un participant est une personne réelle, appartient à une communauté pertinente ou respecte une règle d'éligibilité civique.
+Les plateformes de participation civique font face à un problème différent. Si l'objectif est de recueillir une contribution publique significative, de résister au spam, de réduire la propagande computationnelle ou de soutenir des processus « une personne, une voix », le système a besoin d'une forme de résistance aux attaques Sybil. En pratique, il peut devoir savoir qu'un participant est une personne réelle, appartient à une communauté pertinente ou respecte une règle d'éligibilité civique.
 
-Plusieurs approches existent, chacune avec ses compromis :
+Plusieurs approches existent, chacune avec ses compromis :
 
 - Les systèmes biométriques peuvent fournir l'unicité, mais ils créent de graves risques pour la vie privée et la sécurité.
 - Les systèmes de graphe social peuvent aider dans certains contextes, mais ils restent difficiles à passer à l'échelle et offrent souvent de faibles garanties de confidentialité.
@@ -33,7 +33,7 @@ C'est ici que l'identité auto-souveraine et les ZKP deviennent attractives. Ell
 
 ## Ce que les preuves à divulgation nulle de connaissance font bien
 
-Dans un parcours simplifié d'utilisation d'un justificatif, trois parties interviennent :
+Dans un parcours simplifié d'utilisation d'un justificatif, trois parties interviennent :
 
 - L'émetteur confirme quelque chose à propos d'une personne et émet un justificatif.
 - Le titulaire conserve ce justificatif et décide quand l'utiliser.
@@ -47,11 +47,11 @@ Ces outils sont utiles parce qu'ils peuvent empêcher la corrélation par l'éme
 
 Cela résout un problème important. Cela ne résout pas tous les problèmes de vie privée.
 
-## Le modèle de menace : le titulaire d'abord
+## Le modèle de menace : le titulaire d'abord
 
 Pour la participation civique, le modèle de confidentialité doit partir du point de vue du titulaire. La personne qui utilise le justificatif doit garder le contrôle de ce qu'elle révèle et à qui.
 
-Cela exige un modèle de menace plus strict que celui de la plupart des plateformes sociales actuelles :
+Cela exige un modèle de menace plus strict que celui de la plupart des plateformes sociales actuelles :
 
 - Le vérificateur, c'est-à-dire la plateforme qui demande la preuve, ne doit pas être considéré comme digne de confiance aveuglément. Il peut chercher à désanonymiser l'utilisateur, sauf si le système rend cela difficile et auditable.
 - L'émetteur est digne de confiance pour identifier le titulaire et émettre un justificatif valide, mais il ne doit pas savoir où, quand ni pourquoi ce justificatif est ensuite utilisé.
@@ -116,7 +116,7 @@ C'est une autre raison pour laquelle la vie privée ne peut pas être réduite �
 
 Un parcours d'utilisation de justificatifs respectueux de la vie privée doit être conçu avec l'hypothèse que le vérificateur veut apprendre plus qu'il ne devrait.
 
-Au minimum, une plateforme civique utilisant des ZKP devrait appliquer ces principes :
+Au minimum, une plateforme civique utilisant des ZKP devrait appliquer ces principes :
 
 - Demander la preuve la moins précise qui satisfait l'exigence civique.
 - Éviter de combiner présentation de preuve et parcours de compte identifiants.
@@ -128,7 +128,7 @@ Au minimum, une plateforme civique utilisant des ZKP devrait appliquer ces princ
 - Rendre les demandes de preuve compréhensibles pour les utilisateurs, afin qu'ils voient ce qui est prouvé et ce qui n'est pas révélé.
 - Empêcher les rappels vers l'émetteur et autres mécanismes qui lui permettraient d'apprendre où les justificatifs sont utilisés.
 
-Le but n'est pas seulement d'obtenir des preuves anonymes. Le but est un anonymat crédible : un système où les utilisateurs, auditeurs et acteurs de la société civile peuvent vérifier que les promesses de confidentialité correspondent au comportement réel de la plateforme.
+Le but n'est pas seulement d'obtenir des preuves anonymes. Le but est un anonymat crédible : un système où les utilisateurs, auditeurs et acteurs de la société civile peuvent vérifier que les promesses de confidentialité correspondent au comportement réel de la plateforme.
 
 ## Défis ouverts
 
@@ -148,11 +148,11 @@ Enfin, l'open source est nécessaire mais pas suffisant. Le code publié aide, m
 
 Les ZKP sont puissantes. Elles permettent de prouver des faits sans révéler les données sous-jacentes et peuvent empêcher les émetteurs de suivre l'usage des justificatifs.
 
-Mais les preuves ne sont pas tout le système de confidentialité. Un vérificateur peut encore attaquer les couches voisines : attributs, métadonnées, cookies, e-mail, téléphone, identifiants permanents, moment des requêtes, portefeuilles, appareils et comportements.
+Mais les preuves ne sont pas tout le système de confidentialité. Un vérificateur peut encore attaquer les couches voisines : attributs, métadonnées, cookies, e-mail, téléphone, identifiants permanents, moment des requêtes, portefeuilles, appareils et comportements.
 
 Pour les technologies civiques, cette distinction est essentielle. Si l'identité numérique devient une partie de la participation publique, elle ne doit pas devenir une nouvelle façon de surveiller les citoyens. Les ZKP peuvent faire partie de la réponse, mais seulement dans une architecture plus large fondée sur la minimisation des données, l'impossibilité de corrélation, l'auditabilité du code open source et le contrôle par l'utilisateur.
 
-La leçon pratique est claire : utilisez les ZKP, mais ne vous arrêtez pas là.
+La leçon pratique est claire : utilisez les ZKP, mais ne vous arrêtez pas là.
 
 ## Pour aller plus loin
 

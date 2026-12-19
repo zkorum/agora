@@ -33,7 +33,7 @@
     contentRef = $bindable(null),
     variant,
     headingRole,
-    closeLabel = "Close dialog",
+    closeLabel = m.workspace_dialog_close(),
     closeDisabled = false,
     backAction,
     internal = false,

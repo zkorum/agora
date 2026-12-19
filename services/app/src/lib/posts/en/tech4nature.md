@@ -10,7 +10,7 @@ image: "https://iucn.org/sites/default/files/styles/article_image/public/2025-08
 
 Can blockchain technology truly serve conservation, or is it just another tech trend distracting from proven solutions? This was the central tension at [Tech4Nature](https://www.tech4nature.org/)'s [Blockchain Innovation Challenge Workshop](https://iucn.org/blog/202510/spark-spotlight-tech4nature-innovation-journey-continues-shape-conservations-future) in 2025, where conservationists, technologists, policymakers, and academics gathered to explore blockchain's role in environmental protection.
 
-Rather than leaving these questions unresolved, the organizers used **Agora Citizen Network** to map participant perspectives in real-time during the three-hour online workshop—turning a traditionally polarized debate into a structured conversation that revealed both shared beliefs and constructive disagreements.
+Rather than leaving these questions unresolved, the organizers used **Agora Citizen Network** to map participant perspectives in real time during the three-hour online workshop—turning a traditionally polarized debate into a structured conversation that revealed both shared beliefs and constructive disagreements.
 
 ## The Challenge: Diverse Voices, Complex Questions
 
@@ -25,7 +25,7 @@ Participants came with different levels of technical expertise and varying degre
 
 ## Real-Time Deliberation with Agora
 
-Prior to the workshop, the organizer prepared the conversation on Agora by adding a list of seed opinions—statements to be voted on by participants—representing diverse perspectives.
+Prior to the workshop, the organizer prepared the conversation on Agora by adding a list of seed statements representing diverse perspectives for participants to vote on.
 
 - At the start of the session, the conversation link and QR code were displayed and distributed, allowing participants to join instantly.
 - Throughout the event, the link and QR code were periodically shown on the event screens and shared in the chat during online sessions.
@@ -51,7 +51,7 @@ This overwhelming consensus highlighted that success requires bridging the gap b
 
 > **81% agree:** "Blockchain can bring transparency to carbon credit markets, reducing fraud."
 
-While not the absolute majority, this statement revealed the _strongest shared belief across different perspectives_. Even participants skeptical about blockchain's broader applications recognized its potential to address trust deficits in carbon markets.
+Although another statement had a higher agreement rate, this statement revealed the _strongest shared belief across different perspectives_. Even participants skeptical about blockchain's broader applications recognized its potential to address trust deficits in carbon markets.
 
 ### Divisive Issues
 

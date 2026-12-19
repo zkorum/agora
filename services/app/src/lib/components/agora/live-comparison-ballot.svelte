@@ -32,6 +32,7 @@
   } from "$logic/agora/comparison-turn.js";
   import { isEmbedRoute } from "$logic/agora/participant-paths.js";
   import { encodePlainText } from "$logic/agora/prioritization-item.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
@@ -1088,7 +1089,7 @@
                 : m.participant_comparison_withdraw_title()}
               description={editing?.discardCount
                 ? m.participant_comparison_discard({
-                    count: String(editing.discardCount),
+                    count: formatExactAmount(editing.discardCount),
                   })
                 : undefined}
               oncancel={cancelChoice}

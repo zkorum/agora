@@ -24,7 +24,7 @@ Participants were invited to:
 - Submit new statements if their opinions weren't yet represented
 - Observe results evolve in real time through an automatically generated analysis tab
 
-The goal wasn't to measure support for a single issue, but to map the opinion landscape among diverse citizens and make it visible - an essential first step toward collective action.
+The goal wasn't to measure support for a single issue, but to map the opinion landscape among diverse citizens and make it visible—an essential first step toward collective action.
 
 ## From Mobilization to Deliberation
 
@@ -36,7 +36,7 @@ Within two weeks, the Agora consultation gathered more than **7,500 votes** and 
 
 ## Results: A Visible Consensus Transcending Differences
 
-Among hundreds of proposals submitted during the consultation, several stood out as clear points of convergence - concrete priorities that transcended ideological divides:
+Among hundreds of proposals submitted during the consultation, several stood out as clear points of convergence—concrete priorities that transcended ideological divides:
 
 - "The ultra-rich (the top 1% wealthiest in France) and multinational corporations must finally pay their fair share of taxes in France."
 - "Elected officials must justify their expense reports, as in any public or private organization. This is even more important for elected representatives since it involves public money."
@@ -54,7 +54,7 @@ Conversely, other statements revealed sharper divisions within the community, su
 - "Implementation of a universal income set at the poverty threshold (€1,200)."
 - "Introduce a four-day workweek (30 hours), not just spreading 35 hours over four days, to free up time for civic life, community activities, family, and domestic work (including maintenance to reduce overconsumption)."
 
-Agora's analysis of the voting patterns revealed two main groups of opinion:
+Agora's analysis of the voting patterns revealed two main opinion groups:
 
 <div class="text-center my-4">
   <img src="/images/bloquonstout-analysis.jpg" alt="Agora opinion group analysis showing two clusters" class="img-fluid" style="max-width: 100%; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);">
@@ -81,6 +81,6 @@ As Jean Lou wrote: _"We need digital platforms that make transpartisan consensus
 
 Following the "#BloquonsTout" consultation, Lyfe Catalyst plans to integrate Agora Citizen Network into future campaigns and participatory projects, continuing to explore how digital facilitation can turn citizen energy into democratic force.
 
-For Agora, the collaboration with Lyfe Catalyst reaffirmed its mission: to help communities map disagreement, build common ground, and to give visibility and legitimacy to collective intelligence.
+For Agora, the collaboration with Lyfe Catalyst reaffirmed its mission: to help communities map disagreement, build common ground, and give visibility and legitimacy to collective intelligence.
 
-**When people are given the right tools to deliberate, consensus is not only possible - it's measurable, actionable, and transformative.**
+**When people are given the right tools to deliberate, consensus is not only possible—it's measurable, actionable, and transformative.**

@@ -45,23 +45,23 @@ Bereiten Sie einige Startaussagen zum Thema des Events vor. Diese Aussagen sollt
 
 Wenn Ihr Event Sprecher hat, können Sie einige ihrer Argumente als Startaussagen verwenden. Dies hilft, die Interaktion des Publikums direkt mit dem Inhalt des Events zu verknüpfen.
 
-Gute Startaussagen sind:
+Was macht gute Startaussagen aus?
 
-- Einfach zuzustimmen oder nicht zuzustimmen
-- Klar und spezifisch
-- Auf eine Meinung pro Aussage fokussiert
-- Vielfältig genug, um unterschiedliche Sichtweisen aufzuzeigen
-- Als Aussagen, nicht als Fragen formuliert
+- Man kann ihnen leicht zustimmen oder widersprechen.
+- Sie sind klar und konkret.
+- Jede Aussage drückt nur eine Meinung aus.
+- Sie sind vielfältig genug, um unterschiedliche Sichtweisen aufzuzeigen.
+- Sie sind als Aussagen formuliert, nicht als Fragen.
 
-Zum Beispiel, anstatt zu fragen:
+Statt zum Beispiel zu fragen:
 
-"Was denken Sie über KI in der Bildung?"
+„Was denken Sie über KI in der Bildung?“
 
-Verwenden Sie Aussagen wie:
+Verwenden Sie lieber Aussagen wie:
 
-- "Schulen sollten es den Schülern erlauben, KI-Tools zu nutzen, wenn sie klar darlegen, wie sie diese verwendet haben."
-- "KI-Tools sollten von bewerteten Schreibaufgaben ausgeschlossen werden."
-- "Jeder Schüler sollte lernen, wie man KI-generierte Informationen bewertet."
+- „Schulen sollten es den Schülern erlauben, KI-Tools zu nutzen, wenn sie klar darlegen, wie sie diese verwendet haben.“
+- „KI-Tools sollten von bewerteten Schreibaufgaben ausgeschlossen werden.“
+- „Jeder Schüler sollte lernen, wie man KI-generierte Informationen bewertet.“
 
 Jede Aussage drückt eine Meinung aus, auf die die Teilnehmenden reagieren können.
 
@@ -69,10 +69,10 @@ Jede Aussage drückt eine Meinung aus, auf die die Teilnehmenden reagieren könn
 
 Laden Sie die Teilnehmenden ein, über einen Link oder QR-Code an der Agora-Diskussion teilzunehmen. Während die Leute abstimmen und ihre eigenen Meinungen hinzufügen, beginnt Agora, Muster von Zustimmung und Ablehnung abzubilden.
 
-Die Moderationsleitung kann den Analyse-Tab nutzen, um zu zeigen, wo die Teilnehmenden im Allgemeinen zustimmen, wo sich Meinungen in verschiedene Gruppen aufteilen, welche Aussagen die stärkste Divergenz erzeugen und welche Ideen der Fokus weiterer Diskussionen werden könnten.
+Moderierende können im Reiter „Analyse“ zeigen, wo sich die Teilnehmenden weitgehend einig sind, welche Meinungsgruppen sich bilden, bei welchen Aussagen die Meinungen am stärksten auseinandergehen und welche Ideen eine weitere Diskussion verdienen.
 
 <figure style="margin: 1.5rem auto; max-width: 320px;">
-  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Agora Analyse-Tab, der Meinungsgruppen und eine Gruppenzusammenfassung zeigt" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Reiter „Analyse“ in Agora mit Meinungsgruppen und einer Gruppenzusammenfassung" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
 Ein wichtiger Tipp für die Moderation: Wenn Sie den Reiter „Analyse“ live präsentieren, ziehen Sie in Betracht, die Diskussion zunächst zu pausieren.
@@ -105,12 +105,12 @@ Der Diskussionsmodus ist besonders hilfreich für öffentliche Konsultationen, d
 
 Beispielsweise könnte ein Konsultationsprojekt mit qualitativen Interviews beginnen, die von Soziologen durchgeführt werden. Die Erkenntnisse aus diesen Interviews können dann in Startaussagen für eine offene Agora-Diskussion umgewandelt werden. Dies ermöglicht es Tausenden von Teilnehmenden, zu antworten, Nuancen hinzuzufügen und den Zuhörprozess zu skalieren.
 
-Agora kann auch vor lokalen Versammlungen eingesetzt werden. Teilnehmende tragen ihre Ansichten im Voraus bei, und Moderationsleitungen nutzen die Meinungskarte, um die wichtigsten Punkte für die persönliche Diskussion zu identifizieren.
+Agora kann auch vor lokalen Versammlungen eingesetzt werden. Teilnehmende tragen ihre Ansichten im Voraus bei, und Moderierende nutzen die Meinungskarte, um die wichtigsten Punkte für die persönliche Diskussion zu identifizieren.
 
 Für das Meinungsbild nutzt Agora [Red Dwarf](https://github.com/polis-community/red-dwarf), eine freie Bibliothek für maschinelles Lernen, die das ursprüngliche Rechenverfahren von Pol.is neu umsetzt. Wie sich die Meinungsgruppen zusammensetzen, lässt sich nachvollziehen: Entscheidend sind die Muster von Zustimmung und Ablehnung, nicht der Wortlaut der Aussagen. Erst danach fasst ein Sprachmodell die für jede Gruppe charakteristischen Aussagen zusammen. Agora Pro bietet zusätzlich einen Bericht mit [Jigsaw Sensemaker](https://jigsaw-code.github.io/sensemaking-tools/), der die Themen und Unterthemen einer Diskussion sichtbar macht.
 
 <figure style="margin: 1.75rem auto; max-width: 760px;">
-  <img src="/images/resources/facilitation-guide-conversation-summary.jpg" alt="Agora Diskussionsmodus-Bericht, der Meinungsgruppen und Clusterzusammenfassungen zeigt" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-conversation-summary.jpg" alt="Bericht im Diskussionsmodus von Agora mit Meinungsgruppen und Gruppenzusammenfassungen" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
 ### Priorisierungsmodus
@@ -120,14 +120,14 @@ Verwenden Sie den Priorisierungsmodus, wenn sich ein Konsens gebildet hat oder w
 In diesem Modus vergleichen die Teilnehmenden Vorschläge und äußern, wie stark sie eine Option gegenüber einer anderen bevorzugen. Dies hilft der Gruppe, von einer offenen Diskussion zu klareren kollektiven Prioritäten überzugehen.
 
 <figure style="margin: 1.5rem auto; max-width: 640px;">
-  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Agora Priorisierungsmodus-Oberfläche zur Auswahl der wichtigsten und unwichtigsten Aussagen" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Oberfläche im Priorisierungsmodus von Agora zur Auswahl der wichtigsten und unwichtigsten Aussagen" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>
 
 Für die Rangabstimmung verwendet Agora [Solidago](https://solidago.tournesol.app/). Wir implementieren außerdem [COCM](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507), um Absprachen zu verhindern, wenn die Priorisierung mit einer demografischen Umfrage oder den Meinungsclusterdaten aus einem offenen Diskussionsmodus-Prozess kombiniert wird.
 
-Der Priorisierungsmodus ist besonders nützlich gegen Ende eines Prozesses, wenn die Moderationsleitung verstehen möchte, welche Vorschläge die stärkste Unterstützung genießen.
+Der Priorisierungsmodus ist besonders nützlich gegen Ende eines Prozesses, wenn Moderierende verstehen möchten, welche Vorschläge die stärkste Unterstützung genießen.
 
-Zum Beispiel kann Agora der breiteren Teilnehmenden helfen, Vorschläge zu ordnen, nachdem Workshops oder Versammlungen eine Vorauswahl getroffen haben. Das Ergebnis ist ein klareres Bild davon, was die Teilnehmenden von den Entscheidungsträgern erwarten.
+Wenn etwa in Workshops oder Versammlungen eine Vorauswahl getroffen wurde, kann Agora der breiteren Gemeinschaft helfen, diese Vorschläge in eine Rangfolge zu bringen. So wird deutlicher, welchen Vorschlägen die Entscheidungsträger aus Sicht der Teilnehmenden Vorrang geben sollten.
 
 ## Kombination von Agora mit anderen Werkzeugen
 
@@ -137,17 +137,17 @@ Der richtige Prozess hängt von Ihrem Kontext ab: der Zielgruppe, der zu treffen
 
 Agora arbeitet auch mit anderen Lösungen zusammen und kann somit Teil eines breiteren Werkzeugkastens für Beteiligung und Deliberation sein.
 
-## Checkliste für die Moderationsleitung
+## Checkliste für Moderierende
 
 Bevor Sie Ihre Agora-Diskussion starten, klären Sie bitte:
 
-- Welche Entscheidung oder Diskussion soll dieser Prozess informieren?
+- In welche Entscheidung oder Diskussion sollen die Ergebnisse dieses Prozesses einfließen?
 - Nutzen Sie Agora für ein Event oder ein längeres Deliberationsprojekt?
 - Sollten Sie den Diskussionsmodus oder den Priorisierungsmodus verwenden?
 - Welche Startaussagen helfen, sinnvolle Unterschiede sichtbar zu machen?
 - Sind die Aussagen leicht zu bejahen oder abzulehnen?
 - Enthält jede Aussage nur eine Meinung?
-- Wann zeigen Sie den Analyse-Tab?
+- Wann zeigen Sie den Reiter „Analyse“?
 - Soll die Diskussion unterbrochen werden, während Ergebnisse präsentiert werden?
 - Wie werden die Ergebnisse nach der Veranstaltung oder Konsultation verwendet?
 - Wenn Sie eine Veranstaltung planen, lesen Sie die [Tech4Nature Fallstudie](https://www.agoracitizen.network/resources/tech4nature).
@@ -155,7 +155,7 @@ Bevor Sie Ihre Agora-Diskussion starten, klären Sie bitte:
 
 ## Bereit zum Start?
 
-Agora funktioniert am besten, wenn es in einen durchdachten Prozess eingebettet ist. Das Design der Partizipationsreise ist wichtiger als das Werkzeug selbst.
+Agora funktioniert am besten, wenn es in einen durchdachten Prozess eingebettet ist. Die Gestaltung des Beteiligungsprozesses ist wichtiger als das Werkzeug selbst.
 
 Wenn Sie dedizierte Unterstützung bei der Auswahl des richtigen Formats, der Kuratierung von Startaussagen, der Kombination von Agora mit anderen Tools oder der Gestaltung eines vollständigen Deliberationsprozesses wünschen, kontaktieren Sie uns.
 

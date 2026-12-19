@@ -2474,7 +2474,7 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
   await page.goto(brandedActivity);
   const main = page.getByRole("main");
   const editor = main.getByRole("region", { name: en.draft_preview_qv });
-  await expect(editor.getByText("95 / 100 credits left")).toBeVisible();
+  await expect(editor.getByText("Credits left: 95 / 100")).toBeVisible();
   await expect(editor.getByRole("listitem")).toHaveCount(16);
   await expect(editor.locator("time, img")).toHaveCount(0);
   await expect(
@@ -2515,7 +2515,7 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
       exact: true,
     })
     .press("Enter");
-  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  await expect(editor.getByText("Credits left: 90 / 100")).toBeVisible();
   await main
     .getByRole("link", { name: en.draft_preview_analysis, exact: true })
     .click();
@@ -2534,7 +2534,7 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
     "Votes: -1",
   );
   await page.goBack();
-  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  await expect(editor.getByText("Credits left: 90 / 100")).toBeVisible();
   const edit = editor.getByRole("button", { name: en.participant_qv_edit });
   await edit.click();
   await expect(editor.getByText(en.participant_qv_unknown)).toBeVisible();
@@ -2551,10 +2551,10 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
       exact: true,
     })
     .click();
-  await expect(editor.getByText("83 / 100 credits left")).toBeVisible();
+  await expect(editor.getByText("Credits left: 83 / 100")).toBeVisible();
   projectApi.conversationClosed = ballot.isClosed = true;
   await page.reload();
-  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  await expect(editor.getByText("Credits left: 90 / 100")).toBeVisible();
   await expect(
     editor.getByRole("button", {
       name: "Increase votes for: Statement 0",
@@ -3904,7 +3904,7 @@ test("Mapping Survey follows the selected checkpoint and returns to current answ
     name: en.polis_analysis_survey_results,
   });
   await expect(results).toContainText("Previous wording");
-  await expect(results).toContainText("2 answers");
+  await expect(results).toContainText("Answers: 2");
   await expect(results).toContainText("1 · 50%");
   await expect(
     results.getByText(en.participant_survey_activity_questions),
@@ -3913,7 +3913,7 @@ test("Mapping Survey follows the selected checkpoint and returns to current answ
     .getByRole("button", { name: en.polis_controls_next, exact: true })
     .click();
   await expect(results).toContainText("Current wording");
-  await expect(results).toContainText("3 answers");
+  await expect(results).toContainText("Answers: 3");
   await expect(results).not.toContainText("Previous wording");
 });
 

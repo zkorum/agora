@@ -68,7 +68,7 @@ El error más fácil es tratar la prueba de conocimiento cero como si fuera todo
 
 Aunque una prueba se genere en conocimiento cero, el verificador puede pedir atributos demasiado precisos, numerosos o raros. Una persona puede no revelar su documento completo, pero una combinación de atributos puede identificarla.
 
-Por ejemplo, probar una edad exacta, ciudad, profesión y estado de membresía puede bastar para señalar a una persona en una comunidad pequeña. Los sistemas que preservan la privacidad deben preferir criterios poco precisos y la mínima divulgación necesaria.
+Por ejemplo, demostrar la edad exacta, la ciudad, la profesión y la condición de miembro puede bastar para identificar a una persona en una comunidad pequeña. Los sistemas que preservan la privacidad deben preferir criterios menos específicos y la mínima divulgación necesaria.
 
 ### Metadatos de red
 
@@ -136,7 +136,7 @@ Todavía queda trabajo difícil.
 
 Primero, la experiencia de usuario no es suficientemente buena. La mayoría de las personas no puede razonar sobre esquemas de credenciales, divulgación selectiva, solicitudes de prueba, imposibilidad de vinculación por parte del emisor o ataques de correlación. Un producto seguro debe explicar sus propiedades de privacidad sin exigir que los usuarios se vuelvan criptógrafos.
 
-Segundo, el ecosistema de credenciales está fragmentado. BBS+, SD-JWT, licencias de conducir móviles, chips de pasaporte, credenciales estructuradas en árboles de Merkle y pruebas basadas en zkVM hacen distintos compromisos. Las plataformas cívicas necesitan interoperabilidad sin caer en el mínimo común denominador de privacidad.
+Segundo, el ecosistema de credenciales está fragmentado. BBS+, SD-JWT, las licencias de conducir móviles, los chips de pasaporte, las credenciales estructuradas en árboles de Merkle y las pruebas basadas en zkVM presentan distintas ventajas e inconvenientes. Las plataformas cívicas necesitan interoperabilidad sin caer en el mínimo común denominador de privacidad.
 
 Tercero, la resistencia a ataques Sybil y la privacidad siguen en tensión. Una unicidad más fuerte suele exigir evidencia de identidad más fuerte. El reto es verificar solo lo necesario y evitar que esa verificación se convierta en un grafo de identidad general.
 
