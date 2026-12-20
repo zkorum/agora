@@ -14,11 +14,11 @@
   } from "$logic/shared/format-amount.js";
   import ConversationAction from "$ui/agora/conversation-action.svelte";
   import CountExclusions from "$ui/agora/count-exclusions.svelte";
-  import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
+  import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
 
   import {
     type ParticipantCountItem,

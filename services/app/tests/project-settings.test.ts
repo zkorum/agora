@@ -202,8 +202,10 @@ test("long project descriptions can be read and followed without opening the edi
 }) => {
   const update = await setupProject(page);
   const url = "https://example.org/garden";
+  const detailsUrl = "https://example.org";
+  const paragraph = `<p>${"Plant trees near schools. ".repeat(80)}</p>`;
   update({
-    body: `<p>Read the <strong>${url}</strong> plan.</p><p>${"Plant trees near schools. ".repeat(20)}</p>`,
+    body: `<p>Read the <strong>${url}</strong> plan.</p>${paragraph}<p>${detailsUrl}</p>${paragraph}`,
   });
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto(projectPath);
@@ -211,8 +213,31 @@ test("long project descriptions can be read and followed without opening the edi
   const link = main.getByRole("link", { name: url });
   await expect(link).toHaveAttribute("href", url);
   await link.click({ trial: true });
-  await main.getByRole("button", { name: messages.common_see_more }).click();
-  await main.getByRole("button", { name: messages.common_see_less }).click();
+  const more = main.getByRole("button", { name: messages.common_see_more });
+  const less = main.getByRole("button", { name: messages.common_see_less });
+  await more.click();
+  await expect(less).toBeInViewport({ ratio: 1 });
+  const details = main.getByRole("link", { name: detailsUrl, exact: true });
+  // Put the next keyboard target directly behind the floating button.
+  const toggleTop = await less.evaluate((el) => el.getBoundingClientRect().top);
+  const linkTop = await details.evaluate(
+    (el) => el.getBoundingClientRect().top,
+  );
+  await main.evaluate((pane, distance) => {
+    pane.scrollBy(0, distance);
+  }, linkTop - toggleTop);
+  await expect(link).not.toBeInViewport();
+  await expect(less).toBeInViewport({ ratio: 1 });
+  await less.press("Shift+Tab");
+  await expect(details).toBeFocused();
+  expect(
+    await details.evaluate((el) => el.getBoundingClientRect().bottom),
+  ).toBeLessThanOrEqual(toggleTop);
+  await page.keyboard.press("Tab");
+  await expect(less).toBeFocused();
+  await less.press("Enter");
+  await expect(more).toBeFocused();
+  await expect(link).toBeInViewport({ ratio: 1 });
   await expect(page).toHaveURL(projectPath);
   await main
     .getByRole("link", {

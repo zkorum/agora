@@ -7,6 +7,7 @@
   import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { observeFloatingAction } from "$ui/agora/participant-action-placement.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
@@ -258,6 +259,7 @@
               disabled:text-sky-dark disabled:opacity-100
             `,
         ]}
+        {@attach floating && observeFloatingAction}
         data-workspace-floating-action={floating ? "" : undefined}
         data-resume-statement={add.resume ? "" : undefined}
         bind:ref={composerTrigger}

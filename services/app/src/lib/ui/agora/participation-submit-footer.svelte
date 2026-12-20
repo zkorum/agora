@@ -3,8 +3,8 @@
 
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
 
-  import { observePinnedHeight } from "./observe-pinned-height.js";
   import type { ParticipationFooterAction } from "./view-types.js";
 
   let {
