@@ -1,4 +1,4 @@
-import { expect, test as base } from "@playwright/test";
+import { expect, type Page, test as base } from "@playwright/test";
 import { json } from "node:stream/consumers";
 import { z } from "zod";
 
@@ -45,6 +45,11 @@ const councilMembership = {
   organizationHandle: riverCouncil.organizationHandle,
   name: riverCouncil.displayName,
 };
+const externalPartner = {
+  displayName: "Waterways Trust",
+  role: "partner" as const,
+  websiteUrl: "https://waterways.example.org/",
+};
 const councilProjects = [
   {
     publicSlug: "river-project",
@@ -69,7 +74,9 @@ const councilProjects = [
       role: "sponsor" as const,
       displayName: riverCouncil.displayName,
       organizationHandle: riverCouncil.organizationHandle,
+      organizationSlugId: riverCouncil.organizationSlugId,
     },
+    externalPartner,
   ],
 }));
 const bodySchema = z.object({
@@ -86,10 +93,18 @@ interface RequestRecord {
 }
 
 const test = base.extend<{
-  organizationApi: { requests: RequestRecord[]; failures: number };
+  organizationApi: {
+    requests: RequestRecord[];
+    failures: number;
+    partnerWebsite: string;
+  };
 }>({
   organizationApi: async ({ baseURL }, use) => {
-    const api = { requests: new Array<RequestRecord>(), failures: 0 };
+    const api = {
+      requests: new Array<RequestRecord>(),
+      failures: 0,
+      partnerWebsite: externalPartner.websiteUrl,
+    };
     const handle: ParticipantApiHandler = async ({ req, res }) => {
       if (req.url === "/api/v1/project/participant/page/fetch") {
         const result: PostApiV1ProjectParticipantPageFetchResponse = {
@@ -109,7 +124,15 @@ const test = base.extend<{
                 initials: "RC",
                 role: "sponsor",
                 organizationHandle: riverCouncil.organizationHandle,
+                organizationSlugId: riverCouncil.organizationSlugId,
+                websiteUrl: "https://council.example.org/",
               },
+              {
+                ...externalPartner,
+                websiteUrl: api.partnerWebsite,
+                initials: "WT",
+              },
+              { displayName: "Local club", initials: "LC", role: "partner" },
             ],
             conversationCount: 0,
             participationCount: 0,
@@ -384,6 +407,25 @@ test("an old handle resolves to the current signed-out profile", async ({
   expect(organizationApi.requests[0]?.authorization).toBeUndefined();
 });
 
+test("an unavailable profile logo falls back to initials even when it fails before hydration", async ({
+  page,
+  organizationApi,
+}) => {
+  await page.route("https://example.invalid/river-*.webp", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/explore/organizations/river_trust",
+  });
+  const header = page.locator("main header");
+  await expect(header.getByText("RT", { exact: true })).toBeVisible();
+  await expect(header.locator(`img[src="${riverCover}"]`)).toHaveCount(0);
+  expect(organizationApi.requests).toContainEqual(
+    expect.objectContaining({ path: profilePath }),
+  );
+});
+
 test("the public profile renders Explore cards on the server and pages them by keyboard", async ({
   page,
   organizationApi,
@@ -426,6 +468,15 @@ test("the public profile renders Explore cards on the server and pages them by k
   await expect(
     page.getByRole("dialog").getByRole("link", { name: "River Council" }),
   ).toHaveAttribute("href", "/explore/organizations/river-council");
+  const partner = page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Waterways Trust/ });
+  await partner.press("Enter");
+  await expect(
+    page.getByRole("link", { name: messages.project_credits_external_open }),
+  ).toHaveAttribute("href", externalPartner.websiteUrl);
+  await page.keyboard.press("Escape");
+  await expect(partner).toBeFocused();
   await page.keyboard.press("Escape");
 });
 
@@ -664,6 +715,100 @@ test("a failed directory search offers retry without clearing the filter", async
   ).toHaveLength(3);
 });
 
+async function refreshProject(page: Page) {
+  await page.clock.install();
+  await page.clock.fastForward(31_000);
+  const refresh = page.waitForResponse(
+    "**/api/v1/project/participant/page/fetch",
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await refresh;
+}
+
+test("public credits keep the organization name and website actions visible at double text size", async ({
+  page,
+  organizationApi,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openInteractivePage({ page, path: "/project/river-project" });
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  const credits = page.getByRole("button", {
+    name: /Public credits: River Council/,
+  });
+  await expect(credits.getByText(riverCouncil.displayName)).toBeVisible();
+  await credits.click();
+  const dialog = page.getByRole("dialog");
+  const partner = dialog.getByRole("button", { name: /Waterways Trust/ });
+  await partner.scrollIntoViewIfNeeded();
+  await expect(partner).toBeInViewport({ ratio: 1 });
+  await partner.click();
+  const destination = dialog.getByText(
+    new URL(organizationApi.partnerWebsite).host,
+  );
+  await destination.scrollIntoViewIfNeeded();
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  const openWebsite = dialog.getByRole("link", {
+    name: messages.project_credits_external_open,
+  });
+  await openWebsite.scrollIntoViewIfNeeded();
+  await expect(openWebsite).toBeInViewport({ ratio: 1 });
+});
+
+test("public credits ask before opening an outside website in a new tab", async ({
+  page,
+  organizationApi,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openInteractivePage({ page, path: "/project/river-project" });
+  await page
+    .getByRole("button", { name: "Public credits: River Council" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(externalPartner.displayName)).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: /Waterways Trust/ }),
+  ).toHaveCount(0);
+  const partner = dialog.getByRole("button", { name: /Waterways Trust/ });
+  const visit = dialog.getByRole("link", {
+    name: messages.project_credits_external_open,
+  });
+  const visits: string[] = [];
+  await page.context().route("https://*.example.org/**", (route) => {
+    visits.push(route.request().url());
+    return route.fulfill({ body: "Waterways Trust" });
+  });
+  await partner.click();
+  await expect(dialog).toHaveAccessibleName(
+    messages.project_credits_external_title,
+  );
+  await expect(
+    dialog.getByText("waterways.example.org", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: messages.project_create_cancel })
+    .click();
+  await expect(partner).toBeFocused();
+  expect(visits).toEqual([]);
+  await partner.click();
+  organizationApi.partnerWebsite = "https://replacement.example.org/";
+  await refreshProject(page);
+  await expect(visit).toHaveAttribute("href", externalPartner.websiteUrl);
+  await expect(visit).toHaveAttribute("target", "_blank");
+  await expect(visit).toHaveAttribute("rel", "noopener noreferrer");
+  const popup = page.waitForEvent("popup");
+  await visit.click();
+  const website = await popup;
+  await expect(website).toHaveURL(externalPartner.websiteUrl);
+  await website.close();
+  expect(visits).toEqual([externalPartner.websiteUrl]);
+  await expect(dialog).toHaveAccessibleName(messages.project_create_credits);
+  await partner.click();
+  await expect(visit).toHaveAttribute("href", organizationApi.partnerWebsite);
+  expect(organizationApi.requests).toEqual([]);
+});
+
 test("public credits link to the organization and show the project contact below it", async ({
   page,
   organizationApi,
@@ -677,6 +822,12 @@ test("public credits link to the organization and show the project contact below
     .click();
   const dialog = page.getByRole("dialog");
   const credit = dialog.getByRole("link", { name: "River Council" });
+  await expect(credit).not.toHaveAttribute("target", "_blank");
+  await expect(dialog.getByText("Local club")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /Local club/ })).toHaveCount(0);
+  await expect(
+    dialog.getByText(messages.project_create_credit_website, { exact: true }),
+  ).toHaveCount(0);
   await expect(dialog.getByRole("heading").last()).toHaveText(
     messages.project_create_contact_heading,
   );
@@ -684,10 +835,27 @@ test("public credits link to the organization and show the project contact below
   await expect(
     dialog.getByRole("link", { name: messages.project_create_contact_email }),
   ).toHaveAttribute("href", "mailto:sam@example.org");
-  await expect(
-    dialog.getByRole("link", { name: messages.project_create_contact_website }),
-  ).toHaveAttribute("href", "https://example.org/contact");
-  await credit.click();
+  const contactWebsite = dialog.getByRole("button", {
+    name: messages.project_create_contact_website,
+  });
+  await contactWebsite.click();
+  const openWebsite = dialog.getByRole("link", {
+    name: messages.project_credits_external_open,
+  });
+  await expect(openWebsite).toHaveAttribute(
+    "href",
+    "https://example.org/contact",
+  );
+  await page.goBack();
+  await expect(contactWebsite).toBeFocused();
+  await page.goForward();
+  await expect(openWebsite).toHaveAttribute(
+    "href",
+    "https://example.org/contact",
+  );
+  await page.goBack();
+  await expect(contactWebsite).toBeFocused();
+  await credit.getByText("RC", { exact: true }).click();
   await expect(page).toHaveURL("/explore/organizations/river-council");
   await expect(
     page.getByRole("heading", { name: "River Council" }),
@@ -697,4 +865,78 @@ test("public credits link to the organization and show the project contact below
       ({ body }) => body.organizationHandle === "river-council",
     ),
   ).toBe(true);
+});
+
+test("credit reports stay in one sheet and identify the project behind an external link", async ({
+  page,
+  organizationApi,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await provisionSignedInDevice(page);
+  const submit = "**/api/v1/abuse-report/submit";
+  await page.route(submit, (route) => route.fulfill({ status: 409 }));
+  await openInteractivePage({ page, path: "/project/river-project" });
+  const opener = page.getByRole("button", {
+    name: /Public credits: River Council/,
+  });
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  const actions = (name: string) =>
+    dialog
+      .getByRole("listitem")
+      .filter({ hasText: name })
+      .getByRole("button", { name: messages.abuse_actions });
+  const council = actions(riverCouncil.displayName);
+  await council.press("Enter");
+  await page
+    .getByRole("menuitem", { name: messages.abuse_organization })
+    .click();
+  await expect(dialog).toHaveAccessibleName(messages.abuse_organization);
+  await dialog
+    .getByRole("button", { name: messages.project_create_credits })
+    .click();
+  await expect(council).toBeFocused();
+
+  await actions(externalPartner.displayName).click();
+  await page.getByRole("menuitem", { name: messages.abuse_project }).click();
+  await expect(dialog).toHaveAccessibleName(messages.abuse_project);
+  await expect(
+    dialog
+      .getByRole("paragraph")
+      .filter({ hasText: externalPartner.displayName }),
+  ).toBeVisible();
+  await expect(dialog.getByText(messages.abuse_credit)).toBeVisible();
+  await dialog.getByRole("combobox", { name: messages.abuse_reason }).click();
+  await page.getByRole("option", { name: messages.abuse_malicious }).click();
+  const explanation = dialog.getByRole("textbox");
+  await explanation.fill("Unexpected redirect");
+  organizationApi.partnerWebsite = "https://replacement.example.org/";
+  await refreshProject(page);
+  await expect(explanation).toHaveValue("Unexpected redirect");
+  await expect(dialog.getByText(externalPartner.websiteUrl)).toBeVisible();
+  const submitted = page.waitForRequest(submit);
+  await dialog.getByRole("button", { name: messages.abuse_send }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    target: {
+      kind: "project",
+      projectAddress: "river-project",
+      sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
+      field: "credit",
+    },
+    reason: "malicious_link",
+    explanation: "Unexpected redirect",
+    displayedText: "Waterways Trust\nhttps://waterways.example.org/",
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(messages.abuse_changed);
+  await dialog
+    .getByRole("button", { name: messages.workspace_dialog_close })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await dialog.getByRole("button", { name: /Waterways Trust/ }).click();
+  await expect(
+    dialog.getByRole("link", { name: messages.project_credits_external_open }),
+  ).toHaveAttribute("href", organizationApi.partnerWebsite);
+  expect(organizationApi.requests).toEqual([]);
 });

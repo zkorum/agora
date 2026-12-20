@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
@@ -22,6 +22,7 @@
     type Reason,
     reasonChoices,
     reportLabels,
+    type ReportSelection,
     shared,
     type Target,
   } from "./abuse-report.js";
@@ -34,30 +35,37 @@
     opener,
     displayedText,
     onclose,
-  }: {
-    target: Target;
-    owner?: string;
-    opener: HTMLElement;
-    displayedText?: string;
+  }: ReportSelection & {
     onclose: () => void;
   } = $props();
   const session = getProjectManagementSession();
   const auth = getProjectManagementList();
+  const trigger = untrack(() => opener);
+  const parentDialog = trigger.closest<HTMLElement>('[role="dialog"]');
   const controller = new AbortController();
   onDestroy(() => {
     controller.abort();
   });
   const dir = $derived(getTextDirection());
   const choices = $derived(fieldChoices(target));
-  let field =
-    $state<Extract<Target, { kind: "organization" | "project" }>["field"]>();
+  const creditReport = $derived(
+    target.kind === "project" && target.field === "credit",
+  );
+  let field = $derived<
+    Extract<Target, { kind: "organization" | "project" }>["field"] | undefined
+  >(creditReport ? "credit" : undefined);
   let reason = $state<Reason>();
   let explanation = $state("");
   let busy = $state(false);
   let sent = $state(false);
   let message = $state("");
   let uncertain = $state<string>();
-  let open = $state(true);
+  const current = $derived(owner === session.userId);
+  let open = $derived(current);
+  function discardPreviousSessionReport() {
+    if (!current) onclose();
+  }
+  $effect.pre(discardPreviousSessionReport);
   let login = false;
   const subject = $derived(
     choices.length
@@ -145,9 +153,12 @@
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      // Closing clears the parent's selection, including the opener prop.
-      const focusOpener = opener;
+      const focusOpener = trigger.isConnected
+        ? trigger
+        : (parentDialog?.querySelector<HTMLButtonElement>("button:enabled") ??
+          trigger);
       focusOpener.focus({ preventScroll: true });
+      if (controller.signal.aborted || !current) return;
       onclose();
       if (login) auth.login?.({ opener: focusOpener, returnTo: "current" });
     },
@@ -156,6 +167,13 @@
   <div class="grid gap-4">
     {#if sent}<p role="status">{m.abuse_sent()}</p>
     {:else}
+      {#if creditReport && displayedText}
+        <p class="min-w-0 font-semibold wrap-anywhere">
+          {#each displayedText.split("\n") as line, index (`${index}:${line}`)}
+            <bdi class="block">{line}</bdi>
+          {/each}
+        </p>
+      {/if}
       <p>{shared(target) ? m.abuse_shared() : m.abuse_private()}</p>
       {#if !owner}
         <a class="underline" href="mailto:legal@zkorum.com">{m.abuse_email()}</a

@@ -14,6 +14,7 @@
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import AbuseMenu from "./abuse-menu.svelte";
+  import { organizationImageFallback } from "./organization-image.js";
   import { membershipHref, profileHref } from "./organization-links.js";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -77,13 +78,15 @@
   "
 >
   {#if cover}
-    <img
-      src={cover}
-      alt=""
-      referrerpolicy="no-referrer"
-      class="h-40 w-full rounded-lg object-cover"
-      onerror={() => (cover = undefined)}
-    />
+    {#key cover}
+      <img
+        src={cover}
+        alt=""
+        referrerpolicy="no-referrer"
+        class="h-40 w-full rounded-lg object-cover"
+        {@attach organizationImageFallback(() => (cover = undefined))}
+      />
+    {/key}
   {/if}
   <div class="flex w-full items-start gap-1">
     <ParticipantCreditMark

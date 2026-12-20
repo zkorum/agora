@@ -733,7 +733,10 @@
                 `,
               composer && "mt-2 overscroll-contain p-1",
               surveyQuestion && "overscroll-contain px-1 py-2",
-              (survey || participantAction) && !description && "mt-2",
+              (survey || participantAction) &&
+                !active &&
+                !description &&
+                "mt-2",
               (survey || participantAction) &&
                 `
                   overscroll-contain border-t border-sky-lighter px-1 py-4
@@ -772,10 +775,11 @@
             {@attach view.attach}
             class={[
               `
-                mt-3 min-h-12 min-w-0 scrollbar-gutter-stable overflow-auto
-                overscroll-contain p-1 outline-none
+                mt-3 min-h-12 min-w-0 overflow-auto overscroll-contain p-1
+                outline-none
                 motion-safe:animate-[fade-in_120ms_ease-out]
               `,
+              !participantAction && "scrollbar-gutter-stable",
               active !== view && "invisible absolute inset-0",
               settings && !settingsConfirmation && "flex-1",
               fullScreen && "max-md:flex-1",

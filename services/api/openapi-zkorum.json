@@ -22651,6 +22651,10 @@
                                                                         "organizationSlugId": {
                                                                             "type": "string"
                                                                         },
+                                                                        "websiteUrl": {
+                                                                            "type": "string",
+                                                                            "format": "uri"
+                                                                        },
                                                                         "imageUrl": {
                                                                             "type": "string"
                                                                         }
@@ -22837,6 +22841,10 @@
                                                                         },
                                                                         "organizationSlugId": {
                                                                             "type": "string"
+                                                                        },
+                                                                        "websiteUrl": {
+                                                                            "type": "string",
+                                                                            "format": "uri"
                                                                         },
                                                                         "imageUrl": {
                                                                             "type": "string"
@@ -23154,6 +23162,10 @@
                                                                 },
                                                                 "organizationSlugId": {
                                                                     "type": "string"
+                                                                },
+                                                                "websiteUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
                                                                 },
                                                                 "imageUrl": {
                                                                     "type": "string"
@@ -131575,6 +131587,10 @@
                                                                         },
                                                                         "organizationSlugId": {
                                                                             "type": "string"
+                                                                        },
+                                                                        "websiteUrl": {
+                                                                            "type": "string",
+                                                                            "format": "uri"
                                                                         },
                                                                         "imageUrl": {
                                                                             "type": "string"

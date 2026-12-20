@@ -10485,6 +10485,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),
@@ -10538,6 +10539,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),
@@ -10596,6 +10598,7 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
             displayName: z.string(),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
             organizationSlugId: z.string().optional(),
+            websiteUrl: z.url().optional(),
             imageUrl: z.string().optional()
         }))
     })),
@@ -34752,6 +34755,7 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),

@@ -14,10 +14,12 @@ import {
 } from "vitest";
 import {
     fetchProjectAggregateCounts,
+    fetchProjectAttributions,
     fetchProjectPage,
     fetchProjectConversationPage,
     fetchProjectPageActivities,
     fetchConversationProjectContext,
+    readProjectPracticePresentation,
 } from "../src/service/projectPage.js";
 import { requestParticipantTranslation } from "../src/service/participantTranslation.js";
 import {
@@ -35,12 +37,14 @@ import {
     conversationTable,
     conversationTranslationTargetLanguageTable,
     conversationViewSnapshotTable,
+    mediaAssetTable,
     organizationHandleTable,
     organizationLocalizationTable,
     organizationTable,
     projectOrganizationAttributionTable,
     projectOrganizationOwnershipTable,
     projectContactTable,
+    projectExternalOrganizationLocalizationTable,
     projectExternalOrganizationTable,
     projectTable,
     projectContentTable,
@@ -89,7 +93,7 @@ describe("project published participation counts", () => {
     afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
-        await db.execute(sql`TRUNCATE project_contact, project_external_organization, project_organization_attribution, project_organization_ownership,
+        await db.execute(sql`TRUNCATE media_asset, project_contact, project_external_organization, project_external_organization_localization, project_organization_attribution, project_organization_ownership,
             organization, organization_handle, organization_localization, project_public_slug,
             conversation, conversation_view_snapshot,
             ranking_conversation_config, ranking_conversation_stats_snapshot,
@@ -228,7 +232,11 @@ describe("project published participation counts", () => {
         expect(await searchProjects("river")).toMatchObject([
             {
                 credits: [
-                    { organizationHandle: "river", role: "project_owner" },
+                    {
+                        organizationHandle: "river",
+                        organizationSlugId: expect.any(String),
+                        role: "project_owner",
+                    },
                     { organizationHandle: "hills", role: "project_owner" },
                 ],
             },
@@ -265,6 +273,156 @@ describe("project published participation counts", () => {
                 ],
             },
         ]);
+    });
+
+    it("keeps a translated credit's website and omits unsafe external links", async () => {
+        await db.insert(projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "public-project",
+            isCurrent: true,
+        });
+        const [partner, sponsor] = await db
+            .insert(projectExternalOrganizationTable)
+            .values([
+                {
+                    projectId: 1,
+                    displayName: "Les amis",
+                    defaultLanguageCode: "fr",
+                    websiteUrl: "https://friends.example.org/",
+                },
+                {
+                    projectId: 1,
+                    displayName: "Foundation",
+                    defaultLanguageCode: "en",
+                    websiteUrl: "https://user:pass@example.org/",
+                },
+            ])
+            .returning({ id: projectExternalOrganizationTable.id });
+        await db.insert(projectExternalOrganizationLocalizationTable).values({
+            externalOrganizationId: partner.id,
+            languageCode: "en",
+            displayName: "Friends",
+            description: "",
+        });
+        await db.insert(projectOrganizationAttributionTable).values([
+            {
+                projectId: 1,
+                externalOrganizationId: partner.id,
+                role: "partner",
+            },
+            {
+                projectId: 1,
+                externalOrganizationId: sponsor.id,
+                role: "sponsor",
+            },
+        ]);
+        const [project] = await searchProjects("Friends");
+        expect(project.credits).toEqual(
+            expect.arrayContaining([
+                {
+                    role: "partner",
+                    displayName: "Friends",
+                    websiteUrl: "https://friends.example.org/",
+                },
+                { role: "sponsor", displayName: "Foundation" },
+            ]),
+        );
+        await db
+            .update(projectExternalOrganizationLocalizationTable)
+            .set({ websiteUrl: "https://friends.example.org/en" })
+            .where(
+                eq(
+                    projectExternalOrganizationLocalizationTable.externalOrganizationId,
+                    partner.id,
+                ),
+            );
+        const [localized] = await searchProjects("Friends");
+        expect(localized.credits).toContainEqual({
+            role: "partner",
+            displayName: "Friends",
+            websiteUrl: "https://friends.example.org/en",
+        });
+    });
+
+    it("shows uploaded logos in activity previews without exposing credit links", async () => {
+        const slugId = "t".repeat(22);
+        const [logo] = await db
+            .insert(mediaAssetTable)
+            .values({
+                slugId,
+                projectId: 1,
+                uploadedByUserId: randomUUID(),
+                expiresAt: new Date(Date.now() + 60_000),
+                readyAt: new Date(),
+                attachedAt: new Date(),
+            })
+            .returning({ id: mediaAssetTable.id });
+        const [partner] = await db
+            .insert(projectExternalOrganizationTable)
+            .values({
+                projectId: 1,
+                displayName: "Waterways Trust",
+                defaultLanguageCode: "en",
+                websiteUrl: "https://waterways.example.org/",
+                logoMediaAssetId: logo.id,
+            })
+            .returning({ id: projectExternalOrganizationTable.id });
+        await db.insert(projectExternalOrganizationLocalizationTable).values({
+            externalOrganizationId: partner.id,
+            languageCode: "fr",
+            displayName: "Les amis",
+            description: "",
+        });
+        await db.insert(projectOrganizationAttributionTable).values({
+            projectId: 1,
+            externalOrganizationId: partner.id,
+            role: "partner",
+        });
+        const preview = await readProjectPracticePresentation({
+            db,
+            ...settings,
+            displayLanguage: "fr",
+            projectId: 1,
+            includeAttributions: true,
+        });
+        expect(preview.attributions).toEqual([
+            {
+                displayName: "Les amis",
+                role: "partner",
+                initials: "LA",
+                imageUrl: `${settings.mediaOrigin}/api/v1/media/images/${slugId}`,
+            },
+        ]);
+    });
+
+    it("does not link an Agora credit without a public handle to an outside website", async () => {
+        const [council] = await db
+            .insert(organizationTable)
+            .values({
+                slug: "legacy-council",
+                displayName: "Council",
+                defaultLanguageCode: "en",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+                websiteUrl: "https://council.example.org/",
+            })
+            .returning({ id: organizationTable.id });
+        await db.insert(projectOrganizationAttributionTable).values({
+            projectId: 1,
+            organizationId: council.id,
+            role: "partner",
+        });
+        const [credit] = await fetchProjectAttributions({
+            db,
+            projectId: 1,
+            baseImageServiceUrl: settings.baseImageServiceUrl,
+            publicIdentityOrigin: settings.mediaOrigin,
+            defaultLanguageCode: "en",
+            effectiveLanguageCode: "en",
+        });
+        expect(credit.displayName).toBe("Council");
+        expect(credit.organizationHandle).toBeUndefined();
+        expect(credit.websiteUrl).toBeUndefined();
     });
 
     it("counts a listed project once across multiple credits and only counts discoverable activities", async () => {

@@ -2008,7 +2008,12 @@ export async function fetchProjectAttributions({
             role: row.role,
             displayName: resolved.displayName,
             description,
-            websiteUrl: optionalHttpsUrl(resolved.websiteUrl),
+            // A missing public handle must not turn an Agora credit into an external link.
+            websiteUrl:
+                publicIdentityOrigin !== undefined &&
+                row.organizationId !== null
+                    ? undefined
+                    : optionalHttpsUrl(resolved.websiteUrl),
             initials: getInitials(resolved.displayName),
             accentColor: getAttributionAccentColor({ role: row.role }),
             imageUrl,
@@ -2730,11 +2735,6 @@ export async function readProjectPracticePresentation({
     const defaultLanguageCode = getProjectDefaultDisplayLanguage({
         sourceLanguageCode: project.sourceLanguageCode,
     });
-    const { preferredContentLanguage } = resolvePreferredContentLanguage({
-        displayLanguage,
-        defaultContentLanguage: defaultLanguageCode,
-        configuredContentLanguages: additionalLanguageCodes,
-    });
     const [content, bannerImageUrl, attributions] = await Promise.all([
         fetchResolvedProjectContent({
             db,
@@ -2754,7 +2754,8 @@ export async function readProjectPracticePresentation({
                   db,
                   projectId,
                   baseImageServiceUrl,
-                  effectiveLanguageCode: preferredContentLanguage,
+                  publicIdentityOrigin: mediaOrigin,
+                  effectiveLanguageCode: displayLanguage,
                   defaultLanguageCode,
               })
             : [],

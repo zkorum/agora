@@ -5,29 +5,30 @@
   import ParticipantOpinionMenu from "$ui/agora/participant-opinion-menu.svelte";
   import type { ParticipantOpinionMenuItem } from "$ui/agora/view-types.js";
 
-  import { reportLabels, type Target } from "./abuse-report.js";
+  import {
+    reportLabels,
+    type ReportSelection,
+    type Target,
+  } from "./abuse-report.js";
   import AbuseReportDialog from "./abuse-report-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   let {
     target,
     displayedText,
     publicSlug,
+    onreport,
     edit,
     ondelete,
   }: {
     target: Target;
     displayedText?: string;
     publicSlug?: string;
+    onreport?: (selection: ReportSelection) => void;
     edit?: { disabled: boolean; open: (trigger: HTMLElement) => void };
     ondelete?: (trigger: HTMLElement) => void;
   } = $props();
   const session = getProjectManagementSession();
-  let selection = $state.raw<{
-    target: Target;
-    opener: HTMLElement;
-    owner?: string;
-    displayedText?: string;
-  }>();
+  let selection = $state.raw<ReportSelection>();
   const items = $derived.by(() => {
     const actions: ParticipantOpinionMenuItem[] = [];
     if (target.kind === "opinion") {
@@ -46,7 +47,9 @@
       kind: "report",
       label: reportLabels[target.kind](),
       open(opener) {
-        selection = { target, opener, owner: session.userId, displayedText };
+        const report = { target, opener, owner: session.userId, displayedText };
+        if (onreport) onreport(report);
+        else selection = report;
       },
     });
     if (
@@ -59,7 +62,7 @@
 </script>
 
 <ParticipantOpinionMenu {items} label={m.abuse_actions()} />
-{#if selection && selection.owner === session.userId}
+{#if selection}
   <AbuseReportDialog
     {...selection}
     onclose={() => {

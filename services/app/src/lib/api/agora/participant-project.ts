@@ -15,9 +15,7 @@ export interface ParticipantProject {
   survey?: ProjectSurvey;
   credits: {
     name: string;
-    organizationSlug?: string;
     image?: string;
-    tone?: "coral" | "primary";
     initials?: string;
     role?: ProjectAttributionRole;
   }[];

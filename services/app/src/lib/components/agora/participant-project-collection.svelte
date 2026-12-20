@@ -1,22 +1,4 @@
-<script module lang="ts">
-  import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
-  import type { ProjectView } from "$ui/agora/view-types.js";
-
-  interface ParticipantRow {
-    sourceVersion?: string;
-    project: ProjectView;
-    credits: (ParticipantProject["credits"][number] & {
-      organizationHandle?: string;
-      organizationSlugId?: string;
-    })[];
-    href: string | undefined;
-    createdAt: string | undefined;
-    weeklyParticipantCount: number | undefined;
-    participated?: boolean;
-  }
-</script>
-
-<script lang="ts" generics="Row extends ParticipantRow">
+<script lang="ts">
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -30,25 +12,21 @@
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import AbuseMenu from "./abuse-menu.svelte";
+  import type { exploreProjectRows } from "./explore-project-rows.js";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
-  import { projectAttributionRoleLabels } from "./project-presentation.js";
 
+  type Row = ReturnType<typeof exploreProjectRows>[number];
   let {
     rows,
     layout,
-    organizationSlug,
-    publicCredits = false,
-    showWeekly = false,
+    showWeekly,
     reading,
   }: {
     rows: readonly Row[];
     layout: "grid" | "list";
-    organizationSlug?: string;
-    publicCredits?: boolean;
-    showWeekly?: boolean;
-    reading?: Snippet<[Row, CollectionTextSnippet]>;
+    showWeekly: boolean;
+    reading: Snippet<[Row, CollectionTextSnippet]>;
   } = $props();
-  const roles = $derived(projectAttributionRoleLabels());
   const date = $derived(
     new Intl.DateTimeFormat(getLocale(), {
       dateStyle: "medium",
@@ -74,37 +52,27 @@
   creditLabel={m.project_create_credits()}
 >
   {#snippet organization(row: Row)}
-    {#if row.credits.length}
-      <ParticipantProjectCredits
-        credits={row.credits}
-        source={{ organizationSlug, layout, publicCredits }}
-      />
-    {/if}
-    {#if organizationSlug}
-      {#each row.credits.filter((credit) => credit.organizationSlug === organizationSlug) as credit (credit)}
-        {#if credit.role}<span
-            class="rounded-md bg-sky-lightest px-2 py-1 text-xs"
-            >{roles[credit.role]}</span
-          >{/if}
-      {/each}
-    {/if}
+    <ParticipantProjectCredits
+      credits={row.credits}
+      source="public-card"
+      reportProject={{
+        projectAddress: row.project.id,
+        sourceVersion: row.sourceVersion,
+      }}
+    />
   {/snippet}
   {#snippet details(row: Row)}
-    {#if publicCredits && row.sourceVersion}
-      <div class="float-end">
-        <AbuseMenu
-          target={{
-            kind: "project",
-            projectAddress: row.project.id,
-            sourceVersion: row.sourceVersion,
-            field: "other",
-          }}
-          displayedText={[row.project.title, row.project.description].join(
-            "\n",
-          )}
-        />
-      </div>
-    {/if}
+    <div class="float-end">
+      <AbuseMenu
+        target={{
+          kind: "project",
+          projectAddress: row.project.id,
+          sourceVersion: row.sourceVersion,
+          field: "other",
+        }}
+        displayedText={[row.project.title, row.project.description].join("\n")}
+      />
+    </div>
     <Metrics
       variant="inline"
       items={[
@@ -126,9 +94,8 @@
               },
             ]
           : []),
-        ...(row.createdAt !== undefined ? [createdMetric(row.createdAt)] : []),
+        createdMetric(row.createdAt),
       ]}
     />
-    {#if row.participated}<span>{m.history_participated()}</span>{/if}
   {/snippet}
 </ProjectCollection>

@@ -116,7 +116,7 @@
     </h2>
   {/if}
   {#if rows.length}
-    <ParticipantProjectCollection {rows} {layout} {showWeekly} publicCredits>
+    <ParticipantProjectCollection {rows} {layout} {showWeekly}>
       {#snippet reading(
         row: (typeof rows)[number],
         renderText: CollectionTextSnippet,

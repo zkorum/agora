@@ -240,6 +240,12 @@
           attributions={project.attributions}
           contact={project.contact}
           source="public-header"
+          reportProject={confirmed && conversation.publicProjectSlug
+            ? {
+                projectAddress: conversation.publicProjectSlug,
+                sourceVersion: project.sourceVersion,
+              }
+            : undefined}
         />
       {/if}
       {#if projectHref}

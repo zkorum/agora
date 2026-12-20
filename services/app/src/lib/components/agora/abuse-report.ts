@@ -7,6 +7,12 @@ import * as m from "#lib/paraglide/messages.js";
 
 export type Report = PostApiV1AbuseReportSubmitData["body"];
 export type Target = Exclude<Report["target"], { kind: "user" }>;
+export interface ReportSelection {
+  target: Target;
+  opener: HTMLElement;
+  owner: string | undefined;
+  displayedText?: string;
+}
 export type Reason = Report["reason"];
 type Receipt = PostApiV1AbuseReportSubmitResponse;
 export const reportLabels = {

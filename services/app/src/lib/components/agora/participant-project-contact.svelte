@@ -10,10 +10,14 @@
 
   let {
     contact,
+    confirmWebsite,
+    onnavigate,
   }: {
     contact: NonNullable<
       PostApiV1ProjectParticipantPageFetchResponse["project"]["contact"]
     >;
+    confirmWebsite: (href: string) => (event: MouseEvent) => void;
+    onnavigate: (event: MouseEvent) => void;
   } = $props();
 
   // OpenAPI represents the excluded name fields on email-only contacts as unknown.
@@ -37,11 +41,18 @@
 </script>
 
 {#if name}
-  <section class="grid min-w-0 grid-cols-1 gap-3">
-    <h3 class="text-sm font-semibold text-ink-light">
+  <section
+    class="grid min-w-0 grid-cols-1 gap-3 border-t border-sky-lighter pt-4"
+  >
+    <h3 class="text-sm font-semibold wrap-anywhere text-ink-light">
       {m.project_create_contact_heading()}
     </h3>
-    <div class="flex items-center gap-3">
+    <div
+      class="
+        flex min-w-0 items-center gap-3
+        @max-[12rem]:flex-col @max-[12rem]:items-start
+      "
+    >
       <ParticipantCreditMark credit={{ name, image: contact.imageUrl }} />
       <div class="min-w-0 wrap-anywhere">
         <p dir="auto" class="font-semibold">{name}</p>
@@ -50,30 +61,45 @@
         {/if}
       </div>
     </div>
-    {#if contact.email}
-      <Button variant="outline" size="control" href={`mailto:${contact.email}`}>
-        <Icon name="mail" />
-        <span class="wrap-anywhere whitespace-normal">
-          {m.project_create_contact_email()}
-        </span>
-      </Button>
-    {/if}
-    {#if website.success}
-      <Button
-        variant="outline"
-        size="control"
-        href={website.data}
-        target={websiteLinkTarget(website.data)}
-        rel="noopener noreferrer"
-      >
-        <span
-          class="icon-[lucide--external-link] size-4 shrink-0"
-          aria-hidden="true"
-        ></span>
-        <span class="wrap-anywhere whitespace-normal">
-          {m.project_create_contact_website()}
-        </span>
-      </Button>
+    {#if contact.email !== undefined || website.success}
+      <div class="flex min-w-0 flex-wrap gap-2">
+        {#if contact.email}
+          <Button
+            variant="neutral"
+            size="control"
+            class="min-h-11 max-w-full min-w-0 grow"
+            href={`mailto:${contact.email}`}
+          >
+            <Icon name="mail" size={16} />
+            <span class="min-w-0 wrap-anywhere whitespace-normal">
+              {m.project_create_contact_email()}
+            </span>
+          </Button>
+        {/if}
+        {#if website.success}
+          {@const external = websiteLinkTarget(website.data)}
+          <Button
+            variant="neutral"
+            size="control"
+            class="min-h-11 max-w-full min-w-0 grow"
+            {...external
+              ? { onclick: confirmWebsite(website.data) }
+              : { href: website.data, onclick: onnavigate }}
+          >
+            {#if external}
+              <span
+                class="icon-[lucide--external-link] size-4 shrink-0"
+                aria-hidden="true"
+              ></span>
+            {:else}
+              <Icon name="globe" size={16} />
+            {/if}
+            <span class="min-w-0 wrap-anywhere whitespace-normal">
+              {m.project_create_contact_website()}
+            </span>
+          </Button>
+        {/if}
+      </div>
     {/if}
   </section>
 {/if}

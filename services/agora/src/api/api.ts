@@ -13700,6 +13700,7 @@ export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerCr
     'displayName': string;
     'organizationHandle'?: string;
     'organizationSlugId'?: string;
+    'websiteUrl'?: string;
     'imageUrl'?: string;
 }
 

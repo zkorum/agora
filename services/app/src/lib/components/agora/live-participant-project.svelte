@@ -380,6 +380,9 @@
               attributions={project.attributions}
               contact={project.contact}
               source="public-header"
+              reportProject={overview.isPlaceholderData
+                ? undefined
+                : { projectAddress, sourceVersion: project.sourceVersion }}
             />
             {#if documentCount !== undefined && documentCount > 0}
               {#key project.sourceVersion}

@@ -104,14 +104,7 @@ function pageResult({
             bannerGradient: row.bannerGradient,
             conversationCount: row.conversationCount,
             weeklyParticipantCount: row.weeklyParticipantCount,
-            credits: row.credits.map(
-                ({ role, displayName, organizationHandle, imageUrl }) => ({
-                    role,
-                    displayName,
-                    organizationHandle,
-                    imageUrl,
-                }),
-            ),
+            credits: row.credits,
         })),
         next: cursor && encodeCursor(cursor),
     };

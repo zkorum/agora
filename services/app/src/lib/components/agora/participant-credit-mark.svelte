@@ -2,23 +2,28 @@
   import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
   import { fileImagePreview } from "$logic/shared/file-image-preview.js";
 
+  import { organizationImageFallback } from "./organization-image.js";
+
   let {
     credit,
     size = "default",
   }: {
     credit: Pick<
       ParticipantProject["credits"][number],
-      "name" | "image" | "tone" | "initials"
+      "name" | "image" | "initials"
     > & { logoFile?: File };
-    size?: "compact" | "summary" | "default" | "tile";
+    size?: "compact" | "summary" | "default" | "detail" | "tile";
   } = $props();
-  let image = $derived(credit.image);
-  const sizes = {
+  let image = $derived(credit.logoFile ?? credit.image);
+  const sizes = $derived({
     compact: "size-7 text-xs",
     summary: "size-7 text-xs @sm/credits:size-9",
     default: "size-9 text-xs",
-    tile: "size-14 text-lg",
-  };
+    detail: image ? "h-12 w-fit max-w-20 min-w-12" : "size-12 text-base",
+    tile: image
+      ? "h-14 w-fit max-w-[min(7rem,100%)] min-w-14"
+      : "size-14 text-lg",
+  });
   const initials = $derived(
     credit.initials ??
       credit.name
@@ -38,38 +43,28 @@
   aria-hidden="true"
   class={[
     `
-      grid shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden
-      rounded-lg border font-semibold
+      inline-flex shrink-0 items-center justify-center rounded-lg border
+      font-semibold
     `,
     sizes[size],
-    size === "summary" && (credit.logoFile || image)
+    image
       ? "border-sky-lighter bg-sky-white p-0.75"
-      : [
-          "border-sky-light",
-          image && credit.tone === "coral"
-            ? "bg-(--organization-coral)"
-            : image && credit.tone === "primary"
-              ? "bg-primary-base"
-              : "bg-primary-lightest text-primary-dark",
-        ],
+      : "overflow-hidden border-sky-light bg-primary-lightest text-primary-dark",
   ]}
 >
-  {#if credit.logoFile}
-    <img
-      class="size-full object-contain"
-      alt=""
-      {@attach fileImagePreview(credit.logoFile)}
-    />
-  {:else if image}
-    <img
-      class={size === "summary"
-        ? "size-full object-contain"
-        : "max-h-[80%] max-w-[80%] object-contain"}
-      src={image}
-      alt=""
-      referrerpolicy="no-referrer"
-      onerror={() => (image = undefined)}
-    />
+  {#if image}
+    {#key image}
+      <img
+        class="h-full w-auto max-w-full min-w-0 object-contain"
+        src={typeof image === "string" ? image : undefined}
+        alt=""
+        referrerpolicy="no-referrer"
+        {@attach typeof image === "string"
+          ? undefined
+          : fileImagePreview(image)}
+        {@attach organizationImageFallback(() => (image = undefined))}
+      />
+    {/key}
   {:else}
     {displayedInitials}
   {/if}

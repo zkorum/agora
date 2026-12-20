@@ -3294,6 +3294,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                     displayName: string;
                     organizationHandle?: string & string;
                     organizationSlugId?: string;
+                    websiteUrl?: string;
                     imageUrl?: string;
                 }>;
             }>;
@@ -3327,6 +3328,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                     displayName: string;
                     organizationHandle?: string & string;
                     organizationSlugId?: string;
+                    websiteUrl?: string;
                     imageUrl?: string;
                 }>;
             }>;
@@ -3387,6 +3389,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
                 displayName: string;
                 organizationHandle?: string & string;
                 organizationSlugId?: string;
+                websiteUrl?: string;
                 imageUrl?: string;
             }>;
         }>;
@@ -23099,6 +23102,7 @@ export type PostApiV1OrganizationProfileResponses = {
                 displayName: string;
                 organizationHandle?: string & string;
                 organizationSlugId?: string;
+                websiteUrl?: string;
                 imageUrl?: string;
             }>;
         }>;

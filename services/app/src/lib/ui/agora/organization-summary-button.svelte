@@ -66,26 +66,30 @@
   onclick={action.open}
 >
   {#if name !== undefined}
-    <span
-      class="
-        isolate flex shrink-0
-        *:not-first:-ms-0.25
-        *:first:z-2
-        *:not-first:has-[img]:-ms-1
-        *:nth-2:z-1
-      "
-    >
-      {@render children()}
-    </span>
-    <span
-      id={edit ? summaryId : undefined}
-      class="flex min-w-0 items-center gap-1"
-      aria-hidden={edit ? undefined : true}
-    >
-      <bdi class="line-clamp-2 min-w-0 text-balance wrap-anywhere">{name}</bdi>
-      {#if additionalCount}
-        <bdi dir="ltr" class="shrink-0 whitespace-nowrap">+{count}</bdi>
-      {/if}
+    <span class="flex min-w-0 flex-wrap items-center gap-x-[inherit] gap-y-1">
+      <span
+        class="
+          isolate flex min-w-0 flex-wrap
+          *:not-first:-ms-0.25
+          *:first:z-2
+          *:not-first:has-[img]:-ms-1
+          *:nth-2:z-1
+        "
+      >
+        {@render children()}
+      </span>
+      <span
+        id={edit ? summaryId : undefined}
+        class="flex max-w-max min-w-0 grow basis-[6ch] items-center gap-1"
+        aria-hidden={edit ? undefined : true}
+      >
+        <bdi class="line-clamp-2 min-w-0 text-balance wrap-anywhere">
+          {name}
+        </bdi>
+        {#if additionalCount}
+          <bdi dir="ltr" class="shrink-0 whitespace-nowrap">+{count}</bdi>
+        {/if}
+      </span>
     </span>
   {:else}
     <span class="min-w-0 wrap-anywhere">{label}</span>

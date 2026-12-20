@@ -4,6 +4,7 @@ import { readingTranslation } from "./reading-translation.js";
 import { organizationHandle } from "./organization-handles.js";
 import { publicProjectSlugSchema } from "./project-links.js";
 import { projectBannerGradientValues } from "./project.js";
+import { zodHttpsUrl } from "./zod-url.js";
 
 export const explorePreviewSize = z.union([z.literal(2), z.literal(4)]);
 export const exploreProjectSearch = z.string().max(200).trim().min(1);
@@ -50,6 +51,7 @@ const card = z.strictObject({
             displayName: z.string(),
             organizationHandle: organizationHandle.optional(),
             organizationSlugId: z.string().optional(),
+            websiteUrl: zodHttpsUrl.optional(),
             imageUrl: z.string().optional(),
         }),
     ),

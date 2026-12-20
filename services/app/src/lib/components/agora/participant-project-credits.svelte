@@ -6,13 +6,19 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
+  import { page } from "$app/state";
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import OrganizationSummaryButton from "$ui/agora/organization-summary-button.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
+  import { websiteLinkTarget } from "$ui/shared/link-target.js";
+  import NavigationRow from "$ui/shared/navigation-row.svelte";
 
   import AbuseMenu from "./abuse-menu.svelte";
+  import type { ReportSelection, Target } from "./abuse-report.js";
+  import AbuseReportDialog from "./abuse-report-dialog.svelte";
+  import { isSameTabClick } from "./organization-navigation.js";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import ParticipantProjectContact from "./participant-project-contact.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
@@ -29,15 +35,10 @@
     attributions,
     contact,
     source,
+    reportProject,
   }: {
-    source:
-      | "public-header"
-      | "preview"
-      | {
-          layout: "grid" | "list";
-          organizationSlug?: string;
-          publicCredits?: boolean;
-        };
+    source: "public-header" | "public-card" | "preview";
+    reportProject?: { projectAddress: string; sourceVersion: string };
   } & (
     | { credits: Credit[]; attributions?: never; contact?: never }
     | {
@@ -56,33 +57,150 @@
         organizationHandle: credit.organizationHandle,
         organizationSlugId: credit.organizationSlugId,
         description: credit.organizationHandle ? undefined : credit.description,
-        websiteUrl: credit.organizationHandle ? undefined : credit.websiteUrl,
+        websiteUrl: credit.websiteUrl,
       })) ??
       [],
   );
+  function creditActions(credit: Credit): {
+    href?: string;
+    website?: string;
+    report?: Target;
+  } {
+    if (source === "preview") return {};
+    const { organizationHandle, organizationSlugId } = credit;
+    if (organizationHandle) {
+      return {
+        href: exploreOrganizationHref(organizationHandle),
+        report: organizationSlugId
+          ? {
+              kind: "organization",
+              organizationHandle,
+              organizationSlugId,
+              field: "other",
+            }
+          : undefined,
+      };
+    }
+    const website = projectHttpsUrlSchema.safeParse(credit.websiteUrl).data;
+    return {
+      website,
+      href: website && !websiteLinkTarget(website) ? website : undefined,
+      report: reportProject
+        ? { kind: "project", ...reportProject, field: "credit" }
+        : undefined,
+    };
+  }
   // Don't mount a portal for every card. `false` keeps the sheet alive during exit.
   let open = $state<boolean>();
+  let selection = $state.raw<ReportSelection>();
+  let sheet = $state.raw<HTMLElement | null>(null);
+  let confirmation = $state.raw<{ url: URL; trigger: HTMLElement }>();
+  let confirming = $derived(confirmation !== undefined);
+
+  function navigate(event: MouseEvent) {
+    if (isSameTabClick(event)) open = false;
+  }
+
+  function confirmWebsite(href: string) {
+    return (event: MouseEvent) => {
+      const trigger = event.currentTarget;
+      if (trigger instanceof HTMLElement)
+        confirmation = { url: new URL(href), trigger };
+    };
+  }
+
+  function reopenWebsite(saved: NonNullable<typeof confirmation>) {
+    return () => {
+      if (saved.trigger.isConnected && sheet?.contains(saved.trigger))
+        confirmation = saved;
+    };
+  }
+
+  function returnToCredits(event: Event) {
+    const trigger = confirmation?.trigger;
+    confirmation = undefined;
+    const control = trigger?.isConnected
+      ? trigger
+      : sheet?.querySelector<HTMLButtonElement>("button:enabled");
+    if (control) {
+      event.preventDefault();
+      control.focus({ preventScroll: true });
+    }
+  }
+
+  function resetSheet() {
+    selection = undefined;
+    confirmation = undefined;
+    open = undefined;
+  }
   // Only the single participant header owns a snapshot, not each list card.
   if (untrack(() => source === "public-header")) {
     snapshot({
       id: "participant-header-credits",
       capture: () => open === true,
-      restore: (saved: boolean) => (open = saved || undefined),
-      reset: () => (open = undefined),
+      restore: (saved: boolean) => {
+        if (saved) open = true;
+        else resetSheet();
+      },
+      reset: () => {
+        if (page.shallow) return;
+        resetSheet();
+      },
     });
   }
   const first = $derived(credits.at(0));
   const roles = $derived(projectAttributionRoleLabels());
+  const rows = $derived.by(() => {
+    // Public external credits have no stable ID and may share a name and URL.
+    const occurrences: Record<string, number> = {};
+    return credits.map((credit) => {
+      const identity = JSON.stringify([
+        credit.role,
+        credit.organizationSlugId ??
+          credit.organizationHandle ?? [credit.name, credit.websiteUrl],
+      ]);
+      const occurrence = occurrences[identity] ?? 0;
+      occurrences[identity] = occurrence + 1;
+      return { credit, key: `${identity}:${occurrence}` };
+    });
+  });
   const groups = $derived(
     (["project_owner", "partner", "sponsor", undefined] as const)
       .map((role) => ({
         role,
-        items: credits.filter((credit) => credit.role === role),
+        items: rows.filter(({ credit }) => credit.role === role),
       }))
       .filter((group) => group.items.length),
   );
   let opener = $state.raw<HTMLElement | null>(null);
 </script>
+
+{#snippet identity(credit: Credit)}
+  <span
+    class="
+      flex min-w-0 flex-1 items-center gap-2 py-1
+      sm:gap-3
+      @max-[12rem]:flex-col @max-[12rem]:items-start
+    "
+  >
+    <span
+      class="
+        flex min-w-12 shrink-0 justify-center
+        @min-[12rem]:group-has-[li_img]/credits:w-20
+      "
+    >
+      <ParticipantCreditMark {credit} size="detail" />
+    </span>
+    <span
+      class="
+        min-w-0 flex-1 text-start text-sm font-semibold wrap-anywhere
+        text-ink-dark
+      "
+    >
+      <bdi>{credit.name}</bdi>
+    </span>
+  </span>
+{/snippet}
 
 {#if first}
   <OrganizationSummaryButton
@@ -100,12 +218,13 @@
     <Dialog
       variant="participant-action"
       bind:open
+      bind:contentRef={sheet}
       title={m.project_create_credits()}
       closeLabel={m.workspace_dialog_close()}
       dir={getTextDirection()}
       rootProps={{
         onOpenChangeComplete(value) {
-          if (!value) open = undefined;
+          if (!value) resetSheet();
         },
       }}
       contentProps={{
@@ -116,92 +235,151 @@
         },
       }}
     >
-      <div class="grid gap-5">
+      <div class="group/credits @container grid min-w-0 grid-cols-1 gap-5">
         {#each groups as group (group.role ?? "unspecified")}
           <div class="grid gap-2">
-            {#if group.role}<h3 class="text-sm font-semibold text-ink-light"
+            {#if group.role}<h3
+                class="text-sm font-semibold wrap-anywhere text-ink-light"
                 >{roles[group.role]}</h3
               >{/if}
-            <ul class="grid gap-3">
-              {#each group.items as credit (credit)}
-                {@const href =
-                  (source === "public-header" ||
-                    (typeof source === "object" && source.publicCredits)) &&
-                  credit.organizationHandle
-                    ? exploreOrganizationHref(credit.organizationHandle)
-                    : undefined}
-                {@const website = projectHttpsUrlSchema.safeParse(
-                  credit.websiteUrl,
-                )}
-                <li
-                  class={[
-                    "flex min-w-0 gap-3",
-                    credit.description || website.success
-                      ? "items-start"
-                      : "items-center",
-                  ]}
-                >
-                  <ParticipantCreditMark {credit} />
-                  <div class="min-w-0 wrap-anywhere">
-                    {#if credit.organizationHandle && credit.organizationSlugId}
-                      <div class="float-end">
-                        <AbuseMenu
-                          target={{
-                            kind: "organization",
-                            organizationHandle: credit.organizationHandle,
-                            organizationSlugId: credit.organizationSlugId,
-                            field: "other",
-                          }}
-                          displayedText={credit.name}
-                        />
-                      </div>
-                    {/if}
-                    {#if href}
+            <ul class="grid gap-2">
+              {#each group.items as { credit, key } (key)}
+                {@const { href, website, report } = creditActions(credit)}
+                <li class="grid min-w-0 grid-cols-1 gap-1">
+                  <div class="flex min-w-0 flex-wrap items-center justify-end">
+                    <div
+                      class="
+                        min-w-0 flex-1
+                        @max-3xs:basis-full
+                      "
+                    >
+                      {#if href}
+                        <NavigationRow {href} onclick={navigate}>
+                          {@render identity(credit)}
+                        </NavigationRow>
+                      {:else}
+                        {@render identity(credit)}
+                      {/if}
+                    </div>
+                    {#if website && !href}
+                      {@const label = m.project_credits_visit_website({
+                        name: credit.name,
+                      })}
                       <Button
-                        variant="unstyled"
-                        class="
-                          inline-flex min-h-11 min-w-11 items-center text-start
-                          font-semibold text-primary-base underline
-                        "
-                        {href}
-                        onclick={() => (open = false)}
-                        ><bdi>{credit.name}</bdi></Button
+                        variant="quiet"
+                        size="icon"
+                        class="size-11"
+                        title={label}
+                        aria-label={label}
+                        onclick={confirmWebsite(website)}
                       >
-                    {:else}
-                      <p dir="auto" class="font-semibold">{credit.name}</p>
+                        <span
+                          class="
+                            icon-[lucide--external-link] size-4.5 text-ink-light
+                          "
+                          aria-hidden="true"
+                        ></span>
+                      </Button>
                     {/if}
-                    {#if credit.description}
-                      <p
-                        dir="auto"
-                        class="mt-1 text-sm whitespace-pre-line text-ink-light"
-                        >{credit.description}</p
-                      >
-                    {/if}
-                    {#if website.success}
-                      <Button
-                        variant="unstyled"
-                        class="
-                          inline-flex min-h-11 items-center text-start text-sm
-                          text-primary-base underline
-                        "
-                        href={website.data}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={m.project_credits_visit_website({
-                          name: credit.name,
-                        })}>{m.project_create_credit_website()}</Button
-                      >
+                    {#if report}
+                      <AbuseMenu
+                        target={report}
+                        displayedText={website
+                          ? `${credit.name}\n${website}`
+                          : credit.name}
+                        onreport={(selected: ReportSelection) => {
+                          selection = selected;
+                        }}
+                      />
                     {/if}
                   </div>
+                  {#if credit.description}
+                    <p
+                      dir="auto"
+                      class="
+                        text-sm wrap-anywhere whitespace-pre-line text-ink-light
+                      "
+                    >
+                      {credit.description}
+                    </p>
+                  {/if}
                 </li>
               {/each}
             </ul>
           </div>
         {/each}
         {#if contact}
-          <ParticipantProjectContact {contact} />
+          <ParticipantProjectContact
+            {contact}
+            {confirmWebsite}
+            onnavigate={navigate}
+          />
         {/if}
       </div>
+      {#if selection}
+        <AbuseReportDialog
+          {...selection}
+          onclose={() => (selection = undefined)}
+        />
+      {:else if confirmation}
+        {@const { url } = confirmation}
+        <Dialog
+          internal
+          reopen={reopenWebsite(confirmation)}
+          bind:open={confirming}
+          title={m.project_credits_external_title()}
+          description={m.project_credits_external_hint()}
+          dir={getTextDirection()}
+          contentProps={{ onCloseAutoFocus: returnToCredits }}
+        >
+          <p
+            class="
+              max-w-full min-w-0 text-base font-semibold wrap-anywhere
+              text-ink-dark
+            "
+          >
+            <bdi dir="ltr">{url.host}</bdi>
+          </p>
+          <!-- Let the actions scroll with the destination at large text sizes. -->
+          <div
+            class="
+              mt-4 flex flex-wrap justify-end gap-2 border-t border-sky-lighter
+              pt-3
+            "
+          >
+            <Button
+              variant="neutral"
+              size="control"
+              class="
+                max-w-full min-w-0
+                max-md:min-h-11
+              "
+              onclick={() => (confirming = false)}
+            >
+              <span class="min-w-0 wrap-anywhere whitespace-normal">
+                {m.project_create_cancel()}
+              </span>
+            </Button>
+            <Button
+              variant="solid"
+              size="control"
+              class="
+                max-w-full min-w-0
+                max-md:min-h-11
+              "
+              href={url.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              trailingIcon="icon-[lucide--external-link] size-4 shrink-0"
+              onclick={() => (confirming = false)}
+            >
+              <span class="min-w-0 wrap-anywhere whitespace-normal">
+                {m.project_credits_external_open()}
+              </span>
+            </Button>
+          </div>
+        </Dialog>
+      {/if}
     </Dialog>
   {/if}
 {/if}
