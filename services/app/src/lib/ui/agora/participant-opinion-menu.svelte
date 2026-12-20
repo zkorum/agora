@@ -63,14 +63,22 @@
           text-sm text-ink-dark shadow-md
         "
       >
-        {#each items as item (item.kind)}
+        {#each items as item, index (item.kind)}
           {@const choice = presentation[item.kind]}
+          {#if item.kind === "delete" && index > 0}
+            <DropdownMenu.Separator class="mx-2 my-1 h-px bg-sky-lighter" />
+          {/if}
           <DropdownMenu.Item
-            class="
-              flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3
-              py-2
-              data-highlighted:bg-sky-lightest data-highlighted:outline-none
-            "
+            disabled={item.kind !== "copy" && item.disabled}
+            class={[
+              `
+                flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3
+                py-2
+                data-disabled:cursor-not-allowed data-disabled:opacity-60
+                data-highlighted:bg-sky-lightest data-highlighted:outline-none
+              `,
+              item.kind === "delete" && "text-red-darkest",
+            ]}
             onSelect={() => {
               if (item.kind === "copy") {
                 void copyTextWithFeedback({
@@ -84,7 +92,15 @@
               }
             }}
           >
-            <span class={[choice.icon, "size-4 shrink-0"]} aria-hidden="true"
+            <span
+              class={[
+                choice.icon,
+                "size-4 shrink-0",
+                item.kind !== "delete" &&
+                  item.kind !== "withdraw" &&
+                  "text-ink-light",
+              ]}
+              aria-hidden="true"
             ></span>
             {item.kind === "copy"
               ? choice.label()

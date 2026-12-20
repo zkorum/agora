@@ -113,6 +113,7 @@ export type ParticipantOpinionMenuItem =
   | {
       kind: "report" | "edit" | "delete" | "withdraw";
       label?: string;
+      disabled?: boolean;
       open: (opener: HTMLElement) => void;
     };
 

@@ -69,6 +69,7 @@
   } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
+  import { focusedMenuTrigger } from "./focused-menu-trigger.js";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
   import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
@@ -85,7 +86,7 @@
   import ParticipantStatementLayout from "./participant-statement-layout.svelte";
   import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import StatementRemovalButton from "./statement-removal-button.svelte";
+  import { getStatementRemoval } from "./statement-removal.js";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
   import type {
     ParticipantStatementControls,
@@ -133,6 +134,7 @@
 
   const session = getProjectManagementSession();
   const access = getParticipationAccess();
+  const reviewRemoval = getStatementRemoval();
   const translations = getTranslationRequests();
   const liveRefresh = getLiveRefresh();
   const cache = useQueryClient();
@@ -492,6 +494,9 @@
     checking = undefined;
     returnTo = undefined;
   }
+  function ownsFocus(node: HTMLElement) {
+    return node.contains(document.activeElement) || !!focusedMenuTrigger(node);
+  }
   function resetSources() {
     ++revision;
     onboarding = undefined;
@@ -504,8 +509,9 @@
     target.invalidate();
     guestCard = undefined;
     returnTo = undefined;
-    if (heading()?.parentElement?.contains(document.activeElement))
-      heading()?.focus({ preventScroll: true });
+    const title = heading();
+    if (title?.parentElement && ownsFocus(title.parentElement))
+      title.focus({ preventScroll: true });
     histories = { discover: emptyHistory(), new: emptyHistory() };
     void cache.resetQueries({
       queryKey: mappingOpinionQueryPrefix(conversationSlugId),
@@ -613,8 +619,7 @@
       if (action === "unlink_author") continue;
       if (onboarding?.request.item.opinionSlugId === slug)
         onboarding = undefined;
-      if (node?.contains(document.activeElement))
-        node.focus({ preventScroll: true });
+      if (node && ownsFocus(node)) node.focus({ preventScroll: true });
       edits.delete(slug);
       liveCounts.delete(slug);
       if (pendingAdvance?.item.opinionSlugId === slug)
@@ -876,6 +881,36 @@
       refetchType: "none",
     });
     refresh();
+  }
+  function deleteAction(item: MappingOpinion) {
+    const { opinionSlugId, opinion, displayContent } = item;
+    const { sourceVersion } = displayContent;
+    const owner = viewerId;
+    if (
+      item.isSeed ||
+      !item.management?.canDelete ||
+      !owner ||
+      !session.client ||
+      !sourceVersion
+    )
+      return;
+    return (trigger: HTMLElement) => {
+      reviewRemoval({
+        body: {
+          conversationSlugId,
+          expectedViewerId: owner,
+          sourceVersion,
+          target: { kind: "opinion", opinionSlugId },
+        },
+        content: opinion,
+        trigger,
+        removed() {
+          if (destroyed) return;
+          changeSources([{ opinionSlugId, action: "redact" }]);
+          refresh();
+        },
+      });
+    };
   }
   function published({
     slug,
@@ -1659,6 +1694,16 @@
     {:else}
       {@const item = slot}
       {@const voting = item.moderation.status === "unmoderated"}
+      {@const editable =
+        voting &&
+        allowStatements &&
+        !item.isSeed &&
+        item.management?.editing.allowed}
+      {@const pause = () => {
+        if (!advance) return;
+        pendingAdvance = undefined;
+        advance(false);
+      }}
       <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
         {#snippet children(html: string, control: Snippet)}
           <StatementCard
@@ -1668,16 +1713,31 @@
             compactBallot={voting}
           >
             {#snippet actions()}
-              <AbuseMenu
-                {publicSlug}
-                target={{
-                  kind: "opinion",
-                  conversationSlugId,
-                  opinionSlugId: slug,
-                  sourceVersion: item.displayContent.sourceVersion,
-                }}
-                displayedText={html}
-              />
+              <div
+                role="presentation"
+                onfocusin={pause}
+                onpointerdowncapture={pause}
+                onkeydowncapture={pause}
+              >
+                <AbuseMenu
+                  {publicSlug}
+                  target={{
+                    kind: "opinion",
+                    conversationSlugId,
+                    opinionSlugId: slug,
+                    sourceVersion: item.displayContent.sourceVersion,
+                  }}
+                  displayedText={html}
+                  edit={editable
+                    ? {
+                        disabled: isClosed || !access.canContribute,
+                        open: (trigger: HTMLElement) =>
+                          void composer?.begin(trigger, item),
+                      }
+                    : undefined}
+                  ondelete={deleteAction(item)}
+                />
+              </div>
             {/snippet}
             <OpinionCardBody {html} {contentId} {voting} />
             {#if advance}
@@ -1686,10 +1746,6 @@
                 return () => {
                   if (mountedAdvance === advance) mountedAdvance = undefined;
                 };
-              }}
-              {@const pause = () => {
-                pendingAdvance = undefined;
-                advance(false);
               }}
               <div
                 role="presentation"
@@ -1724,18 +1780,6 @@
               {#if voteBreakdown}
                 <OpinionVoteBar {voteBreakdown} aligned />
               {/if}
-              {#if allowStatements && !item.isSeed && item.management?.editing.allowed}
-                <Button
-                  size="control"
-                  variant="neutral"
-                  disabled={isClosed || !access.canContribute}
-                  onclick={(
-                    event: MouseEvent & { currentTarget: HTMLButtonElement },
-                  ) => void composer?.begin(event.currentTarget, item)}
-                >
-                  {m.authoring_edit_statement()}
-                </Button>
-              {/if}
             {:else}
               <p class="text-sm text-ink-light"
                 >{m.moderation_moderated()} · {moderationReasons[
@@ -1745,23 +1789,6 @@
               {#if item.moderation.explanation}<p dir="auto"
                   >{item.moderation.explanation}</p
                 >{/if}
-            {/if}
-            {#if !item.isSeed && item.management?.canDelete && viewerId && session.client && item.displayContent.sourceVersion}
-              <StatementRemovalButton
-                body={{
-                  conversationSlugId,
-                  expectedViewerId: viewerId,
-                  sourceVersion: item.displayContent.sourceVersion,
-                  target: { kind: "opinion", opinionSlugId: slug },
-                }}
-                content={item.opinion}
-                removed={() => {
-                  if (!destroyed) {
-                    changeSources([{ opinionSlugId: slug, action: "redact" }]);
-                    refresh();
-                  }
-                }}
-              />
             {/if}
           </StatementCard>
         {/snippet}

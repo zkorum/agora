@@ -1418,6 +1418,83 @@ test("a Mapping link opens the matching Discover card in place and keeps it thro
   await expect(target).toHaveCount(0);
 });
 
+test("Mapping keeps keyboard focus on the statement through dialogs and live removal", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  opinion.management = {
+    editing: { allowed: true },
+    canDelete: true,
+    canModerate: false,
+  };
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [opinion], nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const statements = page.getByRole("region", {
+    name: en.participant_mapping_opinions_heading,
+  });
+  const trigger = statements.getByRole("button", { name: en.abuse_actions });
+  await expect(trigger).toBeVisible();
+  for (const name of [
+    en.authoring_edit_statement,
+    en.authoring_delete_statement,
+  ])
+    await expect(statements.getByRole("button", { name })).toHaveCount(0);
+  await trigger.press("Enter");
+  const actions = page.getByRole("menuitem");
+  await expect(actions).toHaveText([
+    en.authoring_edit_statement,
+    en.project_workspace_copy_link,
+    en.participant_statement_report,
+    en.authoring_delete_statement,
+  ]);
+  await expect(actions.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  const editor = page.getByRole("dialog", {
+    name: en.authoring_edit_statement,
+  });
+  await expect(editor.getByRole("textbox")).toContainText(opinion.opinion);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(actions.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(actions.last()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: en.participant_statement_delete_confirm }),
+  ).toContainText(opinion.opinion);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await trigger.press("Enter");
+  await expect(actions.first()).toBeFocused();
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_redacted\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinions: [{ opinionSlugId: opinion.opinionSlugId, action: "redact" }],
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(statements.locator(":focus")).toContainText(
+    en.statement_deleted,
+  );
+});
+
 test("a missing Mapping link shows a notice and keeps other statements votable", async ({
   page,
   projectApi,

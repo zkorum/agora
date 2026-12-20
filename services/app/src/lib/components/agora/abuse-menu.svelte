@@ -12,11 +12,13 @@
     target,
     displayedText,
     publicSlug,
+    edit,
     ondelete,
   }: {
     target: Target;
     displayedText?: string;
     publicSlug?: string;
+    edit?: { disabled: boolean; open: (trigger: HTMLElement) => void };
     ondelete?: (trigger: HTMLElement) => void;
   } = $props();
   const session = getProjectManagementSession();
@@ -27,28 +29,31 @@
     displayedText?: string;
   }>();
   const items = $derived.by(() => {
-    const actions: ParticipantOpinionMenuItem[] = [
-      {
-        kind: "report",
-        label: reportLabels[target.kind](),
-        open(opener) {
-          selection = { target, opener, owner: session.userId, displayedText };
-        },
-      },
-    ];
-    if (target.kind === "prioritizationItem" && ondelete)
-      actions.push({ kind: "delete", open: ondelete });
+    const actions: ParticipantOpinionMenuItem[] = [];
     if (target.kind === "opinion") {
+      if (edit) actions.push({ kind: "edit", ...edit });
       const href = participantOpinionHref({
         conversationSlugId: target.conversationSlugId,
         opinionSlugId: target.opinionSlugId,
         publicSlug,
       });
-      actions.unshift({
+      actions.push({
         kind: "copy",
         link: new URL(href, page.url.origin).href,
       });
     }
+    actions.push({
+      kind: "report",
+      label: reportLabels[target.kind](),
+      open(opener) {
+        selection = { target, opener, owner: session.userId, displayedText };
+      },
+    });
+    if (
+      ondelete &&
+      (target.kind === "opinion" || target.kind === "prioritizationItem")
+    )
+      actions.push({ kind: "delete", open: ondelete });
     return actions;
   });
 </script>

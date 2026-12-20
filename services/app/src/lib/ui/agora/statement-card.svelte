@@ -18,10 +18,10 @@
 
 <article
   class={[
-    "@container/statement-card min-w-0 rounded-xl border",
+    "@container/statement-card min-w-0 rounded-xl border bg-sky-white",
     highlighted
-      ? "border-primary-light bg-primary-lightest"
-      : "border-sky-lighter bg-sky-white",
+      ? "border-primary-lighter inset-ring-1 inset-ring-primary-lighter"
+      : "border-sky-lighter",
   ]}
 >
   <div
