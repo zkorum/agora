@@ -56,8 +56,13 @@
         "><Icon name="share" size={16} /></span
       >
     {/if}
-    <span class={props.compact ? "sr-only" : "@max-[18rem]/action-bar:sr-only"}
-      >{m.project_detail_share()}</span
+    <span
+      class={props.compact
+        ? "sr-only"
+        : `
+          @max-[18rem]/action-bar:sr-only
+          @max-[7.5rem]/share:sr-only
+        `}>{m.project_detail_share()}</span
     >
   {/snippet}
   {#snippet children(open: boolean, close: CloseActionMenu)}

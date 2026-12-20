@@ -62,10 +62,21 @@
 
 {#snippet activityDate(row: HistoryActivityRow)}
   <time
-    class="whitespace-nowrap"
+    class={{ "whitespace-nowrap": layout === "list" }}
     datetime={new Date(row.visitedAt).toISOString()}
     >{date.format(row.visitedAt)}</time
   >
+{/snippet}
+
+{#snippet activityShare(row: HistoryActivityRow)}
+  <div
+    class="
+      relative z-1 flex w-fit shrink-0
+      [&>button]:min-w-11
+    "
+  >
+    <ParticipantShareControl conversationSlugId={row.conversationSlugId} />
+  </div>
 {/snippet}
 
 {#if layout === "list"}
@@ -92,12 +103,16 @@
                 >
               {/snippet}
               {@render reading(row, tableText)}
-              <ConversationBadge kind={row.kind} method={row.method} />
-              <div class="relative z-1 w-fit">
-                <ParticipantShareControl
-                  compact
-                  conversationSlugId={row.conversationSlugId}
-                />
+              <div
+                class="
+                  flex w-full items-center gap-2
+                  [&>span]:whitespace-normal
+                "
+              >
+                <ConversationBadge kind={row.kind} method={row.method} />
+                <div class="@container/share min-w-11 flex-1">
+                  {@render activityShare(row)}
+                </div>
               </div>
             </div></td
           >
@@ -165,20 +180,15 @@
           >{/if}
         <footer
           class="
-            mt-auto flex flex-wrap items-center justify-between gap-2 border-t
-            border-sky-lighter pt-3 text-sm text-ink-light
+            @container/action-bar mt-auto flex items-center justify-between
+            gap-2 border-t border-sky-lighter pt-3 text-sm text-ink-light
           "
         >
-          <span
+          <span class="min-w-0 wrap-anywhere"
             >{row.participated ? m.history_participated() : m.history_visited()} ·
             {@render activityDate(row)}</span
           >
-          <div class="relative z-1"
-            ><ParticipantShareControl
-              compact
-              conversationSlugId={row.conversationSlugId}
-            /></div
-          >
+          {@render activityShare(row)}
         </footer>
       </article>
     {/each}
