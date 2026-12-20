@@ -1706,6 +1706,12 @@
       }}
       <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
         {#snippet children(html: string, control: Snippet)}
+          {@const capture = () => {
+            mountedAdvance = advance;
+            return () => {
+              if (mountedAdvance === advance) mountedAdvance = undefined;
+            };
+          }}
           <StatementCard
             {highlighted}
             identity={identity(item)}
@@ -1739,25 +1745,22 @@
                 />
               </div>
             {/snippet}
-            <OpinionCardBody {html} {contentId} {voting} />
-            {#if advance}
-              {@const capture = () => {
-                mountedAdvance = advance;
-                return () => {
-                  if (mountedAdvance === advance) mountedAdvance = undefined;
-                };
-              }}
-              <div
-                role="presentation"
-                {@attach capture}
-                onfocusin={pause}
-                onpointerdown={pause}
-              >
-                {@render control()}
-              </div>
-            {:else}
+            <div
+              role="presentation"
+              {@attach advance && capture}
+              onfocusin={pause}
+              onpointerdown={pause}
+              class="
+                mb-2
+                empty:hidden
+                [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:rounded-lg
+                [&_button]:bg-primary-lightest [&_button]:px-3
+                [&_button:not([aria-disabled=true])]:text-primary-dark
+              "
+            >
               {@render control()}
-            {/if}
+            </div>
+            <OpinionCardBody {html} {contentId} {voting} />
             {#if item.moderation.status === "unmoderated"}
               {@const vote = selected(item)}
               <OpinionVoteControls
