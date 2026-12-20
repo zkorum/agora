@@ -46,6 +46,8 @@ service's README.
 3. **Clean code.** Give each decision one owner. Reuse an existing function
    when its semantics fit. Remove pass-through helpers, parallel types, mirrored
    state, and speculative options when callers are clearer without them.
+   Apply the [no-comments rule](../../../AGENTS.md#no-code-comments): fix
+   what made the changed logic need an explanation, then remove the comment.
 4. **Security and privacy.** Follow the requesting identity to the resource
    being read or mutated. Parsing proves shape, not permission. Check what the
    changed path exposes in responses, logs, and account-scoped caches.
@@ -53,9 +55,9 @@ service's README.
    identify hot paths. Tune only where a representative baseline shows a cost
    worth fixing. Compare the same workload before and after; don't claim a
    speedup you couldn't measure.
-6. **Dead code.** Remove what the change made obsolete, including stale comments
-   and tests for retired behavior. Zero text references don't prove a route,
-   export, or queue handler is dead. Check registrations and supported consumers.
+6. **Dead code.** Remove what the change made obsolete, including tests for
+   retired behavior. Zero text references don't prove a route, export, or
+   queue handler is dead. Check registrations and supported consumers.
 7. **Domain names.** Read the [glossary](../../../GLOSSARY.md) and check
    identifiers, fixtures, stories and flow-specific i18n keys against its
    headings. Check translated values against the UI wording. For example,
