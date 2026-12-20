@@ -20,7 +20,10 @@
   import { snapshot } from "$app/navigation";
   import { navigating } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatAmount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
@@ -28,6 +31,7 @@
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import Metrics from "$ui/shared/metrics.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
 
@@ -259,6 +263,8 @@
     retry={() => void overview.refetch()}
   />
   {#if project}
+    {@const participations = formatExactAmount(project.participationCount)}
+    {@const votes = formatExactAmount(project.voteCount)}
     <header
       class="grid min-w-0 grid-cols-1 gap-2"
       {@attach trackInvitation(project)}
@@ -354,34 +360,59 @@
             <RichTextDisplay html={text.bodyHtml} />
           {/if}
           {@render control()}
-          {#if project && (project.attributions.length || (documentCount ?? 0) > 0)}
-            <div
-              class="
-                flex min-w-0 flex-col items-start gap-2
-                sm:flex-row sm:flex-wrap sm:items-center
-              "
-            >
-              <ParticipantProjectCredits
-                attributions={project.attributions}
-                contact={project.contact}
-                source="public-header"
-              />
-              {#if documentCount !== undefined && documentCount > 0}
-                {#key project.sourceVersion}
-                  <ParticipantProjectDocuments
-                    {documentCount}
-                    {projectAddress}
-                    expectedIdentity={project.sourceVersion}
-                    {locale}
-                    userId={session.userId}
-                    publicClient={client}
-                  />
-                {/key}
-              {/if}
-            </div>
-          {/if}
         {/snippet}
       </ParticipantTranslation>
+      <div
+        class="
+          @container/credits mt-2 flex min-w-0 flex-col items-start gap-x-5
+          gap-y-3
+          sm:flex-row sm:flex-wrap sm:items-center sm:justify-between
+        "
+      >
+        {#if project.attributions.length || (documentCount ?? 0) > 0}
+          <div
+            class="
+              flex max-w-full min-w-0 flex-col items-start gap-2
+              sm:flex-row sm:flex-wrap sm:items-center
+            "
+          >
+            <ParticipantProjectCredits
+              attributions={project.attributions}
+              contact={project.contact}
+              source="public-header"
+            />
+            {#if documentCount !== undefined && documentCount > 0}
+              {#key project.sourceVersion}
+                <ParticipantProjectDocuments
+                  {documentCount}
+                  {projectAddress}
+                  expectedIdentity={project.sourceVersion}
+                  {locale}
+                  userId={session.userId}
+                  publicClient={client}
+                />
+              {/key}
+            {/if}
+          </div>
+        {/if}
+        <Metrics
+          variant="inline"
+          items={[
+            {
+              icon: "participants",
+              value: participations,
+              label: m.participant_project_participations({
+                count: participations,
+              }),
+            },
+            {
+              icon: "vote",
+              value: votes,
+              label: m.participant_project_votes({ count: votes }),
+            },
+          ]}
+        />
+      </div>
     </header>
 
     <section

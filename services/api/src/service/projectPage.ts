@@ -1665,19 +1665,22 @@ async function assertVisibleProjectConversation({
     }
 }
 
-export async function fetchProjectAggregateCounts({
-    db,
-    polisAndBwsOnly,
-    projectId,
-}: {
+interface ProjectCountParams {
     db: PostgresJsDatabase;
     polisAndBwsOnly?: boolean;
     projectId: number;
-}): Promise<{
-    activityCount: number;
-    participationCount: number;
-    voteCount: number;
-}> {
+}
+
+export async function fetchProjectAggregateCounts(params: ProjectCountParams) {
+    const { totals } = await readProjectDisplayCounts(params);
+    return totals;
+}
+
+async function readProjectDisplayCounts({
+    db,
+    polisAndBwsOnly,
+    projectId,
+}: ProjectCountParams) {
     const rows = await db
         .select({
             conversationId: conversationTable.id,
@@ -1702,9 +1705,8 @@ export async function fetchProjectAggregateCounts({
         voteCount += counts.voteCount;
     }
     return {
-        activityCount: rows.length,
-        participationCount,
-        voteCount,
+        totals: { activityCount: rows.length, participationCount, voteCount },
+        countsByConversationId,
     };
 }
 
@@ -2449,9 +2451,14 @@ async function readParticipantProjectAddress({
 
 const participantProjectPageSize = 12;
 
+function showsProjectCardStats(row: ProjectActivityRow) {
+    return row.isIndexed && row.conversationType === "polis";
+}
+
 async function readParticipantProjectConversations({
     db,
     projectId,
+    projectCounts,
     cursor,
     search,
     displayLanguage,
@@ -2460,6 +2467,7 @@ async function readParticipantProjectConversations({
 }: {
     db: PostgresJsDatabase;
     projectId: number;
+    projectCounts?: ReadonlyMap<number, ConversationDisplayCounts>;
     cursor?: ParticipantProjectCursor;
     search?: string;
     displayLanguage: SupportedDisplayLanguageCodes;
@@ -2603,15 +2611,13 @@ async function readParticipantProjectConversations({
             : [],
     );
     const [counts, workRows] = await Promise.all([
-        fetchConversationDisplayCountsByConversationId({
-            db,
-            conversationIds: page
-                .filter(
-                    ({ row }) =>
-                        row.isIndexed && row.conversationType === "polis",
-                )
-                .map(({ row }) => row.conversationId),
-        }),
+        projectCounts ??
+            fetchConversationDisplayCountsByConversationId({
+                db,
+                conversationIds: page
+                    .filter(({ row }) => showsProjectCardStats(row))
+                    .map(({ row }) => row.conversationId),
+            }),
         pendingContentIds.length === 0
             ? []
             : db
@@ -2648,7 +2654,9 @@ async function readParticipantProjectConversations({
             bodyPlainText,
             translation,
         }): ParticipantProjectConversationCard => {
-            const count = counts.get(row.conversationId);
+            const count = showsProjectCardStats(row)
+                ? counts.get(row.conversationId)
+                : undefined;
             const workStatus = workByContentId.get(row.conversationContentId);
             const method =
                 row.conversationType !== "prioritizing"
@@ -2904,24 +2912,25 @@ export async function fetchParticipantProject({
                 spokenLanguages,
                 projectTranslationPolicy,
             } = await readParticipantProjectOverview({ db: tx, ...params });
-            const [conversationCount, documentCount, page] = await Promise.all([
-                tx.$count(
-                    conversationTable,
-                    getProjectPageConversationWhereClause({ projectId }),
-                ),
-                countProjectDocuments({ db: tx, projectId }),
-                readParticipantProjectConversations({
-                    db: tx,
-                    projectId,
-                    displayLanguage: params.currentDisplayLanguage,
-                    spokenLanguages,
-                    projectTranslationPolicy,
-                }),
-            ]);
+            const [{ totals, countsByConversationId }, documentCount] =
+                await Promise.all([
+                    readProjectDisplayCounts({ db: tx, projectId }),
+                    countProjectDocuments({ db: tx, projectId }),
+                ]);
+            const page = await readParticipantProjectConversations({
+                db: tx,
+                projectId,
+                projectCounts: countsByConversationId,
+                displayLanguage: params.currentDisplayLanguage,
+                spokenLanguages,
+                projectTranslationPolicy,
+            });
             return {
                 project: {
                     ...project,
-                    conversationCount,
+                    conversationCount: totals.activityCount,
+                    participationCount: totals.participationCount,
+                    voteCount: totals.voteCount,
                     documentCount: documentCount || undefined,
                 },
                 ...page,

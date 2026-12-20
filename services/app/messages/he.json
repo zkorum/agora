@@ -705,6 +705,8 @@
   "participant_conversation_loading": "הפעילות נטענת…",
   "participant_conversation_load_error": "לא ניתן היה לטעון את הפעילות.",
   "participant_project_empty": "עדיין אין פעילויות.",
+  "participant_project_participations": "השתתפויות בפעילויות: {count}",
+  "participant_project_votes": "קולות: {count}",
   "participant_project_search": "חיפוש פעילויות",
   "project_documents": "מסמכים",
   "project_documents_title": "מסמכי הפרויקט",

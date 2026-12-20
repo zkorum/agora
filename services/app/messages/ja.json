@@ -705,6 +705,8 @@
   "participant_conversation_loading": "アクティビティを読み込んでいます…",
   "participant_conversation_load_error": "アクティビティを読み込めませんでした。",
   "participant_project_empty": "まだアクティビティはありません。",
+  "participant_project_participations": "延べ参加人数：{count}人",
+  "participant_project_votes": "票数：{count}",
   "participant_project_search": "アクティビティを検索",
   "project_documents": "資料",
   "project_documents_title": "プロジェクトの資料",

@@ -3520,6 +3520,8 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 organizationSlugId?: string;
             }>;
             conversationCount: number;
+            participationCount: number;
+            voteCount: number;
             documentCount?: number;
         };
     };

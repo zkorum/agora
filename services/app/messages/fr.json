@@ -687,6 +687,8 @@
   "participant_conversation_loading": "Chargement de l’activité…",
   "participant_conversation_load_error": "Impossible de charger l’activité.",
   "participant_project_empty": "Aucune activité pour le moment.",
+  "participant_project_participations": "Participations : {count}",
+  "participant_project_votes": "Votes : {count}",
   "participant_project_search": "Rechercher des activités",
   "project_documents": "Documents",
   "project_documents_title": "Documents du projet",

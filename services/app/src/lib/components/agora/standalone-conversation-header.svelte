@@ -231,8 +231,8 @@
   {#if !embedded && conversation.projectTitle}
     <div
       class="
-        mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm
-        text-ink-light
+        @container/credits mt-2 flex min-w-0 flex-wrap items-center
+        justify-between gap-2 text-sm text-ink-light
       "
     >
       {#if project}

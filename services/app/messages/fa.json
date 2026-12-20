@@ -705,6 +705,8 @@
   "participant_conversation_loading": "در حال بارگیری فعالیت…",
   "participant_conversation_load_error": "بارگیری فعالیت ممکن نبود.",
   "participant_project_empty": "هنوز فعالیتی وجود ندارد.",
+  "participant_project_participations": "مشارکت‌ها در فعالیت‌ها: {count}",
+  "participant_project_votes": "رأی‌ها: {count}",
   "participant_project_search": "جست‌وجو در فعالیت‌ها",
   "project_documents": "اسناد",
   "project_documents_title": "اسناد پروژه",

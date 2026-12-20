@@ -705,6 +705,8 @@
   "participant_conversation_loading": "गतिविधि लोड हो रही है…",
   "participant_conversation_load_error": "गतिविधि लोड नहीं हो सकी।",
   "participant_project_empty": "अभी कोई गतिविधि नहीं है।",
+  "participant_project_participations": "गतिविधियों में भागीदारी: {count}",
+  "participant_project_votes": "वोट: {count}",
   "participant_project_search": "गतिविधियाँ खोजें",
   "project_documents": "दस्तावेज़",
   "project_documents_title": "परियोजना के दस्तावेज़",

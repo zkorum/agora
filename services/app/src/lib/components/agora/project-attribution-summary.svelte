@@ -9,8 +9,7 @@
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import Button from "$ui/shared/button.svelte";
+  import OrganizationSummaryButton from "$ui/agora/organization-summary-button.svelte";
   import type ReadRetry from "$ui/shared/read-retry.svelte";
 
   import type { ProjectAttributionEditState } from "../../../../../shared/src/types/project-attributions.js";
@@ -37,7 +36,6 @@
       | { id: string; disabled: boolean; open: () => void };
   } = $props();
 
-  const summaryId = $props.id();
   const session = getProjectManagementSession();
   const active = $derived(session.userId === userId);
   const confirmed = $derived(active ? attributions : undefined);
@@ -124,41 +122,14 @@
     />
   </div>
 {:else}
-  <Button
-    variant="neutral"
-    size="control"
-    class="
-      w-fit max-w-full min-w-0 justify-self-start text-start wrap-anywhere
-      whitespace-normal
-    "
-    trailingIcon="icon-[lucide--pencil] size-4 shrink-0 text-ink-light"
-    aria-label={m.project_workspace_edit_public_credits()}
-    aria-describedby={first ? summaryId : undefined}
-    aria-haspopup="dialog"
-    id={action.id}
-    data-project-credits
-    disabled={action.disabled}
-    onclick={action.open}
+  <OrganizationSummaryButton
+    name={first?.name}
+    additionalCount={count ? count - 1 : 0}
+    label={m.project_workspace_edit_public_credits()}
+    {action}
   >
-    {#if first && count}
-      <span class="flex shrink-0 -space-x-2">
-        {#each marks as credit (credit.id)}
-          <ParticipantCreditMark {credit} size="compact" />
-        {/each}
-      </span>
-      <span
-        id={summaryId}
-        class="flex min-w-0 items-center gap-1 text-ink-light"
-      >
-        <bdi class="truncate">{first.name}</bdi>
-        {#if count > 1}
-          <bdi dir="ltr" class="shrink-0 whitespace-nowrap"
-            >+{formatExactAmount(count - 1)}</bdi
-          >
-        {/if}
-      </span>
-    {:else}
-      {m.project_workspace_edit_public_credits()}
-    {/if}
-  </Button>
+    {#each marks as credit (credit.id)}
+      <ParticipantCreditMark {credit} size="summary" />
+    {/each}
+  </OrganizationSummaryButton>
 {/if}

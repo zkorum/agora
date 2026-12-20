@@ -2,60 +2,92 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatAmount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
-  import { collectionSecondaryAction } from "$ui/shared/collection-secondary-action.js";
 
   let {
     name,
     additionalCount,
     label,
-    compact = false,
     action,
     ref = $bindable(null),
-    marks,
+    children,
   }: {
-    name: string;
+    name: string | undefined;
     additionalCount: number;
-    label?: string;
-    compact?: boolean;
-    action: { href: string } | { open: boolean; show: () => void };
+    label: string;
+    action:
+      | { expanded: boolean; open: () => void }
+      | { id: string; disabled: boolean; open: () => void };
     ref?: HTMLElement | null;
-    marks: Snippet;
+    children: Snippet;
   } = $props();
 
-  const count = $derived(formatAmount(additionalCount));
-  const summary = $derived(
-    additionalCount
-      ? m.project_workspace_organizations_summary({ name, count })
-      : name,
+  const summaryId = $props.id();
+  const edit = $derived("id" in action ? action : undefined);
+  const count = $derived(
+    edit ? formatExactAmount(additionalCount) : formatAmount(additionalCount),
   );
+  const title = $derived.by(() => {
+    if (edit || name === undefined) return undefined;
+    return additionalCount
+      ? m.project_workspace_organizations_summary({ name, count })
+      : name;
+  });
 </script>
 
 <Button
-  variant={compact ? "unstyled" : "neutral"}
-  size="control"
-  class={compact
-    ? collectionSecondaryAction
-    : `
-      relative z-1 min-h-11 w-fit max-w-full justify-start gap-3 rounded-xl p-2
-      pe-4 text-start text-ink-light
-    `}
-  aria-haspopup={"open" in action ? "dialog" : undefined}
-  aria-expanded={"open" in action ? action.open : undefined}
-  aria-label={label ? `${label}: ${summary}` : summary}
-  title={summary}
+  variant="unstyled"
+  class="
+    relative z-1 inline-flex min-h-11 w-fit max-w-full min-w-0 cursor-pointer
+    items-center justify-start gap-2 justify-self-start rounded-xl border
+    border-sky-lighter bg-sky-off-white p-1.5 pe-3 text-start text-sm
+    font-medium tracking-ui whitespace-normal text-ink-light transition-colors
+    hover:bg-sky-lightest
+    focus-visible:outline-2 focus-visible:outline-offset-2
+    focus-visible:outline-primary-base
+    disabled:pointer-events-none disabled:opacity-60
+    motion-reduce:transition-none
+    @sm/credits:gap-2.5 @sm/credits:p-2 @sm/credits:pe-3.5
+  "
+  id={edit?.id}
+  data-project-credits={edit ? true : undefined}
+  disabled={edit?.disabled}
+  trailingIcon={edit ? "icon-[lucide--pencil] size-4 shrink-0" : undefined}
+  aria-haspopup="dialog"
+  aria-expanded={"expanded" in action ? action.expanded : undefined}
+  aria-label={title ? `${label}: ${title}` : label}
+  aria-describedby={edit && name !== undefined ? summaryId : undefined}
+  {title}
   bind:ref
-  {..."href" in action ? { href: action.href } : { onclick: action.show }}
+  onclick={action.open}
 >
-  {@render marks()}
-  <span class="flex min-w-0 items-center gap-1" aria-hidden="true">
-    <bdi
-      class={compact ? "min-w-0 wrap-anywhere whitespace-normal" : "truncate"}
-      >{name}</bdi
+  {#if name !== undefined}
+    <span
+      class="
+        isolate flex shrink-0
+        *:not-first:-ms-0.25
+        *:first:z-2
+        *:not-first:has-[img]:-ms-1
+        *:nth-2:z-1
+      "
     >
-    {#if additionalCount}<bdi dir="ltr" class="shrink-0 whitespace-nowrap"
-        >+{count}</bdi
-      >{/if}
-  </span>
+      {@render children()}
+    </span>
+    <span
+      id={edit ? summaryId : undefined}
+      class="flex min-w-0 items-center gap-1"
+      aria-hidden={edit ? undefined : true}
+    >
+      <bdi class="line-clamp-2 min-w-0 text-balance wrap-anywhere">{name}</bdi>
+      {#if additionalCount}
+        <bdi dir="ltr" class="shrink-0 whitespace-nowrap">+{count}</bdi>
+      {/if}
+    </span>
+  {:else}
+    <span class="min-w-0 wrap-anywhere">{label}</span>
+  {/if}
 </Button>

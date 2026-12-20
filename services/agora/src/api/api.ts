@@ -18658,6 +18658,8 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
     'attributions': Array<ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner>;
     'conversationCount': number;
+    'participationCount': number;
+    'voteCount': number;
     'documentCount'?: number;
 }
 

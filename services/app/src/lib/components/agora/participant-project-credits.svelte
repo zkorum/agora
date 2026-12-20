@@ -60,9 +60,6 @@
       })) ??
       [],
   );
-  const compact = $derived(
-    typeof source === "object" && source.layout === "list",
-  );
   // Don't mount a portal for every card. `false` keeps the sheet alive during exit.
   let open = $state<boolean>();
   // Only the single participant header owns a snapshot, not each list card.
@@ -89,24 +86,15 @@
 
 {#if first}
   <OrganizationSummaryButton
-    {compact}
     name={first.name}
     additionalCount={credits.length - 1}
     label={m.project_create_credits()}
-    action={{ open: open === true, show: () => (open = true) }}
+    action={{ expanded: open === true, open: () => (open = true) }}
     bind:ref={opener}
   >
-    {#snippet marks()}
-      {#if compact}
-        <ParticipantCreditMark credit={first} size="compact" />
-      {:else}
-        <span class="flex shrink-0 -space-x-2">
-          {#each credits.slice(0, 3) as credit (credit)}
-            <ParticipantCreditMark {credit} />
-          {/each}
-        </span>
-      {/if}
-    {/snippet}
+    {#each credits.slice(0, 3) as credit (credit)}
+      <ParticipantCreditMark {credit} size="summary" />
+    {/each}
   </OrganizationSummaryButton>
   {#if open !== undefined}
     <Dialog

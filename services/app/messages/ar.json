@@ -705,6 +705,8 @@
   "participant_conversation_loading": "جارٍ تحميل النشاط…",
   "participant_conversation_load_error": "تعذّر تحميل النشاط.",
   "participant_project_empty": "لا توجد أنشطة بعد.",
+  "participant_project_participations": "المشاركات في الأنشطة: {count}",
+  "participant_project_votes": "الأصوات: {count}",
   "participant_project_search": "البحث في الأنشطة",
   "project_documents": "المستندات",
   "project_documents_title": "مستندات المشروع",

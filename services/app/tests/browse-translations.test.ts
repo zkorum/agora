@@ -266,6 +266,8 @@ test("History waits for a new participant read of the visited invitation before 
             title,
             attributions: [],
             conversationCount: 0,
+            participationCount: 0,
+            voteCount: 0,
             translation: {
               sourceVersion,
               status: "completed",

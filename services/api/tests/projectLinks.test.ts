@@ -17,6 +17,7 @@ import {
     validatorCompiler,
 } from "fastify-type-provider-zod";
 import { createTestPostgres } from "./testPostgres.js";
+import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import {
     afterAll,
     beforeAll,
@@ -2418,8 +2419,9 @@ describe("project and conversation links", () => {
             "pairwise",
             "qv",
         ] as const;
+        const [spec] = await seedOpinionGroupSpecs({ db, keys: ["garden"] });
         for (let index = 0; index < 13; index++) {
-            await addConversation({
+            const activity = await addConversation({
                 projectId,
                 slugId: `garden${String(index)}`,
                 method: methods[index] ?? "polis",
@@ -2430,6 +2432,24 @@ describe("project and conversation links", () => {
                         ? "Plant a wildflower meadow"
                         : `Activity ${String(index)}`,
             });
+            // Include a published count beyond the first page of cards.
+            if (index === 0 || index === 12) {
+                await db.insert(schema.conversationViewSnapshotTable).values({
+                    conversationId: activity.id,
+                    opinionGroupSpecId: spec.id,
+                    viewReason: "analysis_completed",
+                    activatedAt: new Date(),
+                    isClosed: false,
+                    opinionCount: 4,
+                    participantCount: 3,
+                    voteCount: 8,
+                    totalOpinionCount: 4,
+                    totalParticipantCount: 3,
+                    totalVoteCount: 8,
+                    moderatedOpinionCount: 0,
+                    hiddenOpinionCount: 0,
+                });
+            }
         }
         const server = participantApi();
         const page = ({
@@ -2474,6 +2494,8 @@ describe("project and conversation links", () => {
         expect(first.project).toMatchObject({
             title: "Carnet du jardin",
             conversationCount: 13,
+            participationCount: 6,
+            voteCount: 16,
         });
         expect(invited.body).not.toContain(invitation);
         expect(invited.body).not.toContain("conversationSlugId");
@@ -2572,7 +2594,11 @@ describe("project and conversation links", () => {
         expect(
             Dto.fetchParticipantProjectResponse.parse(listed.json())
                 .conversations[0],
-        ).toMatchObject({ isIndexed: true, conversationSlugId: "garden0" });
+        ).toMatchObject({
+            isIndexed: true,
+            conversationSlugId: "garden0",
+            stats: { participantCount: 3, opinionCount: 4 },
+        });
         const branded = await server.inject({
             method: "POST",
             url: "/api/v1/conversation/page/branded",

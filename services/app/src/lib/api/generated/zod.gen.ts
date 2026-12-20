@@ -10771,6 +10771,8 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             organizationSlugId: z.string().optional()
         })),
         conversationCount: z.int().gte(0).lte(9007199254740991),
+        participationCount: z.int().gte(0).lte(9007199254740991),
+        voteCount: z.int().gte(0).lte(9007199254740991),
         documentCount: z.int().lte(9007199254740991).optional()
     })
 });

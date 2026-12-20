@@ -23840,6 +23840,16 @@
                                                     "minimum": 0,
                                                     "maximum": 9007199254740991
                                                 },
+                                                "participationCount": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                },
+                                                "voteCount": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                },
                                                 "documentCount": {
                                                     "type": "integer",
                                                     "exclusiveMinimum": true,
@@ -23850,7 +23860,9 @@
                                                 "sourceVersion",
                                                 "title",
                                                 "attributions",
-                                                "conversationCount"
+                                                "conversationCount",
+                                                "participationCount",
+                                                "voteCount"
                                             ],
                                             "additionalProperties": false
                                         }

@@ -705,6 +705,8 @@
   "participant_conversation_loading": "Aktivität wird geladen …",
   "participant_conversation_load_error": "Die Aktivität konnte nicht geladen werden.",
   "participant_project_empty": "Noch keine Aktivitäten.",
+  "participant_project_participations": "Teilnahmen: {count}",
+  "participant_project_votes": "Stimmen: {count}",
   "participant_project_search": "Aktivitäten durchsuchen",
   "project_documents": "Dokumente",
   "project_documents_title": "Projektdokumente",

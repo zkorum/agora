@@ -705,6 +705,8 @@
   "participant_conversation_loading": "Иш-чара жүктөлүүдө…",
   "participant_conversation_load_error": "Иш-чараны жүктөө мүмкүн болгон жок.",
   "participant_project_empty": "Азырынча иш-чаралар жок.",
+  "participant_project_participations": "Иш-чараларга катышуулардын саны: {count}",
+  "participant_project_votes": "Добуштар: {count}",
   "participant_project_search": "Иш-чараларды издөө",
   "project_documents": "Документтер",
   "project_documents_title": "Долбоордун документтери",

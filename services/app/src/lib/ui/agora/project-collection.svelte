@@ -28,6 +28,14 @@
   const showCredits = $derived(
     props.rows.some((row) => row.project.organization.trim()),
   );
+  const widths = $derived(
+    showCredits && props.details && !props.listColumn
+      ? { credits: "w-[38%]", details: "w-[29%]" }
+      : {
+          credits: props.listColumn ? "w-1/5" : "w-1/4",
+          details: props.details ? "w-1/3" : "w-1/6",
+        },
+  );
 </script>
 
 {#if props.layout === "list"}
@@ -37,18 +45,13 @@
     columns={[
       { label: m.collection_project() },
       ...(showCredits
-        ? [
-            {
-              label: props.creditLabel,
-              width: props.listColumn ? "w-1/5" : "w-1/4",
-            },
-          ]
+        ? [{ label: props.creditLabel, width: widths.credits }]
         : []),
       {
         label: props.details
           ? m.project_workspace_details()
           : m.project_create_conversations(),
-        width: props.details ? "w-1/3" : "w-1/6",
+        width: widths.details,
       },
       ...(props.listColumn
         ? [{ label: props.listColumn.label, width: "w-1/4" }]

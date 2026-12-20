@@ -705,6 +705,8 @@
   "participant_conversation_loading": "正在載入活動…",
   "participant_conversation_load_error": "無法載入該活動。",
   "participant_project_empty": "目前沒有活動。",
+  "participant_project_participations": "參與人次：{count}",
+  "participant_project_votes": "票數：{count}",
   "participant_project_search": "搜尋活動",
   "project_documents": "文件",
   "project_documents_title": "專案文件",

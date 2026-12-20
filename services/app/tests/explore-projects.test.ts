@@ -166,6 +166,8 @@ const test = base.extend<{ exploreApi: ExploreApi }>({
                 bodyHtml: api.projectBodyHtml,
                 attributions: [],
                 conversationCount: 0,
+                participationCount: 0,
+                voteCount: 0,
               },
               conversations: [],
             } satisfies PostApiV1ProjectParticipantPageFetchResponse),

@@ -614,6 +614,8 @@
   "participant_conversation_loading": "Loading activity…",
   "participant_conversation_load_error": "Couldn’t load the activity.",
   "participant_project_empty": "No activities yet.",
+  "participant_project_participations": "Participations: {count}",
+  "participant_project_votes": "Votes: {count}",
   "participant_project_search": "Search activities",
   "project_documents": "Documents",
   "project_documents_title": "Project documents",

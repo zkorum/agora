@@ -6420,6 +6420,9 @@ export class Dto {
                             }),
                     ),
                     conversationCount: z.number().int().nonnegative(),
+                    participationCount:
+                        zodProjectPageProject.shape.participationCount,
+                    voteCount: zodProjectPageProject.shape.voteCount,
                     documentCount: z.number().int().positive().optional(),
                 })
                 .strict(),

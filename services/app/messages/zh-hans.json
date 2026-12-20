@@ -705,6 +705,8 @@
   "participant_conversation_loading": "正在加载活动…",
   "participant_conversation_load_error": "无法加载该活动。",
   "participant_project_empty": "暂无活动。",
+  "participant_project_participations": "参与人次：{count}",
+  "participant_project_votes": "票数：{count}",
   "participant_project_search": "搜索活动",
   "project_documents": "文档",
   "project_documents_title": "项目文档",

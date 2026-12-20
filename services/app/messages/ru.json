@@ -705,6 +705,8 @@
   "participant_conversation_loading": "Загрузка активности…",
   "participant_conversation_load_error": "Не удалось загрузить активность.",
   "participant_project_empty": "Активностей пока нет.",
+  "participant_project_participations": "Участий в активностях: {count}",
+  "participant_project_votes": "Голоса: {count}",
   "participant_project_search": "Поиск активностей",
   "project_documents": "Документы",
   "project_documents_title": "Документы проекта",

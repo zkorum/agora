@@ -41,6 +41,8 @@ const project = {
     title: projectTitle,
     attributions: [],
     conversationCount: 1,
+    participationCount: 0,
+    voteCount: 0,
   },
   conversations: [
     {

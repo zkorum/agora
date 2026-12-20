@@ -31,7 +31,7 @@
   const observeTitle = getWorkspaceTitleObserver();
 </script>
 
-<header class="grid min-w-0 grid-cols-1 gap-4">
+<header class="@container/credits grid min-w-0 grid-cols-1 gap-4">
   <div class="grid min-w-0 gap-2">
     <ParticipantPageHeading
       {title}

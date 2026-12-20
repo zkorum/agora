@@ -485,6 +485,8 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
           translation: api.projectTranslation,
           conversationCount: api.singleCard ? 1 : 2,
+          participationCount: 1234,
+          voteCount: 5678,
           documentCount: api.documentCount,
           attributions: [],
         },
@@ -6768,6 +6770,8 @@ test("a project search recovers from a reused address with the new overview and 
           title: "New neighbourhood",
           attributions: [],
           conversationCount: 1,
+          participationCount: 0,
+          voteCount: 0,
         },
         conversations: [],
       } satisfies PostApiV1ProjectParticipantPageFetchResponse,
@@ -6789,6 +6793,12 @@ test("a project search recovers from a reused address with the new overview and 
     page.getByText(en.participant_project_search_empty),
   ).toBeVisible();
   await expect(search).toHaveValue("flowers");
+  await expect(
+    page.getByTitle("Participations: 0").getByText("0", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByTitle("Votes: 0").getByText("0", { exact: true }),
+  ).toBeVisible();
   expect(searches).toEqual([
     {
       projectAddress: listedAddress,
@@ -6828,7 +6838,10 @@ projectTest(
   async ({ page, projectApi }) => {
     const { requests } = projectApi;
     const response = await page.goto(`/project/${listedAddress}`);
-    expect(await response?.text()).toContain("The neighbourhood");
+    const html = await response?.text();
+    expect(html).toContain("The neighbourhood");
+    expect(html).toContain("Participations: 1,234");
+    expect(html).toContain("Votes: 5,678");
     await expect(
       page.getByRole("heading", { name: "The neighbourhood" }),
     ).toBeVisible();
@@ -6887,6 +6900,14 @@ projectTest(
     await search.press("Enter");
     await expect(page.getByRole("article")).toHaveCount(1);
     await expect(closing).toBeVisible();
+    await expect(
+      page
+        .getByTitle("Participations: 1,234")
+        .getByText("1,234", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByTitle("Votes: 5,678").getByText("5,678", { exact: true }),
+    ).toBeVisible();
 
     await page
       .getByRole("banner")

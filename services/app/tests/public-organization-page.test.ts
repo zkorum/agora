@@ -112,6 +112,8 @@ const test = base.extend<{
               },
             ],
             conversationCount: 0,
+            participationCount: 0,
+            voteCount: 0,
           },
           conversations: [],
         };
