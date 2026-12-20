@@ -3297,6 +3297,302 @@ test("a posting restriction disables submission before approval and leaves Mappi
   await expect(agree).toBeDisabled();
 });
 
+test("a queued vote correction rechecks participation after the first vote is rejected", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await provisionSignedInDevice(page);
+  await mockParticipantWorkspace(page);
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  const pending = Promise.withResolvers<undefined>();
+  let casts = 0;
+  await page.route("**/vote/cast", async (route) => {
+    casts++;
+    await pending.promise;
+    await route.fulfill({ status: 403 });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  try {
+    const cast = page.waitForRequest("**/vote/cast");
+    await page
+      .getByRole("radio", { name: en.authoring_agree, exact: true })
+      .click();
+    await cast;
+    await page.route("**/participant/onboarding/status", (route) =>
+      route.fulfill({
+        json: {
+          status: "onboarding_required",
+          nextStep: { kind: "email_updates", scope: "conversation" },
+        },
+      }),
+    );
+    const disagree = page.getByRole("radio", {
+      name: en.authoring_disagree,
+      exact: true,
+    });
+    await disagree.click();
+    await expect(disagree).toBeChecked();
+  } finally {
+    pending.resolve(undefined);
+  }
+  await expect(
+    page.getByRole("button", { name: en.participant_email_updates_decline }),
+  ).toBeVisible();
+  expect(casts).toBe(1);
+});
+
+test("a Mapping vote lets the same reader start writing, but submission checks again", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await provisionSignedInDevice(page);
+  await mockParticipantWorkspace(page);
+  let checks = 0;
+  let voted = false;
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json:
+        ++checks === 1
+          ? { status: "ready" }
+          : {
+              status: "onboarding_required",
+              nextStep: { kind: "email_updates", scope: "conversation" },
+            },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({
+      json: voted
+        ? [
+            {
+              opinionSlugId: "trees",
+              sourceVersion: firstVersion,
+              votingAction: "agree",
+            },
+          ]
+        : [],
+    }),
+  );
+  await page.route("**/vote/cast", (route) => {
+    voted = true;
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await page
+    .getByRole("radio", { name: en.authoring_agree, exact: true })
+    .click();
+  await expect(page.getByText("Run more buses")).toBeVisible();
+  await page
+    .getByRole("button", { name: en.participant_statement_add })
+    .click();
+  const field = page.getByRole("textbox", { name: en.authoring_statement });
+  await field.fill("Improve crossings.");
+  expect(checks).toBe(1);
+  await page
+    .getByRole("button", { name: en.participant_statement_submit })
+    .click();
+  await expect(
+    page.getByRole("button", { name: en.participant_email_updates_decline }),
+  ).toBeVisible();
+  expect(checks).toBe(2);
+  await page.goBack();
+  await expect(field).toHaveText("Improve crossings.");
+});
+
+test("reconnecting during an eligibility check uses the latest onboarding requirement", async ({
+  page,
+  projectApi,
+}) => {
+  const pending = Promise.withResolvers<undefined>();
+  let checks = 0;
+  await page.route("**/participant/onboarding/status", async (route) => {
+    if (++checks === 1) {
+      await pending.promise;
+      await route.fulfill({ json: { status: "ready" } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        status: "onboarding_required",
+        nextStep: { kind: "email_updates", scope: "conversation" },
+      },
+    });
+  });
+  const { add } = await openMappingOnboarding({ page, projectApi });
+  try {
+    await expect.poll(() => checks).toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  } finally {
+    pending.resolve(undefined);
+  }
+  await expect(
+    page.getByRole("button", { name: en.participant_email_updates_decline }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(add).toBeFocused();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});
+
+test("a merged guest draft keeps its publication check across close and resume", async ({
+  page,
+  projectApi,
+}) => {
+  const guestUserId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  let merged = false;
+  await mockReturningLogin(page);
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: merged ? signedInSession : { kind: "guest", userId: guestUserId },
+    }),
+  );
+  await page.route("**/auth/signup/verify", (route) =>
+    route.fulfill({
+      json: {
+        success: false,
+        reason: "guest_review",
+        attemptId: z
+          .object({ attemptId: z.uuid() })
+          .parse(route.request().postDataJSON()).attemptId,
+      },
+    }),
+  );
+  await page.route("**/auth/guest/outcome", (route) =>
+    route.fulfill({
+      json: {
+        kind: "review",
+        review: "a".repeat(64),
+        counts: [{ category: "votes", transfer: 1, conflict: 0 }],
+      },
+    }),
+  );
+  await page.route("**/auth/guest/decide", (route) => {
+    merged = true;
+    return route.fulfill({
+      json: { kind: "merged", guestUserId, userId: signedInSession.userId },
+    });
+  });
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await openMappingOnboarding({ page, projectApi });
+  await page.getByRole("textbox").fill("Keep the footpath open.");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: en.participant_statement_draft_save })
+    .click();
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: merged
+        ? { status: "ready" }
+        : {
+            status: "onboarding_required",
+            nextStep: { kind: "account", purpose: "login" },
+          },
+    }),
+  );
+  const writes: string[] = [];
+  await page.route("**/participant/mapping/opinion/publish", (route) => {
+    const { newSourceVersion } = z
+      .object({ newSourceVersion: z.uuid() })
+      .parse(route.request().postDataJSON());
+    writes.push(newSourceVersion);
+    return route.abort();
+  });
+  let confirmed = false;
+  await page.route("**/participant/mapping/opinion/outcome", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      conversationSlugId: "activity",
+      newSourceVersion: writes[0],
+    });
+    return route.fulfill({
+      json: confirmed
+        ? { published: true, opinionSlugId: "trees" }
+        : { published: false },
+    });
+  });
+  const resume = page.getByRole("button", {
+    name: en.participant_statement_draft_resume,
+  });
+  await resume.click();
+  await page
+    .getByRole("button", { name: en.participant_statement_submit })
+    .click();
+  await completeEmailLogin({ page, labels: en });
+  await page.getByRole("button", { name: en.auth_guest_merge }).click();
+  const check = page.getByRole("button", {
+    name: en.project_create_check_again,
+  });
+  await expect(check).toBeVisible();
+  await page.keyboard.press("Escape");
+  await resume.click();
+  confirmed = true;
+  await check.click();
+  await expect(
+    page.getByText(en.participant_statement_published),
+  ).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(
+    await page.evaluate(
+      (id) =>
+        localStorage.getItem(
+          `agora:participant:statement-draft:user:${id}:activity`,
+        ),
+      signedInSession.userId,
+    ),
+  ).toBeNull();
+  await expect(resume).toHaveCount(0);
+});
+
+test("a writer can save, reopen and discard a Mapping draft after live closure", async ({
+  page,
+  projectApi,
+}) => {
+  const ready = Promise.withResolvers<undefined>();
+  let checks = 0;
+  await page.route("**/participant/onboarding/status", async (route) => {
+    checks++;
+    await ready.promise;
+    await route.fulfill({ json: { status: "ready" } });
+  });
+  const { add } = await openMappingOnboarding({ page, projectApi });
+  try {
+    await expect(add).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText(en.auth_session_checking)).toHaveCount(0);
+  } finally {
+    ready.resolve(undefined);
+  }
+  const field = page.getByRole("textbox", { name: en.authoring_statement });
+  await field.fill("Keep the footpath open.");
+  await closeMapping(projectApi);
+  const submit = page.getByRole("button", {
+    name: en.participant_statement_submit,
+  });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole("button", { name: en.participant_statement_draft_save })
+    .click();
+  const resume = page.getByRole("button", {
+    name: en.participant_statement_draft_resume,
+  });
+  await expect(resume).toBeFocused();
+  await page.reload();
+  await resume.click();
+  await expect(field).toHaveText("Keep the footpath open.");
+  await expect(submit).toBeDisabled();
+  const discard = en.participant_statement_draft_discard;
+  await page.getByRole("button", { name: discard }).click();
+  await page
+    .getByRole("dialog", { name: discard })
+    .getByRole("button", { name: discard })
+    .click();
+  await expect(resume).toHaveCount(0);
+  expect(checks).toBe(1);
+});
+
 test("publishing a Mapping statement reveals it even outside the first Discover page", async ({
   page,
   projectApi,
@@ -3820,18 +4116,8 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
   await expect(deleted.locator("time, img, button")).toHaveCount(0);
 });
 
-test("the open activity rereads its current settings after close and after a missed reopen", async ({
-  page,
-  projectApi,
-}) => {
-  projectApi.conversationType = "polis";
-  await page.goto("/fr/conversation/activity");
-  const header = page.getByRole("main").locator("header").first();
-  await expect(
-    header.getByText(fr.conversation_status_open, { exact: true }),
-  ).toBeVisible();
+async function closeMapping(projectApi: ProjectApi) {
   await expect.poll(() => projectApi.streams.size).toBe(1);
-  const openedAt = await page.evaluate(() => performance.timeOrigin);
   projectApi.conversationClosed = true;
   for (const stream of projectApi.streams.keys()) {
     stream.write(
@@ -3852,6 +4138,20 @@ test("the open activity rereads its current settings after close and after a mis
       })}\n\n`,
     );
   }
+}
+
+test("the open activity rereads its current settings after close and after a missed reopen", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  await page.goto("/fr/conversation/activity");
+  const header = page.getByRole("main").locator("header").first();
+  await expect(
+    header.getByText(fr.conversation_status_open, { exact: true }),
+  ).toBeVisible();
+  const openedAt = await page.evaluate(() => performance.timeOrigin);
+  await closeMapping(projectApi);
   await expect(
     header.getByText(fr.conversation_status_closed, { exact: true }),
   ).toBeVisible();

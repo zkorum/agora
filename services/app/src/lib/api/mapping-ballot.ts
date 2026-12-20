@@ -46,7 +46,11 @@ type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
   admit: (onpresent: () => boolean) => Promise<boolean>;
-  reject: (denial?: Denial, error?: unknown) => void;
+  reject: (result: {
+    superseded: boolean;
+    denial?: Denial;
+    error?: unknown;
+  }) => void;
   identify: () => Promise<boolean>;
 }
 
@@ -168,7 +172,7 @@ export function createMappingBallot({
       });
       if (signal.aborted || retired.has(opinionSlugId)) return;
       if (!data.success) {
-        if (!pending.has(opinionSlugId)) intent.reject(data);
+        intent.reject({ superseded: pending.has(opinionSlugId), denial: data });
         return;
       }
       accepted = true;
@@ -176,7 +180,7 @@ export function createMappingBallot({
       if (signal.aborted || retired.has(opinionSlugId)) return;
       reportError(error);
       if (!isUncertainWrite(error)) {
-        if (!pending.has(opinionSlugId)) intent.reject(undefined, error);
+        intent.reject({ superseded: pending.has(opinionSlugId), error });
         return;
       }
     }
@@ -215,7 +219,7 @@ export function createMappingBallot({
       } catch (error) {
         if (!signal.aborted && !retired.has(slug)) {
           reportError(error);
-          if (!pending.has(slug)) intent.reject();
+          intent.reject({ superseded: pending.has(slug), error });
         }
       } finally {
         admitting = false;

@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "Сохранить высказывание как черновик?",
   "participant_statement_draft_description": "Сохраните черновик, чтобы закончить позже, или удалите его.",
   "participant_statement_draft_save": "Сохранить черновик",
+  "participant_statement_draft_resume": "Продолжить работу с черновиком",
   "participant_statement_draft_discard": "Удалить черновик",
   "participant_statement_draft_storage_error": "Не удалось получить доступ к хранилищу черновиков в этом браузере.",
   "authoring_agree": "Согласен",

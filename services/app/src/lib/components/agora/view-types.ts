@@ -2,6 +2,7 @@ import type { Snippet } from "svelte";
 
 import type { AccountDeletionBlocker } from "#lib/api/account-deletion.js";
 import type { Client } from "#lib/api/generated/client/index.js";
+import type { MappingOpinion } from "#lib/api/mapping-vote.js";
 import type {
   PolisAnalysis,
   PolisAnalysisSnapshot,
@@ -15,6 +16,7 @@ import type {
 import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
 import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
 import type { SubmittedStatementIdentity } from "$logic/agora/statement-identity.js";
+import type { MergedStatementDraft } from "$state/agora/participant-statement-draft.js";
 import type { createParticipationHistoryScope } from "$state/agora/participation-history.svelte.js";
 import type {
   QvBallotMode,
@@ -54,8 +56,15 @@ export interface ParticipantBallotFilters {
 
 export interface StatementComposerHandle {
   begin(): void;
+  acceptMergedDraft(draft: MergedStatementDraft): void;
   isOpen(): boolean;
   requestClose(afterClose?: () => void): void;
+}
+
+export interface LiveStatementComposerHandle {
+  begin: (trigger: HTMLElement, item?: MappingOpinion) => Promise<void>;
+  isOpen: () => boolean;
+  addControl: () => ParticipantStatementControls["add"];
 }
 
 export interface StatementAdmission {
@@ -77,6 +86,7 @@ export interface ParticipantStatementControls {
   add?: {
     disabled?: boolean;
     busy?: boolean;
+    resume?: boolean;
     open: (trigger: HTMLButtonElement) => void;
   };
 }

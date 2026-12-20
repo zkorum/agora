@@ -8,6 +8,7 @@
   import { postApiV1ConversationParticipantOnboardingSurveySave } from "#lib/api/generated/sdk.gen.js";
   import type { PostApiV1ConversationParticipantOnboardingSurveySaveResponse } from "#lib/api/generated/types.gen.js";
   import {
+    forgetParticipationStatus,
     type ParticipationStatus,
     participationSurveyOptions,
     readParticipationSurvey,
@@ -363,6 +364,8 @@
       answer: intended,
     };
     const { reviewToken, currentRevision } = form;
+    // Back can dismiss the survey before the save is acknowledged.
+    forgetParticipationStatus({ cache, conversationSlugId });
     await submit({
       submission,
       write: async () => {

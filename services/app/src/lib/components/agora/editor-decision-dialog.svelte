@@ -24,6 +24,7 @@
       | "published-leave"
       | "save-changes"
       | "statement-draft"
+      | "discard-statement-draft"
       | undefined;
     errorMessage?: string;
     pending?: boolean;
@@ -38,7 +39,17 @@
   } = $props();
   const leave = $derived(mode === "published-leave" || mode === "save-changes");
   const statement = $derived(mode === "statement-draft");
+  const discardDraft = $derived(mode === "discard-statement-draft");
   const showSave = $derived(leave || statement);
+  const description = $derived.by(() => {
+    if (discardDraft) return undefined;
+    if (statement) return m.participant_statement_draft_description();
+    if (mode === "save-changes") return saveDescription;
+    if (leave) return m.conversation_edit_leave_description();
+    if (mode === "published-discard")
+      return m.conversation_edit_discard_description();
+    return discardDescription ?? m.editor_discard_description();
+  });
   const keepId = $props.id();
 </script>
 
@@ -69,20 +80,14 @@
       }
     },
   }}
-  title={statement
-    ? m.participant_statement_draft_title()
-    : leave
-      ? m.conversation_edit_leave_title()
-      : m.editor_discard_title()}
-  description={statement
-    ? m.participant_statement_draft_description()
-    : mode === "save-changes"
-      ? saveDescription
+  title={discardDraft
+    ? m.participant_statement_draft_discard()
+    : statement
+      ? m.participant_statement_draft_title()
       : leave
-        ? m.conversation_edit_leave_description()
-        : mode === "published-discard"
-          ? m.conversation_edit_discard_description()
-          : (discardDescription ?? m.editor_discard_description())}
+        ? m.conversation_edit_leave_title()
+        : m.editor_discard_title()}
+  {description}
   closeLabel={m.workspace_dialog_close()}
   children={errorMessage || saveConfirmation ? decisionContent : undefined}
 >
@@ -99,7 +104,10 @@
         variant={showSave ? "neutral" : "solid"}
         size="control"
         disabled={pending}
-        onclick={oncancel}>{m.editor_keep_editing()}</Button
+        onclick={oncancel}
+        >{discardDraft
+          ? m.project_create_cancel()
+          : m.editor_keep_editing()}</Button
       >
       <Button
         variant="danger"
@@ -108,7 +116,7 @@
         disabled={pending && showSave}
         onclick={() => onresolve("discard")}
       >
-        {statement
+        {statement || discardDraft
           ? m.participant_statement_draft_discard()
           : m.editor_discard_changes()}
       </Button>

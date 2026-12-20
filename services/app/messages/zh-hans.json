@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "将这条陈述保存为草稿？",
   "participant_statement_draft_description": "你可以保存草稿，稍后继续编写，也可以将其丢弃。",
   "participant_statement_draft_save": "保存草稿",
+  "participant_statement_draft_resume": "继续编辑草稿",
   "participant_statement_draft_discard": "丢弃草稿",
   "participant_statement_draft_storage_error": "无法访问此浏览器的草稿存储空间。",
   "authoring_agree": "同意",

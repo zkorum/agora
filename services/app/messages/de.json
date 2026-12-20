@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "Aussage als Entwurf speichern?",
   "participant_statement_draft_description": "Speichern Sie den Entwurf, um später weiterzuschreiben, oder verwerfen Sie ihn.",
   "participant_statement_draft_save": "Entwurf speichern",
+  "participant_statement_draft_resume": "Entwurf weiterbearbeiten",
   "participant_statement_draft_discard": "Entwurf verwerfen",
   "participant_statement_draft_storage_error": "Der Entwurfsspeicher dieses Browsers ist nicht verfügbar.",
   "authoring_agree": "Stimme zu",

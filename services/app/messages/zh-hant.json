@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "要將這則陳述儲存為草稿嗎？",
   "participant_statement_draft_description": "你可以儲存草稿，稍後繼續撰寫，也可以捨棄草稿。",
   "participant_statement_draft_save": "儲存草稿",
+  "participant_statement_draft_resume": "繼續編輯草稿",
   "participant_statement_draft_discard": "捨棄草稿",
   "participant_statement_draft_storage_error": "無法存取此瀏覽器的草稿儲存空間。",
   "authoring_agree": "同意",

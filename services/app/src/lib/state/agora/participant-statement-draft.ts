@@ -65,14 +65,23 @@ export function readStatementDrafts(userId: string) {
   return drafts;
 }
 
+export interface MergedStatementDraft {
+  guestUserId: string;
+  userId: string;
+  conversationId: string;
+  body: string;
+}
+
 export function mergeStatementDrafts({
   guestUserId,
   userId,
   captured,
+  onCopy,
 }: {
   guestUserId: string;
   userId: string;
   captured?: ReadonlyMap<string, string>;
+  onCopy?: (draft: MergedStatementDraft) => void;
 }): void {
   const { storage, prefix } = draftStorage({ kind: "user", userId });
   // Another tab can already have retired the guest namespace. Prefer any
@@ -82,6 +91,8 @@ export function mergeStatementDrafts({
     drafts.set(slug, body);
   for (const [slug, body] of drafts) {
     const target = prefix + slug;
-    if (storage.getItem(target) === null) storage.setItem(target, body);
+    if (storage.getItem(target) !== null) continue;
+    storage.setItem(target, body);
+    onCopy?.({ guestUserId, userId, conversationId: slug, body });
   }
 }

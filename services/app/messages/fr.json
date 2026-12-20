@@ -1192,6 +1192,7 @@
   "participant_statement_draft_title": "Enregistrer votre proposition comme brouillon ?",
   "participant_statement_draft_description": "Enregistrez-la pour la terminer plus tard, ou supprimez le brouillon.",
   "participant_statement_draft_save": "Enregistrer le brouillon",
+  "participant_statement_draft_resume": "Reprendre le brouillon",
   "participant_statement_draft_discard": "Supprimer le brouillon",
   "participant_statement_draft_storage_error": "Impossible d’accéder au stockage des brouillons dans ce navigateur.",
   "authoring_agree": "D’accord",

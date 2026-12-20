@@ -18,7 +18,10 @@
   } from "#lib/api/comparison-ballot.js";
   import { comparisonReportOptions } from "#lib/api/comparison-report.js";
   import type { Client } from "#lib/api/generated/client/index.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
@@ -62,7 +65,10 @@
   import PublishedComparisonReport from "./published-comparison-report.svelte";
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
   import { getStatementRemoval } from "./statement-removal.js";
-  import type { ParticipantStatementFilter } from "./view-types.js";
+  import type {
+    LiveStatementComposerHandle,
+    ParticipantStatementFilter,
+  } from "./view-types.js";
   import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
@@ -207,10 +213,7 @@
       },
     });
   }
-  let composer = $state<{
-    isOpen: () => boolean;
-    begin: (opener: HTMLElement) => Promise<void>;
-  }>();
+  let composer = $state.raw<LiveStatementComposerHandle>();
   let selectionMode = $state<"voting" | "moderated" | "my_statements">(
     "voting",
   );
@@ -729,6 +732,7 @@
         const choice = local.selection;
         const admission = await entry.requestParticipation({
           action: "vote",
+          allowRecentReady: true,
           opener,
         });
         if (!stillEditing()) return;
@@ -863,6 +867,7 @@
       } else if (!paused) void send(local);
     } catch (error) {
       if (!current()) return;
+      forgetParticipationStatus({ cache, conversationSlugId });
       cancelChoice();
       session.reportSessionError(error);
       interrupt(local);
@@ -954,19 +959,7 @@
           )
             selectionMode = value;
         },
-        add:
-          closed || !allowStatements
-            ? undefined
-            : {
-                disabled:
-                  !access.canContribute ||
-                  session.identityStatus !== "ready" ||
-                  !entry ||
-                  !session.client ||
-                  !composer,
-                open: (trigger: HTMLButtonElement) =>
-                  void composer?.begin(trigger),
-              },
+        add: composer?.addControl(),
       }}
     >
       {#snippet panels()}

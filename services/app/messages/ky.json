@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "Пикириңизди каралама катары сактайсызбы?",
   "participant_statement_draft_description": "Кийин бүтүрүү үчүн сактаңыз же караламаны өчүрүңүз.",
   "participant_statement_draft_save": "Караламаны сактоо",
+  "participant_statement_draft_resume": "Караламаны улантуу",
   "participant_statement_draft_discard": "Караламаны өчүрүү",
   "participant_statement_draft_storage_error": "Бул браузердеги караламалар сакталган жайга кирүү мүмкүн болгон жок.",
   "authoring_agree": "Макулмун",

@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "לשמור את ההיגד כטיוטה?",
   "participant_statement_draft_description": "אפשר לשמור את הטיוטה כדי להשלים אותה מאוחר יותר, או למחוק אותה.",
   "participant_statement_draft_save": "שמירת טיוטה",
+  "participant_statement_draft_resume": "המשך עריכת הטיוטה",
   "participant_statement_draft_discard": "מחיקת טיוטה",
   "participant_statement_draft_storage_error": "לא ניתן לגשת לאחסון הטיוטות בדפדפן הזה.",
   "authoring_agree": "מסכים",

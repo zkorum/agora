@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "هل تريد حفظ عبارتك كمسودة؟",
   "participant_statement_draft_description": "احفظها لإكمالها لاحقًا أو احذف المسودة.",
   "participant_statement_draft_save": "حفظ المسودة",
+  "participant_statement_draft_resume": "متابعة تحرير المسودة",
   "participant_statement_draft_discard": "حذف المسودة",
   "participant_statement_draft_storage_error": "تعذّر الوصول إلى مساحة تخزين المسودات في هذا المتصفح.",
   "authoring_agree": "أوافق",

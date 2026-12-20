@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/svelte-query";
+import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
@@ -8,7 +8,10 @@ import {
   postApiV1ConversationParticipantOnboardingStatus,
   postApiV1ConversationParticipantOnboardingSurveyRead,
 } from "./generated/sdk.gen.js";
-import type { PostApiV1ConversationParticipantOnboardingStatusResponse } from "./generated/types.gen.js";
+import type {
+  PostApiV1AuthSessionResponse,
+  PostApiV1ConversationParticipantOnboardingStatusResponse,
+} from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 import { boundedBallotRequest } from "./write-recovery.js";
 
@@ -26,6 +29,9 @@ export interface ParticipationEntry {
   requestParticipation: (input: {
     action: "vote" | "contribute" | "survey";
     opener: HTMLElement;
+    /** Only for opening a new statement or casting a Mapping/comparison vote. */
+    allowRecentReady?: boolean;
+    onslow?: () => void;
     focusFallback?: () => HTMLElement | null;
     /** Suspend the caller before the first dialog, including a read error. */
     onpresent?: () => void;
@@ -43,20 +49,46 @@ interface ParticipationRead {
   viewerId: string | undefined;
 }
 
+export function forgetParticipationStatus({
+  cache,
+  conversationSlugId,
+}: {
+  cache: QueryClient;
+  conversationSlugId: string;
+}) {
+  // A pending status read may also predate the settings change or rejection.
+  cache.removeQueries({
+    queryKey: ["participation-status", conversationSlugId],
+  });
+}
+
 export function participationStatusOptions({
   client,
   conversationSlugId,
   locale,
   viewerId,
-}: ParticipationRead) {
+  sessionKind,
+  allowRecentReady,
+}: ParticipationRead & {
+  sessionKind: PostApiV1AuthSessionResponse["kind"];
+  allowRecentReady: boolean;
+}) {
   const headers = apiLanguageHeaders(locale);
-  return queryOptions({
+  return queryOptions<ParticipationStatus>({
     queryKey: [
       "participation-status",
       conversationSlugId,
       viewerId,
+      sessionKind,
       headers["Accept-Language"],
     ],
+    staleTime: ({ state }) =>
+      allowRecentReady &&
+      state.status === "success" &&
+      state.fetchStatus === "idle" &&
+      state.data?.status === "ready"
+        ? 30_000
+        : 0,
     queryFn: async ({ signal }) => {
       const { data } = await postApiV1ConversationParticipantOnboardingStatus({
         client,

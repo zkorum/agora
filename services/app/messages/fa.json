@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "گزاره را به‌عنوان پیش‌نویس ذخیره می‌کنید؟",
   "participant_statement_draft_description": "آن را ذخیره کنید تا بعداً کاملش کنید، یا پیش‌نویس را حذف کنید.",
   "participant_statement_draft_save": "ذخیرهٔ پیش‌نویس",
+  "participant_statement_draft_resume": "ادامهٔ ویرایش پیش‌نویس",
   "participant_statement_draft_discard": "حذف پیش‌نویس",
   "participant_statement_draft_storage_error": "دسترسی به محل ذخیرهٔ پیش‌نویس‌ها در این مرورگر ممکن نشد.",
   "authoring_agree": "موافقم",

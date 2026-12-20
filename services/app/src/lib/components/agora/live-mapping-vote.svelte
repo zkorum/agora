@@ -38,9 +38,10 @@
     replaceOpinionSlots,
     unlinkOpinionAuthor,
   } from "#lib/api/mapping-vote.js";
-  import type {
-    ParticipationEntry,
-    ParticipationResult,
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+    type ParticipationResult,
   } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
@@ -89,7 +90,7 @@
   import { getStatementRemoval } from "./statement-removal.js";
   import { getTranslationRequests } from "./translation-requests.svelte.js";
   import type {
-    ParticipantStatementControls,
+    LiveStatementComposerHandle,
     ParticipantStatementFilter,
   } from "./view-types.js";
   import VoteConfirmation from "./vote-confirmation.svelte";
@@ -147,10 +148,7 @@
     request: (target: MappingWithdrawal) => void;
     canWithdraw: () => boolean;
   }>();
-  let composer = $state.raw<{
-    begin: (trigger: HTMLElement, item?: MappingOpinion) => Promise<void>;
-    isOpen: () => boolean;
-  }>();
+  let composer = $state.raw<LiveStatementComposerHandle>();
   let filterOpen = $state(false);
   let selection = $state<ParticipantOpinionFilter>("discover");
   const client = $derived(viewerId ? session.client : publicClient);
@@ -194,19 +192,7 @@
   let personalList = $state.raw<{
     opinion: (slug: string) => MappingOpinion | undefined;
   }>();
-  const add = $derived<ParticipantStatementControls["add"]>(
-    allowStatements
-      ? {
-          disabled:
-            !enabled ||
-            isClosed ||
-            !access.canContribute ||
-            !entry ||
-            !session.client,
-          open: (trigger: HTMLButtonElement) => void composer?.begin(trigger),
-        }
-      : undefined,
-  );
+  const add = $derived(composer?.addControl());
   const ballotActive = () => enabled && !isClosed && readable && !destroyed;
   const isAlive = () => !destroyed;
   const pages = createInfiniteQuery(() => ({
@@ -855,6 +841,7 @@
     };
   }
   function historyDenied() {
+    forgetParticipationStatus({ cache, conversationSlugId });
     resetBallot();
     void cache.cancelQueries({ queryKey: votesOptions.queryKey });
     cache.setQueryData(votesOptions.queryKey, null);
@@ -1394,6 +1381,7 @@
           request.admission ??
           (await participation.requestParticipation({
             action: "vote",
+            allowRecentReady: true,
             opener,
             focusFallback: heading,
             onpresent() {
@@ -1462,13 +1450,16 @@
           returnTo = { viewerId, item, choice, pageCount };
         return true;
       },
-      reject(denial, error?: unknown) {
+      reject({ denial, error, superseded }) {
         if (reader !== viewerId || destroyed) return;
+        forgetParticipationStatus({ cache, conversationSlugId });
         if (!reader) guestCard = undefined;
         if (access.reportRestriction(error)) {
           if (visible()) advance?.(false);
           return;
         }
+        // A queued correction needs fresh admission but owns its own feedback.
+        if (superseded) return;
         const changed = denial?.reason === "statement_changed";
         failures.set(
           slug,

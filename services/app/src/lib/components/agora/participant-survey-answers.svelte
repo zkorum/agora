@@ -8,7 +8,10 @@
     postApiV1ConversationParticipantSurveyWithdraw,
     postApiV1ConversationParticipantSurveyWithdrawStatus,
   } from "#lib/api/generated/sdk.gen.js";
-  import { participationSurveyOptions } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    participationSurveyOptions,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     showReadRetry,
@@ -213,11 +216,6 @@
       )?.focus();
   }
   $effect(focusSummary);
-  async function refresh() {
-    await cache.invalidateQueries({ queryKey: ["participation-survey"] });
-    void cache.invalidateQueries({ queryKey: ["participation-status"] });
-    void cache.invalidateQueries({ queryKey: ["activity-survey-report"] });
-  }
   async function finish(changed = false) {
     const current = action;
     if (!current || !child || child.finished) return;
@@ -225,7 +223,9 @@
     child = { ...child, finished: true };
     busy = true;
     try {
-      await refresh();
+      forgetParticipationStatus({ cache, conversationSlugId });
+      void cache.invalidateQueries({ queryKey: ["activity-survey-report"] });
+      await cache.invalidateQueries({ queryKey: ["participation-survey"] });
       if (controller.signal.aborted || action !== current) return;
       notice = changed ? m.participant_survey_changed() : "";
       history.back();
@@ -245,6 +245,7 @@
     } as const;
     busy = true;
     try {
+      forgetParticipationStatus({ cache, conversationSlugId });
       const confirmed = await confirmWrite({
         signal: controller.signal,
         write: uncertain

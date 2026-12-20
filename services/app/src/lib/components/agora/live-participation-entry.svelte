@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    CancelledError,
     createQuery,
     skipToken,
     useQueryClient,
@@ -16,6 +17,7 @@
     postApiV1ConversationParticipantOnboardingConsentSave,
   } from "#lib/api/generated/sdk.gen.js";
   import {
+    forgetParticipationStatus,
     type ParticipationEntry,
     type ParticipationResult,
     type ParticipationStatus,
@@ -74,6 +76,7 @@
     controller: AbortController;
     blocked?: boolean;
     resumesAction?: boolean;
+    onslow?: () => void;
     settle?: (result: ParticipationResult) => void;
     focusFallback?: () => HTMLElement | null;
   }
@@ -243,6 +246,8 @@
 
   function observeClosure() {
     const closed = isClosed;
+    if (closed !== wasClosed)
+      forgetParticipationStatus({ cache, conversationSlugId });
     if (closed) {
       dismissToast(readyToastId);
       // Reopening must not revive an initial click whose check was in flight.
@@ -371,13 +376,13 @@
     working = true;
     if (!surveyFailure) failure = undefined;
     const timer = window.setTimeout(() => {
+      if (!isCurrent(current)) return;
+      if (current.onslow) {
+        current.onslow();
+        return;
+      }
       // Votes already show the selection, and active editors own their feedback.
-      if (
-        initial?.action !== "vote" &&
-        !initial?.onpresent &&
-        isCurrent(current)
-      )
-        slowCheck = true;
+      if (initial?.action !== "vote" && !initial?.onpresent) slowCheck = true;
     }, 250);
     try {
       if (failure === "guest") {
@@ -395,14 +400,24 @@
         close();
         return;
       }
-      const next = await cache.query(
-        participationStatusOptions({
-          client,
-          conversationSlugId,
-          locale,
-          viewerId: current.viewerId,
-        }),
-      );
+      const options = participationStatusOptions({
+        client,
+        conversationSlugId,
+        locale,
+        viewerId: current.viewerId,
+        sessionKind: active.kind,
+        allowRecentReady: initial?.allowRecentReady === true,
+      });
+      let next: ParticipationStatus;
+      try {
+        next = await cache.query(options);
+      } catch (error) {
+        // A reconnect or settings change can retire an in-flight status read.
+        // Replace it once, only while the same visit still needs a decision.
+        if (!(error instanceof CancelledError)) throw error;
+        if (!isCurrent(current) || isClosed) return;
+        next = await cache.query(options);
+      }
       if (!isCurrent(current)) return;
       if (initial && next.status === "ready" && !isClosed) {
         reset({ kind: "ready", viewerId, onboarded: false });
@@ -444,6 +459,7 @@
           viewerId,
           controller: new AbortController(),
           resumesAction: request.action !== "survey",
+          onslow: request.onslow,
           settle,
           focusFallback: request.focusFallback,
         };
@@ -454,6 +470,7 @@
 
   export const showParticipationRejection: ParticipationEntry["showParticipationRejection"] =
     ({ status: rejection, opener }) => {
+      forgetParticipationStatus({ cache, conversationSlugId });
       reset();
       dismissToast(readyToastId);
       visit = {
@@ -638,6 +655,12 @@
     if (reader) await check(reader);
   }
 </script>
+
+<svelte:window
+  ononline={() => {
+    forgetParticipationStatus({ cache, conversationSlugId });
+  }}
+/>
 
 <div role="status" class="pointer-events-none fixed inset-x-4 bottom-6 z-110">
   {#if slowCheck && !status && owned && !isClosed}

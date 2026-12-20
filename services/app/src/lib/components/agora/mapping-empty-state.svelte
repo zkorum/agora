@@ -31,6 +31,7 @@
           size="control"
           class="mt-4 min-h-11 max-w-full"
           aria-haspopup="dialog"
+          data-resume-statement={action.resume ? "" : undefined}
           bind:ref={composerTrigger}
           loading={action.busy}
           onclick={(
@@ -39,9 +40,11 @@
             action.open(event.currentTarget);
           }}
         >
-          <Icon name="plus" size={16} />
+          {#if !action.busy}<Icon name="plus" size={16} />{/if}
           <span class="min-w-0 wrap-anywhere whitespace-normal">
-            {m.participant_statement_add()}
+            {action.resume
+              ? m.participant_statement_draft_resume()
+              : m.participant_statement_add()}
           </span>
         </Button>
       {/if}

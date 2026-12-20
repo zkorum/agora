@@ -6,6 +6,7 @@
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
+    type ConversationPage,
     conversationPageQueryOptions,
     type ConversationPageRead,
     createPublicConversationPageClient,
@@ -13,7 +14,10 @@
   } from "#lib/api/conversation-page-query.js";
   import { postApiV1OpinionFetchCommentStatsByConversation } from "#lib/api/generated/sdk.gen.js";
   import { zPostApiV1OpinionFetchCommentStatsByConversationResponse } from "#lib/api/generated/zod.gen.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
@@ -161,6 +165,10 @@
       // The visible link remains usable when automatic navigation fails.
     }
   }
+  // An in-app visit by a guest may have no anonymous query or SSR snapshot.
+  // Keep the public activity mounted through sign-in without carrying over
+  // the previous reader's restriction or translation controls.
+  let lastActivity: ConversationPage | undefined;
   const conversation = $derived.by(() => {
     if (query.data?.kind === "available") return query.data.conversation;
     // TanStack drops the public placeholder on a failed first signed read.
@@ -171,22 +179,45 @@
       );
       if (cached?.kind === "available") return cached.conversation;
     }
-    if (query.isPending && initial.kind === "loaded")
-      return initial.conversation;
+    if (
+      query.isPending ||
+      (query.isError && isTransientReadFailure(query.error))
+    ) {
+      if (lastActivity?.conversationSlugId === conversationSlugId)
+        return lastActivity;
+      if (query.isPending && initial.kind === "loaded")
+        return initial.conversation;
+    }
   });
-  let lastStatus: { slug: string; closed: boolean } | undefined;
-  function announceStatus() {
+  function rememberActivity() {
+    if (query.data?.kind === "unavailable" || query.data?.kind === "standalone")
+      lastActivity = undefined;
     if (query.isPlaceholderData || query.data?.kind !== "available") return;
-    const { conversationSlugId: slug, isClosed: closed } =
-      query.data.conversation;
-    if (lastStatus?.slug === slug && lastStatus.closed !== closed)
+    const current = query.data.conversation;
+    const { conversationSlugId: slug, isClosed: closed } = current;
+    if (
+      lastActivity?.conversationSlugId === slug &&
+      lastActivity.isClosed !== closed
+    )
       showStatusToast({
         id: `activity-${slug}`,
         message: closed
           ? m.participant_activity_closed()
           : m.participant_activity_reopened(),
       });
-    lastStatus = { slug, closed };
+    lastActivity = {
+      conversationSlugId: slug,
+      isClosed: closed,
+      presentation: current.presentation,
+      participantStatements: current.participantStatements,
+      preModerationEnabled: current.preModerationEnabled,
+      readStartedAt: current.readStartedAt,
+      projectTitle: current.projectTitle,
+      publicProjectSlug: current.publicProjectSlug,
+      bannerImageUrl: current.bannerImageUrl,
+      bannerGradient: current.bannerGradient,
+      displayContent: { ...current.displayContent, translationControl: null },
+    };
   }
   let tabBarHeight = $state(0);
   const stats = createQuery(() => ({
@@ -248,6 +279,13 @@
       ? query.data.conversation.participationRestriction
       : undefined,
   );
+  let previousRestriction: ConversationPage["participationRestriction"];
+  function observeRestriction() {
+    if (restriction === previousRestriction) return;
+    previousRestriction = restriction;
+    forgetParticipationStatus({ cache, conversationSlugId });
+  }
+  $effect(observeRestriction);
   const access = setParticipationAccess({
     get restriction() {
       return restriction;
@@ -270,7 +308,7 @@
   });
   async function confirmActivity() {
     // Login can finish before the signed page replaces the public placeholder.
-    if (query.isPlaceholderData) {
+    if (query.isPlaceholderData || query.isPending) {
       await query.refetch({ cancelRefetch: false });
       await tick();
     }
@@ -358,6 +396,7 @@
       topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
       conversationSlugId: slug,
       onReconnect: () => {
+        forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
         refreshStats();
       },
@@ -412,16 +451,19 @@
           invalidated = true;
       },
       onSettings: () => {
+        forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
         void cache.invalidateQueries({
           queryKey: ["participation-survey", slug],
         });
       },
       onReport: (kind, configChanged) => {
-        if (kind === "survey" && configChanged)
+        if (kind === "survey" && configChanged) {
+          forgetParticipationStatus({ cache, conversationSlugId: slug });
           void cache.invalidateQueries({
             queryKey: ["participation-survey", slug],
           });
+        }
       },
     });
     return () => {
@@ -438,7 +480,7 @@
 
 <article
   {@attach observeConversationSettings}
-  {@attach announceStatus}
+  {@attach rememberActivity}
   style:--analysis-sticky-top={`${tabBarHeight}px`}
   class="
     mx-auto grid w-full max-w-240 min-w-0 grid-cols-1 content-start px-4 pt-4

@@ -259,6 +259,7 @@
             `,
         ]}
         data-workspace-floating-action={floating ? "" : undefined}
+        data-resume-statement={add.resume ? "" : undefined}
         bind:ref={composerTrigger}
         aria-haspopup="dialog"
         disabled={add.disabled}
@@ -267,13 +268,15 @@
           add.open(event.currentTarget);
         }}
       >
-        {#if floating}
+        {#if !add.busy && floating}
           <span class="icon-[lucide--pencil] size-4 shrink-0" aria-hidden="true"
           ></span>
-        {:else}
+        {:else if !add.busy}
           <Icon name="plus" size={16} />
         {/if}
-        {m.participant_statement_add()}
+        {add.resume
+          ? m.participant_statement_draft_resume()
+          : m.participant_statement_add()}
       </Button>
     {/if}
   </div>

@@ -696,6 +696,7 @@
   "participant_statement_draft_title": "Save your statement as a draft?",
   "participant_statement_draft_description": "Save it to finish later, or discard the draft.",
   "participant_statement_draft_save": "Save draft",
+  "participant_statement_draft_resume": "Resume draft",
   "participant_statement_draft_discard": "Discard draft",
   "participant_statement_draft_storage_error": "Couldn’t access draft storage in this browser.",
   "comparison_checkpoint_participants": "Participants: {count}",

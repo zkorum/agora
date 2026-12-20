@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "अपना कथन ड्राफ़्ट के रूप में सहेजें?",
   "participant_statement_draft_description": "इसे बाद में पूरा करने के लिए सहेजें या ड्राफ़्ट हटा दें।",
   "participant_statement_draft_save": "ड्राफ़्ट सहेजें",
+  "participant_statement_draft_resume": "ड्राफ़्ट लिखना जारी रखें",
   "participant_statement_draft_discard": "ड्राफ़्ट हटाएँ",
   "participant_statement_draft_storage_error": "इस ब्राउज़र में ड्राफ़्ट के स्टोरेज तक पहुँच नहीं मिली।",
   "authoring_agree": "सहमत",

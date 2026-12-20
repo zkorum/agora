@@ -1210,6 +1210,7 @@
   "participant_statement_draft_title": "¿Guardar tu afirmación como borrador?",
   "participant_statement_draft_description": "Guárdala para terminarla más tarde o descarta el borrador.",
   "participant_statement_draft_save": "Guardar borrador",
+  "participant_statement_draft_resume": "Retomar borrador",
   "participant_statement_draft_discard": "Descartar borrador",
   "participant_statement_draft_storage_error": "No se pudo acceder al almacenamiento de borradores de este navegador.",
   "authoring_agree": "De acuerdo",
