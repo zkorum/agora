@@ -11,9 +11,10 @@
 
   import AccountMenu from "./account-menu.svelte";
   import ConversationBadge from "./conversation-badge.svelte";
-  import { participantActionPlacement } from "./participant-action-placement.js";
   import type { AppShellProps, WorkspacePageIdentity } from "./view-types.js";
+  import { workspaceActionPlacement } from "./workspace-action-placement.js";
   import WorkspaceMobileNavigation from "./workspace-mobile-navigation.svelte";
+  import { createWorkspaceScroll } from "./workspace-scroll.svelte.js";
   import WorkspaceSidebar from "./workspace-sidebar.svelte";
   const id = $props.id();
   let {
@@ -22,6 +23,7 @@
     headerStart,
     headerCenter,
     header: headerGroup,
+    scroll = createWorkspaceScroll(),
     contentRef = $bindable(null),
     children,
     dir,
@@ -56,6 +58,10 @@
   );
   const largeDesktop = new MediaQuery(desktopMediaQueries.lg);
   const desktop = new MediaQuery(desktopMediaQueries.md);
+  let headerHeight = $state(0);
+  const hideHeader = $derived(
+    scroll.hideHeader && (participant || (!header && !headerCenter)),
+  );
   let mounted = $state(false);
   let mediumExpanded = $state(false);
   let largeExpanded = $state(true);
@@ -79,7 +85,7 @@
     rounded-2xl border border-sky-lighter
     bg-(--app-shell-content-background,var(--sky-off-white))
     max-md:rounded-b-none max-md:border-b-0
-    max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
+    max-md:has-data-workspace-floating-action:pb-(--workspace-action-padding)
   `;
 
   // Keep the server and hydration markup consistent, including the toggle icon.
@@ -229,14 +235,28 @@
   {/if}
   <div
     class={[
-      "flex min-w-0 flex-1 flex-col",
+      "flex min-w-0 flex-1 flex-col overflow-clip",
       participant && "@container/participant-shell",
       noDesktopTopbar && "md:pt-4",
     ]}
   >
-    <!-- Size the workspace header against its available width and text size,
-         independently of the page content's existing query containers. -->
-    <div class="@container/workspace-header shrink-0">
+    <div
+      bind:offsetHeight={headerHeight}
+      style:--header-height={`${headerHeight}px`}
+      class={[
+        `
+          @container/workspace-header shrink-0
+          focus-within:mt-0 focus-within:transition-none
+        `,
+        scroll.restoring
+          ? "transition-none"
+          : `
+            motion-safe:transition-[margin-top] motion-safe:duration-200
+            motion-safe:ease-out
+          `,
+        hideHeader && "-mt-(--header-height)",
+      ]}
+    >
       <header
         {@attach preserveBannerFocus}
         class={[
@@ -516,15 +536,17 @@
       </header>
     </div>
     {@render workspaceStatus?.()}
-    <!-- Keep absolutely positioned descendants, including sr-only form labels,
-         inside this scrollport rather than letting them extend the document. -->
     <main
       id="main-content"
       tabindex="-1"
+      data-scrolling-away={scroll.hideAction ? "" : undefined}
+      onscroll={(event) => {
+        scroll.update({ pane: event.currentTarget, headerHeight });
+      }}
       class={[
         "relative min-h-0 flex-1 overflow-auto overscroll-contain",
         !participant && contentFrame,
-        participantActionPlacement,
+        workspaceActionPlacement,
       ]}
       {@attach attachContent}
     >

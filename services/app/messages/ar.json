@@ -444,6 +444,8 @@
   "collection_project": "المشروع",
   "collection_list": "عرض قائمة",
   "collection_activity": "النشاط",
+  "project_list_create_short": "مشروع",
+  "project_detail_new_conversation_short": "نشاط",
   "collection_status": "الحالة",
   "collection_unlisted": "غير مُدرج",
   "participant_verification_title": "تحقّق من هويتك للمشاركة",

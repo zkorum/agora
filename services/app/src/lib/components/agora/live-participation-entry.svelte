@@ -76,7 +76,7 @@
     controller: AbortController;
     blocked?: boolean;
     resumesAction?: boolean;
-    onslow?: () => void;
+    oncheckingchange?: (checking: boolean) => void;
     settle?: (result: ParticipationResult) => void;
     focusFallback?: () => HTMLElement | null;
   }
@@ -184,6 +184,7 @@
 
   function reset(result: ParticipationResult = { kind: "interrupted" }) {
     navigation.reset();
+    if (working && !status) visit?.oncheckingchange?.(false);
     visit?.settle?.(result);
     visit?.controller.abort();
     visit = undefined;
@@ -375,15 +376,18 @@
     if (!client || !isCurrent(current) || working) return;
     working = true;
     if (!surveyFailure) failure = undefined;
-    const timer = window.setTimeout(() => {
-      if (!isCurrent(current)) return;
-      if (current.onslow) {
-        current.onslow();
-        return;
-      }
-      // Votes already show the selection, and active editors own their feedback.
-      if (initial?.action !== "vote" && !initial?.onpresent) slowCheck = true;
-    }, 250);
+    const oncheckingchange = status ? undefined : current.oncheckingchange;
+    oncheckingchange?.(true);
+    let timer: number | undefined;
+    if (
+      !current.oncheckingchange &&
+      initial?.action !== "vote" &&
+      !initial?.onpresent
+    ) {
+      timer = window.setTimeout(() => {
+        if (isCurrent(current)) slowCheck = true;
+      }, 250);
+    }
     try {
       if (failure === "guest") {
         const reader = await confirmSurveyViewer(current);
@@ -440,6 +444,7 @@
     } finally {
       window.clearTimeout(timer);
       if (isCurrent(current)) {
+        oncheckingchange?.(false);
         working = false;
         slowCheck = false;
       }
@@ -459,7 +464,7 @@
           viewerId,
           controller: new AbortController(),
           resumesAction: request.action !== "survey",
-          onslow: request.onslow,
+          oncheckingchange: request.oncheckingchange,
           settle,
           focusFallback: request.focusFallback,
         };

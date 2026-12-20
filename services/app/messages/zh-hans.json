@@ -444,6 +444,8 @@
   "collection_project": "项目",
   "collection_list": "列表视图",
   "collection_activity": "活动",
+  "project_list_create_short": "项目",
+  "project_detail_new_conversation_short": "活动",
   "collection_status": "状态",
   "collection_unlisted": "未列出",
   "participant_verification_title": "验证身份后参与",

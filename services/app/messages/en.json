@@ -384,6 +384,8 @@
   "collection_project": "Project",
   "collection_list": "List view",
   "collection_activity": "Activity",
+  "project_list_create_short": "Project",
+  "project_detail_new_conversation_short": "Activity",
   "collection_status": "Status",
   "collection_unlisted": "Unlisted",
   "participant_statement_report": "Report statement",

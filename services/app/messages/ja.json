@@ -444,6 +444,8 @@
   "collection_project": "プロジェクト",
   "collection_list": "リスト表示",
   "collection_activity": "アクティビティ",
+  "project_list_create_short": "プロジェクト",
+  "project_detail_new_conversation_short": "アクティビティ",
   "collection_status": "状態",
   "collection_unlisted": "一覧に非掲載",
   "participant_verification_title": "参加するには認証してください",

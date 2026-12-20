@@ -76,8 +76,7 @@
   let editing = $state.raw<MappingOpinion>();
   let writer = $state<string>();
   let notice = $state<string>();
-  let opening = $state(false);
-  let slowOpening = $state(false);
+  let opening = $state<"pending" | "checking">();
   let gateOpen = $state(false);
   let registeringGuest = $state(false);
   const isCurrent = () => !lifetime.signal.aborted && writer === viewerId;
@@ -127,7 +126,7 @@
     return {
       resume: hasDraft,
       disabled: !hasDraft && (closed || !canSubmit),
-      busy: slowOpening,
+      busy: opening === "checking",
       open: (opener) => void begin(opener),
     };
   }
@@ -143,19 +142,21 @@
   }
 
   export function isOpen() {
-    return opening || !!composer?.isOpen();
+    return opening !== undefined || !!composer?.isOpen();
   }
   export async function begin(opener: HTMLElement, opinion?: MappingOpinion) {
     if (isOpen()) return;
     const resume = !opinion && hasDraft;
     if (!resume && (closed || !canSubmit)) return;
-    opening = true;
+    opening = "pending";
     try {
       if (!opinion && !resume && entry) {
         const result = await entry.requestParticipation({
           action: "contribute",
           allowRecentReady: true,
-          onslow: () => (slowOpening = true),
+          oncheckingchange: (checking) => {
+            opening = checking ? "checking" : "pending";
+          },
           opener,
           focusFallback,
         });
@@ -174,8 +175,7 @@
       } else if (!canPublish()) return;
       composer?.begin();
     } finally {
-      opening = false;
-      slowOpening = false;
+      opening = undefined;
     }
   }
 

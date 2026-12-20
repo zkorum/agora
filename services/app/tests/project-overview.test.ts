@@ -189,9 +189,17 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
   ];
   for (const name of families)
     await expect(main.getByRole("button", { name, exact: true })).toBeVisible();
-  await main
-    .getByRole("button", { name: messages.project_detail_new_conversation })
-    .click();
+  const newActivity = main.getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(newActivity).toHaveText(
+    messages.project_detail_new_conversation_short,
+  );
+  await main.evaluate((pane) => {
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await expect(newActivity).toBeInViewport({ ratio: 1 });
+  await newActivity.click();
   const picker = page.getByRole("dialog", {
     name: messages.project_detail_new_conversation,
   });
@@ -200,6 +208,55 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
     await expect(
       picker.getByRole("radio", { name, exact: true }),
     ).toBeEnabled();
+});
+
+test("mobile activity creation brings an unconfirmed draft into view for a read-only retry", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  let writes = 0;
+  const create = "**/conversation/draft/gathering/create";
+  const resolve = "**/conversation/draft/gathering/resolve";
+  await page.route(create, (route) => {
+    writes++;
+    return route.abort("connectionreset");
+  });
+  await page.route(resolve, (route) => route.fulfill({ status: 503 }));
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const opener = main.getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(opener).toBeVisible();
+  await main.evaluate((pane) => {
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await opener.click();
+  const picker = page.getByRole("dialog");
+  await picker
+    .getByRole("radio", { name: messages.project_detail_gathering })
+    .click();
+  const creation = page.waitForRequest(create);
+  await picker
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  const retry = main.getByRole("button", {
+    name: messages.project_create_check_again,
+  });
+  await expect(retry).toBeFocused();
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(
+    main.getByText(messages.mapping_draft_unconfirmed),
+  ).toBeInViewport({ ratio: 1 });
+  const check = page.waitForRequest(resolve);
+  await retry.press("Enter");
+  const reference = z.object({ draftSlugId: z.string() });
+  expect((await check).postDataJSON()).toEqual(
+    reference.parse((await creation).postDataJSON()),
+  );
+  await expect(retry).toBeEnabled();
+  expect(writes).toBe(1);
 });
 
 test("New activity stays dismissible while sources load and only reports creation on submit", async ({

@@ -444,6 +444,8 @@
   "collection_project": "پروژه",
   "collection_list": "نمای فهرستی",
   "collection_activity": "فعالیت",
+  "project_list_create_short": "پروژه",
+  "project_detail_new_conversation_short": "فعالیت",
   "collection_status": "وضعیت",
   "collection_unlisted": "فهرست‌نشده",
   "participant_verification_title": "برای مشارکت هویت خود را تأیید کنید",

@@ -13,6 +13,7 @@ import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
 import type { ProjectBannerGradient } from "./project-banner.js";
+import type { createWorkspaceScroll } from "./workspace-scroll.svelte.js";
 
 export type ConversationMetric =
   "participants" | "votes" | "comparisons" | "responses";
@@ -220,6 +221,7 @@ export interface WorkspaceNavigationProps extends WorkspaceAccountControls {
 }
 
 export interface AppShellProps extends WorkspaceNavigationProps {
+  scroll?: ReturnType<typeof createWorkspaceScroll>;
   headerStart?: Snippet;
   headerCenter?: Snippet;
   header?: Snippet | { actions: Snippet; edits: Snippet };

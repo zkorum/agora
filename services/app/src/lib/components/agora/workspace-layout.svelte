@@ -57,6 +57,7 @@
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
   import WorkspaceProjectSubtitle from "$ui/agora/workspace-project-subtitle.svelte";
+  import { createWorkspaceScroll } from "$ui/agora/workspace-scroll.svelte.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
   import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -212,6 +213,7 @@
 
   let editorNavigationFailed = $state(false);
   let contentRef = $state.raw<HTMLElement | null>(null);
+  const scroll = createWorkspaceScroll();
   const analysisNavigation = provideAnalysisNavigation(
     createAnalysisNavigation(() => participantOwner?.userId),
   );
@@ -219,8 +221,7 @@
   function reserveAnalysisScroll() {
     const pane = contentRef;
     if (!pane) return;
-    // Even a short desktop report needs enough range to align the activity tabs.
-    const tabsTop = conversationTabsTop(pane) ?? 0;
+    const tabsTop = Math.ceil(conversationTabsTop(pane) ?? 0);
     analysisScrollOffset = Math.max(
       0,
       desktop.current ? tabsTop : Math.min(pane.scrollTop, tabsTop),
@@ -333,7 +334,7 @@
     },
     restore: (saved) => {
       const { top } = saved;
-      // Initial restoration can precede project list loading.
+      scroll.restore(top);
       if (contentRef && scrollReady) {
         contentRef.scrollTop = top;
         pendingScroll = undefined;
@@ -378,9 +379,12 @@
           return;
         }
       }
-      if (contentRef)
-        contentRef.scrollTop =
+      if (contentRef) {
+        const top =
           page.state.exploreShelf?.top ?? page.state.exploreLandingTop ?? 0;
+        scroll.restore(top);
+        contentRef.scrollTop = top;
+      }
     },
   });
   async function restoreWorkspaceOpener({
@@ -1464,6 +1468,7 @@
           {participant}
           {back}
           {compactPage}
+          {scroll}
           bind:contentRef
           headerCenter={isManagedConversation
             ? toolbar.activityTabs

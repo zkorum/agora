@@ -444,6 +444,8 @@
   "collection_project": "परियोजना",
   "collection_list": "सूची दृश्य",
   "collection_activity": "गतिविधि",
+  "project_list_create_short": "परियोजना",
+  "project_detail_new_conversation_short": "गतिविधि",
   "collection_status": "स्थिति",
   "collection_unlisted": "सूची में नहीं",
   "participant_verification_title": "भाग लेने के लिए अपनी पहचान सत्यापित करें",

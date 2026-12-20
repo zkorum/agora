@@ -31,7 +31,7 @@ export interface ParticipationEntry {
     opener: HTMLElement;
     /** Only for opening a new statement or casting a Mapping/comparison vote. */
     allowRecentReady?: boolean;
-    onslow?: () => void;
+    oncheckingchange?: (checking: boolean) => void;
     focusFallback?: () => HTMLElement | null;
     /** Suspend the caller before the first dialog, including a read error. */
     onpresent?: () => void;

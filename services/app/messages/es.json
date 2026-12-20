@@ -444,6 +444,8 @@
   "collection_project": "Proyecto",
   "collection_list": "Vista de lista",
   "collection_activity": "Actividad",
+  "project_list_create_short": "Proyecto",
+  "project_detail_new_conversation_short": "Actividad",
   "collection_status": "Estado",
   "collection_unlisted": "No listado",
   "participant_verification_title": "Verifica tu identidad para participar",

@@ -959,7 +959,7 @@
           )
             selectionMode = value;
         },
-        add: composer?.addControl(),
+        add: active ? composer?.addControl() : undefined,
       }}
     >
       {#snippet panels()}

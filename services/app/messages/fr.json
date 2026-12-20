@@ -426,6 +426,8 @@
   "collection_project": "Projet",
   "collection_list": "Vue en liste",
   "collection_activity": "Activité",
+  "project_list_create_short": "Projet",
+  "project_detail_new_conversation_short": "Activité",
   "collection_status": "État",
   "collection_unlisted": "Non référencé",
   "participant_verification_title": "Vérifiez votre identité pour participer",

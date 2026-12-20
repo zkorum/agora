@@ -1834,7 +1834,7 @@
           selection = value;
         }
       },
-      add: emptyMapping ? undefined : add,
+      add: active && !emptyMapping ? add : undefined,
     }}
   >
     {#snippet panels()}

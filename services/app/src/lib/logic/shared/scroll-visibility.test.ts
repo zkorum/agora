@@ -23,3 +23,14 @@ it("keeps the header visible while scrolling down near the top", () => {
   header.update(80);
   expect(header.hidden).toBe(false);
 });
+
+it("keeps a revealed header visible through small scroll corrections", () => {
+  const header = createScrollVisibility({ hideDistance: 100 });
+  header.update(640);
+  expect(header.hidden).toBe(true);
+  header.update(620);
+  header.update(646);
+  expect(header.hidden).toBe(false);
+  header.update(720);
+  expect(header.hidden).toBe(true);
+});

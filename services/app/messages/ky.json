@@ -444,6 +444,8 @@
   "collection_project": "Долбоор",
   "collection_list": "Тизме түрүндө",
   "collection_activity": "Иш-чара",
+  "project_list_create_short": "Долбоор",
+  "project_detail_new_conversation_short": "Иш-чара",
   "collection_status": "Абалы",
   "collection_unlisted": "Тизмеге киргизилген эмес",
   "participant_verification_title": "Катышуу үчүн өзүңүздү ырастаңыз",
