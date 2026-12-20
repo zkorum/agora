@@ -66,6 +66,13 @@
       .join(" ") || undefined,
   );
 
+  // Programmatic trigger focus can match :focus-visible even after a pointer selection.
+  let pointerInteraction = $state(false);
+
+  function markPointerInteraction(event: PointerEvent) {
+    if (event.button === 0 && !event.ctrlKey) pointerInteraction = true;
+  }
+
   function commitSingle(next: Item["value"] | undefined): void {
     if (props.type !== "single" || selectionDisabled) return;
     value = next;
@@ -131,7 +138,19 @@
     selected={props.type === "multiple" ? selectedItems : []}
     onRemove={props.type === "multiple" ? removeSelection : undefined}
   >
-    <div class="flex min-w-0 items-stretch gap-1.5">
+    <div
+      class="flex min-w-0 items-stretch gap-1.5"
+      onpointerdowncapture={(event) => {
+        if (event.pointerType !== "touch") markPointerInteraction(event);
+      }}
+      onpointerupcapture={(event) => {
+        if (event.pointerType === "touch") markPointerInteraction(event);
+      }}
+      onkeydowncapture={() => (pointerInteraction = false)}
+      onfocusincapture={() => {
+        if (!open) pointerInteraction = false;
+      }}
+    >
       <Select.Trigger
         {...triggerProps}
         {id}
@@ -146,6 +165,15 @@
         aria-invalid={props.error ? "true" : triggerProps["aria-invalid"]}
         class={[
           selectionClasses.control,
+          `
+            focus-visible:outline-hidden
+            aria-expanded:border-primary-base
+          `,
+          !pointerInteraction &&
+            `
+              focus-visible:border-primary-base focus-visible:ring-2
+              focus-visible:ring-primary-light
+            `,
           variant === "field"
             ? selectionClasses.fieldControl
             : selectionClasses.compactControl,
@@ -225,7 +253,10 @@
           {m.selector_empty()}
         </p>
       {:else}
-        <Select.Viewport class={selectionClasses.viewport}>
+        <Select.Viewport
+          class={selectionClasses.viewport}
+          onpointerupcapture={markPointerInteraction}
+        >
           {#each items as item (item.value)}
             {#snippet customLabel()}{@render props.itemLabel?.(item)}{/snippet}
             <Select.Item

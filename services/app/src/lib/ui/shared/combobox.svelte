@@ -203,6 +203,10 @@
       {@attach anchor}
       class={[
         selectionClasses.control,
+        `
+          focus-within:border-primary-base focus-within:ring-2
+          focus-within:ring-primary-light focus-within:outline-hidden
+        `,
         variant === "field"
           ? selectionClasses.fieldControl
           : selectionClasses.compactControl,

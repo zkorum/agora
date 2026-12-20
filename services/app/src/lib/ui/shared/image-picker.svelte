@@ -229,6 +229,7 @@
             relative overflow-hidden rounded-lg border border-sky-light
             focus-within:outline-2 focus-within:outline-offset-2
             focus-within:outline-primary-base
+            has-[:focus:not(:focus-visible)]:outline-none
             data-disabled:opacity-50
           `,
           compact
