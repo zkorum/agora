@@ -17,19 +17,57 @@
     refreshing: boolean;
   } = $props();
 
-  const threshold = 64;
+  const threshold = 80;
+  const dragMultiplier = 0.5;
+  const fingerThreshold = threshold / dragMultiplier;
   let distance = $state(0);
   let top = $state(0);
   let center = $state(0);
-  const progress = $derived(Math.min(1, distance / threshold));
-  // Reveal the 40px circle, then resist further travel past its resting point.
-  const offset = $derived(
-    refreshing
-      ? 20
-      : -40 +
-          progress * 60 +
-          Math.min(40, Math.max(0, distance - threshold) / 3),
+
+  // Material 3 resists the pull first, then applies tension to the arrow's travel.
+  const pullProgress = $derived(distance / fingerThreshold);
+  const indicatorProgress = $derived(
+    refreshing ? 1 : Math.min(1, pullProgress) + tension(pullProgress),
   );
+  const offset = $derived(threshold * indicatorProgress - 40);
+  const adjustedPercent = $derived(
+    Math.min(1, Math.max(0, (indicatorProgress - 0.4) / 0.6)),
+  );
+  const endTrim = $derived(0.8 * adjustedPercent);
+  const rotation = $derived(
+    (-0.25 + 0.4 * adjustedPercent + tension(indicatorProgress)) * 0.5,
+  );
+
+  function tension(progress: number) {
+    const overshoot = Math.min(2, Math.max(0, progress - 1));
+    return overshoot - (overshoot * overshoot) / 4;
+  }
+
+  function observeMainBounds(circle: HTMLElement) {
+    const main = circle.closest("main");
+    if (!main) return;
+
+    const measure = () => {
+      const bounds = main.getBoundingClientRect();
+      top = bounds.top;
+      center = bounds.left + bounds.width / 2;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    return () => {
+      observer.disconnect();
+    };
+  }
+
+  function retract(node: HTMLElement) {
+    // Svelte can reuse this transition after an interrupted outro. Measure each time.
+    return () =>
+      fly(node, {
+        y: top - node.getBoundingClientRect().bottom,
+        duration: prefersReducedMotion.current ? 0 : 240,
+      });
+  }
 
   function ownsGesture(node: Element) {
     if (
@@ -100,7 +138,8 @@
       if (release) {
         // A pull starting on a card must not also activate its link.
         if (distance && event.cancelable) event.preventDefault();
-        const trigger = distance >= threshold && dy >= threshold && downward;
+        const trigger =
+          distance >= fingerThreshold && dy >= fingerThreshold && downward;
         reset();
         if (trigger) onrefresh();
         return;
@@ -111,11 +150,6 @@
         return;
       }
       event.preventDefault();
-      if (!distance) {
-        const bounds = main.getBoundingClientRect();
-        top = bounds.top;
-        center = bounds.left + bounds.width / 2;
-      }
       distance = dy;
     };
 
@@ -135,8 +169,8 @@
 <span
   aria-live="polite"
   class="
-    pointer-events-none fixed top-(--pull-top) left-(--pull-center) z-30 flex
-    h-32 w-24 -translate-x-1/2 justify-center overflow-hidden
+    pointer-events-none fixed top-(--pull-top) bottom-0 left-(--pull-center)
+    z-30 flex w-24 -translate-x-1/2 justify-center overflow-hidden
   "
   style:--pull-top={`${top}px`}
   style:--pull-center={`${center}px`}
@@ -146,9 +180,8 @@
     <span
       class={[
         `
-          grid size-10 translate-y-(--pull-offset) place-items-center
-          rounded-full bg-sky-white text-primary-base opacity-(--pull-opacity)
-          shadow-card
+          grid size-[40px] translate-y-(--pull-offset) place-items-center
+          rounded-full bg-sky-white text-primary-base shadow-card
         `,
         refreshing &&
           `
@@ -157,22 +190,37 @@
           `,
       ]}
       style:--pull-offset={`${offset}px`}
-      style:--pull-opacity={refreshing ? 1 : progress}
-      out:fly={{ y: -60, duration: prefersReducedMotion.current ? 0 : 240 }}
+      {@attach observeMainBounds}
+      out:retract
     >
       {#if refreshing}
         <span class="flex" role="progressbar" aria-label={m.refresh()}>
           <Spinner size={24} />
         </span>
       {:else}
-        <span
+        <svg
           aria-hidden="true"
-          class="
-            icon-[lucide--refresh-cw] size-5
-            motion-safe:rotate-(--pull-angle)
-          "
-          style:--pull-angle={`${progress * 360}deg`}
-        ></span>
+          class={["size-[28px]", indicatorProgress < 1 && "opacity-60"]}
+          viewBox="-14 -14 28 28"
+        >
+          <g
+            transform={`rotate(${prefersReducedMotion.current ? 0 : rotation * 360})`}
+          >
+            <circle
+              r="8.75"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              pathLength="1"
+              stroke-dasharray={`${endTrim} 1`}
+            />
+            <path
+              d="M-5 0H5L0 5Z"
+              fill="currentColor"
+              transform={`rotate(${endTrim * 360}) translate(8.75 0) scale(${adjustedPercent})`}
+            />
+          </g>
+        </svg>
       {/if}
     </span>
   {/if}

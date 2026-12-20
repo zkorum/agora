@@ -2135,10 +2135,11 @@ test.describe("touch refresh", () => {
         touchPoints: [],
       });
     }
+    const fullPull = 200;
     await main.evaluate((node) => (node.scrollTop = 350));
-    await pull(130);
+    await pull(fullPull);
     await main.evaluate((node) => (node.scrollTop = 0));
-    await pull(45);
+    await pull(130);
     await expect.poll(() => projectApi.streams.size).toBe(1);
     for (const stream of projectApi.streams.keys())
       stream.write(
@@ -2150,12 +2151,22 @@ test.describe("touch refresh", () => {
     await expect(updates).toBeInViewport();
     await main.evaluate((node) => (node.scrollTop = 0));
     expect(reads).toBe(1);
-    await pull(130);
+    await pull(fullPull);
     try {
       await expect.poll(() => reads).toBe(2);
       await expect(spinner).toBeInViewport({ ratio: 1 });
-      await pull(130);
+      await pull(fullPull);
       await expect(spinner).toBeInViewport({ ratio: 1 });
+      const landscape = { width: 740, height: 375 };
+      await page.setViewportSize(landscape);
+      await expect
+        .poll(() =>
+          spinner.evaluate((node) => {
+            const bounds = node.getBoundingClientRect();
+            return bounds.x + bounds.width / 2;
+          }),
+        )
+        .toBeCloseTo(landscape.width / 2, 0);
     } finally {
       reply.resolve(undefined);
     }
