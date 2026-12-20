@@ -99,7 +99,7 @@
 {#snippet caption()}
   {#if group}
     <div class="min-w-0 space-y-1">
-      <OpinionGroupCaption {group} total={snapshot.participantCount} />
+      <OpinionGroupCaption {group} />
       {#if mode === "me" && onviewsurvey}
         {@const current = group}
         <Button

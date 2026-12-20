@@ -37,25 +37,25 @@
       query: "?url",
     },
   );
-  // Keep the schematic silhouettes, but let each row grow with its badges.
-  const fiveGroupLayout = [
-    "col-span-5 col-start-2",
-    "col-span-5",
-    "col-span-4 col-start-1",
-    "col-span-4",
-    "col-span-4",
-  ];
+  // Keep each shape inside its own button so tapping an edge selects the right group.
+  const pair = ["col-span-5 col-start-2", "col-span-5"];
+  const third = "col-span-6 @min-[16rem]/map:col-span-4";
   const layouts: Readonly<Partial<Record<number, readonly string[]>>> = {
-    2: ["col-span-6", "col-span-6"],
-    3: ["col-span-6 col-start-4", "col-span-6 col-start-1", "col-span-6"],
-    4: [
-      "col-span-5 col-start-2",
-      "col-span-5",
+    2: ["col-span-6", "col-span-6 pt-[6cqw] [&>img]:w-9/10"],
+    3: [
+      "col-span-8 col-start-3 [&>img]:w-2/3",
       "col-span-6 col-start-1",
-      "col-span-5",
+      "col-span-6 pt-[4cqw]",
     ],
-    5: fiveGroupLayout,
-    6: [...fiveGroupLayout, "col-span-5 col-start-5"],
+    4: [...pair, ...pair],
+    5: [...pair, third, third, `${third} @max-[16rem]/map:col-start-4`],
+    6: [
+      ...pair,
+      third,
+      third,
+      third,
+      "col-span-6 @min-[16rem]/map:col-start-4",
+    ],
   };
   const layout = $derived(layouts[groups.length]);
 </script>
@@ -68,11 +68,14 @@
   >
     <div
       class={[
-        `
-          grid grid-cols-1 items-center gap-1
-          @min-[14rem]/map:grid-cols-2
-        `,
-        layout && "@min-[22rem]/map:grid-cols-12",
+        "mx-auto grid items-center gap-1",
+        layout
+          ? "grid-cols-12"
+          : `
+            grid-cols-1
+            @min-[14rem]/map:grid-cols-2
+          `,
+        layout && groups.length <= 3 && "w-11/12",
       ]}
     >
       {#each groups as group, i (group.id)}
@@ -83,15 +86,18 @@
           total ? group.participantCount / total : 0,
         )}
         {@const mine = group.id === myGroupId}
-        {@const name =
-          m.polis_analysis_group_accessible({
-            group: group.name,
-            count,
-            percent,
-          }) + (mine ? `, ${m.polis_analysis_me()}` : "")}
+        {@const groupLabel = m.polis_analysis_group_accessible({
+          group: group.name,
+          count,
+          percent,
+        })}
+        {@const name = mine
+          ? m.polis_analysis_my_group_accessible({ label: groupLabel })
+          : groupLabel}
         {@const gridClass = [
-          "grid min-w-0 grid-cols-1 place-items-center",
-          layout && [layout[i], "@max-[22rem]/map:col-auto"],
+          "@container grid min-w-0 grid-cols-1 place-items-center",
+          layout?.[i],
+          layout && "@max-[12rem]/map:col-span-full @max-[12rem]/map:pt-0",
         ]}
         {#snippet badge()}
           {#if layout}
@@ -103,33 +109,35 @@
               draggable="false"
               class="
                 pointer-events-none col-start-1 row-start-1 block h-auto w-full
+                @max-[12rem]/map:hidden
+                rtl:-scale-x-100
               "
             />
           {/if}
           <span
             class={[
               `
-                pointer-events-none col-start-1 row-start-1 flex w-max flex-col
-                items-center gap-[clamp(.125rem,.5cqw,.25rem)]
-                rounded-[clamp(.5rem,2cqw,1rem)] border
-                px-[clamp(.25rem,1.25cqw,1rem)] py-[clamp(.25rem,1.5cqw,.75rem)]
+                pointer-events-none z-10 col-start-1 row-start-1 flex w-max
+                max-w-full flex-col items-center gap-0.5 rounded-lg border p-1
                 text-center text-sm/tight text-ink-dark
-                @min-[24rem]/map:text-base/5
+                @max-[12rem]/map:w-full
               `,
-              layout ? "max-w-9/10" : "max-w-full",
               active
                 ? "border-primary-base bg-primary-lightest shadow-md"
                 : "border-sky-lighter bg-sky-white/95 shadow-sm",
             ]}
           >
-            <strong class="line-clamp-2 max-w-full font-semibold wrap-anywhere"
-              >{group.name}</strong
+            <strong
+              class={[
+                `
+                  max-w-full text-[clamp(.75rem,11cqw,.875rem)] font-semibold
+                  text-balance hyphens-auto
+                `,
+                onselect && "line-clamp-3",
+                /\s/.test(group.name) ? "wrap-anywhere" : "break-all",
+              ]}>{group.name}</strong
             >
-            <span
-              class="
-                max-w-full text-xs wrap-anywhere text-ink-base
-                @min-[24rem]/map:text-sm
-              "
+            <span class="max-w-full text-xs wrap-anywhere text-ink-base"
               ><span
                 class="icon-[lucide--users] align-[-.125em]"
                 aria-hidden="true"
@@ -140,7 +148,6 @@
                 class="
                   flex items-center gap-1 text-xs font-semibold
                   text-primary-dark
-                  @min-[24rem]/map:text-sm
                 "
                 ><span class="icon-[lucide--user-round]" aria-hidden="true"
                 ></span>{m.polis_analysis_me()}</span

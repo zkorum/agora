@@ -40,12 +40,13 @@
   total={participantCount}
   selected={group?.id}
   myGroupId={candidate.myGroupId}
+  showStackedCaption={group !== undefined}
   allowAll
   label={m.polis_analysis_survey_map()}
   {onselect}
 >
   {#if group}
-    <OpinionGroupCaption {group} total={participantCount} />
+    <OpinionGroupCaption {group} />
   {:else}
     <div class="min-w-0 space-y-2">
       <h3 class="text-lg font-semibold">{m.polis_analysis_all_groups()}</h3>
