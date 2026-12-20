@@ -5,7 +5,7 @@
   import Button from "./button.svelte";
   import Spinner from "./spinner.svelte";
   const base =
-    "flex min-w-0 flex-col rounded-xl border bg-sky-white text-start text-ink-light motion-safe:transition-colors";
+    "flex min-w-0 flex-col rounded-xl border text-start text-ink-light motion-safe:transition-colors";
   const interactive =
     "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-dark has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-primary-dark";
   type Props = {
@@ -23,7 +23,12 @@
         describedBy?: string;
         onselect: (value: Value) => void;
       }
-    | { mode: "action"; loading?: boolean; onclick: () => void }
+    | {
+        mode: "action";
+        current?: boolean;
+        loading?: boolean;
+        onclick: () => void;
+      }
   );
   let props: Props = $props();
   const spacing = $derived(
@@ -37,12 +42,17 @@
 </script>
 
 {#snippet body(control?: Snippet)}
-  <span class="flex items-center gap-2"
-    ><span class="min-w-0 wrap-anywhere" id={headingId}
-      >{@render props.heading()}</span
-    >{#if props.mode === "action" && props.loading}<Spinner
-      />{/if}{@render control?.()}</span
-  >
+  <span class="flex items-center gap-2">
+    <span
+      class={[
+        "min-w-0 wrap-anywhere",
+        props.mode === "action" && props.current !== undefined && "grow",
+      ]}
+      id={headingId}>{@render props.heading()}</span
+    >
+    {#if props.mode === "action" && props.loading}<Spinner />{/if}
+    {@render control?.()}
+  </span>
   {#if props.children}<span id={descriptionId}>{@render props.children()}</span
     >{/if}
 {/snippet}
@@ -80,7 +90,7 @@
       spacing,
       interactive,
       `
-        border-sky-lighter
+        border-sky-lighter bg-sky-white
         has-checked:border-primary-base has-checked:bg-primary-lightest
         has-disabled:cursor-(--choice-card-disabled-cursor,not-allowed)
         has-disabled:opacity-70
@@ -97,10 +107,15 @@
       base,
       spacing,
       interactive,
-      "border-sky-lighter enabled:hover:border-sky-dark enabled:hover:bg-sky-off-white disabled:cursor-wait disabled:opacity-70",
+      props.current
+        ? "border-primary-base bg-primary-lightest"
+        : "border-sky-lighter bg-sky-white enabled:hover:border-sky-dark enabled:hover:bg-sky-off-white",
+      props.loading ? "disabled:cursor-wait" : "disabled:cursor-not-allowed",
+      "disabled:opacity-70",
     ].join(" ")}
     data-selection-card
     type="button"
+    aria-current={props.current ? "true" : undefined}
     aria-labelledby={headingId}
     aria-describedby={props.children ? descriptionId : undefined}
     loading={props.loading}

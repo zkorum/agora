@@ -27,6 +27,7 @@
     section,
     participant,
     voteHref,
+    groupCountUnavailable = false,
     counters,
     presentation,
     opinions,
@@ -37,6 +38,7 @@
     section: "summary" | Detail;
     participant: boolean;
     voteHref: string | undefined;
+    groupCountUnavailable?: boolean;
     counters: MappingReport["counters"];
     presentation: Pick<
       ReturnType<typeof mappingFramePresentation>,
@@ -149,8 +151,12 @@
       bg-sky-lightest p-4
     "
   >
-    <p class="text-ink-base">{m.mapping_report_groups_pending()}</p>
-    {@render voteMore()}
+    {#if groupCountUnavailable}
+      <p class="text-ink-base">{m.mapping_report_group_count_unavailable()}</p>
+    {:else}
+      <p class="text-ink-base">{m.mapping_report_groups_pending()}</p>
+      {@render voteMore()}
+    {/if}
   </div>
 {/if}
 

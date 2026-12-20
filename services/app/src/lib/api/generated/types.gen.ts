@@ -7551,8 +7551,20 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
             canonicalView: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             resolvedGroupCount: number | null;
             options: Array<{
-                view: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
+                view: 'facilitator_preference' | 'auto';
                 status: 'recommended' | 'available' | 'discouraged' | 'unavailable';
+                groupCount: number | null;
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'unavailable';
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'recommended' | 'available' | 'discouraged';
+                scores: {
+                    overall: number;
+                    clarity: number | null;
+                    balance: number | null;
+                };
             }>;
         };
         servedInputMode?: 'closing' | 'live';
@@ -7760,8 +7772,20 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
             canonicalView: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             resolvedGroupCount: number | null;
             options: Array<{
-                view: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
+                view: 'facilitator_preference' | 'auto';
                 status: 'recommended' | 'available' | 'discouraged' | 'unavailable';
+                groupCount: number | null;
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'unavailable';
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'recommended' | 'available' | 'discouraged';
+                scores: {
+                    overall: number;
+                    clarity: number | null;
+                    balance: number | null;
+                };
             }>;
         };
         servedInputMode?: 'closing' | 'live';

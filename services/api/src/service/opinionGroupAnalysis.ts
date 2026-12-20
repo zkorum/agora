@@ -61,7 +61,7 @@ import {
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 
 // Only the Vue wire schema still describes commercially locked selections.
-type AnalysisViewOption = Exclude<
+export type AnalysisViewOption = Exclude<
     LegacyAnalysisViewOption,
     { status: "locked" }
 >;
@@ -449,18 +449,20 @@ function getCandidateBackedStatus({
         : "available";
 }
 
+export function normalizedClarity(silhouetteScore: number | null) {
+    return silhouetteScore === null
+        ? null
+        : Math.max(0, Math.min(1, (silhouetteScore + 1) / 2));
+}
+
 function isDiscouragedCandidate(
     candidate: SelectableSnapshotCandidateOption,
 ): boolean {
-    const normalizedSilhouetteScore =
-        candidate.silhouetteScore === null
-            ? null
-            : Math.max(0, Math.min(1, (candidate.silhouetteScore + 1) / 2));
+    const clarity = normalizedClarity(candidate.silhouetteScore);
 
     return (
         candidate.selectionScore < 0.5 ||
-        (normalizedSilhouetteScore !== null &&
-            normalizedSilhouetteScore < 0.45) ||
+        (clarity !== null && clarity < 0.45) ||
         (candidate.balanceScore !== null && candidate.balanceScore < 0.45)
     );
 }

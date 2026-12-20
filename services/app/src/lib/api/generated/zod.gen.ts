@@ -19274,23 +19274,47 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 'auto'
             ]),
             resolvedGroupCount: z.int().gte(2).lte(6).nullable(),
-            options: z.array(z.object({
-                view: z.enum([
-                    '2',
-                    '3',
-                    '4',
-                    '5',
-                    '6',
-                    'facilitator_preference',
-                    'auto'
-                ]),
-                status: z.enum([
-                    'recommended',
-                    'available',
-                    'discouraged',
-                    'unavailable'
-                ])
-            }))
+            options: z.array(z.union([
+                z.object({
+                    view: z.enum(['facilitator_preference', 'auto']),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged',
+                        'unavailable'
+                    ]),
+                    groupCount: z.int().gte(2).lte(6).nullable()
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum(['unavailable'])
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged'
+                    ]),
+                    scores: z.object({
+                        overall: z.int().gte(0).lte(100),
+                        clarity: z.int().gte(0).lte(100).nullable(),
+                        balance: z.int().gte(0).lte(100).nullable()
+                    })
+                })
+            ]))
         }),
         servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),
@@ -19571,23 +19595,47 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 'auto'
             ]),
             resolvedGroupCount: z.int().gte(2).lte(6).nullable(),
-            options: z.array(z.object({
-                view: z.enum([
-                    '2',
-                    '3',
-                    '4',
-                    '5',
-                    '6',
-                    'facilitator_preference',
-                    'auto'
-                ]),
-                status: z.enum([
-                    'recommended',
-                    'available',
-                    'discouraged',
-                    'unavailable'
-                ])
-            }))
+            options: z.array(z.union([
+                z.object({
+                    view: z.enum(['facilitator_preference', 'auto']),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged',
+                        'unavailable'
+                    ]),
+                    groupCount: z.int().gte(2).lte(6).nullable()
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum(['unavailable'])
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged'
+                    ]),
+                    scores: z.object({
+                        overall: z.int().gte(0).lte(100),
+                        clarity: z.int().gte(0).lte(100).nullable(),
+                        balance: z.int().gte(0).lte(100).nullable()
+                    })
+                })
+            ]))
         }),
         servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),

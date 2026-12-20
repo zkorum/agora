@@ -79,6 +79,7 @@ import {
     zodSecurityAddEmailNotification,
     zodPolisKey,
     zodAnalysisView,
+    zodAnalysisViewOptionStatus,
     zodOrganization,
     zodOrganizationSlug,
     zodFeedSortAlgorithm,
@@ -229,6 +230,31 @@ const zodAnalysisViewOptionBase = z
         resolvesToView: zodAnalysisView.optional(),
     })
     .strict();
+const zodFixedMappingView = zodAnalysisView.exclude([
+    "facilitator_preference",
+    "auto",
+]);
+const zodMappingScore = z.number().int().min(0).max(100);
+export const zodMappingReportOption = z.union([
+    z.strictObject({
+        view: zodAnalysisView.extract(["facilitator_preference", "auto"]),
+        status: zodAnalysisViewOptionStatus.exclude(["locked"]),
+        groupCount: z.number().int().min(2).max(6).nullable(),
+    }),
+    z.strictObject({
+        view: zodFixedMappingView,
+        status: z.literal("unavailable"),
+    }),
+    z.strictObject({
+        view: zodFixedMappingView,
+        status: zodAnalysisViewOptionStatus.exclude(["locked", "unavailable"]),
+        scores: z.strictObject({
+            overall: zodMappingScore,
+            clarity: zodMappingScore.nullable(),
+            balance: zodMappingScore.nullable(),
+        }),
+    }),
+]);
 const zodAnalysisViewOptionCandidate = z
     .object({
         candidateId: z.number().int().positive(),
@@ -1944,17 +1970,7 @@ export class Dto {
                     resolvedGroupCount: true,
                 })
                 .extend({
-                    options: z.array(
-                        z.strictObject({
-                            view: zodAnalysisView,
-                            status: z.enum([
-                                "recommended",
-                                "available",
-                                "discouraged",
-                                "unavailable",
-                            ]),
-                        }),
-                    ),
+                    options: z.array(zodMappingReportOption),
                 }),
             servedInputMode: Dto.closedAnalysisInputMode.optional(),
             surveyFrame: z.string().optional(),

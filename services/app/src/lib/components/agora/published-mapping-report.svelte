@@ -12,7 +12,6 @@
   } from "#lib/api/mapping-report.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -20,13 +19,11 @@
   import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
   import { getProjectBodyExcerpt } from "$logic/agora/project-rich-text.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
-  import Select from "$ui/shared/select.svelte";
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import ActivitySurveyReport from "./activity-survey-report.svelte";
@@ -48,6 +45,7 @@
     reportReadRetry,
   } from "./participant-activity-report.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
+  import GroupCountPicker from "./polis-analysis/group-count-picker.svelte";
   import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
 
@@ -380,20 +378,7 @@
           ? selectedQuery.data.analysisView
           : undefined),
   );
-  const viewItems = $derived(
-    (viewState?.options ?? []).map(({ view, status }) => ({
-      value: view,
-      label:
-        view === "auto"
-          ? m.polis_controls_auto()
-          : view === "facilitator_preference"
-            ? m.polis_controls_facilitator()
-            : m.polis_controls_groups({
-                count: formatExactAmount(Number(view)),
-              }),
-      disabled: status === "unavailable",
-    })),
-  );
+  const viewOptions = $derived(viewState?.options ?? []);
   const showTimeline = $derived(
     current !== undefined &&
       !restriction &&
@@ -402,22 +387,24 @@
   );
   const showGroupPicker = $derived(
     showTimeline &&
-      viewItems.some(
-        ({ value, disabled }) =>
-          !disabled &&
-          (hasGroups ||
-            (value !== "auto" && value !== "facilitator_preference")),
+      viewOptions.some(
+        ({ view, status }) =>
+          status !== "unavailable" &&
+          (hasGroups || (view !== "auto" && view !== "facilitator_preference")),
       ),
   );
   const selectedView = $derived(
     report?.analysisView.canonicalView ?? analysisView,
   );
-  const groupMode = $derived(
-    selectedView === "auto"
-      ? m.polis_controls_auto()
-      : selectedView === "facilitator_preference"
-        ? m.polis_controls_facilitator()
-        : m.polis_controls_fixed(),
+  const groupCountUnavailable = $derived(
+    report !== undefined &&
+      report.analysisView.options.some(
+        (option) =>
+          !("groupCount" in option) &&
+          option.view === selectedView &&
+          option.status === "unavailable",
+      ) &&
+      report.analysisView.options.some((option) => "scores" in option),
   );
   const groupCount = $derived(
     report?.analysisView.resolvedGroupCount ??
@@ -468,8 +455,7 @@
       await focusAnalysisSection({ headingId, navigationId });
   }
 
-  function selectView(next: MappingAnalysisView | undefined) {
-    if (!next) return;
+  function selectView(next: MappingAnalysisView) {
     discardPause();
     const url = new URL(page.url.href);
     if (next === "facilitator_preference")
@@ -576,46 +562,13 @@
           : "contents"}
       >
         {#if showGroupPicker}
-          {@const pickerLabel = groupCount
-            ? m.polis_controls_group_label({
-                mode: groupMode,
-                count: formatExactAmount(groupCount),
-              })
-            : m.polis_controls_group_count()}
-          <Select
-            type="single"
-            variant="compact"
-            dir={getTextDirection()}
-            triggerProps={{ "aria-label": pickerLabel, title: pickerLabel }}
-            triggerClass="max-w-54"
-            placeholder={m.polis_controls_group_count()}
-            items={viewItems}
-            value={selectedView}
-            onValueChange={selectView}
-          >
-            {#snippet leading()}
-              <span
-                aria-hidden="true"
-                class="icon-[lucide--layers] size-4 shrink-0 text-primary-dark"
-              ></span>
-            {/snippet}
-            {#snippet triggerLabel(item: { label: string })}
-              <span class="grid text-start">
-                <span class="text-sm/tight font-semibold text-ink-dark">
-                  {groupCount
-                    ? m.polis_controls_groups({
-                        count: formatExactAmount(groupCount),
-                      })
-                    : item.label}
-                </span>
-                {#if groupCount}
-                  <span class="text-xs/tight font-normal text-ink-base"
-                    >{groupMode}</span
-                  >
-                {/if}
-              </span>
-            {/snippet}
-          </Select>
+          <GroupCountPicker
+            options={viewOptions}
+            {selectedView}
+            {groupCount}
+            {groupCountUnavailable}
+            onview={selectView}
+          />
         {/if}
         {@render exportAction?.()}
       </div>
@@ -649,6 +602,7 @@
         {section}
         {participant}
         {voteHref}
+        {groupCountUnavailable}
         counters={report.counters}
         {presentation}
         opinions={statements}

@@ -48031,35 +48031,124 @@
                                                         "options": {
                                                             "type": "array",
                                                             "items": {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "view": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "2",
-                                                                            "3",
-                                                                            "4",
-                                                                            "5",
-                                                                            "6",
-                                                                            "facilitator_preference",
-                                                                            "auto"
-                                                                        ]
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "facilitator_preference",
+                                                                                    "auto"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "recommended",
+                                                                                    "available",
+                                                                                    "discouraged",
+                                                                                    "unavailable"
+                                                                                ]
+                                                                            },
+                                                                            "groupCount": {
+                                                                                "nullable": true,
+                                                                                "type": "integer",
+                                                                                "minimum": 2,
+                                                                                "maximum": 6
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status",
+                                                                            "groupCount"
+                                                                        ],
+                                                                        "additionalProperties": false
                                                                     },
-                                                                    "status": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "recommended",
-                                                                            "available",
-                                                                            "discouraged",
-                                                                            "unavailable"
-                                                                        ]
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "2",
+                                                                                    "3",
+                                                                                    "4",
+                                                                                    "5",
+                                                                                    "6"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "unavailable"
+                                                                                ]
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status"
+                                                                        ],
+                                                                        "additionalProperties": false
+                                                                    },
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "2",
+                                                                                    "3",
+                                                                                    "4",
+                                                                                    "5",
+                                                                                    "6"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "recommended",
+                                                                                    "available",
+                                                                                    "discouraged"
+                                                                                ]
+                                                                            },
+                                                                            "scores": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "overall": {
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    },
+                                                                                    "clarity": {
+                                                                                        "nullable": true,
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    },
+                                                                                    "balance": {
+                                                                                        "nullable": true,
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    }
+                                                                                },
+                                                                                "required": [
+                                                                                    "overall",
+                                                                                    "clarity",
+                                                                                    "balance"
+                                                                                ],
+                                                                                "additionalProperties": false
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status",
+                                                                            "scores"
+                                                                        ],
+                                                                        "additionalProperties": false
                                                                     }
-                                                                },
-                                                                "required": [
-                                                                    "view",
-                                                                    "status"
-                                                                ],
-                                                                "additionalProperties": false
+                                                                ]
                                                             }
                                                         }
                                                     },
@@ -49158,35 +49247,124 @@
                                                         "options": {
                                                             "type": "array",
                                                             "items": {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "view": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "2",
-                                                                            "3",
-                                                                            "4",
-                                                                            "5",
-                                                                            "6",
-                                                                            "facilitator_preference",
-                                                                            "auto"
-                                                                        ]
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "facilitator_preference",
+                                                                                    "auto"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "recommended",
+                                                                                    "available",
+                                                                                    "discouraged",
+                                                                                    "unavailable"
+                                                                                ]
+                                                                            },
+                                                                            "groupCount": {
+                                                                                "nullable": true,
+                                                                                "type": "integer",
+                                                                                "minimum": 2,
+                                                                                "maximum": 6
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status",
+                                                                            "groupCount"
+                                                                        ],
+                                                                        "additionalProperties": false
                                                                     },
-                                                                    "status": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "recommended",
-                                                                            "available",
-                                                                            "discouraged",
-                                                                            "unavailable"
-                                                                        ]
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "2",
+                                                                                    "3",
+                                                                                    "4",
+                                                                                    "5",
+                                                                                    "6"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "unavailable"
+                                                                                ]
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status"
+                                                                        ],
+                                                                        "additionalProperties": false
+                                                                    },
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "view": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "2",
+                                                                                    "3",
+                                                                                    "4",
+                                                                                    "5",
+                                                                                    "6"
+                                                                                ]
+                                                                            },
+                                                                            "status": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "recommended",
+                                                                                    "available",
+                                                                                    "discouraged"
+                                                                                ]
+                                                                            },
+                                                                            "scores": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "overall": {
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    },
+                                                                                    "clarity": {
+                                                                                        "nullable": true,
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    },
+                                                                                    "balance": {
+                                                                                        "nullable": true,
+                                                                                        "type": "integer",
+                                                                                        "minimum": 0,
+                                                                                        "maximum": 100
+                                                                                    }
+                                                                                },
+                                                                                "required": [
+                                                                                    "overall",
+                                                                                    "clarity",
+                                                                                    "balance"
+                                                                                ],
+                                                                                "additionalProperties": false
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "view",
+                                                                            "status",
+                                                                            "scores"
+                                                                        ],
+                                                                        "additionalProperties": false
                                                                     }
-                                                                },
-                                                                "required": [
-                                                                    "view",
-                                                                    "status"
-                                                                ],
-                                                                "additionalProperties": false
+                                                                ]
                                                             }
                                                         }
                                                     },

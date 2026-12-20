@@ -7,7 +7,7 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import { conversationTable } from "@/shared-backend/schema.js";
-import type { Dto } from "@/shared/types/dto.js";
+import type { Dto, zodMappingReportOption } from "@/shared/types/dto.js";
 import type { ResolveOpinionDisplayContentPreferences } from "./comment.js";
 import {
     hasUnansweredOpinions,
@@ -23,6 +23,10 @@ import {
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
+import {
+    type AnalysisViewOption,
+    normalizedClarity,
+} from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { hasRetainedMappingSurvey } from "./survey.js";
@@ -109,6 +113,51 @@ export async function readMappingReportLabels({
     );
 }
 
+function mappingReportOptions(
+    options: readonly AnalysisViewOption[],
+): z.infer<typeof zodMappingReportOption>[] {
+    return options.map((option) => {
+        const { view, status } = option;
+        // The preferred count can be unavailable while the mode still uses Auto.
+        if (view === "facilitator_preference" && status === "unavailable") {
+            const hasFallback = options.some(
+                (item) => item.view === "auto" && item.status !== "unavailable",
+            );
+            return {
+                view,
+                status: hasFallback ? "available" : "unavailable",
+                groupCount: null,
+            };
+        }
+        if (view === "facilitator_preference" || view === "auto") {
+            return {
+                view,
+                status,
+                groupCount:
+                    status === "unavailable" || option.resolvesToView === "auto"
+                        ? null
+                        : option.candidate.groupCount,
+            };
+        }
+        if (status === "unavailable") return { view, status };
+        const { selectionScore, silhouetteScore, balanceScore } =
+            option.candidate.assessment;
+        const clarity = normalizedClarity(silhouetteScore);
+        return {
+            view,
+            status,
+            scores: {
+                overall: Math.round(selectionScore * 100),
+                clarity: clarity === null ? null : Math.round(clarity * 100),
+                balance:
+                    balanceScore === null
+                        ? null
+                        : Math.round(balanceScore * 100),
+            },
+        };
+    });
+}
+
 export async function readMappingReport({
     db,
     conversationSlugId,
@@ -191,10 +240,7 @@ export async function readMappingReport({
                     requestedView: view.requestedView,
                     canonicalView: view.canonicalView,
                     resolvedGroupCount: view.resolvedGroupCount,
-                    options: view.options.map(({ view, status }) => ({
-                        view,
-                        status,
-                    })),
+                    options: mappingReportOptions(view.options),
                 },
                 servedInputMode:
                     manifest.closedAnalysisSelection?.servedInputMode,

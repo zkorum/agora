@@ -37,6 +37,7 @@ import type {
   PostApiV1ProjectParticipantPageFetchResponse,
 } from "#lib/api/generated/types.gen.js";
 
+import { zodAnalysisView } from "../../shared/src/types/zod.js";
 import ar from "../messages/ar.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
@@ -98,6 +99,10 @@ interface ProjectApi {
   votingPresentation?: "list" | "one_at_a_time";
   comparisonMethod?: "pairwise" | "bws";
   mappingReportParticipants?: number;
+  mappingOptions?: Extract<
+    PostApiV1ConversationParticipantMappingReportResponse,
+    { kind: "report" }
+  >["analysisView"]["options"];
   mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
   mappingStatement?: string;
   mappingTranslationEnabled?: boolean;
@@ -181,11 +186,18 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         api.mappingReportParticipants !== undefined
       ) {
         const request = z
-          .object({ checkpointSlugId: z.string().optional() })
+          .object({
+            checkpointSlugId: z.string().optional(),
+            analysisView: zodAnalysisView.default("facilitator_preference"),
+          })
           .parse(await json(req));
         const count = request.checkpointSlugId
           ? 2
           : api.mappingReportParticipants;
+        const unavailable = api.mappingOptions?.some(
+          ({ view, status }) =>
+            view === request.analysisView && status === "unavailable",
+        );
         const counters = {
           opinionCount: 0,
           voteCount: 0,
@@ -224,10 +236,10 @@ const test = base.extend<{ projectApi: ProjectApi }>({
             },
           ],
           analysisView: {
-            requestedView: "facilitator_preference",
-            canonicalView: "facilitator_preference",
-            resolvedGroupCount: 2,
-            options: [],
+            requestedView: request.analysisView,
+            canonicalView: request.analysisView,
+            resolvedGroupCount: unavailable ? null : 2,
+            options: api.mappingOptions ?? [],
           },
           frame: {
             descriptionCursor: `frame-${String(count)}`,
@@ -286,7 +298,11 @@ const test = base.extend<{ projectApi: ProjectApi }>({
               ]
             : [],
         } satisfies PostApiV1ConversationParticipantMappingReportResponse;
-        res.end(JSON.stringify(report));
+        res.end(
+          JSON.stringify(
+            unavailable ? { ...report, frame: undefined } : report,
+          ),
+        );
         return;
       }
       if (
@@ -5182,6 +5198,128 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await expect(page).toHaveURL(path);
 });
 
+test("Mapping compares scored group counts before changing the view", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingOptions = [
+    { view: "facilitator_preference", status: "available", groupCount: 2 },
+    { view: "auto", status: "recommended", groupCount: 3 },
+    {
+      view: "2",
+      status: "available",
+      scores: { overall: 64, clarity: 58, balance: 75 },
+    },
+    {
+      view: "3",
+      status: "recommended",
+      scores: { overall: 87, clarity: 80, balance: 100 },
+    },
+    { view: "4", status: "unavailable" },
+    {
+      view: "5",
+      status: "discouraged",
+      scores: { overall: 35, clarity: null, balance: 100 },
+    },
+  ];
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/conversation/activity?tab=analysis&view=groups");
+  const trigger = page.getByRole("button", { name: /^Group count:/ });
+  await page
+    .getByRole("button", { name: en.polis_controls_pause, exact: true })
+    .click();
+  await trigger.click();
+  const dialog = page.getByRole("dialog", {
+    name: en.polis_controls_group_count,
+  });
+  await dialog
+    .getByRole("button", { name: en.polis_controls_facilitator })
+    .click();
+  await expect(
+    page.getByRole("button", { name: en.polis_controls_live_label }),
+  ).toBeVisible();
+  await trigger.click();
+  await expect(
+    dialog.getByRole("button", { name: en.polis_controls_auto_highest }),
+  ).toContainText("3 groups");
+  await expect(
+    dialog.getByRole("button", { name: "3 groups 87/100", exact: true }),
+  ).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: /4 groups/ })).toBeDisabled();
+  const five = dialog.getByRole("button", { name: /5 groups/ });
+  await expect(five).toBeEnabled();
+  await expect(five).toContainText(en.polis_controls_discouraged);
+  const details = dialog.getByRole("button", {
+    name: en.polis_controls_score_details,
+  });
+  await details.press("Enter");
+  await expect(details).toBeFocused();
+  await expect(dialog.getByRole("row", { name: "5 35 — 100" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    dialog.getByText(en.polis_controls_discouraged_help),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: /^2 groups/ }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toContainText(en.polis_controls_fixed);
+  await expect(page).toHaveURL(/groupCount=2/);
+});
+
+test("Mapping recovers from an unavailable fixed count without losing picker focus", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingOptions = [
+    { view: "facilitator_preference", status: "available", groupCount: null },
+    { view: "auto", status: "recommended", groupCount: 2 },
+    {
+      view: "2",
+      status: "recommended",
+      scores: { overall: 87, clarity: 80, balance: 100 },
+    },
+    {
+      view: "3",
+      status: "available",
+      scores: { overall: 64, clarity: 58, balance: 75 },
+    },
+    { view: "4", status: "unavailable" },
+  ];
+  await page.goto(
+    "/conversation/activity?tab=analysis&view=groups&groupCount=4",
+  );
+  const warning = page.getByText(en.mapping_report_group_count_unavailable);
+  await expect(warning).toBeVisible();
+  const trigger = page.getByRole("button", { name: /^Group count:/ });
+  await expect(trigger).toContainText(en.polis_controls_unavailable);
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  const preference = dialog.getByRole("button", {
+    name: en.polis_controls_facilitator,
+  });
+  await expect(preference).toContainText(en.polis_controls_auto);
+  await preference.click();
+  await expect(warning).toHaveCount(0);
+  await expect(trigger).toContainText("2 groups");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await trigger.press("Enter");
+  const three = dialog.getByRole("button", { name: /^3 groups/ });
+  await three.focus();
+  projectApi.mappingOptions = projectApi.mappingOptions.map((option) =>
+    option.view === "3" ? { view: "3", status: "unavailable" } : option,
+  );
+  publishTwoGroupSnapshot(projectApi);
+  await expect(three).toBeDisabled();
+  await expect(dialog.locator("button:enabled:focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
 test("Mapping preserves votes for hidden checkpoint statements and deleted Closing inputs", async ({
   page,
   projectApi,
@@ -6017,6 +6155,23 @@ if (process.env.PROFILE_READS === "1") {
   }
 }
 
+function publishTwoGroupSnapshot(projectApi: ProjectApi) {
+  const event = {
+    changeKind: "snapshot",
+    conversationSlugId: "activity",
+    conversationViewSnapshotId: 2,
+    analysisSnapshotId: 2,
+    checkpointChanged: false,
+    displayableGroupCounts: [2],
+    timestamp: Date.now(),
+  };
+  for (const stream of projectApi.streams.keys()) {
+    stream.write(
+      `id: delivery:2\nevent: conversation_analysis_updated\ndata: ${JSON.stringify(event)}\n\n`,
+    );
+  }
+}
+
 test("Mapping Analysis keeps a paused frame while a live reader advances", async ({
   page,
   context,
@@ -6047,21 +6202,7 @@ test("Mapping Analysis keeps a paused frame while a live reader advances", async
   const pauseReaderRefresh = page.waitForResponse(
     (response) => response.url().endsWith(mappingReportPath) && response.ok(),
   );
-  for (const stream of projectApi.streams.keys()) {
-    stream.write(
-      `id: delivery:2\nevent: conversation_analysis_updated\ndata: ${JSON.stringify(
-        {
-          changeKind: "snapshot",
-          conversationSlugId: "activity",
-          conversationViewSnapshotId: 2,
-          analysisSnapshotId: 2,
-          checkpointChanged: false,
-          displayableGroupCounts: [2],
-          timestamp: Date.now(),
-        },
-      )}\n\n`,
-    );
-  }
+  publishTwoGroupSnapshot(projectApi);
   await pauseReaderRefresh;
   await expect(participants(livePage, 3)).toBeVisible();
   await expect(participants(page, 2)).toBeVisible();

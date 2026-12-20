@@ -521,7 +521,7 @@ describe("published analysis frame reads", () => {
     });
 
     it("serves the retained Mapping frame only to the allowed audience", async () => {
-        const { conversationSlugId, frameKey, viewValues } =
+        const { conversationSlugId, frameKey, viewValues, polisConfigId } =
             await publishedFrame(1);
         const authorId = randomUUID();
         await db
@@ -556,6 +556,16 @@ describe("published analysis frame reads", () => {
             resolveDisplayContentPreferences: englishPreferences,
         } satisfies Omit<Parameters<typeof readMappingReport>[0], "audience">;
         const audience = { kind: "participant" } as const;
+        const config = schema.polisConversationConfigTable;
+        await db
+            .update(config)
+            .set({ preferredOpinionGroupCount: 3 })
+            .where(eq(config.id, polisConfigId));
+        const assessment = schema.opinionGroupCandidateAssessmentTable;
+        await db
+            .update(assessment)
+            .set({ silhouetteScore: -0.25 })
+            .where(eq(assessment.candidateId, frameKey.candidateId));
         const report = await readMappingReport({ ...scope, audience });
         expect(Dto.mappingReportResponse.parse(report)).toMatchObject({
             kind: "report",
@@ -567,6 +577,22 @@ describe("published analysis frame reads", () => {
         });
         if (report.kind !== "report" || !report.frame)
             throw new Error("Missing Mapping report");
+        expect(report.analysisView.options).toEqual(
+            expect.arrayContaining([
+                {
+                    view: "facilitator_preference",
+                    status: "available",
+                    groupCount: null,
+                },
+                { view: "auto", status: "recommended", groupCount: 2 },
+                {
+                    view: "2",
+                    status: "discouraged",
+                    scores: { overall: 90, clarity: 38, balance: null },
+                },
+                { view: "3", status: "unavailable" },
+            ]),
+        );
         const paused = {
             db,
             conversationSlugId,

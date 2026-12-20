@@ -12175,6 +12175,8 @@ export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Analys
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInner {
     'view': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerViewEnum;
     'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerStatusEnum;
+    'groupCount': number | null;
+    'scores': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2Scores;
 }
 
 export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerViewEnum = {
@@ -12183,8 +12185,6 @@ export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Analy
     _4: '4',
     _5: '5',
     _6: '6',
-    FacilitatorPreference: 'facilitator_preference',
-    Auto: 'auto',
 } as const;
 
 export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerViewEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerViewEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerViewEnum];
@@ -12192,11 +12192,79 @@ export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Analy
     Recommended: 'recommended',
     Available: 'available',
     Discouraged: 'discouraged',
-    Unavailable: 'unavailable',
 } as const;
 
 export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerStatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerStatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerStatusEnum];
 
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf {
+    'view': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfViewEnum;
+    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfStatusEnum;
+    'groupCount': number | null;
+}
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfViewEnum = {
+    FacilitatorPreference: 'facilitator_preference',
+    Auto: 'auto',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfViewEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfViewEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfViewEnum];
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfStatusEnum = {
+    Recommended: 'recommended',
+    Available: 'available',
+    Discouraged: 'discouraged',
+    Unavailable: 'unavailable',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfStatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfStatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOfStatusEnum];
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1 {
+    'view': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1ViewEnum;
+    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1StatusEnum;
+}
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1ViewEnum = {
+    _2: '2',
+    _3: '3',
+    _4: '4',
+    _5: '5',
+    _6: '6',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1ViewEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1ViewEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1ViewEnum];
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1StatusEnum = {
+    Unavailable: 'unavailable',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1StatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1StatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf1StatusEnum];
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2 {
+    'view': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2ViewEnum;
+    'status': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2StatusEnum;
+    'scores': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2Scores;
+}
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2ViewEnum = {
+    _2: '2',
+    _3: '3',
+    _4: '4',
+    _5: '5',
+    _6: '6',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2ViewEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2ViewEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2ViewEnum];
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2StatusEnum = {
+    Recommended: 'recommended',
+    Available: 'available',
+    Discouraged: 'discouraged',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2StatusEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2StatusEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2StatusEnum];
+
+export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1AnalysisViewOptionsInnerAnyOf2Scores {
+    'overall': number;
+    'clarity': number | null;
+    'balance': number | null;
+}
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1CheckpointsInner {
     'createdAt': string;
     'activatedAt': string;
