@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
 
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
+  import { boundedRead } from "#lib/api/create-api-client.js";
   import {
     postApiV1ParticipantHistoryList,
     postApiV1ParticipantHistoryResolve,
@@ -79,6 +80,43 @@
     const language = displayLanguageCode(getLocale());
     const client = viewer ? session.client : publicClient;
     const destinations = userId ? [] : guest;
+
+    async function fetchPage({
+      pageParam,
+      signal,
+    }: {
+      pageParam: number | undefined;
+      signal: AbortSignal;
+    }) {
+      if (!client) throw new Error("Missing History client");
+      return boundedRead({
+        client,
+        signal,
+        read: async (options) => {
+          if (userId) {
+            const { data } = await postApiV1ParticipantHistoryList({
+              ...options,
+              body: { language, before: pageParam },
+            });
+            return data;
+          }
+          const start = pageParam ?? 0;
+          const visits = destinations.slice(start, start + pageSize);
+          const { data } = await postApiV1ParticipantHistoryResolve({
+            ...options,
+            body: { visits, language },
+          });
+          return {
+            ...data,
+            next:
+              start + pageSize < destinations.length
+                ? start + pageSize
+                : undefined,
+          };
+        },
+      });
+    }
+
     return {
       ...safeReadRetry,
       enabled:
@@ -100,30 +138,7 @@
           client: cache,
           queryKey,
           signal,
-          read: async () => {
-            if (!client) throw new Error("Missing History client");
-            const options = { client, signal, throwOnError: true } as const;
-            if (userId)
-              return (
-                await postApiV1ParticipantHistoryList({
-                  ...options,
-                  body: { language, before: pageParam },
-                })
-              ).data;
-            const start = pageParam ?? 0;
-            const visits = destinations.slice(start, start + pageSize);
-            const { data } = await postApiV1ParticipantHistoryResolve({
-              ...options,
-              body: { visits, language },
-            });
-            return {
-              ...data,
-              next:
-                start + pageSize < destinations.length
-                  ? start + pageSize
-                  : undefined,
-            };
-          },
+          read: () => fetchPage({ pageParam, signal }),
         }),
       getNextPageParam: (last) => last.next,
     };

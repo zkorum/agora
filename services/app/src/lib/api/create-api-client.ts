@@ -3,13 +3,14 @@ import { z } from "zod";
 import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { organizationInvitationEmailRejected } from "../../../../shared/src/types/organization-roster.js";
 import {
   ApiRequestError,
   InvitationEmailRejectedError,
   ParticipantRestrictedError,
 } from "./api-request-error.js";
-import { createClient } from "./generated/client/index.js";
+import { type Client, createClient } from "./generated/client/index.js";
 
 const acceptLanguage = "Accept-Language";
 const restrictionError = z.strictObject({
@@ -27,6 +28,69 @@ export function readerLanguageHeaders(locale: Locale) {
     ...apiLanguageHeaders(locale),
     "x-agora-display-language-source": "request",
   };
+}
+
+function httpError(response: Response) {
+  return new ApiRequestError({
+    kind: "http",
+    status: response.status,
+    retryAfter: response.headers.get("retry-after"),
+  });
+}
+
+/** Bound one SDK read, including device signing and consuming the body. */
+export async function boundedRead<T>({
+  client,
+  signal,
+  read,
+}: {
+  client: Client;
+  signal: AbortSignal;
+  read: (options: {
+    client: Client;
+    signal: AbortSignal;
+    fetch: typeof globalThis.fetch;
+    throwOnError: true;
+  }) => Promise<T>;
+}): Promise<T> {
+  throwIfAborted(signal);
+  const transport = client.getConfig().fetch;
+  if (!transport) throw new Error("Missing configured API transport");
+  const attempt = new AbortController();
+  let failure: ApiRequestError | undefined;
+  const stop = () => {
+    attempt.abort();
+  };
+  // A device key lookup may still be pending before fetch can observe abort.
+  const stopped = new Promise<never>((_, reject) => {
+    attempt.signal.onabort = () => {
+      reject(failure ?? new ApiRequestError({ kind: "network" }));
+    };
+  });
+  signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, 8_000);
+  try {
+    const pending = read({
+      client,
+      signal: attempt.signal,
+      throwOnError: true,
+      async fetch(input, init) {
+        const response = await transport(input, init);
+        // The SDK waits for error bodies. A stalled body must not erase a
+        // confirmed denial or the server's Retry-After instruction.
+        if (!response.ok) failure = httpError(response);
+        return response;
+      },
+    });
+    return await Promise.race([pending, stopped]);
+  } catch (error) {
+    throwIfAborted(signal);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    attempt.signal.onabort = null;
+  }
 }
 
 export function createApiClient({
@@ -122,15 +186,9 @@ export function createApiClient({
     }
     // Provider response bodies and Zod errors may carry private values.
     // Expose only the classification needed for retry and reconciliation.
-    return new ApiRequestError(
-      response.ok
-        ? { kind: "invalid-response" }
-        : {
-            kind: "http",
-            status: response.status,
-            retryAfter: response.headers.get("retry-after"),
-          },
-    );
+    return response.ok
+      ? new ApiRequestError({ kind: "invalid-response" })
+      : httpError(response);
   });
 
   return client;

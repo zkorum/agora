@@ -171,6 +171,37 @@ test("Back from an authorized project restores the filtered Projects list and ke
   await expect(page).toHaveURL(href);
 });
 
+test("stalled project reads stop and offer Retry while the account stays available", async ({
+  page,
+}) => {
+  await provisionSignedInDevice(page);
+  await page.clock.install();
+  let reads = 0;
+  await page.route("**/api/v1/project/management/list", async (route) => {
+    if (++reads <= 2) return;
+    await route.fulfill({ json: { projects: [] } });
+  });
+  await page.goto("/manage");
+  const account = page.getByRole("button", {
+    name: app_account_menu_for({ name: "town_reader" }),
+  });
+  await expect(account).toBeVisible();
+  const main = page.getByRole("main");
+  for (const attempt of [1, 2]) {
+    await expect.poll(() => reads).toBe(attempt);
+    await expect(main.getByText(messages.project_create_loading)).toBeVisible();
+    await page.clock.fastForward(10_000);
+  }
+  const retry = main.getByRole("button", {
+    name: messages.project_create_retry,
+  });
+  await expect(retry).toBeEnabled();
+  await expect(account).toBeVisible();
+  await retry.press("Enter");
+  await expect(main.getByText(messages.project_create_empty)).toBeVisible();
+  expect(reads).toBe(3);
+});
+
 test("retrying the first project read keeps keyboard focus and blocks repeat activation", async ({
   page,
 }) => {

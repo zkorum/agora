@@ -326,6 +326,34 @@ it("losing a project removes cached email data and supersedes a pending translat
   }
 });
 
+it("a stalled error body cannot turn a project denial into a retryable outage", async () => {
+  vi.useFakeTimers();
+  const cache = new QueryClient();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(new Response(new ReadableStream(), { status: 403 }));
+  const options = projectManagementQueryOptions({
+    client: createApiClient({
+      apiOrigin: new URL("https://api.example"),
+      fetch,
+    }),
+    userId: "manager",
+    locale: "en",
+    isCurrentOwner: () => true,
+    onError: vi.fn(),
+  });
+  try {
+    await Promise.all([
+      expect(cache.query(options)).resolves.toBe("denied"),
+      vi.advanceTimersByTimeAsync(20_000),
+    ]);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    cache.clear();
+    vi.useRealTimers();
+  }
+});
+
 it.each([401, 403])(
   "a %i in French revokes even a late English list",
   async (status) => {

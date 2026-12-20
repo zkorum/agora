@@ -7,6 +7,7 @@ import { createContext, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { hasHttpStatus, isUncertainWrite } from "#lib/api/api-request-error.js";
+import { boundedRead } from "#lib/api/create-api-client.js";
 import type { Client } from "#lib/api/generated/client/index.js";
 import {
   postApiV1NotificationInbox,
@@ -99,25 +100,29 @@ function createInbox({
   );
   // Report a changed device even if TanStack has since cancelled this read
   // (for example, because the user closed the inbox during pagination).
-  async function fetchPage({
+  function fetchPage({
     lastSlugId,
     signal,
   }: {
     lastSlugId?: string;
     signal: AbortSignal;
   }) {
-    try {
-      const { data } = await postApiV1NotificationInbox({
-        client: owner.client,
-        body: { lastSlugId },
-        signal,
-        throwOnError: true,
-      });
-      return data;
-    } catch (error) {
-      if (!retired()) reportSessionError(error);
-      throw error;
-    }
+    return boundedRead({
+      client: owner.client,
+      signal,
+      read: async (options) => {
+        try {
+          const { data } = await postApiV1NotificationInbox({
+            ...options,
+            body: { lastSlugId },
+          });
+          return data;
+        } catch (error) {
+          if (!retired()) reportSessionError(error);
+          throw error;
+        }
+      },
+    });
   }
   const head = new QueryObserver(queryClient, {
     queryKey: [...key, "head"],

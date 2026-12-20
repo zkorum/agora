@@ -9,7 +9,7 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import { apiLanguageHeaders, boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import { postApiV1ProjectManagementList } from "./generated/sdk.gen.js";
 import type { PostApiV1ProjectManagementListResponse } from "./generated/types.gen.js";
@@ -56,12 +56,15 @@ export function projectManagementQueryOptions({
       client && userId
         ? async ({ client: queryClient, signal }): Promise<ProjectListRead> => {
             try {
-              const { data } = await postApiV1ProjectManagementList({
+              const { data } = await boundedRead({
                 client,
-                body: {},
-                headers,
                 signal,
-                throwOnError: true,
+                read: (options) =>
+                  postApiV1ProjectManagementList({
+                    ...options,
+                    body: {},
+                    headers,
+                  }),
               });
               throwIfAborted(signal);
               if (!isCurrentOwner()) throw new SessionChangedError();

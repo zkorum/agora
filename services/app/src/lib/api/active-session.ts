@@ -1,6 +1,7 @@
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
 
+import { boundedRead } from "./create-api-client.js";
 import {
   activeSessionPath,
   createBrowserSessionClient,
@@ -82,10 +83,10 @@ export function activeSessionOptions({ client }: { client: Client }) {
   return queryOptions({
     queryKey: sessionKey,
     queryFn: async ({ signal }) => {
-      const { data } = await postApiV1AuthSession({
+      const { data } = await boundedRead({
         client,
         signal,
-        throwOnError: true,
+        read: (options) => postApiV1AuthSession(options),
       });
       return data;
     },

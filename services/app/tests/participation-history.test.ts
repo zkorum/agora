@@ -554,6 +554,29 @@ test("History searches beyond the loaded rows and restores the filtered list on 
     .toBe(top);
 });
 
+test("Back from an activity keeps History usable through a stalled refresh", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const main = await openPagedHistory({ page });
+  await openLink({ page, href: activityUrl });
+  await expect(
+    main.getByRole("heading", { name: activityTitle }),
+  ).toBeVisible();
+  await page.clock.fastForward(31_000);
+  let attempts = 0;
+  await page.route("**/participant/history/list", async (route) => {
+    if (++attempts === 1) return;
+    await route.fulfill({ json: { visits: [] } });
+  });
+  await page.goBack();
+  await expect.poll(() => attempts).toBe(1);
+  await expect(main.getByRole("tab", { name: /Activities.*40/ })).toBeVisible();
+  await page.clock.fastForward(10_000);
+  await expect(main.getByText(messages.history_no_activities)).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
 test("History drops its private pages on denial even if Retry goes offline", async ({
   page,
 }) => {
