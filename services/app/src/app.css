@@ -378,6 +378,12 @@
   @apply text-lg/normal font-normal tracking-ui md:text-xl/normal;
 }
 
+@utility analysis-bar {
+  @variant motion-safe {
+    transition: width 300ms ease;
+  }
+}
+
 @utility ballot-press {
   @apply transition ease-out;
 

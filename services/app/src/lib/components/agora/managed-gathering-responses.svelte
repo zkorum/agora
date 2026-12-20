@@ -25,6 +25,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -376,6 +377,8 @@
         {@const display = response.displayContent}
         {@const review = feed.review(response.responseSlugId)}
         <article
+          animate:reorderResult={section === "analysis"}
+          in:revealResult={section === "analysis"}
           class="
             grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
             wrap-anywhere

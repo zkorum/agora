@@ -4,6 +4,7 @@
   import type { MappingReport } from "#lib/api/mapping-report.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -225,31 +226,33 @@
     <div class="grid min-w-0 gap-2">
       {#if voteTotals}<VoteLegend />{/if}
       {#each visible as opinion (opinion.id)}
-        {#if voteTotals}
-          <OpinionResult
-            {participant}
-            {readOpinion}
-            {opinion}
-            {groups}
-            total={voteTotals.participantCount}
-            showCounts={!groups.length}
-          />
-        {:else}
-          <article
-            class="rounded-lg border border-sky-lighter bg-sky-white p-3"
-          >
-            {#if opinion.identity.kind !== "redacted"}
-              <StatementCardHeader
-                identity={opinion.identity}
-                edited={opinion.edited}
-              />
-            {/if}
-            {#snippet body(text: string)}
-              <p class="text-statement text-ink-base">{text}</p>
-            {/snippet}
-            {@render readOpinion(opinion, body)}
-          </article>
-        {/if}
+        <div class="min-w-0" animate:reorderResult in:revealResult>
+          {#if voteTotals}
+            <OpinionResult
+              {participant}
+              {readOpinion}
+              {opinion}
+              {groups}
+              total={voteTotals.participantCount}
+              showCounts={!groups.length}
+            />
+          {:else}
+            <article
+              class="rounded-lg border border-sky-lighter bg-sky-white p-3"
+            >
+              {#if opinion.identity.kind !== "redacted"}
+                <StatementCardHeader
+                  identity={opinion.identity}
+                  edited={opinion.edited}
+                />
+              {/if}
+              {#snippet body(text: string)}
+                <p class="text-statement text-ink-base">{text}</p>
+              {/snippet}
+              {@render readOpinion(opinion, body)}
+            </article>
+          {/if}
+        </div>
       {/each}
     </div>
   {/snippet}

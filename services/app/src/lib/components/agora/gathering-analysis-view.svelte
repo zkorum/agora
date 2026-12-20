@@ -12,6 +12,7 @@
     normalizeGatheringSearch,
   } from "$logic/agora/gathering-format.js";
   import { visibleSlots } from "$logic/agora/visible-slots.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import ContentAuthor from "$ui/agora/content-author.svelte";
   import ContentCard from "$ui/agora/content-card.svelte";
@@ -333,20 +334,22 @@
     {:else}
       {#each slots as id (id)}
         {@const index = cards.findIndex((card) => card.id === id)}
-        {#if index >= 0}
-          {@render response(cards[index], page * cardsPerPage + index + 1)}
-        {:else}
-          <article
-            class="
-              rounded-xl border border-sky-lighter bg-sky-white p-3
-              md:p-6
-            "
-          >
-            <p role="status" class="text-statement text-ink-light italic">
-              {m.notification_contribution_unavailable()}
-            </p>
-          </article>
-        {/if}
+        <div animate:reorderResult in:revealResult>
+          {#if index >= 0}
+            {@render response(cards[index], page * cardsPerPage + index + 1)}
+          {:else}
+            <article
+              class="
+                rounded-xl border border-sky-lighter bg-sky-white p-3
+                md:p-6
+              "
+            >
+              <p role="status" class="text-statement text-ink-light italic">
+                {m.notification_contribution_unavailable()}
+              </p>
+            </article>
+          {/if}
+        </div>
       {:else}
         <p role="status" class="text-sm text-ink-light"
           >{m.authoring_no_matching_responses()}</p

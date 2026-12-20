@@ -20,6 +20,7 @@
   import ComparisonRankingScore from "$ui/agora/comparison-ranking-score.svelte";
   import PrioritizationRankingRow from "$ui/agora/prioritization-ranking-row.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
+  import RankingList from "$ui/agora/ranking-list.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
   import Select from "$ui/shared/select.svelte";
 
@@ -175,7 +176,7 @@
     return formatted.replace(/\p{Cf}/gu, "").length;
   }
   const comparisonWidth = $derived(
-    comparison?.ranking.reduce(
+    (comparison?.ranking ?? []).reduce(
       (width, { avgRank }) =>
         avgRank === null
           ? width
@@ -299,17 +300,14 @@
           </p>
         {/snippet}
         {#snippet children(visible: readonly PersonalRow[])}
-          <ol
-            class="@container/ranking divide-y divide-sky-lighter"
-            style:--rank-width={`${numberColumns(formatExactAmount(personal.length))}ch`}
+          <RankingList
+            rows={visible}
+            rowId={({ item }: PersonalRow) => `${uid}-personal-${item.id}`}
+            rank={(row: PersonalRow) => row.rank}
+            rankWidth={numberColumns(formatExactAmount(personal.length))}
           >
-            {#each visible as { item, rank } (item.id)}
-              <PrioritizationRankingRow
-                id={`${uid}-personal-${item.id}`}
-                {rank}
-                content={item.content}
-                {compact}
-              >
+            {#snippet children({ item }: PersonalRow, rank: number | undefined)}
+              <PrioritizationRankingRow {rank} content={item.content} {compact}>
                 {#if "netUnits" in item}
                   <QvRankingTally
                     {item}
@@ -323,8 +321,8 @@
                   />
                 {/if}
               </PrioritizationRankingRow>
-            {/each}
-          </ol>
+            {/snippet}
+          </RankingList>
         {/snippet}
       </AnalysisList>
     </AnalysisReportSection>
@@ -409,14 +407,15 @@
           {compact}
         >
           {#snippet children(visible: readonly ComparisonRow[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${comparisonWidth}ch`}
+            <RankingList
+              rows={visible}
+              rowId={(row: ComparisonRow) => `${uid}-community-${row.id}`}
+              rank={(row: ComparisonRow) => row.avgRank ?? undefined}
+              rankWidth={comparisonWidth}
             >
-              {#each visible as row (row.id)}
+              {#snippet children(row: ComparisonRow, rank: number | undefined)}
                 <PrioritizationRankingRow
-                  id={`${uid}-community-${row.id}`}
-                  rank={row.avgRank ?? undefined}
+                  {rank}
                   content={row.content}
                   redactionReason={row.redactionReason}
                   {compact}
@@ -426,8 +425,8 @@
                     community
                   />
                 </PrioritizationRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {:else if ready}
@@ -466,19 +465,20 @@
           {compact}
         >
           {#snippet children(visible: readonly QvRow[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${numberColumns(formatExactAmount(ranking.length))}ch`}
-              style:--total-width={`${totalColumns + 1}ch`}
+            <RankingList
+              rows={visible}
+              rowId={({ row }: QvRow) => `${uid}-community-${row.id}`}
+              rank={({ row }: QvRow) => row.rank}
+              rankWidth={numberColumns(formatExactAmount(ranking.length))}
+              totalWidth={totalColumns + 1}
             >
-              {#each visible as { row, raw } (row.id)}
+              {#snippet children({ row, raw }: QvRow, rank: number | undefined)}
                 {@const score =
                   "netHundredths" in row
                     ? formatSignedScore(row.netHundredths / 100)
                     : undefined}
                 <PrioritizationRankingRow
-                  id={`${uid}-community-${row.id}`}
-                  rank={row.rank}
+                  {rank}
                   content={raw?.content}
                   {compact}
                 >
@@ -519,8 +519,8 @@
                     </p>
                   {/if}
                 </PrioritizationRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {:else}

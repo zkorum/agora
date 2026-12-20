@@ -11,6 +11,7 @@
   import { participantSurveyVisibility } from "$logic/agora/polis-survey-visibility.js";
   import { surveyObservations } from "$logic/agora/survey-observations.js";
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import AnalysisSectionNavigation from "$ui/agora/analysis-section-navigation.svelte";
@@ -285,13 +286,15 @@
           <div class="grid min-w-0 gap-2">
             <VoteLegend />
             {#each opinions as opinion (opinion.id)}
-              <OpinionResult
-                participant={access.audience === "participant"}
-                {opinion}
-                groups={candidate?.groups ?? []}
-                total={snapshot.participantCount}
-                showCounts={!hasGroups}
-              />
+              <div class="min-w-0" animate:reorderResult in:revealResult>
+                <OpinionResult
+                  participant={access.audience === "participant"}
+                  {opinion}
+                  groups={candidate?.groups ?? []}
+                  total={snapshot.participantCount}
+                  showCounts={!hasGroups}
+                />
+              </div>
             {/each}
           </div>
         {/snippet}

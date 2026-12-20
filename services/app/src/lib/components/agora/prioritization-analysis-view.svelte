@@ -24,6 +24,7 @@
   import ComparisonRankingScore from "$ui/agora/comparison-ranking-score.svelte";
   import PrioritizationRankingRow from "$ui/agora/prioritization-ranking-row.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
+  import RankingList from "$ui/agora/ranking-list.svelte";
   import SurveyQuestionResults from "$ui/agora/survey-question-results.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
   import Select from "$ui/shared/select.svelte";
@@ -422,19 +423,27 @@
             >
           {/snippet}
           {#snippet children(visible: readonly RankingItem[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${numberColumns(formatExactAmount(rows.length))}ch`}
-              style:--total-width={plural
-                ? `${plural.rows.reduce((width, row) => Math.max(width, numberColumns(formatSignedScore(row.adjustedScore))), 1) + 1}ch`
+            <RankingList
+              rows={visible}
+              rowId={(item: RankingItem) => `${uid}-${scope}-${item.id}`}
+              rank={(item: RankingItem) => item.rank}
+              rankWidth={numberColumns(formatExactAmount(rows.length))}
+              totalWidth={plural
+                ? plural.rows.reduce(
+                    (width, row) =>
+                      Math.max(
+                        width,
+                        numberColumns(formatSignedScore(row.adjustedScore)),
+                      ),
+                    1,
+                  ) + 1
                 : community && list.method === "qv" && list.allowOpposition
-                  ? `${numberColumns(formatSignedAmount(list.voteScale)) + 1}ch`
+                  ? numberColumns(formatSignedAmount(list.voteScale)) + 1
                   : undefined}
             >
-              {#each visible as item (item.id)}
+              {#snippet children(item: RankingItem, rank: number | undefined)}
                 <PrioritizationRankingRow
-                  id={`${uid}-${scope}-${item.id}`}
-                  rank={item.rank}
+                  {rank}
                   content={item.content}
                   {compact}
                 >
@@ -451,8 +460,8 @@
                     />
                   {/if}
                 </PrioritizationRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {/key}

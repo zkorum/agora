@@ -14,7 +14,6 @@
     displayContent,
     redactionReason,
     sourceVersion,
-    id,
     rank,
     compact,
     children,
@@ -28,7 +27,6 @@
       ComparisonBallot["items"][number]["displayContent"] | null | undefined;
     redactionReason?: "hidden_by_moderation";
     sourceVersion?: string;
-    id: string;
     rank: number | undefined;
     compact: boolean;
     children?: Snippet;
@@ -48,7 +46,7 @@
     {displayContent}
   >
     {#snippet text(translated: string, control: Snippet)}
-      <PrioritizationRankingRow {id} {rank} content={translated} {compact}>
+      <PrioritizationRankingRow {rank} content={translated} {compact}>
         {@render control()}
         {@render children?.()}
       </PrioritizationRankingRow>
@@ -56,7 +54,6 @@
   </ContributionTranslation>
 {:else}
   <PrioritizationRankingRow
-    {id}
     {rank}
     {content}
     {redactionReason}

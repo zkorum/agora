@@ -14,7 +14,9 @@
       aria-hidden="true"
     >
       <div
-        class="h-full w-(--score-width) rounded-full bg-primary-base"
+        class="
+          h-full w-(--score-width) rounded-full bg-primary-base analysis-bar
+        "
         style:--score-width={`${percent}%`}
       ></div>
     </div>

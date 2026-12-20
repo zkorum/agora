@@ -9,6 +9,7 @@
     PolisOpinion,
   } from "$logic/agora/polis-analysis.js";
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import Button from "$ui/shared/button.svelte";
 
   import ComparisonScope from "./comparison-scope.svelte";
@@ -130,15 +131,17 @@
       <h4 class="text-sm font-semibold">{stance.label}</h4>
       <VoteLegend />
       {#each stance.opinions as opinion (opinion.id)}
-        <OpinionResult
-          {participant}
-          {readOpinion}
-          {opinion}
-          {groups}
-          total={snapshot.participantCount}
-          scope={group?.id}
-          compact
-        />
+        <div class="min-w-0" animate:reorderResult in:revealResult>
+          <OpinionResult
+            {participant}
+            {readOpinion}
+            {opinion}
+            {groups}
+            total={snapshot.participantCount}
+            scope={group?.id}
+            compact
+          />
+        </div>
       {/each}
     </div>
   {/each}
@@ -180,18 +183,36 @@
         <div
           data-scope-heading
           class="
-            my-2 flex min-h-8 flex-wrap items-center justify-between gap-2
+            my-2 flex min-h-8 items-center justify-between gap-2
+            @max-[21rem]/report:gap-1
+            @min-[42.5rem]/report:flex-wrap
           "
         >
-          <h3 class="text-sm font-semibold"
-            >{m.polis_analysis_representatives()}
-            <span class="ms-1 font-normal text-ink-light"
-              >{fmt(representatives.length)}</span
-            ></h3
+          <h3
+            class="
+              text-sm font-semibold wrap-break-word
+              @max-[21rem]/report:text-[.8125rem]
+              @max-[15rem]/report:wrap-anywhere
+            "
           >
-          {#if !pinned}<div class="@min-[42.5rem]/report:hidden"
-              >{@render scope("arrows")}</div
-            >{/if}
+            <span class={["sr-only", "@min-[30rem]/report:not-sr-only"]}
+              >{m.polis_analysis_representatives()}</span
+            ><span aria-hidden="true" class="@min-[30rem]/report:hidden"
+              >{m.participant_mapping_opinions_heading()}</span
+            ><span class="ms-1 font-normal text-ink-light"
+              >&nbsp;{fmt(representatives.length)}</span
+            >
+          </h3>
+          {#if !pinned}
+            <div
+              class="
+                min-w-0
+                @min-[42.5rem]/report:hidden
+              "
+            >
+              {@render scope("arrows")}
+            </div>
+          {/if}
           {#if !merged}<div class={["hidden", "@min-[42.5rem]/report:block"]}
               >{@render scope("segments")}</div
             >{/if}
@@ -199,16 +220,18 @@
         <div class="mt-1.5 grid min-w-0 gap-1.5">
           {#if representatives.length}<VoteLegend />{/if}
           {#each representatives as opinion (opinion.id)}
-            <OpinionResult
-              {participant}
-              {readOpinion}
-              {opinion}
-              {groups}
-              total={snapshot.participantCount}
-              scope={group?.id}
-              {comparison}
-              compact
-            />
+            <div class="min-w-0" animate:reorderResult in:revealResult>
+              <OpinionResult
+                {participant}
+                {readOpinion}
+                {opinion}
+                {groups}
+                total={snapshot.participantCount}
+                scope={group?.id}
+                {comparison}
+                compact
+              />
+            </div>
           {:else}<p class="text-sm text-ink-light"
               >{m.polis_analysis_no_representatives()}</p
             >{/each}

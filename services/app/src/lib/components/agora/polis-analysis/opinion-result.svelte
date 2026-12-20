@@ -154,7 +154,7 @@
         >
           {#each shown.cells as cell (cell.value)}
             <span
-              class={["w-(--share) flex-none", cell.color]}
+              class={["w-(--share) flex-none analysis-bar", cell.color]}
               style:--share={`${cell.share}%`}
             ></span>
           {/each}

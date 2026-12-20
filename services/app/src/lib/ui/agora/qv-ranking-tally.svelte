@@ -52,7 +52,7 @@
     {#if split}
       <div class="flex min-w-0 flex-1 justify-end">
         <span
-          class="w-(--opposition) rounded-s-full bg-red-base"
+          class="w-(--opposition) rounded-s-full bg-red-base analysis-bar"
           style:--opposition={`${(100 * opposition) / voteScale}%`}
         ></span>
       </div>
@@ -60,7 +60,7 @@
     {/if}
     <div class="flex min-w-0 flex-1">
       <span
-        class="w-(--support) rounded-e-full bg-green-base"
+        class="w-(--support) rounded-e-full bg-green-base analysis-bar"
         style:--support={`${(100 * support) / voteScale}%`}
       ></span>
     </div>
