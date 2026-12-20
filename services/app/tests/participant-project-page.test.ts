@@ -105,6 +105,7 @@ interface ProjectApi {
   >["analysisView"]["options"];
   mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
   mappingStatement?: string;
+  mappingStatementVersion?: string;
   mappingTranslationEnabled?: boolean;
   missedMappingRedaction?: true;
   holdStreamReady?: boolean;
@@ -280,7 +281,8 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                     moderation: { status: "unmoderated" },
                     displayContent: {
                       status: "available",
-                      sourceVersion: firstVersion,
+                      sourceVersion:
+                        api.mappingStatementVersion ?? firstVersion,
                       mode: "original",
                       content: { content: api.mappingStatement },
                       translationControl:
@@ -1111,6 +1113,40 @@ test("pending activity and project translations recover without a local write", 
   expect(writes).toBe(0);
 });
 
+const mappingSubject = {
+  kind: "opinion",
+  conversationSlugId: "activity",
+  opinionSlugId: "statement",
+  sourceVersion: firstVersion,
+} as const;
+
+function mappingTranslation(
+  translated?: string,
+): PostApiV1ContentTranslationRequestResponse {
+  return {
+    success: true,
+    subject: mappingSubject,
+    content: {
+      kind: "translatable",
+      sourceVersion: firstVersion,
+      initialMode: "original",
+      translation: {
+        status: translated ? "completed" : "pending",
+        targetLanguageCode: "fr",
+        sourceLanguage: {
+          kind: "recognized",
+          languageCode: "en",
+          label: "Anglais",
+        },
+      },
+      variants: {
+        original: { content: "More parks" },
+        translated: translated ? { content: translated } : undefined,
+      },
+    },
+  };
+}
+
 test("Mapping Analysis shares a requested translation with the guest's cards and search until revoked", async ({
   page,
   projectApi,
@@ -1125,12 +1161,6 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
     page,
     session: { kind: "guest", userId: signedInSession.userId },
   });
-  const subject = {
-    kind: "opinion",
-    conversationSlugId: "activity",
-    opinionSlugId: "statement",
-    sourceVersion: firstVersion,
-  } as const;
   const translated = "Plus de parcs";
   let writes = 0;
   let reads = 0;
@@ -1145,28 +1175,7 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
     if (requestMode === "queue_if_missing") writes++;
     else reads++;
     return route.fulfill({
-      json: {
-        success: true,
-        subject,
-        content: {
-          kind: "translatable",
-          sourceVersion: firstVersion,
-          initialMode: "original",
-          translation: {
-            status: complete ? "completed" : "pending",
-            targetLanguageCode: "fr",
-            sourceLanguage: {
-              kind: "recognized",
-              languageCode: "en",
-              label: "Anglais",
-            },
-          },
-          variants: {
-            original: { content: "More parks" },
-            translated: complete ? { content: translated } : undefined,
-          },
-        },
-      } satisfies PostApiV1ContentTranslationRequestResponse,
+      json: mappingTranslation(complete ? translated : undefined),
     });
   });
   await page.goto("/fr/conversation/activity?tab=analysis&view=approved");
@@ -1195,7 +1204,7 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
     if (topics.includes(topic))
       stream.write(
         `event: content_translation_updated\ndata: ${JSON.stringify({
-          subject,
+          subject: mappingSubject,
           status: "completed",
           targetLanguageCode: "fr",
           timestamp: Date.now(),
@@ -1364,6 +1373,240 @@ async function mockOpinionTarget({
     }),
   );
 }
+
+test("Mapping Analysis keeps reporting in one dialog and links to the author's controls", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "Plant more trees";
+  await provisionSignedInDevice(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "statement",
+    text: projectApi.mappingStatement,
+  });
+  opinion.management = {
+    editing: { allowed: true },
+    canDelete: true,
+    canModerate: false,
+  };
+  await mockOpinionTarget({ page, opinion, isOwn: true });
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  const submit = "**/abuse-report/submit";
+  let writes = 0;
+  await page.route(submit, (route) => {
+    writes++;
+    return route.abort();
+  });
+  const outcome = "**/abuse-report/outcome";
+  await page.route(outcome, (route) =>
+    route.fulfill({ json: { status: "unconfirmed" } }),
+  );
+  const analysis = `${brandedActivity}?tab=analysis&view=approved`;
+  await openInteractivePage({ page, path: analysis });
+  const row = page.getByRole("button", { name: /Plant more trees/ });
+  await row.click();
+  const dialog = page.getByRole("dialog");
+  const trigger = dialog.getByRole("button", { name: en.abuse_actions });
+  await trigger.press("Enter");
+  const items = dialog.getByRole("menuitem");
+  await expect(items).toHaveText([
+    en.polis_analysis_view_original_opinion,
+    en.project_workspace_copy_link,
+    en.participant_statement_report,
+  ]);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await dialog
+    .getByRole("menuitem", { name: en.project_workspace_copy_link })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(new URL(`${brandedActivity}?opinion=statement`, page.url()).href);
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await items.last().click();
+  await expect(dialog).toHaveAccessibleName(en.participant_statement_report);
+  await dialog.getByRole("combobox", { name: en.abuse_reason }).click();
+  await page.getByRole("option", { name: en.abuse_spam }).click();
+  const submitted = page.waitForRequest(submit);
+  const checked = page.waitForRequest(outcome);
+  await dialog.getByRole("button", { name: en.abuse_send }).click();
+  const { reportSlugId } = z
+    .object({ reportSlugId: z.uuid() })
+    .parse((await submitted).postDataJSON());
+  expect((await checked).postDataJSON()).toEqual({ reportSlugId });
+  await expect(
+    dialog.getByText(en.participant_statement_report_unconfirmed),
+  ).toBeVisible();
+  await page.route(outcome, (route) =>
+    route.fulfill({
+      json: {
+        status: "received",
+        receipt: {
+          reportSlugId,
+          kind: "opinion",
+          reason: "spam",
+          createdAt: "2026-01-08T12:00:00Z",
+          siteStatus: "received",
+        },
+      },
+    }),
+  );
+  await dialog
+    .getByRole("button", { name: en.project_create_check_again })
+    .click();
+  await expect(dialog.getByText(en.abuse_sent)).toBeVisible();
+  expect(writes).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const target = page.locator("[data-linked-opinion]");
+  for (let visit = 0; visit < 2; visit++) {
+    if (visit) {
+      await page.goBack();
+      await expect(page).toHaveURL(analysis);
+      await row.click();
+    }
+    await trigger.press("Enter");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${brandedActivity}?opinion=statement`);
+    await expect(dialog).toHaveCount(0);
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+  }
+  await target.getByRole("button", { name: en.abuse_actions }).click();
+  await expect(
+    page.getByRole("menuitem", { name: en.authoring_edit_statement }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: en.authoring_delete_statement }),
+  ).toBeVisible();
+});
+
+test("a live edit can remove a Mapping result from search without discarding the open report", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "More parks";
+  projectApi.mappingTranslationEnabled = true;
+  await provisionSignedInDevice(page);
+  await page.route("**/content-translation/request", (route) =>
+    route.fulfill({ json: mappingTranslation("Plus de parcs") }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/fr/conversation/activity?tab=analysis&view=approved",
+  });
+  await page.getByRole("button", { name: /More parks/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: fr.participant_translation_show_translation })
+    .click();
+  await expect(dialog.getByText("Plus de parcs")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("main").getByRole("searchbox").fill("parcs");
+  await page.getByRole("button", { name: /Plus de parcs/ }).click();
+  await dialog.getByRole("button", { name: fr.abuse_actions }).click();
+  await dialog
+    .getByRole("menuitem", { name: fr.participant_statement_report })
+    .click();
+  await dialog.getByRole("combobox", { name: fr.abuse_reason }).click();
+  await page.getByRole("option", { name: fr.abuse_spam }).click();
+  await dialog.getByRole("textbox").fill("Repeated message");
+  await expect.poll(() => projectApi.streams.size).toBeGreaterThan(0);
+  projectApi.mappingStatement = "More trees";
+  projectApi.mappingStatementVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0002";
+  publishTwoGroupSnapshot(projectApi);
+  await expect(page.getByText(fr.analysis_list_empty)).toBeAttached();
+  await expect(dialog.getByRole("textbox")).toHaveValue("Repeated message");
+  const submit = "**/abuse-report/submit";
+  await page.route(submit, (route) => route.fulfill({ status: 409 }));
+  const submitted = page.waitForRequest(submit);
+  await dialog.getByRole("button", { name: fr.abuse_send }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    target: mappingSubject,
+    displayedText: "Plus de parcs",
+    explanation: "Repeated message",
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(fr.abuse_changed);
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByText("More trees")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("heading", {
+      name: fr.polis_analysis_approved_heading.replaceAll("**", ""),
+    }),
+  ).toBeFocused();
+});
+
+test("a mobile guest leaves the Mapping reader before report sign-in", async ({
+  page,
+  projectApi,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "More parks";
+  await mockSession({
+    page,
+    session: { kind: "guest", userId: signedInSession.userId },
+  });
+  await openInteractivePage({
+    page,
+    path: "/ar/conversation/activity?tab=analysis&view=approved",
+  });
+  const row = page.getByRole("button", { name: /More parks/ });
+  await row.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: ar.abuse_actions }).click();
+  await expect(
+    dialog.getByRole("menuitem", {
+      name: ar.polis_analysis_view_original_opinion,
+    }),
+  ).toHaveAttribute("href", "/ar/conversation/activity?opinion=statement");
+  await dialog
+    .getByRole("menuitem", { name: ar.participant_statement_report })
+    .click();
+  await expect(dialog).toHaveAccessibleName(ar.participant_statement_report);
+  const sessionCheck = "**/api/v1/auth/session";
+  const release = Promise.withResolvers<undefined>();
+  await page.route(sessionCheck, async (route) => {
+    await release.promise;
+    await route.fallback();
+  });
+  const started = page.waitForRequest(sessionCheck);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await started;
+  await dialog.getByRole("button", { name: ar.app_account_link_guest }).click();
+  await expect(dialog).toHaveAccessibleName(ar.polis_analysis_opinion_title);
+  await page.keyboard.press("Escape");
+  await row.click();
+  const finished = page.waitForResponse(sessionCheck);
+  release.resolve(undefined);
+  await finished;
+  await dialog.getByRole("button", { name: ar.abuse_actions }).click();
+  await dialog
+    .getByRole("menuitem", { name: ar.participant_statement_report })
+    .click();
+  await dialog.getByRole("button", { name: ar.app_account_link_guest }).click();
+  await expect(dialog).toHaveAccessibleName(ar.app_account_link_guest);
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+});
 
 test("a Mapping link opens the matching Discover card in place and keeps it through voting and Analysis", async ({
   page,
@@ -2202,6 +2445,7 @@ test("a one-at-a-time Mapping link leads the queue once and supports Previous", 
   projectApi,
 }) => {
   await prepareMappingCards({ page, projectApi });
+  projectApi.mappingReportParticipants = 2;
   const opinion = mappingStatement({
     opinionSlugId: "buses",
     text: "Run more buses",
@@ -2217,6 +2461,12 @@ test("a one-at-a-time Mapping link leads the queue once and supports Previous", 
   await page
     .getByRole("button", { name: en.authoring_next, exact: true })
     .click();
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await page
+    .getByRole("link", { name: en.draft_preview_analysis, exact: true })
+    .click();
+  await expect(page).toHaveURL(/tab=analysis/);
+  await page.goBack();
   await expect(page.getByText("Plant more trees")).toBeVisible();
   await page
     .getByRole("button", { name: en.authoring_previous, exact: true })
@@ -5384,6 +5634,9 @@ test("Mapping preserves votes for hidden checkpoint statements and deleted Closi
   await hidden.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(en.statement_moderated)).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: en.abuse_actions }),
+  ).toHaveCount(0);
   await expect(dialog.getByText(en.statement_deleted_account)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: en.polis_controls_next }).click();

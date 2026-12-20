@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "Análisis de la afirmación",
   "polis_analysis_opinion_open": "Análisis de la afirmación: {opinion}",
   "polis_analysis_view_opinion": "Ver el análisis de la afirmación",
+  "polis_analysis_view_original_opinion": "Ver la afirmación original",
   "polis_analysis_edited": "Editado",
   "polis_analysis_table_caption": "Votos por grupo: número y porcentaje de participantes",
   "polis_analysis_group_column": "Grupo",

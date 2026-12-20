@@ -6,6 +6,7 @@ import type { MappingOpinion } from "#lib/api/mapping-vote.js";
 import type {
   PolisAnalysis,
   PolisAnalysisSnapshot,
+  PolisOpinion,
 } from "$logic/agora/polis-analysis.js";
 import type {
   ComparisonAnalysis,
@@ -28,6 +29,7 @@ import type {
 import type { DialogProps, SelectItem } from "$ui/shared/view-types.js";
 
 import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
+import type { ReportSelection } from "./abuse-report.js";
 import type { ParticipantComparisonFilter } from "./participant-comparison-filter.js";
 import type { ParticipantOpinionFilter } from "./participant-opinion-filter.js";
 
@@ -47,6 +49,19 @@ export type ParticipantStatementFilter =
   ParticipantOpinionFilter | ParticipantComparisonFilter;
 
 export type ParticipantActivityTab = "participate" | "analysis";
+export interface AnalysisOpinionSelection {
+  id: string;
+  opener: HTMLElement;
+}
+export type OpenAnalysisOpinion = (selection: AnalysisOpinionSelection) => void;
+export type AnalysisOpinionBody = Snippet<[text: string, actions?: Snippet]>;
+export type ReadAnalysisOpinion = Snippet<
+  [
+    opinion: PolisOpinion,
+    body: AnalysisOpinionBody,
+    onreport: (selection: ReportSelection) => void,
+  ]
+>;
 export type GatheringAnalysisSection = "responses" | "me" | "survey";
 
 export interface ParticipantBallotFilters {

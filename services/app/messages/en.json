@@ -952,6 +952,7 @@
   "polis_analysis_opinion_title": "Statement analysis",
   "polis_analysis_opinion_open": "Statement analysis: {opinion}",
   "polis_analysis_view_opinion": "View statement analysis",
+  "polis_analysis_view_original_opinion": "View original statement",
   "polis_analysis_edited": "Edited",
   "polis_analysis_table_caption": "Votes by group: count and percentage of participants",
   "polis_analysis_group_column": "Group",

@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
+  import { preserveModifiedLink } from "$ui/shared/menu-link.js";
   import { copyTextWithFeedback } from "$ui/shared/toast.js";
 
   import type { ParticipantOpinionMenuItem } from "./view-types.js";
@@ -16,6 +17,8 @@
   let trigger = $state.raw<HTMLButtonElement | null>(null);
   let openingDialog = false;
   let open = $state(false);
+  const itemClass =
+    "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 data-disabled:cursor-not-allowed data-disabled:opacity-60 data-highlighted:bg-sky-lightest data-highlighted:outline-none";
   const presentation = {
     copy: { label: m.project_workspace_copy_link, icon: "icon-[lucide--link]" },
     report: {
@@ -59,53 +62,65 @@
           openingDialog = false;
         }}
         class="
-          z-80 min-w-44 rounded-xl border border-sky-lighter bg-sky-white p-1
-          text-sm text-ink-dark shadow-md
+          z-80 max-w-[calc(100vw-1rem)] min-w-44 rounded-xl border
+          border-sky-lighter bg-sky-white p-1 text-sm wrap-anywhere
+          text-ink-dark shadow-md
         "
       >
         {#each items as item, index (item.kind)}
-          {@const choice = presentation[item.kind]}
-          {#if item.kind === "delete" && index > 0}
-            <DropdownMenu.Separator class="mx-2 my-1 h-px bg-sky-lighter" />
+          {#if item.kind === "viewOriginal"}
+            <DropdownMenu.Item class={itemClass}>
+              {#snippet child({ props })}
+                <a
+                  {...props}
+                  href={item.href}
+                  onclickcapture={preserveModifiedLink}
+                  onkeydowncapture={preserveModifiedLink}
+                >
+                  <span
+                    class="icon-[lucide--eye] size-4 shrink-0 text-ink-light"
+                    aria-hidden="true"
+                  ></span>
+                  {m.polis_analysis_view_original_opinion()}
+                </a>
+              {/snippet}
+            </DropdownMenu.Item>
+          {:else}
+            {@const choice = presentation[item.kind]}
+            {#if item.kind === "delete" && index > 0}
+              <DropdownMenu.Separator class="mx-2 my-1 h-px bg-sky-lighter" />
+            {/if}
+            <DropdownMenu.Item
+              disabled={item.kind !== "copy" && item.disabled}
+              class={[itemClass, item.kind === "delete" && "text-red-darkest"]}
+              onSelect={() => {
+                if (item.kind === "copy") {
+                  void copyTextWithFeedback({
+                    text: item.link,
+                    successMessage: m.participant_share_copied(),
+                    failureMessage: m.participant_statement_link_failed(),
+                  });
+                } else if (trigger) {
+                  openingDialog = true;
+                  item.open(trigger);
+                }
+              }}
+            >
+              <span
+                class={[
+                  choice.icon,
+                  "size-4 shrink-0",
+                  item.kind !== "delete" &&
+                    item.kind !== "withdraw" &&
+                    "text-ink-light",
+                ]}
+                aria-hidden="true"
+              ></span>
+              {item.kind === "copy"
+                ? choice.label()
+                : (item.label ?? choice.label())}
+            </DropdownMenu.Item>
           {/if}
-          <DropdownMenu.Item
-            disabled={item.kind !== "copy" && item.disabled}
-            class={[
-              `
-                flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3
-                py-2
-                data-disabled:cursor-not-allowed data-disabled:opacity-60
-                data-highlighted:bg-sky-lightest data-highlighted:outline-none
-              `,
-              item.kind === "delete" && "text-red-darkest",
-            ]}
-            onSelect={() => {
-              if (item.kind === "copy") {
-                void copyTextWithFeedback({
-                  text: item.link,
-                  successMessage: m.participant_share_copied(),
-                  failureMessage: m.participant_statement_link_failed(),
-                });
-              } else if (trigger) {
-                openingDialog = true;
-                item.open(trigger);
-              }
-            }}
-          >
-            <span
-              class={[
-                choice.icon,
-                "size-4 shrink-0",
-                item.kind !== "delete" &&
-                  item.kind !== "withdraw" &&
-                  "text-ink-light",
-              ]}
-              aria-hidden="true"
-            ></span>
-            {item.kind === "copy"
-              ? choice.label()
-              : (item.label ?? choice.label())}
-          </DropdownMenu.Item>
         {/each}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

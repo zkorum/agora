@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "Анализ высказывания",
   "polis_analysis_opinion_open": "Анализ высказывания: {opinion}",
   "polis_analysis_view_opinion": "Посмотреть анализ высказывания",
+  "polis_analysis_view_original_opinion": "Перейти к исходному высказыванию",
   "polis_analysis_edited": "Изменено",
   "polis_analysis_table_caption": "Голоса по группам: количество и доля участников",
   "polis_analysis_group_column": "Группа",

@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "Aussagenanalyse",
   "polis_analysis_opinion_open": "Analyse der Aussage: {opinion}",
   "polis_analysis_view_opinion": "Analyse der Aussage ansehen",
+  "polis_analysis_view_original_opinion": "Ursprüngliche Aussage ansehen",
   "polis_analysis_edited": "Bearbeitet",
   "polis_analysis_table_caption": "Stimmen nach Gruppe: Anzahl und Anteil der Teilnehmenden",
   "polis_analysis_group_column": "Gruppe",

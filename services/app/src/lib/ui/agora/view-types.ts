@@ -109,6 +109,7 @@ export interface OpinionReviewAction {
 }
 
 export type ParticipantOpinionMenuItem =
+  | { kind: "viewOriginal"; href: string }
   | { kind: "copy"; link: string }
   | {
       kind: "report" | "edit" | "delete" | "withdraw";

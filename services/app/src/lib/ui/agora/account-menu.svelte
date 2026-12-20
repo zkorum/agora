@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import { preserveModifiedLink } from "$ui/shared/menu-link.js";
   import Spinner from "$ui/shared/spinner.svelte";
 
   import ContentAvatar from "./content-avatar.svelte";
@@ -54,13 +55,6 @@
         ? m.app_account_guest()
         : m.app_account_menu(),
   );
-  // Bits selects on click and synthesizes a plain click on Enter. Let the
-  // browser open modified links without dismissing this menu or its drawer.
-  function preserveModifiedLink(event: MouseEvent | KeyboardEvent) {
-    if (event instanceof KeyboardEvent && event.key !== "Enter") return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      event.stopPropagation();
-  }
   const linkEvents = {
     onclickcapture: preserveModifiedLink,
     onkeydowncapture: preserveModifiedLink,

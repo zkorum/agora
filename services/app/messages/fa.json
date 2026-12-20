@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "تحلیل گزاره",
   "polis_analysis_opinion_open": "تحلیل گزاره: {opinion}",
   "polis_analysis_view_opinion": "مشاهدهٔ تحلیل گزاره",
+  "polis_analysis_view_original_opinion": "مشاهدهٔ گزارهٔ اصلی",
   "polis_analysis_edited": "ویرایش‌شده",
   "polis_analysis_table_caption": "آرا به تفکیک گروه: تعداد و درصد شرکت‌کنندگان",
   "polis_analysis_group_column": "گروه",

@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "陳述分析",
   "polis_analysis_opinion_open": "陳述分析：{opinion}",
   "polis_analysis_view_opinion": "查看陳述分析",
+  "polis_analysis_view_original_opinion": "查看原始陳述",
   "polis_analysis_edited": "已編輯",
   "polis_analysis_table_caption": "各組投票：參與者人數及占比",
   "polis_analysis_group_column": "群組",

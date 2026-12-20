@@ -26,6 +26,8 @@
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
+  import AbuseMenu from "./abuse-menu.svelte";
+  import type { ReportSelection } from "./abuse-report.js";
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
@@ -48,6 +50,7 @@
   import GroupCountPicker from "./polis-analysis/group-count-picker.svelte";
   import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
+  import type { AnalysisOpinionBody } from "./view-types.js";
 
   let {
     scope,
@@ -480,26 +483,39 @@
   }
 </script>
 
-{#snippet readOpinion(opinion: PolisOpinion, body: Snippet<[string]>)}
+{#snippet readOpinion(
+  opinion: PolisOpinion,
+  body: AnalysisOpinionBody,
+  onreport: (selection: ReportSelection) => void,
+)}
   {@const displayContent = presentation?.readings.get(opinion.id)}
-  {#if displayContent?.status === "available"}
-    <ContributionTranslation
-      locale={scope.locale}
-      {displayContent}
-      subject={{
-        kind: "opinion",
-        conversationSlugId: scope.conversationSlugId,
-        opinionSlugId: opinion.id,
-        sourceVersion: displayContent.sourceVersion,
-      }}
-    >
+  {@const subject = displayContent && {
+    kind: "opinion" as const,
+    conversationSlugId: scope.conversationSlugId,
+    opinionSlugId: opinion.id,
+    sourceVersion: displayContent.sourceVersion,
+  }}
+  {#snippet actions()}
+    {#if subject}
+      <AbuseMenu
+        viewOriginal
+        target={subject}
+        publicSlug={page.params.projectAddress}
+        displayedText={opinion.text}
+        {onreport}
+      />
+    {/if}
+  {/snippet}
+  {@const menu = participant && subject ? actions : undefined}
+  {#if subject && displayContent.status === "available" && displayContent.translationControl?.canRequestAlternate}
+    <ContributionTranslation locale={scope.locale} {displayContent} {subject}>
       {#snippet text(html: string, control: Snippet)}
-        {@render body(getProjectBodyExcerpt(html))}
+        {@render body(getProjectBodyExcerpt(html), menu)}
         {@render control()}
       {/snippet}
     </ContributionTranslation>
   {:else}
-    {@render body(opinion.text)}
+    {@render body(opinion.text, menu)}
   {/if}
 {/snippet}
 

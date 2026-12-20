@@ -873,6 +873,7 @@
   "polis_analysis_opinion_title": "Analyse de la proposition",
   "polis_analysis_opinion_open": "Analyse de la proposition : {opinion}",
   "polis_analysis_view_opinion": "Voir l’analyse de la proposition",
+  "polis_analysis_view_original_opinion": "Voir la proposition d’origine",
   "polis_analysis_edited": "Modifié",
   "polis_analysis_table_caption": "Votes par groupe : nombre et pourcentage de participants",
   "polis_analysis_group_column": "Groupe",

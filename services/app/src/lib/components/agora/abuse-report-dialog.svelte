@@ -12,6 +12,7 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import type { WorkspaceLoginTarget } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -35,8 +36,14 @@
     opener,
     displayedText,
     onclose,
+    afterCheck,
+    fallbackId,
+    available = true,
   }: ReportSelection & {
     onclose: () => void;
+    afterCheck?: WorkspaceLoginTarget["afterCheck"];
+    fallbackId?: string;
+    available?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const auth = getProjectManagementList();
@@ -60,12 +67,12 @@
   let sent = $state(false);
   let message = $state("");
   let uncertain = $state<string>();
-  const current = $derived(owner === session.userId);
+  const current = $derived(available && owner === session.userId);
   let open = $derived(current);
-  function discardPreviousSessionReport() {
+  function discardUnavailableReport() {
     if (!current) onclose();
   }
-  $effect.pre(discardPreviousSessionReport);
+  $effect.pre(discardUnavailableReport);
   let login = false;
   const subject = $derived(
     choices.length
@@ -156,11 +163,13 @@
       const focusOpener = trigger.isConnected
         ? trigger
         : (parentDialog?.querySelector<HTMLButtonElement>("button:enabled") ??
+          (fallbackId ? document.getElementById(fallbackId) : undefined) ??
           trigger);
-      focusOpener.focus({ preventScroll: true });
+      focusOpener.focus({ preventScroll: focusOpener === trigger });
       if (controller.signal.aborted || !current) return;
       onclose();
-      if (login) auth.login?.({ opener: focusOpener, returnTo: "current" });
+      if (login)
+        auth.login?.({ opener: focusOpener, returnTo: "current", afterCheck });
     },
   }}
 >

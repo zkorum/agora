@@ -25,9 +25,13 @@
     type MappingReportSection as Section,
     mappingReportSections,
   } from "../mapping-report-presentation.js";
-  import type { ObserveReportFrame } from "../view-types.js";
+  import type {
+    AnalysisOpinionSelection,
+    ObserveReportFrame,
+  } from "../view-types.js";
   import OpinionGroups from "./opinion-groups.svelte";
   import OpinionResult from "./opinion-result.svelte";
+  import OpinionResultDialog from "./opinion-result-dialog.svelte";
   import OutcomeResults from "./outcome-results.svelte";
   import AnalysisControls from "./polis-analysis-controls.svelte";
   import SectionHelp from "./section-help.svelte";
@@ -62,6 +66,10 @@
       "bg-linear-to-r from-primary-base to-sentiment-negative-text bg-clip-text text-transparent",
   };
   const uid = $props.id();
+  let reading = $state.raw<AnalysisOpinionSelection>();
+  function openOpinion(selection: AnalysisOpinionSelection) {
+    reading = selection;
+  }
   let requestedSection = $state<Section>("summary");
   let checkpointId = $state<string>();
   let groupCountView = $state<PolisGroupCountView>("facilitator_preference");
@@ -288,7 +296,7 @@
             {#each opinions as opinion (opinion.id)}
               <div class="min-w-0" animate:reorderResult in:revealResult>
                 <OpinionResult
-                  participant={access.audience === "participant"}
+                  onopen={openOpinion}
                   {opinion}
                   groups={candidate?.groups ?? []}
                   total={snapshot.participantCount}
@@ -322,7 +330,7 @@
       {:else if section.value === "groups"}
         {#key candidate}
           <OpinionGroups
-            participant={access.audience === "participant"}
+            onopen={openOpinion}
             {snapshot}
             {opinionsById}
             {candidate}
@@ -360,7 +368,7 @@
       {:else}
         {#key summary ? undefined : candidate}
           <OutcomeResults
-            participant={access.audience === "participant"}
+            onopen={openOpinion}
             {snapshot}
             {opinionsById}
             {candidate}
@@ -379,3 +387,15 @@
     </AnalysisReportSection>
   {/each}
 </AnalysisReportLayout>
+
+{#if reading && snapshot}
+  <OpinionResultDialog
+    selection={reading}
+    {opinionsById}
+    groups={candidate?.groups ?? []}
+    total={snapshot.participantCount}
+    participant={access.audience === "participant"}
+    headingId={`${uid}-${visible[0]?.value ?? "summary"}`}
+    onclose={() => (reading = undefined)}
+  />
+{/if}

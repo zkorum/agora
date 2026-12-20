@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "कथन विश्लेषण",
   "polis_analysis_opinion_open": "कथन का विश्लेषण: {opinion}",
   "polis_analysis_view_opinion": "कथन का विश्लेषण देखें",
+  "polis_analysis_view_original_opinion": "मूल कथन देखें",
   "polis_analysis_edited": "संपादित",
   "polis_analysis_table_caption": "समूह के अनुसार मत: प्रतिभागियों की संख्या और प्रतिशत",
   "polis_analysis_group_column": "समूह",

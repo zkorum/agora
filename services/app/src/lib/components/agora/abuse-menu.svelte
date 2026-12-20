@@ -16,28 +16,40 @@
     target,
     displayedText,
     publicSlug,
+    viewOriginal = false,
     onreport,
     edit,
     ondelete,
   }: {
-    target: Target;
     displayedText?: string;
     publicSlug?: string;
     onreport?: (selection: ReportSelection) => void;
-    edit?: { disabled: boolean; open: (trigger: HTMLElement) => void };
-    ondelete?: (trigger: HTMLElement) => void;
-  } = $props();
+  } & (
+    | {
+        target: Extract<Target, { kind: "opinion" }>;
+        viewOriginal: true;
+        edit?: never;
+        ondelete?: never;
+      }
+    | {
+        target: Target;
+        viewOriginal?: false;
+        edit?: { disabled: boolean; open: (trigger: HTMLElement) => void };
+        ondelete?: (trigger: HTMLElement) => void;
+      }
+  ) = $props();
   const session = getProjectManagementSession();
   let selection = $state.raw<ReportSelection>();
   const items = $derived.by(() => {
     const actions: ParticipantOpinionMenuItem[] = [];
     if (target.kind === "opinion") {
-      if (edit) actions.push({ kind: "edit", ...edit });
       const href = participantOpinionHref({
         conversationSlugId: target.conversationSlugId,
         opinionSlugId: target.opinionSlugId,
         publicSlug,
       });
+      if (viewOriginal) actions.push({ kind: "viewOriginal", href });
+      else if (edit) actions.push({ kind: "edit", ...edit });
       actions.push({
         kind: "copy",
         link: new URL(href, page.url.origin).href,

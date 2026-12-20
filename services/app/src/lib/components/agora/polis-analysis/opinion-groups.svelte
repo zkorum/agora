@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
   import * as m from "#lib/paraglide/messages.js";
   import { readObservation } from "$logic/agora/observation.js";
   import type {
@@ -12,6 +10,7 @@
   import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import Button from "$ui/shared/button.svelte";
 
+  import type { OpenAnalysisOpinion } from "../view-types.js";
   import ComparisonScope from "./comparison-scope.svelte";
   import ContextContent from "./context-content.svelte";
   import OpinionGroupCaption from "./opinion-group-caption.svelte";
@@ -20,8 +19,7 @@
   import type { Comparison } from "./vote-breakdown.js";
   import VoteLegend from "./vote-legend.svelte";
   let {
-    participant,
-    readOpinion,
+    onopen,
     snapshot,
     opinionsById,
     candidate,
@@ -30,8 +28,7 @@
     onselect,
     onviewsurvey,
   }: {
-    participant: boolean;
-    readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
+    onopen: OpenAnalysisOpinion;
     snapshot: Pick<PolisAnalysisSnapshot, "participantCount">;
     opinionsById: ReadonlyMap<string, PolisOpinion>;
     candidate: Pick<PolisGroupCandidate, "groups" | "myGroupId"> | undefined;
@@ -133,8 +130,7 @@
       {#each stance.opinions as opinion (opinion.id)}
         <div class="min-w-0" animate:reorderResult in:revealResult>
           <OpinionResult
-            {participant}
-            {readOpinion}
+            {onopen}
             {opinion}
             {groups}
             total={snapshot.participantCount}
@@ -222,8 +218,7 @@
           {#each representatives as opinion (opinion.id)}
             <div class="min-w-0" animate:reorderResult in:revealResult>
               <OpinionResult
-                {participant}
-                {readOpinion}
+                {onopen}
                 {opinion}
                 {groups}
                 total={snapshot.participantCount}

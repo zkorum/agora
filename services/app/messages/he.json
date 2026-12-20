@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "ניתוח ההיגד",
   "polis_analysis_opinion_open": "ניתוח ההיגד: {opinion}",
   "polis_analysis_view_opinion": "הצגת ניתוח ההיגד",
+  "polis_analysis_view_original_opinion": "הצגת ההיגד המקורי",
   "polis_analysis_edited": "נערך",
   "polis_analysis_table_caption": "הצבעות לפי קבוצה: מספר המשתתפים ואחוזם",
   "polis_analysis_group_column": "קבוצה",

@@ -119,8 +119,15 @@ export function mappingFramePresentation({
         content.displayContent.sourceVersion
           ? latest.displayContent
           : content.displayContent;
+      // Retained results can include a former participant's text even
+      // though the current statement can no longer be opened or reported.
+      const retainedOnly =
+        (checkpoint || servedInputMode === "closing") &&
+        !row.isSeed &&
+        row.createdAt === undefined &&
+        row.username === undefined;
       if (
-        displayContent.translationControl?.canRequestAlternate &&
+        !retainedOnly &&
         !(moderation.status === "moderated" && moderation.action === "hide")
       )
         readings.set(row.opinionSlugId, displayContent);
@@ -156,7 +163,9 @@ export function mappingFramePresentation({
       get text() {
         const reading = readings.get(row.opinionSlugId);
         const alternate =
-          reading?.status === "available" && selectedText
+          reading?.status === "available" &&
+          reading.translationControl?.canRequestAlternate &&
+          selectedText
             ? selectedText(reading)
             : undefined;
         return alternate === undefined

@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "تحليل العبارة",
   "polis_analysis_opinion_open": "تحليل العبارة: {opinion}",
   "polis_analysis_view_opinion": "عرض تحليل العبارة",
+  "polis_analysis_view_original_opinion": "عرض العبارة الأصلية",
   "polis_analysis_edited": "معدّلة",
   "polis_analysis_table_caption": "الأصوات حسب المجموعة: عدد المشاركين ونسبتهم المئوية",
   "polis_analysis_group_column": "المجموعة",

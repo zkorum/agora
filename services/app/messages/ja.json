@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "意見の分析",
   "polis_analysis_opinion_open": "意見の分析：{opinion}",
   "polis_analysis_view_opinion": "意見の分析を見る",
+  "polis_analysis_view_original_opinion": "元の意見を見る",
   "polis_analysis_edited": "編集済み",
   "polis_analysis_table_caption": "グループ別の投票：参加者の人数と割合",
   "polis_analysis_group_column": "グループ",

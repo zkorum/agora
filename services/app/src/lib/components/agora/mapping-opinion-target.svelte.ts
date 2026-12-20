@@ -8,6 +8,7 @@ import {
 } from "#lib/api/linked-opinion.js";
 import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
 import * as m from "#lib/paraglide/messages.js";
+import { navigating } from "$app/state";
 import { showStatusToast } from "$ui/shared/toast.js";
 
 type Target =
@@ -36,12 +37,20 @@ export function createMappingOpinionTarget(
   const scope = $derived(getScope());
   let link = untrack(() => fromLink(scope.opinionParams));
   let request = $state.raw(link);
+  let wasActive = untrack(() => scope.active);
   let revealed: { request: Target; available: boolean } | undefined;
 
   function observeLink() {
+    const fromAnalysis = !wasActive;
+    wasActive = scope.active;
     if (!scope.active) return;
     const next = fromLink(scope.opinionParams);
-    if (next?.kind === link?.kind && next?.slug === link?.slug) return;
+    // Following the same link again should reveal it. Back and Forward
+    // should restore the previous reading position, including any new turn.
+    const follow =
+      fromAnalysis && next && untrack(() => navigating.type !== "popstate");
+    if (!follow && next?.kind === link?.kind && next?.slug === link?.slug)
+      return;
     link = next;
     request = next;
   }

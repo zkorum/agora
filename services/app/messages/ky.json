@@ -891,6 +891,7 @@
   "polis_analysis_opinion_title": "Пикирдин талдоосу",
   "polis_analysis_opinion_open": "Пикирдин талдоосу: {opinion}",
   "polis_analysis_view_opinion": "Пикирдин талдоосун көрүү",
+  "polis_analysis_view_original_opinion": "Бул пикирди «Пикирлер» бөлүмүнөн көрүү",
   "polis_analysis_edited": "Түзөтүлгөн",
   "polis_analysis_table_caption": "Топтор боюнча добуштар: катышуучулардын саны жана пайызы",
   "polis_analysis_group_column": "Топ",
