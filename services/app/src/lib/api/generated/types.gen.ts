@@ -3699,6 +3699,11 @@ export type PostApiV1ConversationPageBrandedResponses = {
                 conversationType: 'gathering';
             };
             isClosed: boolean;
+            linkedConversation?: {
+                conversationType: 'gathering' | 'polis';
+                title?: string;
+                conversationSlugId?: string;
+            };
             projectTitle?: string;
             publicProjectSlug?: string;
             bannerImageUrl?: string;
@@ -3800,6 +3805,11 @@ export type PostApiV1ConversationPageFetchResponses = {
             conversationType: 'gathering';
         };
         isClosed: boolean;
+        linkedConversation?: {
+            conversationType: 'gathering' | 'polis';
+            title?: string;
+            conversationSlugId?: string;
+        };
         projectTitle?: string;
         publicProjectSlug?: string;
         bannerImageUrl?: string;

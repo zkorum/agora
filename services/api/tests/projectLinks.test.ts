@@ -1505,6 +1505,66 @@ describe("project and conversation links", () => {
         expect(retired.json()).toEqual({ matches: [] });
     });
 
+    it("credits linked activities without disclosing an invitation or a retired title", async () => {
+        const { projectId } = await addProject({ slug: "linked-cards" });
+        const source = await addConversation({
+            projectId,
+            slugId: "ideas",
+            method: "gathering",
+            title: "Current ideas",
+            isIndexed: true,
+        });
+        const target = await addConversation({ projectId, slugId: "review" });
+        await db.insert(schema.conversationLinkTable).values({
+            targetConversationId: target.id,
+            sourceConversationId: source.id,
+            sourceTypeAtPublish: "gathering",
+            sourceTitleAtPublish: "Old title",
+        });
+        const server = participantApi();
+        const credit = async () => {
+            const response = await server.inject({
+                method: "POST",
+                url: "/api/v1/conversation/page/fetch",
+                payload: { conversationSlugId: target.slugId },
+            });
+            return Dto.fetchConversationPageResponse.parse(response.json())
+                .linkedConversation;
+        };
+        const privateCredit = { conversationType: "gathering" };
+        expect(await credit()).toEqual(privateCredit);
+        const publicSlug = "linked-ideas";
+        await changeProjectPublication({
+            db,
+            projectId,
+            userId,
+            change: { kind: "publish", publicSlug },
+        });
+        const branded = await server.inject({
+            method: "POST",
+            url: "/api/v1/conversation/page/branded",
+            payload: { conversationSlugId: target.slugId, publicSlug },
+        });
+        const summary = { ...privateCredit, title: "Current ideas" };
+        expect(branded.json()).toMatchObject({
+            kind: "branded",
+            conversation: {
+                linkedConversation: { ...summary, conversationSlugId: "ideas" },
+            },
+        });
+        const activity = schema.conversationTable;
+        await db
+            .update(activity)
+            .set({ isIndexed: false })
+            .where(eq(activity.id, source.id));
+        expect(await credit()).toEqual(summary);
+        await db
+            .update(activity)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(activity.id, source.id));
+        expect(await credit()).toEqual(privateCredit);
+    });
+
     it("keeps activity-only and project invitation links separate through publication", async () => {
         const { projectId, projectSlugId } = await addProject({
             slug: "legacy-riverside",

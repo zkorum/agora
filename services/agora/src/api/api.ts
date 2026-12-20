@@ -11274,6 +11274,7 @@ export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
     'conversationSlugId': string;
     'presentation': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
     'isClosed': boolean;
+    'linkedConversation'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversation;
     'projectTitle'?: string;
     'publicProjectSlug'?: string;
     'bannerImageUrl'?: string;
@@ -11297,6 +11298,19 @@ export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerG
 } as const;
 
 export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum];
+
+export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversation {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum;
+    'title'?: string;
+    'conversationSlugId'?: string;
+}
+
+export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum = {
+    Gathering: 'gathering',
+    Polis: 'polis',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum];
 
 /**
  * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements

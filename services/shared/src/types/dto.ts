@@ -2980,6 +2980,13 @@ export class Dto {
         conversationSlugId: conversationLinkSlugIdSchema,
         presentation: zodConversationTypeConfig,
         isClosed: z.boolean(),
+        linkedConversation: z
+            .strictObject({
+                conversationType: z.enum(["gathering", "polis"]),
+                title: z.string().optional(),
+                conversationSlugId: conversationLinkSlugIdSchema.optional(),
+            })
+            .optional(),
         projectTitle: z.string().optional(),
         publicProjectSlug: publicProjectSlugSchema.optional(),
         bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,

@@ -10,12 +10,16 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
-  import { participantProjectHref } from "$logic/agora/participant-paths.js";
+  import {
+    participantConversationHref,
+    participantProjectHref,
+  } from "$logic/agora/participant-paths.js";
   import type { StandaloneConversationVisit } from "$state/agora/local-participation-history.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { createProjectInvitationMatches } from "$state/agora/project-invitation-matches.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import LinkedConversationCard from "$ui/agora/linked-conversation-card.svelte";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -228,6 +232,22 @@
       {@render control()}
     {/snippet}
   </ParticipantTranslation>
+  {#if conversation.linkedConversation}
+    {@const source = conversation.linkedConversation}
+    <div class="mt-1 min-w-0">
+      <LinkedConversationCard
+        kind={source.conversationType}
+        title={source.title}
+        href={source.conversationSlugId && !embedded
+          ? participantConversationHref({
+              conversationSlugId: source.conversationSlugId,
+              publicSlug,
+              locale,
+            })
+          : undefined}
+      />
+    </div>
+  {/if}
   {#if !embedded && conversation.projectTitle}
     <div
       class="

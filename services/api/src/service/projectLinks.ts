@@ -6,12 +6,15 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    conversationContentTable,
+    conversationLinkTable,
     conversationTable,
     mediaAssetTable,
     projectContentTable,
     projectPublicSlugTable,
     projectTable,
 } from "@/shared-backend/schema.js";
+import { toUnionUndefined } from "@/shared/shared.js";
 import {
     conversationLinkSlugIdSchema,
     projectInvitationPrefix,
@@ -376,11 +379,34 @@ export async function fetchConversationLink({
                           ),
                       ),
               );
+    const source = writer
+        .select({
+            id: conversationTable.id,
+            projectId: conversationTable.projectId,
+            title: conversationContentTable.title,
+            slugId: conversationTable.slugId,
+            isIndexed: conversationTable.isIndexed,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(
+            conversationContentTable,
+            eq(conversationContentTable.id, conversationTable.currentContentId),
+        )
+        .where(and(publishedConversation, listedProject))
+        .as("linked_source");
     const rows = await writer
         .select({
             conversationSlugId: conversationTable.slugId,
             conversationId: conversationTable.id,
             conversationType: conversationTable.conversationType,
+            sourceType: conversationLinkTable.sourceTypeAtPublish,
+            sourceTitle: source.title,
+            sourceSlugId: source.slugId,
+            sourceIndexed: source.isIndexed,
             isClosed: conversationTable.isClosed,
             publicSlug: projectPublicSlugTable.slug,
             projectId: projectTable.id,
@@ -401,6 +427,20 @@ export async function fetchConversationLink({
             eq(mediaAssetTable.id, projectContentTable.bannerMediaAssetId),
         )
         .leftJoin(projectPublicSlugTable, and(currentSlug, listedProject))
+        .leftJoin(
+            conversationLinkTable,
+            eq(
+                conversationLinkTable.targetConversationId,
+                conversationTable.id,
+            ),
+        )
+        .leftJoin(
+            source,
+            and(
+                eq(source.id, conversationLinkTable.sourceConversationId),
+                eq(source.projectId, projectPublicSlugTable.projectId),
+            ),
+        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
@@ -409,7 +449,23 @@ export async function fetchConversationLink({
             ),
         )
         .limit(1);
-    return rows.at(0);
+    const row = rows.at(0);
+    if (!row) return undefined;
+    const { sourceType, sourceTitle, sourceSlugId, sourceIndexed, ...link } =
+        row;
+    return {
+        ...link,
+        linkedConversation:
+            sourceType === "gathering" || sourceType === "polis"
+                ? {
+                      conversationType: sourceType,
+                      title: toUnionUndefined(sourceTitle),
+                      conversationSlugId: sourceIndexed
+                          ? toUnionUndefined(sourceSlugId)
+                          : undefined,
+                  }
+                : undefined,
+    };
 }
 
 export async function matchConversationProjects({

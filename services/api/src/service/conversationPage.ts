@@ -177,6 +177,7 @@ async function readConversationPage({
                 ? false
                 : policy.approvalRequired,
         isClosed: conversation.isClosed,
+        linkedConversation: conversation.linkedConversation,
         projectTitle:
             project?.translatedProjectTitle ?? project?.originalProjectTitle,
         publicProjectSlug: conversation.publicSlug ?? undefined,

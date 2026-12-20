@@ -111,6 +111,7 @@ interface ProjectApi {
   missedMappingRedaction?: true;
   holdStreamReady?: boolean;
   conversationTranslation?: PostApiV1ConversationPageFetchResponse["translation"];
+  linkedConversation?: PostApiV1ConversationPageFetchResponse["linkedConversation"];
   bannerImageUrl?: string;
   projectTranslation?: NonNullable<
     PostApiV1ProjectParticipantPageFetchResponse["project"]["translation"]
@@ -372,6 +373,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                     }
                   : { conversationType: "gathering" },
           isClosed: api.conversationClosed,
+          linkedConversation: api.linkedConversation,
           projectTitle: "The neighbourhood",
           bannerImageUrl: api.bannerImageUrl,
           bannerGradient: "mint",
@@ -8198,6 +8200,49 @@ test("legacy onboarding links return to the localized activity without resuming 
   );
   expect(malformed.status()).toBe(404);
   expect(projectApi.requests).toHaveLength(0);
+});
+
+test("linked activities keep their full accessible title and only link outside embeds with a public address", async ({
+  page,
+  projectApi,
+}) => {
+  const title = "Neighbourhood ideas for the coming year ".repeat(3).trim();
+  projectApi.linkedConversation = {
+    conversationType: "gathering",
+    title,
+    conversationSlugId: "ideas",
+  };
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openInteractivePage({ page, path: `/ar${brandedActivity}` });
+  const card = page.getByRole("link", { name: title });
+  await expect(card).toHaveAttribute(
+    "href",
+    `/ar/project/${listedAddress}/conversation/ideas`,
+  );
+  await expect(
+    card.getByRole("img", { name: ar.project_detail_gathering }),
+  ).toBeVisible();
+  await expect(
+    card.getByText(ar.linked_conversation_project_label),
+  ).toBeVisible();
+  const text = card.getByText(title);
+  expect(
+    await text.evaluate(
+      (node) =>
+        node.scrollWidth > node.clientWidth &&
+        getComputedStyle(node).textOverflow === "ellipsis",
+    ),
+  ).toBe(true);
+  await expect(card).toBeInViewport({ ratio: 1 });
+
+  await page.goto("/conversation/activity/embed");
+  await expect(page.getByText(title)).toBeVisible();
+  await expect(card).toHaveCount(0);
+
+  projectApi.linkedConversation = { conversationType: "polis", title };
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  await expect(page.getByText(title)).toBeVisible();
+  await expect(card).toHaveCount(0);
 });
 
 test("a listed activity links back to its project, shares standalone, and rejects unrelated nested addresses", async ({

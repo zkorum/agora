@@ -10977,6 +10977,11 @@ export const zPostApiV1ConversationPageBrandedResponse = z.union([
                 })
             ]),
             isClosed: z.boolean(),
+            linkedConversation: z.object({
+                conversationType: z.enum(['gathering', 'polis']),
+                title: z.string().optional(),
+                conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
+            }).optional(),
             projectTitle: z.string().optional(),
             publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
             bannerImageUrl: z.url().optional(),
@@ -11118,6 +11123,11 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
         })
     ]),
     isClosed: z.boolean(),
+    linkedConversation: z.object({
+        conversationType: z.enum(['gathering', 'polis']),
+        title: z.string().optional(),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
+    }).optional(),
     projectTitle: z.string().optional(),
     publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
     bannerImageUrl: z.url().optional(),

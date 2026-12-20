@@ -24733,6 +24733,29 @@
                                                         "isClosed": {
                                                             "type": "boolean"
                                                         },
+                                                        "linkedConversation": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "conversationType": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "gathering",
+                                                                        "polis"
+                                                                    ]
+                                                                },
+                                                                "title": {
+                                                                    "type": "string"
+                                                                },
+                                                                "conversationSlugId": {
+                                                                    "type": "string",
+                                                                    "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "conversationType"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
                                                         "projectTitle": {
                                                             "type": "string"
                                                         },
@@ -25294,6 +25317,29 @@
                                         },
                                         "isClosed": {
                                             "type": "boolean"
+                                        },
+                                        "linkedConversation": {
+                                            "type": "object",
+                                            "properties": {
+                                                "conversationType": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "gathering",
+                                                        "polis"
+                                                    ]
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "conversationSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                }
+                                            },
+                                            "required": [
+                                                "conversationType"
+                                            ],
+                                            "additionalProperties": false
                                         },
                                         "projectTitle": {
                                             "type": "string"
