@@ -4,6 +4,7 @@
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import { websiteLinkTarget } from "$ui/shared/link-target.js";
 
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
 
@@ -62,7 +63,7 @@
         variant="outline"
         size="control"
         href={website.data}
-        target="_blank"
+        target={websiteLinkTarget(website.data)}
         rel="noopener noreferrer"
       >
         <span

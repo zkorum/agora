@@ -271,6 +271,9 @@
   variant="settings"
   dir={getTextDirection()}
   closeLabel={m.project_create_cancel()}
+  onDiscardPublishedChanges={() => {
+    visit.discard();
+  }}
   onLocalClose={() => void close()}
 >
   <ActivityReadFeedback

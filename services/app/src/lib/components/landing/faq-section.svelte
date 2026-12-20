@@ -4,6 +4,7 @@
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 
   import { getFaqContent } from "./faq-content.js";
@@ -105,7 +106,7 @@
                       <a
                         href={getSegmentHref(segment.href)}
                         target={isExternalHref(segment.href)
-                          ? "_blank"
+                          ? newTabTarget()
                           : undefined}
                         rel={isExternalHref(segment.href)
                           ? "noreferrer"

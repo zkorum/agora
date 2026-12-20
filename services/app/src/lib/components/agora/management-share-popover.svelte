@@ -10,11 +10,11 @@
     participantProjectHref,
   } from "$logic/agora/participant-paths.js";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
-  import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Popover from "$ui/shared/popover.svelte";
 
   import EmbedDialog from "./embed-dialog.svelte";
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import ParticipantShareActions from "./participant-share-actions.svelte";
 
   let {
@@ -101,20 +101,11 @@
           : undefined}
       />
     {/key}
-    <Button
+    <ManagementLivePageLink
       {href}
-      target="_blank"
-      rel="noopener noreferrer"
-      variant="quiet"
-      size="control"
       class="min-h-10 w-full justify-start px-2 text-start whitespace-normal"
-    >
-      <span
-        class="icon-[lucide--external-link] size-5 shrink-0 text-ink-light"
-        aria-hidden="true"
-      ></span>
-      {m.project_workspace_view_live_page()}
-    </Button>
+      iconClass="size-5 shrink-0 text-ink-light"
+    />
   {/if}
 {/snippet}
 

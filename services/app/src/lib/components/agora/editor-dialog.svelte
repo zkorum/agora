@@ -36,6 +36,7 @@
     saveOnExit,
     saveConfirmation,
     onNavigationDiscard,
+    onDiscardPublishedChanges,
     onLocalClose,
     children,
     footer: editorFooter,
@@ -50,11 +51,12 @@
       children: Snippet;
       saveConfirmation?: Snippet;
       onNavigationDiscard?: () => void;
+      onDiscardPublishedChanges?: () => void;
       footer?: Snippet<[requestCancel: () => void]>;
     } = $props();
 
   let decision = $state.raw<{
-    mode: "discard" | "save-changes";
+    mode: "discard" | "published-discard" | "save-changes";
     afterClose?: () => void;
     onExit?: () => void;
     status: "ready" | "saving" | "failed";
@@ -112,6 +114,15 @@
   function requestDismiss(afterClose?: () => void) {
     requestClose({ intent: "dismiss", afterClose });
   }
+  function requestPageExit(afterClose?: () => void) {
+    if (!open || busy || decision) return;
+    decision = {
+      mode: "published-discard",
+      afterClose,
+      onExit: onDiscardPublishedChanges,
+      status: "ready",
+    };
+  }
   const register = getEditorRegistration();
   function needsDecision() {
     return (
@@ -126,6 +137,9 @@
       ? register?.({
           needsDecision,
           requestClose: requestDismiss,
+          requestPageExit: onDiscardPublishedChanges
+            ? requestPageExit
+            : undefined,
         })
       : undefined;
     return () => {

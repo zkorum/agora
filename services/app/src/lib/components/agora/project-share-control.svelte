@@ -14,6 +14,7 @@
   import Tabs, { type Tab } from "$ui/shared/tabs.svelte";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import ManagementSharePopover from "./management-share-popover.svelte";
   import ProjectAddressField from "./project-address-field.svelte";
 
@@ -196,15 +197,11 @@
                     >{m.project_workspace_unpublish()}</Button
                   >
                   {#if current.publicSlug}
-                    <Button
+                    <ManagementLivePageLink
                       href={participantProjectHref(current.publicSlug)}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       variant="neutral"
-                      size="control"
                       class="flex-1 whitespace-normal"
-                      >{m.project_workspace_view_live_page()}</Button
-                    >
+                    />
                   {/if}
                 {/if}
               </div>

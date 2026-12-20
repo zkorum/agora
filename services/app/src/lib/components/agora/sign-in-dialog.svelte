@@ -39,6 +39,7 @@
   import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Field from "$ui/shared/field.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
@@ -1055,14 +1056,14 @@
             <a
               class="text-primary-base underline"
               href="https://www.agoracitizen.app/legal/terms/"
-              target="_blank"
+              target={newTabTarget()}
               rel="noopener noreferrer">{m.settings_terms_of_service()}</a
             >
           {:else if part.type === "markup-standalone" && part.name === "privacy"}
             <a
               class="text-primary-base underline"
               href="https://www.agoracitizen.app/legal/privacy/"
-              target="_blank"
+              target={newTabTarget()}
               rel="noopener noreferrer">{m.settings_privacy_policy()}</a
             >
           {/if}

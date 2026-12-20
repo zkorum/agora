@@ -4,6 +4,7 @@ import { SvelteSet } from "svelte/reactivity";
 interface EditorNavigation {
   needsDecision: () => boolean;
   requestClose: (afterClose?: () => void) => void;
+  requestPageExit?: (afterClose?: () => void) => void;
   skipWhenClean?: boolean;
 }
 
@@ -21,8 +22,13 @@ export function provideEditorNavigation() {
     const open = [...editors].filter(
       (editor) => !editor.skipWhenClean || editor.needsDecision(),
     );
+    const top = open.at(-1);
+    // A routed editor can confirm the entire exit without losing its URL or
+    // closing the editor before the user chooses whether to keep editing.
+    if (pageNeedsDecision && top?.requestPageExit)
+      return { requestClose: top.requestPageExit };
     return pageNeedsDecision || open.some((editor) => editor.needsDecision())
-      ? open.at(-1)
+      ? top
       : undefined;
   };
 }

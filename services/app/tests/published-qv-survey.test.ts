@@ -549,6 +549,51 @@ test("mobile Share opens discovery, shows the standalone activity link in Settin
   await expect(share).toBeFocused();
 });
 
+test("a mobile activity link keeps Settings open until staged edits are discarded", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/management/participation-mode/get", (route) =>
+    route.fulfill({ json: participation(true) }),
+  );
+  await page.goto(setupPath);
+  await page
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  const editor = page.getByRole("dialog", {
+    name: messages.authoring_add_statement,
+  });
+  await editor.getByRole("textbox").fill("Plant shade trees");
+  await editor
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: messages.conversation_settings_title })
+    .click();
+  await page
+    .getByRole("button", { name: messages.management_link_and_slug })
+    .click();
+  const standalone = `/conversation/${conversationSlugId}`;
+  const link = page.getByRole("link", {
+    name: new URL(standalone, page.url()).href,
+  });
+  const decision = page.getByRole("dialog", {
+    name: messages.editor_discard_title,
+  });
+  await link.click();
+  await decision
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+  await expect(page).toHaveURL(`${setupPath}/settings`);
+  await expect(link).toBeFocused();
+  await link.click();
+  await decision
+    .getByRole("button", { name: messages.editor_discard_changes })
+    .click();
+  await expect(page).toHaveURL(standalone);
+});
+
 test("a manager can retry both Settings reads without leaving Moderation", async ({
   page,
 }) => {

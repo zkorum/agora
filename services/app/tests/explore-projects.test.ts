@@ -43,6 +43,7 @@ const projects = Array.from({ length: 10 }, (_, index): Project => ({
 }));
 
 interface ExploreApi {
+  projectBodyHtml?: string;
   shelfRequests: { size: number; authorization: string | undefined }[];
   pageRequests: PostApiV1ExploreProjectsPageData["body"][];
   failures: number;
@@ -162,6 +163,7 @@ const test = base.extend<{ exploreApi: ExploreApi }>({
               project: {
                 sourceVersion: project.sourceVersion,
                 title: project.title,
+                bodyHtml: api.projectBodyHtml,
                 attributions: [],
                 conversationCount: 0,
               },
@@ -218,12 +220,36 @@ test("Explore SSR shows distinct shelves and retries locally after an outage", a
   await expect(active.getByRole("article")).toHaveCount(4);
   expect(exploreApi.pageRequests).toEqual([]);
   await search.press("Enter");
-  await expect(
-    page.getByRole("link", { name: "River project 7" }),
-  ).toBeVisible();
+  const result = page.getByRole("link", { name: "River project 7" });
+  await expect(result).toBeVisible();
   await expect(page.getByRole("link", { name: "River project 0" })).toHaveCount(
     0,
   );
+  await result.click();
+  await expect(page).toHaveURL("/project/river-project-7");
+  await page.goBack();
+  await expect(result).toBeFocused();
+});
+
+test("links in a project description keep Agora visits in the same tab", async ({
+  page,
+  baseURL,
+  exploreApi,
+}) => {
+  const internal = new URL("/project/river-project-1", baseURL).href;
+  const external = "https://example.org/river";
+  exploreApi.projectBodyHtml = `<p>${internal} ${external}</p>`;
+  await page.goto("/project/river-project-0");
+  const website = page.getByRole("link", { name: external });
+  const project = page.getByRole("link", { name: internal });
+  await expect(website).toHaveAttribute("target", "_blank");
+  await expect(project).not.toHaveAttribute("target", "_blank");
+  await website.focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(website).not.toHaveAttribute("target", "_blank");
+  await expect(website).toBeFocused();
+  await project.click();
+  await expect(page).toHaveURL(internal);
 });
 
 test("keyboard paging keeps focus when IntersectionObserver is unavailable", async ({

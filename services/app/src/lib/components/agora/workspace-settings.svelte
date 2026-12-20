@@ -18,6 +18,7 @@
   import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import type { SelectItem } from "$ui/shared/view-types.js";
 
@@ -477,7 +478,7 @@
               variant="unstyled"
               class={desktop.current ? navClass : rowClass}
               href="https://www.agoracitizen.app/conversation/nRAynpw"
-              target="_blank"
+              target={newTabTarget()}
               rel="noopener noreferrer"
             >
               {m.settings_product_roadmap()}
@@ -556,7 +557,7 @@
                 <Button
                   variant="unstyled"
                   {href}
-                  target="_blank"
+                  target={newTabTarget()}
                   rel="noopener noreferrer"
                   class={rowClass}
                   trailingIcon="icon-[lucide--external-link] size-4 shrink-0 text-ink-light"

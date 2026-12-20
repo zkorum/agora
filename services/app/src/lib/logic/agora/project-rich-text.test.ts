@@ -10,4 +10,5 @@ test("only turns visible URLs into links on the project page", () => {
   expect(html).not.toContain("other.example");
   expect(html).toContain('href="https://example.org"');
   expect(html).toContain('rel="noopener noreferrer nofollow"');
+  expect(html).not.toContain("target=");
 });

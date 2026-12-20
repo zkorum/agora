@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { newTabTarget } from "$ui/shared/link-target.js";
+
   interface Props {
     class?: string;
     colorMode?: "brand" | "light";
@@ -9,7 +11,7 @@
 
 <a
   href="https://x.com/join_agora"
-  target="_blank"
+  target={newTabTarget()}
   rel="noopener noreferrer"
   aria-label="X"
   class="{colorMode === 'light' ? 'text-inverse-foreground' : 'text-icon-x'}

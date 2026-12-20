@@ -292,6 +292,11 @@ test("mobile Back retraces project and activity links before filtering History f
   expect(
     await page.evaluate(() => JSON.stringify(history.state)),
   ).not.toContain(invitation);
+  await projectLink.click();
+  await expect(page).toHaveURL(`/project/${invitation}`);
+  await page.goBack();
+  await expect(projectLink).toBeFocused();
+  await expect(search).toHaveValue(projectTitle);
   await search.clear();
   await expect(projectLink).toHaveCount(2);
 });

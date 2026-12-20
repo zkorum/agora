@@ -51,19 +51,14 @@
   {#if url && href}
     <Button
       {href}
-      target="_blank"
       rel="noopener noreferrer"
       variant="unstyled"
       class="
-        inline-flex min-w-0 scroll-my-2 items-center gap-1 justify-self-start
-        text-primary-dark underline underline-offset-2
+        min-w-0 scroll-my-2 justify-self-start text-primary-dark underline
+        underline-offset-2
       "
     >
       <bdi dir="ltr" class="wrap-anywhere">{url}</bdi>
-      <span
-        class="icon-[lucide--external-link] size-4 shrink-0"
-        aria-hidden="true"
-      ></span>
     </Button>
   {/if}
   {#if slug}

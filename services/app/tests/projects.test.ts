@@ -81,7 +81,7 @@ test("visitors can open legal and privacy links from mobile settings before logi
       "href",
       `https://www.agoracitizen.app${path}`,
     );
-    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).not.toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
   await back.click();

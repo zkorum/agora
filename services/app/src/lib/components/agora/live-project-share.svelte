@@ -39,6 +39,7 @@
   } from "$ui/shared/toast.js";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import ProjectAddressField from "./project-address-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectShareControl from "./project-share-control.svelte";
@@ -444,19 +445,10 @@
                     >{m.project_create_cancel()}</Button
                   >
                   {#if project.directoryVisibility === "listed"}
-                    <Button
+                    <ManagementLivePageLink
                       href={participantProjectHref(project.publicSlug)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      variant="quiet"
-                      size="control"
-                    >
-                      <span
-                        class="icon-[lucide--external-link] size-4"
-                        aria-hidden="true"
-                      ></span>
-                      {m.project_workspace_view_live_page()}
-                    </Button>
+                      iconClass="size-4"
+                    />
                   {/if}
                 </div>
               </div>

@@ -14,6 +14,7 @@
   import imgUnesco from "#lib/assets/partners/unesco.png?enhanced";
   import imgVillededemain from "#lib/assets/partners/villededemain.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 
   const partners = [
@@ -101,7 +102,7 @@
       <li class="max-w-full">
         <a
           href={partner.href}
-          target="_blank"
+          target={newTabTarget()}
           rel="external noopener noreferrer"
           aria-label={partner.alt}
           class="

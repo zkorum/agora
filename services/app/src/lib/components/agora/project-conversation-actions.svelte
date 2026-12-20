@@ -10,6 +10,7 @@
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import type { ActivityLifecycleAction } from "./management-toolbar.js";
   import ParticipantShareActions from "./participant-share-actions.svelte";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
@@ -54,23 +55,14 @@
     {/snippet}
     {#snippet children(open: boolean, close: CloseActionMenu)}
       {#if href}
-        <Button
-          variant="quiet"
-          size="control"
+        <ManagementLivePageLink
+          {href}
           class="
             min-h-11 w-full justify-start gap-3 text-start
             [&&]:px-3 [&&]:whitespace-normal
           "
-          {href}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span
-            class="icon-[lucide--external-link] size-4 shrink-0"
-            aria-hidden="true"
-          ></span>
-          {m.project_workspace_view_live_page()}
-        </Button>
+          iconClass="size-4 shrink-0"
+        />
         <ParticipantShareActions
           {open}
           variant="card"

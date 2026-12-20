@@ -2,6 +2,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 </script>
 
@@ -169,7 +170,7 @@
     <div class="mt-8 flex justify-center">
       <GradientButton
         href="https://linktr.ee/yuting_jiang"
-        target="_blank"
+        target={newTabTarget()}
         rel="noopener noreferrer"
         variant="primary"
       >

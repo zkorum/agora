@@ -4,10 +4,12 @@
   import type { PostApiV1OrganizationProfileResponse } from "#lib/api/generated/types.gen.js";
   import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
   import Button from "$ui/shared/button.svelte";
+  import { websiteLinkTarget } from "$ui/shared/link-target.js";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
@@ -166,7 +168,8 @@
       class="max-w-full wrap-anywhere text-primary-base underline"
       href={website}
       rel="noopener noreferrer"
-      target="_blank"><bdi dir="ltr">{website}</bdi></Button
+      target={websiteLinkTarget({ href: website, origin: page.url.origin })}
+      ><bdi dir="ltr">{website}</bdi></Button
     >
   {/if}
 </header>

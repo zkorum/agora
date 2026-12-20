@@ -142,6 +142,8 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   await share.press("Enter");
   await expect(shareTab).toBeFocused();
   await expect(livePage).toHaveAttribute("href", `/project/p_${projectSlugId}`);
+  await expect(livePage).toHaveAttribute("target", "_blank");
+  await expect(livePage).toHaveAttribute("rel", "noopener noreferrer");
   await copy.click();
   await expect(share).toBeFocused();
   expect(await readClipboard()).toBe(invitation);
@@ -317,4 +319,17 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   await page.keyboard.press("Escape");
   await expect(settingsOpener).toBeFocused();
   await expect(page).toHaveURL(managementPath);
+
+  // Even if the participant read fails, mobile Back must return to Manage.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await share.click();
+  await livePage.click();
+  await expect(page).toHaveURL(invitation);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: title, exact: true })
+    .click();
+  await expect(page).toHaveURL(managementPath);
+  await expect(share).toBeVisible();
+  await expect(popover).toBeHidden();
 });
