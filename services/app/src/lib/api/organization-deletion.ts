@@ -1,8 +1,4 @@
-import {
-  type QueryClient,
-  type QueryFilters,
-  queryOptions,
-} from "@tanstack/svelte-query";
+import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import { organizationDeletionProof } from "../../../../shared/src/types/organization-deletion.js";
 import { activeSessionOptions } from "./active-session.js";
@@ -12,17 +8,10 @@ import {
   postApiV1OrganizationDeletionOutcome,
   postApiV1OrganizationDeletionReview,
 } from "./generated/sdk.gen.js";
-import type {
-  PostApiV1OrganizationDeletionReviewResponse,
-  PostApiV1OrganizationMembershipsListResponse,
-} from "./generated/types.gen.js";
-import {
-  clearOrganizationProfileAccess,
-  organizationMembershipsKey,
-  organizationRosterKey,
-} from "./organization-management-cache.js";
-import { reconcileOrganizationProjectAccess } from "./organization-project-access.js";
+import type { PostApiV1OrganizationDeletionReviewResponse } from "./generated/types.gen.js";
+import { organizationMembershipsKey } from "./organization-management-cache.js";
 import { assertOrganizationReader } from "./organization-read.js";
+import { clearUnavailableOrganizationAccess } from "./organization-roster.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 
 export const organizationDeletionKey = "organization-deletion";
@@ -157,50 +146,19 @@ export function pendingOrganizationDeletion({
   };
 }
 
-export async function refreshAfterOrganizationDeletion({
+export function refreshAfterOrganizationDeletion({
   cache,
   userId,
   organizationSlugId,
 }: Omit<Scope, "client"> & { cache: QueryClient }) {
-  const membershipKey = organizationMembershipsKey(userId);
-  reconcileOrganizationProjectAccess({
+  clearUnavailableOrganizationAccess({
     cache,
     userId,
     organizationSlugId,
-    role: undefined,
+    status: "organization_deleted",
   });
-  const roster: QueryFilters = {
-    queryKey: [organizationRosterKey, userId],
-    predicate: ({ queryKey }) => queryKey[3] === organizationSlugId,
-  };
-  await Promise.all([
-    cache.cancelQueries({ queryKey: membershipKey }),
-    cache.cancelQueries(roster),
-  ]);
-  cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
-    { queryKey: membershipKey },
-    (previous) =>
-      previous && {
-        organizations: previous.organizations.filter(
-          (organization) =>
-            organization.organizationSlugId !== organizationSlugId,
-        ),
-      },
+  void cache.invalidateQueries(
+    { queryKey: organizationMembershipsKey(userId) },
+    { cancelRefetch: false },
   );
-  cache.setQueriesData(roster, () => null);
-  clearOrganizationProfileAccess({
-    cache,
-    userId,
-    unavailable: (slugId) => slugId === organizationSlugId,
-  });
-  const affected = [
-    { queryKey: ["organization-pages"] },
-    { queryKey: ["participant-project-page"] },
-  ];
-  for (const filter of affected) {
-    void cache.cancelQueries(filter);
-    cache.removeQueries({ ...filter, type: "inactive" });
-    void cache.invalidateQueries(filter);
-  }
-  void cache.invalidateQueries({ queryKey: membershipKey });
 }

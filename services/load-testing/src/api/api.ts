@@ -15938,6 +15938,49 @@ export const ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRo
 
 export type ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRoleEnum = typeof ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRoleEnum[keyof typeof ApiV1OrganizationMembershipsListPost200ResponseOrganizationsInnerRoleEnum];
 
+/**
+ * @type ApiV1OrganizationMembershipsStatusPost200Response
+ */
+export type ApiV1OrganizationMembershipsStatusPost200Response = ApiV1OrganizationMembershipsStatusPost200ResponseOneOf | ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1 | ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2 | ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf3;
+
+export interface ApiV1OrganizationMembershipsStatusPost200ResponseOneOf {
+    'status': ApiV1OrganizationMembershipsStatusPost200ResponseOneOfStatusEnum;
+    'role': ApiV1OrganizationMembershipsStatusPost200ResponseOneOfRoleEnum;
+}
+
+export const ApiV1OrganizationMembershipsStatusPost200ResponseOneOfStatusEnum = {
+    Active: 'active',
+} as const;
+
+export type ApiV1OrganizationMembershipsStatusPost200ResponseOneOfStatusEnum = typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOfStatusEnum[keyof typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOfStatusEnum];
+export const ApiV1OrganizationMembershipsStatusPost200ResponseOneOfRoleEnum = {
+    Admin: 'admin',
+    Manager: 'manager',
+    Moderator: 'moderator',
+} as const;
+
+export type ApiV1OrganizationMembershipsStatusPost200ResponseOneOfRoleEnum = typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOfRoleEnum[keyof typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOfRoleEnum];
+
+export interface ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1 {
+    'status': ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1StatusEnum;
+}
+
+export const ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1StatusEnum = {
+    OrganizationDeleted: 'organization_deleted',
+} as const;
+
+export type ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1StatusEnum = typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1StatusEnum[keyof typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOf1StatusEnum];
+
+export interface ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2 {
+    'status': ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2StatusEnum;
+}
+
+export const ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2StatusEnum = {
+    MembershipEnded: 'membership_ended',
+} as const;
+
+export type ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2StatusEnum = typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2StatusEnum[keyof typeof ApiV1OrganizationMembershipsStatusPost200ResponseOneOf2StatusEnum];
+
 export interface ApiV1OrganizationProfileEditGetPost200Response {
     'organizationHandle': string;
     'websiteUrl'?: string;
@@ -47147,6 +47190,44 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
+        apiV1OrganizationMembershipsStatusPost: async (apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ProjectManagementOwnerPreferenceSetPostRequest' is not null or undefined
+            assertParamExists('apiV1OrganizationMembershipsStatusPost', 'apiV1ProjectManagementOwnerPreferenceSetPostRequest', apiV1ProjectManagementOwnerPreferenceSetPostRequest)
+            const localVarPath = `/api/v1/organization/memberships/status`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectManagementOwnerPreferenceSetPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectManagementOwnerPreferenceSetPostRequest} apiV1ProjectManagementOwnerPreferenceSetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
         apiV1OrganizationProfileEditGetPost: async (apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'apiV1ProjectManagementOwnerPreferenceSetPostRequest' is not null or undefined
             assertParamExists('apiV1OrganizationProfileEditGetPost', 'apiV1ProjectManagementOwnerPreferenceSetPostRequest', apiV1ProjectManagementOwnerPreferenceSetPostRequest)
@@ -47563,6 +47644,18 @@ export const OrganizationApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
+        async apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationMembershipsStatusPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationMembershipsStatusPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectManagementOwnerPreferenceSetPostRequest} apiV1ProjectManagementOwnerPreferenceSetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
         async apiV1OrganizationProfileEditGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OrganizationProfileEditGetPost200Response>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationProfileEditGetPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
@@ -47795,6 +47888,15 @@ export const OrganizationApiFactory = function (configuration?: Configuration, b
          */
         apiV1OrganizationMembershipsListPost(body: object, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationMembershipsListPost200Response> {
             return localVarFp.apiV1OrganizationMembershipsListPost(body, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectManagementOwnerPreferenceSetPostRequest} apiV1ProjectManagementOwnerPreferenceSetPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OrganizationMembershipsStatusPost200Response> {
+            return localVarFp.apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -48039,6 +48141,16 @@ export class OrganizationApi extends BaseAPI {
      */
     public apiV1OrganizationMembershipsListPost(body: object, options?: RawAxiosRequestConfig) {
         return OrganizationApiFp(this.configuration).apiV1OrganizationMembershipsListPost(body, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ProjectManagementOwnerPreferenceSetPostRequest} apiV1ProjectManagementOwnerPreferenceSetPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest: ApiV1ProjectManagementOwnerPreferenceSetPostRequest, options?: RawAxiosRequestConfig) {
+        return OrganizationApiFp(this.configuration).apiV1OrganizationMembershipsStatusPost(apiV1ProjectManagementOwnerPreferenceSetPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

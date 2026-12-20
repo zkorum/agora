@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   type QueryFilters,
   queryOptions,
   skipToken,
@@ -6,6 +7,7 @@ import {
 
 import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
 
+import { organizationRosterRequest } from "../../../../shared/src/types/organization-roster.js";
 import {
   ApiRequestError,
   hasHttpStatus,
@@ -20,6 +22,7 @@ import {
   postApiV1OrganizationMembersChangeRole,
   postApiV1OrganizationMembersGet,
   postApiV1OrganizationMembershipsList,
+  postApiV1OrganizationMembershipsStatus,
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1OrganizationInvitationsCheckEmailData,
@@ -28,11 +31,14 @@ import type {
   PostApiV1OrganizationMembersChangeRoleData,
   PostApiV1OrganizationMembersGetResponse,
   PostApiV1OrganizationMembershipsListResponse,
+  PostApiV1OrganizationMembershipsStatusResponse,
 } from "./generated/types.gen.js";
 import {
+  cancelMembershipStatus,
   clearOrganizationProfileAccess,
   denyOrganizationProfileAccess,
   organizationMembershipsKey,
+  organizationMembershipStatusKey,
   organizationRosterKey,
   pendingInvitationsKey,
   rosterKey,
@@ -132,6 +138,177 @@ function isAccessDenied(error: unknown) {
   return hasHttpStatus(error, [401, 403, 404]);
 }
 
+interface MembershipScope {
+  cache: QueryClient;
+  userId: string;
+  organizationSlugId: string;
+}
+
+function clearAdminAccess({
+  cache,
+  userId,
+  organizationSlugId,
+}: MembershipScope) {
+  clearOrganizationProfileAccess({
+    cache,
+    userId,
+    unavailable: (id) => id === organizationSlugId,
+  });
+  const pending = {
+    queryKey: pendingInvitationsKey(userId, organizationSlugId),
+    exact: true,
+  };
+  void cache.cancelQueries(pending);
+  cache.setQueriesData(pending, () => null);
+  cache.removeQueries({ ...pending, type: "inactive" });
+}
+
+// Back can show a cached roster while its refresh is offline. A confirmed
+// demotion must already be reflected in that view.
+function reconcileNonAdminRoster({
+  cache,
+  userId,
+  organizationSlugId,
+  role,
+}: MembershipScope & {
+  role: Exclude<OrganizationRoster["viewerRole"], "admin">;
+}) {
+  const queryKey = rosterKey(userId, organizationSlugId);
+  const cached = cache.getQueryData<OrganizationRoster | null>(queryKey);
+  const fetching = cache.getQueryState(queryKey)?.fetchStatus === "fetching";
+  if (!fetching && (!cached || cached.viewerRole === role)) return;
+  const filter = { queryKey, exact: true };
+  void cache.cancelQueries(filter);
+  if (cached && cached.viewerRole !== role) {
+    cache.setQueryData<OrganizationRoster>(queryKey, {
+      ...cached,
+      viewerRole: role,
+      members: cached.members.map(({ edit: _edit, ...member }) => ({
+        ...member,
+        role: member.isViewer ? role : member.role,
+      })),
+    });
+  }
+  if (fetching) void cache.invalidateQueries(filter);
+}
+
+function reconcileMembership(
+  scope: MembershipScope & {
+    role: OrganizationRoster["viewerRole"] | undefined;
+  },
+) {
+  reconcileOrganizationProjectAccess(scope);
+  const { cache, userId, organizationSlugId, role } = scope;
+  // Fence an older list reply before updating the role shown on Back.
+  const lists = { queryKey: organizationMembershipsKey(userId) };
+  const fetching = cache.isFetching(lists) > 0;
+  if (fetching) void cache.cancelQueries(lists);
+  cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
+    lists,
+    (previous) =>
+      previous && {
+        organizations: previous.organizations.flatMap((org) => {
+          if (org.organizationSlugId !== organizationSlugId) return [org];
+          return role ? [{ ...org, role }] : [];
+        }),
+      },
+  );
+  if (fetching) void cache.invalidateQueries(lists);
+}
+
+export function clearUnavailableOrganizationAccess({
+  cache,
+  userId,
+  organizationSlugId,
+  status,
+}: MembershipScope & {
+  status: Exclude<
+    PostApiV1OrganizationMembershipsStatusResponse["status"],
+    "active"
+  >;
+}) {
+  reconcileMembership({ cache, userId, organizationSlugId, role: undefined });
+  clearAdminAccess({ cache, userId, organizationSlugId });
+  const roster = {
+    queryKey: rosterKey(userId, organizationSlugId),
+    exact: true,
+  };
+  void cache.cancelQueries(roster);
+  cache.setQueriesData(roster, () => null);
+  if (status === "organization_deleted") {
+    for (const key of [
+      "organization-pages",
+      "participant-project-page",
+      "explore-projects",
+    ]) {
+      const filter = { queryKey: [key] };
+      void cache.cancelQueries(filter);
+      cache.removeQueries({ ...filter, type: "inactive" });
+      void cache.invalidateQueries(filter);
+    }
+  }
+}
+
+// A failed private read cannot distinguish a lost role from a deleted
+// organization. Resolve the reason separately so the editor closes immediately.
+export function organizationMembershipStatusQueryOptions({
+  client,
+  getUserId,
+  onSessionError,
+  organizationSlugId,
+}: Session & { organizationSlugId: string }) {
+  const userId = getUserId();
+  return queryOptions({
+    queryKey: [organizationMembershipStatusKey, userId, organizationSlugId],
+    meta: { privateResultsUserId: userId },
+    queryFn:
+      client && userId
+        ? async ({ signal, client: cache }) => {
+            const reader = { userId, getUserId, signal };
+            assertOrganizationReader(reader);
+            const request = organizationRosterRequest.safeParse({
+              organizationSlugId,
+            });
+            if (!request.success) return { status: "unavailable" } as const;
+            try {
+              const { data } = await postApiV1OrganizationMembershipsStatus({
+                client,
+                body: request.data,
+                signal,
+                throwOnError: true,
+              });
+              assertOrganizationReader(reader);
+              const scope = { cache, userId, organizationSlugId };
+              // A successful "unavailable" also rules out current access,
+              // including after the membership history has been purged.
+              if (data.status !== "active") {
+                clearUnavailableOrganizationAccess({
+                  ...scope,
+                  status: data.status,
+                });
+              } else if (data.role !== "admin") {
+                clearAdminAccess(scope);
+                reconcileNonAdminRoster({ ...scope, role: data.role });
+                reconcileMembership({ ...scope, role: data.role });
+              }
+              return data;
+            } catch (error) {
+              assertOrganizationReader(reader);
+              onSessionError(error);
+              if (isAccessDenied(error) || hasHttpStatus(error, 400))
+                return { status: "unavailable" } as const;
+              throw error;
+            }
+          }
+        : skipToken,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    ...safeReadRetry,
+  });
+}
+
 export function organizationMembershipsQueryOptions({
   client,
   getUserId,
@@ -154,6 +331,7 @@ export function organizationMembershipsQueryOptions({
         ? async ({ client: cache, signal }) => {
             const reader = { userId, getUserId, signal };
             assertOrganizationReader(reader);
+            cancelMembershipStatus({ cache, userId });
             const clearPrivateLists = (
               predicate?: QueryFilters["predicate"],
             ) => {
@@ -228,31 +406,12 @@ export function organizationMembershipsQueryOptions({
               );
               for (const { organizationSlugId, role } of data.organizations) {
                 if (role === "admin") continue;
-                const queryKey = rosterKey(userId, organizationSlugId);
-                const cached = cache.getQueryData<OrganizationRoster | null>(
-                  queryKey,
-                );
-                const fetching =
-                  cache.getQueryState(queryKey)?.fetchStatus === "fetching";
-                if (!fetching && (!cached || cached.viewerRole === role))
-                  continue;
-                // Back can show a cached roster while its refresh is offline.
-                // A confirmed demotion must already be reflected in that view.
-                const filter = { queryKey, exact: true };
-                void cache.cancelQueries(filter);
-                if (cached && cached.viewerRole !== role) {
-                  cache.setQueryData<OrganizationRoster>(queryKey, {
-                    ...cached,
-                    viewerRole: role,
-                    members: cached.members.map(
-                      ({ edit: _edit, ...member }) => ({
-                        ...member,
-                        role: member.isViewer ? role : member.role,
-                      }),
-                    ),
-                  });
-                }
-                if (fetching) void cache.invalidateQueries(filter);
+                reconcileNonAdminRoster({
+                  cache,
+                  userId,
+                  organizationSlugId,
+                  role,
+                });
               }
               return data;
             } catch (error) {
@@ -341,48 +500,8 @@ export function organizationRosterQueryOptions({
         ? async ({ client: cache, signal }) => {
             const reader = { userId, getUserId, signal };
             assertOrganizationReader(reader);
-            const clearPendingInvitations = () => {
-              clearOrganizationProfileAccess({
-                cache,
-                userId,
-                unavailable: (id) => id === organizationSlugId,
-              });
-              const queryKey = pendingInvitationsKey(
-                userId,
-                organizationSlugId,
-              );
-              void cache.cancelQueries({ queryKey, exact: true });
-              if (cache.getQueryState(queryKey))
-                cache.setQueryData(queryKey, null);
-              cache.removeQueries({ queryKey, exact: true, type: "inactive" });
-            };
-            const reconcileMembership = (
-              role: OrganizationRoster["viewerRole"] | undefined,
-            ) => {
-              reconcileOrganizationProjectAccess({
-                cache,
-                userId,
-                organizationSlugId,
-                role,
-              });
-              // Fence an older list reply before updating the role shown on
-              // Back. Only a membership denial removes this organization.
-              const filter = { queryKey: organizationMembershipsKey(userId) };
-              const fetching = cache.isFetching(filter) > 0;
-              if (fetching) void cache.cancelQueries(filter);
-              cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
-                filter,
-                (previous) =>
-                  previous && {
-                    organizations: previous.organizations.flatMap((org) => {
-                      if (org.organizationSlugId !== organizationSlugId)
-                        return [org];
-                      return role ? [{ ...org, role }] : [];
-                    }),
-                  },
-              );
-              if (fetching) void cache.invalidateQueries(filter);
-            };
+            const scope = { cache, userId, organizationSlugId };
+            cancelMembershipStatus(scope);
             try {
               const { data } = await postApiV1OrganizationMembersGet({
                 client,
@@ -392,20 +511,20 @@ export function organizationRosterQueryOptions({
               });
               assertOrganizationReader(reader);
               if (data.viewerRole !== "admin") {
-                clearPendingInvitations();
-                reconcileMembership(data.viewerRole);
+                clearAdminAccess(scope);
+                reconcileMembership({ ...scope, role: data.viewerRole });
               }
               return data;
             } catch (error) {
               assertOrganizationReader(reader);
               onSessionError(error);
-              if (hasHttpStatus(error, [401, 403, 404])) {
-                clearPendingInvitations();
-                reconcileMembership(undefined);
+              if (isAccessDenied(error)) {
+                clearAdminAccess(scope);
+                reconcileMembership({ ...scope, role: undefined });
                 return null;
               }
               if (hasHttpStatus(error, 400)) {
-                clearPendingInvitations();
+                clearAdminAccess(scope);
                 return null;
               }
               throw error;

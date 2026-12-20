@@ -53,6 +53,7 @@ import { getConversationViewAccessLevelForConversation } from "../src/service/co
 import {
     addUserOrganizationMapping,
     removeUserOrganizationMapping,
+    retireOrganization,
 } from "../src/service/administrator/organization.js";
 import {
     requireOrganizationCapability,
@@ -800,6 +801,41 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         return { post, roster, ownership };
     }
 
+    it("explains deletion to affected members without confirming private organizations to others", async () => {
+        const { post } = rosterApi();
+        const path = "memberships/status";
+        expect((await post({ path })).statusCode).toBe(401);
+        const read = async (actor: string) => {
+            const response = await post({ path, actor });
+            expect(response.statusCode).toBe(200);
+            expect(response.headers["cache-control"]).toBe("private, no-store");
+            return response.json();
+        };
+        await expect(read(bob)).resolves.toEqual({
+            status: "active",
+            role: "manager",
+        });
+        await expect(read(carol)).resolves.toEqual({ status: "unavailable" });
+        await db
+            .update(organizationMembershipTable)
+            .set({ deletedAt: new Date(Date.now() - 60_000) })
+            .where(eq(organizationMembershipTable.userId, bob));
+        await db
+            .update(projectTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(projectTable.id, 2));
+        await db.transaction((tx) =>
+            retireOrganization({ tx, organizationId: 1 }),
+        );
+        await expect(read(alice)).resolves.toEqual({
+            status: "organization_deleted",
+        });
+        await expect(read(bob)).resolves.toEqual({
+            status: "membership_ended",
+        });
+        await expect(read(carol)).resolves.toEqual({ status: "unavailable" });
+    });
+
     it("keeps ownership email invitations private to each sending co-owner", async () => {
         const { ownership } = rosterApi();
         const [project] = await db
@@ -1367,7 +1403,13 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             organizationName: "a",
         };
         await removeUserOrganizationMapping(member);
+        const status = () => post({ path: "memberships/status", actor: bob });
+        expect((await status()).json()).toEqual({ status: "membership_ended" });
         await addUserOrganizationMapping({ ...member, role: "manager" });
+        expect((await status()).json()).toEqual({
+            status: "active",
+            role: "manager",
+        });
         const stale = {
             actor: alice,
             organizationMembershipSlugId: before.organizationMembershipSlugId,

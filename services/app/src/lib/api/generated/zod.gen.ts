@@ -34982,6 +34982,29 @@ export const zPostApiV1OrganizationMembershipsListResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1OrganizationMembershipsStatusResponse = z.union([
+    z.object({
+        status: z.enum(['active']),
+        role: z.enum([
+            'admin',
+            'manager',
+            'moderator'
+        ])
+    }),
+    z.object({
+        status: z.enum(['organization_deleted'])
+    }),
+    z.object({
+        status: z.enum(['membership_ended'])
+    }),
+    z.object({
+        status: z.enum(['unavailable'])
+    })
+]);
+
+/**
+ * Default Response
+ */
 export const zPostApiV1OrganizationMembersGetResponse = z.object({
     organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     name: z.string(),

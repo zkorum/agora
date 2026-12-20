@@ -1,7 +1,9 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { z } from "zod";
+import type { organizationMembershipStatusResponse } from "@/shared/types/organization-roster.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import type { OrganizationRole } from "@/shared/organizationAccess.js";
 import {
@@ -22,6 +24,7 @@ import type { ExploreReader } from "./explore/directory.js";
 import { organizationIdentityQuery } from "./explore/organizations.js";
 import { organizationsWithCapability } from "./organizationAuthorization.js";
 import { getGovernanceConstraint } from "./organizationIntegrity.js";
+import { activeManagementAccount } from "./authUtil.js";
 
 export async function listRosterOrganizationMemberships({
     db,
@@ -91,6 +94,48 @@ export async function listRosterOrganizationMemberships({
         }),
     );
     return { organizations };
+}
+
+export async function getOrganizationMembershipStatus({
+    db,
+    userId,
+    organizationSlugId,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    organizationSlugId: string;
+}): Promise<z.infer<typeof organizationMembershipStatusResponse>> {
+    const rows = await getPrimaryDatabase(db)
+        .select({
+            role: membership.role,
+            endedAt: membership.deletedAt,
+            deletedAt: organizationTable.deletedAt,
+        })
+        .from(membership)
+        .innerJoin(
+            organizationTable,
+            eq(organizationTable.id, membership.organizationId),
+        )
+        .innerJoin(userTable, eq(userTable.id, membership.userId))
+        .where(
+            and(
+                eq(membership.userId, userId),
+                eq(organizationTable.slugId, organizationSlugId),
+                activeManagementAccount(),
+            ),
+        )
+        // PostgreSQL sorts NULL first here: prefer a rejoined membership.
+        .orderBy(desc(membership.deletedAt))
+        .limit(1);
+    const row = rows.at(0);
+    if (!row) return { status: "unavailable" };
+    if (row.endedAt === null && row.deletedAt === null)
+        return { status: "active", role: row.role };
+    // retireOrganization stamps the organization and its remaining memberships
+    // together. An earlier departure should only report the user's own departure.
+    if (row.deletedAt && row.endedAt?.getTime() === row.deletedAt.getTime())
+        return { status: "organization_deleted" };
+    return { status: "membership_ended" };
 }
 
 /** Membership authorization and the private projection must share a primary snapshot. */

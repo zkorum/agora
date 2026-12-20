@@ -23414,6 +23414,33 @@ export type PostApiV1OrganizationMembershipsListResponses = {
 
 export type PostApiV1OrganizationMembershipsListResponse = PostApiV1OrganizationMembershipsListResponses[keyof PostApiV1OrganizationMembershipsListResponses];
 
+export type PostApiV1OrganizationMembershipsStatusData = {
+    body: {
+        organizationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/organization/memberships/status';
+};
+
+export type PostApiV1OrganizationMembershipsStatusResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'active';
+        role: 'admin' | 'manager' | 'moderator';
+    } | {
+        status: 'organization_deleted';
+    } | {
+        status: 'membership_ended';
+    } | {
+        status: 'unavailable';
+    };
+};
+
+export type PostApiV1OrganizationMembershipsStatusResponse = PostApiV1OrganizationMembershipsStatusResponses[keyof PostApiV1OrganizationMembershipsStatusResponses];
+
 export type PostApiV1OrganizationMembersGetData = {
     body: {
         organizationSlugId: string;

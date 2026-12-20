@@ -25,6 +25,7 @@
   } from "./organization-links.js";
   import OrganizationMembershipList from "./organization-membership-list.svelte";
   import OrganizationMembershipRole from "./organization-membership-role.svelte";
+  import OrganizationUnavailable from "./organization-unavailable.svelte";
   import OrganizationWorkspaceTabs from "./organization-workspace-tabs.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -44,7 +45,6 @@
       onSessionError: session.reportSessionError,
     }),
   );
-  const showRetry = $derived(showReadRetry(query));
   let list = $state.raw<{
     blocksRefresh(): boolean;
     refreshOptions(): Promise<unknown>;
@@ -63,6 +63,7 @@
       ? query.data
       : undefined,
   );
+  const showRetry = $derived(showReadRetry(query) || memberships === null);
   const organization = $derived(
     memberships?.organizations.find(
       (org) => org.organizationSlugId === organizationSlugId,
@@ -74,6 +75,13 @@
         role: organization.role,
         capability: "organization_delete",
       }),
+  );
+  const denied = $derived(
+    organizationSlugId &&
+      memberships &&
+      !showRetry &&
+      (!query.isFetching || query.isFetchedAfterMount) &&
+      (settings ? !canDelete : !organization),
   );
   const title = $derived(
     settings
@@ -101,9 +109,7 @@
   {#if settings && organizationSlugId && session.userId}
     {#if canDelete && organization}
       <p dir="auto" class="wrap-anywhere">{organization.name}</p>
-    {:else if memberships !== undefined}
-      <p role="status">{m.org_unavailable()}</p>
-    {:else if !showRetry}
+    {:else if !showRetry && !denied}
       <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
       <Skeleton class="h-14 w-full rounded-xl" />
     {/if}
@@ -112,7 +118,17 @@
         {organizationSlugId}
         userId={session.userId}
         allowed={!!canDelete}
-      />
+      >
+        {#snippet unavailable()}
+          {#if denied}
+            <OrganizationUnavailable
+              {organizationSlugId}
+              rechecking={query.isFetching}
+              mode={organization ? "admin-required" : "check-admin"}
+            />
+          {/if}
+        {/snippet}
+      </OrganizationDeletion>
     {/key}
   {:else if organization}
     <div class="flex min-w-0 items-center gap-3">
@@ -166,9 +182,12 @@
         </li>
       {/if}
     </ul>
-  {:else if memberships === null || (memberships && organizationSlugId !== undefined)}
-    <p role="status">{m.org_unavailable()}</p>
-  {:else if memberships && session.client && session.userId}
+  {:else if denied && organizationSlugId}
+    <OrganizationUnavailable
+      {organizationSlugId}
+      rechecking={query.isFetching}
+    />
+  {:else if !organizationSlugId && memberships && session.client && session.userId}
     {#if memberships.organizations.length}
       {#key session.userId}
         <OrganizationMembershipList
@@ -214,11 +233,13 @@
       />
     {/key}
   {:else}
-    <WorkspacePageHeading
-      {title}
-      parentTitle={settings ? organization?.name : undefined}
-      onrefresh={!settings && query.isEnabled ? refresh : undefined}
-    />
+    {#if !denied}
+      <WorkspacePageHeading
+        {title}
+        parentTitle={settings ? organization?.name : undefined}
+        onrefresh={!settings && query.isEnabled ? refresh : undefined}
+      />
+    {/if}
     {@render membershipContent()}
   {/if}
 </div>

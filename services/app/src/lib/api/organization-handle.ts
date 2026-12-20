@@ -8,6 +8,7 @@ import {
 } from "./generated/sdk.gen.js";
 import type { PostApiV1OrganizationHandleUpdateData } from "./generated/types.gen.js";
 import {
+  cancelMembershipStatus,
   denyOrganizationProfileAccess,
   organizationHandleKey,
 } from "./organization-management-cache.js";
@@ -59,6 +60,7 @@ export function organizationHandleAccess({
         ? async ({ signal, client: cache }) => {
             const reader = { userId, getUserId, signal };
             assertOrganizationReader(reader);
+            cancelMembershipStatus({ cache, userId, organizationSlugId });
             try {
               const { data } = await postApiV1OrganizationHandleGet({
                 client,

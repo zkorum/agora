@@ -132850,6 +132850,115 @@
                 }
             }
         },
+        "/api/v1/organization/memberships/status": {
+            "post": {
+                "tags": [
+                    "organization"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "organizationSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    }
+                                },
+                                "required": [
+                                    "organizationSlugId"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "active"
+                                                    ]
+                                                },
+                                                "role": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "admin",
+                                                        "manager",
+                                                        "moderator"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "role"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "organization_deleted"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "membership_ended"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "unavailable"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ],
+                                            "additionalProperties": false
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organization/members/get": {
             "post": {
                 "tags": [

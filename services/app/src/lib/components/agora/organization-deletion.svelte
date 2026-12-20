@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { onMount, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
 
   import {
     hasHttpStatus,
@@ -30,10 +30,12 @@
   let {
     allowed,
     organizationSlugId,
+    unavailable,
     userId,
   }: {
     allowed: boolean;
     organizationSlugId: string;
+    unavailable: Snippet;
     userId: string;
   } = $props();
   const session = getProjectManagementSession();
@@ -142,7 +144,7 @@
 
   async function deleted(generation: number) {
     clearPending();
-    await refreshAfterOrganizationDeletion({
+    refreshAfterOrganizationDeletion({
       cache,
       userId,
       organizationSlugId,
@@ -251,6 +253,8 @@
       >{m.org_delete_action()}</Button
     >
   </div>
+{:else if !open}
+  {@render unavailable()}
 {/if}
 
 {#if open}
@@ -287,10 +291,8 @@
         <p>{m.selector_loading()}</p>
       {:else if status === "unconfirmed"}
         <p>{m.workspace_delete_unconfirmed()}</p>
-      {:else if status === "expired"}
+      {:else if status === "expired" || status === "denied" || !allowed}
         <p>{m.workspace_delete_unavailable()}</p>
-      {:else if status === "denied" || !allowed}
-        <p>{m.org_unavailable()}</p>
       {:else if status === "failed"}
         <p>{m.org_delete_review_failed()}</p>
       {:else if review?.kind === "blocked"}

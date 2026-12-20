@@ -13,6 +13,7 @@ import type {
   PostApiV1OrganizationProfileEditSaveData,
 } from "./generated/types.gen.js";
 import {
+  cancelMembershipStatus,
   denyOrganizationProfileAccess,
   organizationProfileEditKey,
 } from "./organization-management-cache.js";
@@ -101,6 +102,7 @@ export function organizationProfileEditOptions({
         ? async ({ signal, client: cache }) => {
             const reader = { userId, getUserId, signal };
             assertOrganizationReader(reader);
+            cancelMembershipStatus({ cache, userId, organizationSlugId });
             try {
               const { data } = await postApiV1OrganizationProfileEditGet({
                 client,

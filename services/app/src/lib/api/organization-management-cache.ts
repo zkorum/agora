@@ -10,8 +10,29 @@ import { clearUnavailableOwnershipGrants } from "./project-ownership.js";
 export const organizationHandleKey = "organization-handle";
 export const organizationProfileEditKey = "organization-profile-edit";
 export const organizationRosterKey = "organization-roster";
+export const organizationMembershipStatusKey = "organization-membership-status";
 export const organizationMembershipsKey = (userId: string | undefined) =>
   [organizationRosterKey, userId, "memberships"] as const;
+
+// A fresh page read supersedes any explanation of an earlier denial.
+// Otherwise the older status response could cancel the new access check.
+export function cancelMembershipStatus({
+  cache,
+  userId,
+  organizationSlugId,
+}: {
+  cache: QueryClient;
+  userId: string;
+  organizationSlugId?: string;
+}) {
+  const prefix = [organizationMembershipStatusKey, userId];
+  void cache.cancelQueries({
+    queryKey:
+      organizationSlugId === undefined
+        ? prefix
+        : [...prefix, organizationSlugId],
+  });
+}
 
 // A released handle can already belong to another organization. Don't leave
 // links pointing there while refreshing, including on Back in another language.
