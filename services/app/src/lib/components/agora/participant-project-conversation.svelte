@@ -6,7 +6,8 @@
   import { formatAmount } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import type { ConversationViewKind } from "$ui/agora/view-types.js";
-  import Button from "$ui/shared/button.svelte";
+  import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
+  import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
   import ParticipantShareControl from "./participant-share-control.svelte";
@@ -20,7 +21,6 @@
     createdAt,
     dateFormat,
     href,
-    invitationOnly,
     stats,
     shareConversationSlugId,
     translationControl,
@@ -34,7 +34,6 @@
     createdAt: string;
     dateFormat: Intl.DateTimeFormat;
     href?: string;
-    invitationOnly: boolean;
     stats?: { opinionCount: number; participantCount: number };
     shareConversationSlugId: string | undefined;
     translationControl?: Snippet;
@@ -44,30 +43,18 @@
 
 <article
   class="
-    relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-sky-lighter
-    bg-sky-white p-4
+    relative isolate grid min-w-0 grid-cols-1 gap-2 rounded-xl border
+    border-sky-lighter bg-sky-white p-4
     md:p-6
   "
 >
-  <h3
-    dir="auto"
-    class="row-start-2 text-lg font-semibold wrap-anywhere text-ink-darker"
-  >
+  <h3 class="row-start-2 text-lg font-semibold wrap-anywhere text-ink-darker">
     {#if href}
-      <Button
-        {href}
-        variant="unstyled"
-        class="
-          cursor-pointer rounded-sm text-start
-          after:absolute after:inset-0 after:rounded-xl
-          hover:underline
-          focus-visible:after:outline-2 focus-visible:after:outline-primary-base
-        "
-      >
-        {title}
-      </Button>
+      <CollectionPrimaryLink {href} variant="card">
+        <bdi class="min-w-0">{title}</bdi>
+      </CollectionPrimaryLink>
     {:else}
-      {title}
+      <bdi>{title}</bdi>
     {/if}
   </h3>
   <header class="row-start-1 flex flex-wrap items-center gap-2 wrap-anywhere">
@@ -92,21 +79,36 @@
       <div class="relative z-1 -my-2 flex shrink-0">{@render actions()}</div>
     </div>
   </header>
-  {#if description}
-    <p dir="auto" class="wrap-anywhere whitespace-pre-wrap text-ink-dark"
-      >{description}</p
+  {#if !href}
+    <p
+      class="
+        flex items-center gap-2 text-sm font-medium wrap-anywhere text-ink-dark
+      "
     >
+      <span class="icon-[lucide--link-2-off] size-4 shrink-0" aria-hidden="true"
+      ></span>
+      {m.participant_project_invitation()}
+    </p>
   {/if}
-  {@render translationControl?.()}
-  {#if invitationOnly}
-    <p class="mt-2 border-t border-sky-lighter pt-3 text-sm text-ink-light"
-      >{m.participant_project_invitation()}</p
-    >
-  {:else if stats ?? shareConversationSlugId}
+  {#if description}
+    <div dir="auto" class="text-ink-dark">
+      <ExpandableText text={description} lines={3} />
+    </div>
+  {/if}
+  <div
+    class="
+      contents
+      [&_:is(button,iframe)]:relative [&_:is(button,iframe)]:z-1
+    "
+  >
+    {@render translationControl?.()}
+  </div>
+  {#if href && (stats ?? shareConversationSlugId)}
     <footer
       class="
-        @container/action-bar mt-2 flex flex-wrap items-center gap-x-4 gap-y-1
-        border-t border-sky-lighter pt-2 text-xs text-ink-light
+        @container/action-bar pointer-events-none z-1 mt-2 flex flex-wrap
+        items-center gap-x-4 gap-y-1 border-t border-sky-lighter pt-2 text-xs
+        text-ink-light
       "
     >
       {#if stats}
@@ -125,7 +127,7 @@
       {#if shareConversationSlugId}
         <div
           class="
-            relative z-1 ms-auto flex
+            pointer-events-auto ms-auto flex
             [&>button]:min-w-11
           "
         >

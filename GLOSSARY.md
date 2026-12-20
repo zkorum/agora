@@ -620,8 +620,7 @@ Whether a published conversation is discoverable through its project. This
 requires both a listed project and `isIndexed` set to true; unlisting the
 project does not change the saved preference.
 
-- Other code names: `isIndexed` (participant project card DTO, effective value);
-  `invitationOnly` (inverse on the Svelte card).
+- Other code names: `isIndexed` (participant project card DTO, effective value).
 - UI: Link available by invitation (EN, participant project page); Lien
   disponible sur invitation (FR).
 

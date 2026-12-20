@@ -30,6 +30,7 @@
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
+  import ExpandableText from "$ui/shared/expandable-text.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
@@ -357,7 +358,11 @@
             >
           {/if}
           {#if text.bodyHtml}
-            <RichTextDisplay html={text.bodyHtml} />
+            <div dir="auto" class="text-ink-light">
+              <ExpandableText lines={3}>
+                <RichTextDisplay html={text.bodyHtml} />
+              </ExpandableText>
+            </div>
           {/if}
           {@render control()}
         {/snippet}
@@ -493,7 +498,6 @@
                     publicSlug,
                   })
                 : undefined}
-              invitationOnly={!card.isIndexed}
               stats={card.isIndexed ? card.stats : undefined}
               shareConversationSlugId={card.isIndexed &&
               !overview.isPlaceholderData &&

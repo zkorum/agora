@@ -86,6 +86,7 @@ interface ProjectApi {
   }[];
   nextAttempts: number;
   singleCard?: boolean;
+  cardDescription?: string;
   documentCount?: number;
   activityIndexed?: boolean | "stalled";
   overviewFails: boolean;
@@ -453,7 +454,9 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         isClosed: false,
         createdAt: date,
         title: french ? "Carnet du quartier" : "Neighbourhood notebook",
-        bodyPlainText: french ? "Vos observations." : "Your observations.",
+        bodyPlainText:
+          api.cardDescription ??
+          (french ? "Vos observations." : "Your observations."),
         translation: api.cardTranslation,
       } satisfies Omit<
         PostApiV1ProjectParticipantPageFetchResponse["conversations"][number],
@@ -7455,8 +7458,36 @@ test("Gathering waits for a confirmed signed-out session before showing no perso
   await expect(empty).toBeVisible();
 });
 
-// Keep the pager below the fold until the reader scrolls or loads manually.
-const projectTest = test.extend({ viewport: { width: 1024, height: 280 } });
+test("description controls stay independent of whole-card activity links", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  projectApi.cardDescription =
+    "Tell us about your street.\n\nWhere do you cross?\n\nWhat would make it safer?";
+  const card = page.getByRole("article");
+  const description = card.getByText(projectApi.cardDescription);
+  const height = () => description.evaluate((element) => element.clientHeight);
+  const more = card.getByRole("button", { name: en.common_see_more });
+  const less = card.getByRole("button", { name: en.common_see_less });
+  for (const address of [invitation, listedAddress]) {
+    const path = `/project/${address}`;
+    await openInteractivePage({ page, path });
+    await expect(more).toBeVisible();
+    const collapsedHeight = await height();
+    await more.click();
+    await expect(less).toHaveAttribute("aria-expanded", "true");
+    expect(await height()).toBeGreaterThan(collapsedHeight);
+    await less.press("Enter");
+    await expect(more).toBeFocused();
+    expect(await height()).toBe(collapsedHeight);
+    await expect(page).toHaveURL(path);
+    await card.click({ position: { x: 12, y: 12 } });
+    await expect(page).toHaveURL(
+      address === listedAddress ? brandedActivity : path,
+    );
+  }
+});
 
 test("a project search recovers from a reused address with the new overview and the same input", async ({
   page,
@@ -7538,6 +7569,8 @@ test("a short project automatically continues and keeps its first card on failur
   ).toBeVisible();
 });
 
+const projectTest = test.extend({ viewport: { width: 1024, height: 280 } });
+
 projectTest(
   "signed-out project reads are localized in SSR and paginate after hydration",
   async ({ page, projectApi }) => {
@@ -7555,7 +7588,6 @@ projectTest(
     ).toHaveJSProperty("href", new URL(brandedActivity, page.url()).href);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const loadMore = page.getByRole("button", { name: "Load more" });
-    // The SSR control becomes interactive after the cold dev module graph loads.
     await expect(loadMore).toBeEnabled({ timeout: 20_000 });
     expect(requests.map(({ fromBrowser }) => fromBrowser)).toEqual([false]);
     await loadMore.click();
@@ -7574,10 +7606,12 @@ projectTest(
       .filter({ hasText: "Square choices" });
     await expect(closing).toBeVisible();
     await expect(closing.getByRole("link")).toHaveCount(0);
+    await expect(
+      closing.getByText(en.participant_project_invitation),
+    ).toBeVisible();
 
     const activity = page.getByRole("link", { name: "Neighbourhood notebook" });
-    // The outgoing project also has a heading with this text, on the card.
-    const activityHeading = page.getByRole("heading", {
+    const activityPageHeading = page.getByRole("heading", {
       name: "Neighbourhood notebook",
       exact: true,
       level: 1,
@@ -7585,7 +7619,7 @@ projectTest(
     await activity.focus();
     await activity.click();
     await expect(page).toHaveURL(brandedActivity);
-    await expect(activityHeading).toBeVisible();
+    await expect(activityPageHeading).toBeVisible();
     const readsBeforeBack = requests.length;
     await page.goBack();
     await expect(closing).toBeVisible();
@@ -7593,7 +7627,7 @@ projectTest(
     expect(requests.length).toBe(readsBeforeBack);
     await page.goForward();
     await expect(page).toHaveURL(brandedActivity);
-    await expect(activityHeading).toBeVisible();
+    await expect(activityPageHeading).toBeVisible();
     await page.goBack();
     await expect(closing).toBeVisible();
     await expect(activity).toBeFocused();
@@ -7631,7 +7665,6 @@ projectTest(
       "href",
       new URL(`/fr${brandedActivity}`, page.url()).href,
     );
-    // The title and search input are SSR-visible before input handlers hydrate.
     await expect(
       page.getByRole("button", { name: fr.explore_load_more }),
     ).toBeEnabled();
