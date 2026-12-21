@@ -4,7 +4,18 @@ LOCK TABLE gathering_config, conversation_draft, gathering_response, gathering_r
 
 UPDATE gathering_config
 SET allow_new_responses = true
-WHERE gathering_mode = 'new' AND NOT allow_new_responses;
+WHERE NOT allow_new_responses AND (
+    gathering_mode = 'new'
+    OR (gathering_mode = 'amend' AND id IN (
+        SELECT config_id
+        FROM gathering_response
+        WHERE deleted_at IS NULL
+          AND account_hidden_at IS NULL
+          AND current_content_id IS NOT NULL
+        GROUP BY config_id
+        HAVING bool_and(is_seed)
+    ))
+);
 
 UPDATE conversation_draft
 SET content = (

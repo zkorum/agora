@@ -75,8 +75,11 @@ Vue uses the separate creation flow.
 
 Verify a recovery backup and stop writers before applying V0145.2 and V0146
 together. V0145.2 enables submissions in normal Gatherings and their drafts.
-Open activities will accept eligible participants immediately. Amendment
-settings, open/closed status and visibility are unchanged.
+It enables additional participants in published amendments only when removing
+organizer responses would leave them empty. Already-empty amendments and those
+with remaining participant responses keep their settings. Open activities with
+newly enabled submissions accept eligible participants immediately. Closed
+activities stay closed and visibility is unchanged.
 
 V0145.2 permanently removes organizer responses marked `is_seed`, including
 their versions, answers, translations, translation jobs and moderation records.
@@ -84,10 +87,6 @@ It removes `seedGatheringResponses` from Gathering drafts. A linked item can
 lose its reference to a deleted version. Restrictive foreign keys such as
 abuse reports block deletion and roll back V0145.2; review those references
 before retrying. Recovery after commit requires restoring the backup.
-
-An amendment with only organizer responses will be empty. If it restricts
-contributions to original authors, enable additional participants in Setup
-before reopening it.
 
 V0146 drops `gathering_response.is_seed`. Deploy the matching API, clients,
 translation and deletion workers before resuming writes.
