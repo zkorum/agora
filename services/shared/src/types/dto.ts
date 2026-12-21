@@ -2148,22 +2148,18 @@ export class Dto {
         .superRefine((request, ctx) => {
             if (request.conversationType === "gathering") {
                 const input = request.gathering;
-                const count =
-                    input.seedGatheringResponses.length +
-                    (input.gatheringMode === "amend"
-                        ? input.selectedResponses.length
-                        : 0);
+                if (input.gatheringMode === "new") return;
                 if (
                     participationIssue({
                         method: "gathering",
-                        count,
+                        count: input.selectedResponses.length,
                         allowSubmissions: input.allowNewResponses,
                     })
                 )
                     ctx.addIssue({
                         code: "custom",
-                        path: ["gathering", "seedGatheringResponses"],
-                        message: "Add a response or allow new responses",
+                        path: ["gathering", "selectedResponses"],
+                        message: "Select a response or allow additional participants",
                     });
                 return;
             }
@@ -2495,7 +2491,6 @@ export class Dto {
         .object({
             responseSlugId: zodSlugId,
             sourceVersion: z.uuid(),
-            isSeed: z.boolean(),
             isOwn: z.boolean(),
             authorUsername: z.string().optional(),
             moderation: z.enum(["hide", "move"]).optional(),
@@ -2590,12 +2585,6 @@ export class Dto {
                 z
                     .object({
                         action: z.literal("submit"),
-                        answers: gatheringAnswers,
-                    })
-                    .strict(),
-                z
-                    .object({
-                        action: z.literal("seed"),
                         answers: gatheringAnswers,
                     })
                     .strict(),
@@ -5447,8 +5436,6 @@ export class Dto {
             Dto.createGatheringDraftRequest.shape.conversationTitle,
         conversationBody: Dto.draftBase.shape.conversationBody,
         responseFormat: gatheringResponseFormat,
-        seedGatheringResponses:
-            gatheringCreation.options[0].shape.seedGatheringResponses.unwrap(),
         allowNewResponses: z.boolean(),
         responseVisibility: gatheringVisibility.optional(),
         communityResultsVisibility: Dto.communityResultsVisibility.optional(),
@@ -5460,13 +5447,12 @@ export class Dto {
     static saveGatheringDraftRequest = Dto.draftMethodSave
         .extend({
             change: Dto.gatheringDraftChange
-                .omit({ responseFormat: true, seedGatheringResponses: true })
+                .omit({ responseFormat: true })
                 .partial()
                 .extend({
                     responseSetup: Dto.gatheringDraftChange
                         .pick({
                             responseFormat: true,
-                            seedGatheringResponses: true,
                         })
                         .optional(),
                 })
@@ -5737,7 +5723,7 @@ export class Dto {
         z.strictObject({ kind: z.literal("other") }),
     ]);
     static managedGatheringResponsesRequest = Dto.gatheringLoadRequest.extend({
-        view: z.enum(["analysis", "moderation", "moderated", "all", "seeds"]),
+        view: z.enum(["analysis", "moderation", "moderated", "all"]),
         beforeResponseSlugId: zodSlugId.optional(),
     });
     static managedGatheringResponses = z.strictObject({
@@ -5837,34 +5823,6 @@ export class Dto {
             }),
         ),
     });
-    static saveManagedGatheringSeed = Dto.gatheringReadRequest.extend({
-        change: z.discriminatedUnion("action", [
-            z.strictObject({
-                action: z.literal("add"),
-                answers: gatheringAnswers,
-            }),
-            z.strictObject({
-                action: z.literal("edit"),
-                expectedSourceVersion: z.uuid(),
-                answers: gatheringAnswers,
-            }),
-            z.strictObject({
-                action: z.literal("remove"),
-                expectedSourceVersion: z.uuid(),
-            }),
-        ]),
-    });
-    static managedGatheringSeed = z.discriminatedUnion("kind", [
-        z.strictObject({
-            kind: z.literal("seed"),
-            response: Dto.gatheringResponse,
-        }),
-        z.strictObject({
-            kind: z.literal("removed"),
-            responseSlugId: zodSlugId,
-        }),
-        z.strictObject({ kind: z.literal("missing") }),
-    ]);
     static ownGatheringResponse = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("response"),
@@ -8767,15 +8725,6 @@ export class Dto {
                 setup: z
                     .strictObject({
                         content: Dto.publishedContentChange,
-                        seeds: z
-                            .array(
-                                Dto.saveManagedGatheringSeed.omit({
-                                    conversationSlugId: true,
-                                }),
-                            )
-                            .min(1)
-                            .max(2 * MAX_SEED_OPINIONS_PER_SUBMISSION)
-                            .optional(),
                         admission: Dto.gatheringSettingsRequest
                             .omit({ conversationSlugId: true })
                             .extend({ expected: z.boolean() })

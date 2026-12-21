@@ -298,10 +298,8 @@ async function publish({
                     expectedRevision: 0,
                     change: {
                         communityResultsVisibility: "everyone",
-                        allowNewResponses: true,
                         responseSetup: {
                             responseFormat,
-                            seedGatheringResponses: [],
                         },
                     },
                 },

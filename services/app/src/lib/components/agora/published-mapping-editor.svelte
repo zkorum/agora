@@ -235,7 +235,7 @@
       allowNewOpinions: allow,
     },
   }}
-  content={{ statements, responses: [], format: [] }}
+  content={{ statements, format: [] }}
   disabled={visit.publishedBusy || previewBlocked}
   closed={setup.isClosed}
 />

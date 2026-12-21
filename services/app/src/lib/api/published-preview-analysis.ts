@@ -185,14 +185,12 @@ export function createPublishedPreviewAnalysis({
               ({
                 responseSlugId,
                 sourceVersion,
-                isSeed,
                 answers,
                 savedAt,
                 authorUsername,
               }) => ({
                 responseSlugId,
                 sourceVersion,
-                isSeed,
                 answers,
                 savedAt,
                 authorUsername,

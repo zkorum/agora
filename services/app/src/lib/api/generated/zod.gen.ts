@@ -18631,7 +18631,6 @@ export const zPostApiV1ConversationManagementModerationFeedResponse = z.object({
             responses: z.array(z.object({
                 responseSlugId: z.string().max(10),
                 sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                isSeed: z.boolean(),
                 isOwn: z.boolean(),
                 authorUsername: z.string().optional(),
                 moderation: z.enum(['hide', 'move']).optional(),
@@ -20951,7 +20950,6 @@ export const zPostApiV1GatheringResponsesListResponse = z.object({
     responses: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -21249,7 +21247,6 @@ export const zPostApiV1ConversationManagementGatheringResultsVisibilitySaveRespo
 export const zPostApiV1GatheringResponsesReadResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21411,7 +21408,6 @@ export const zPostApiV1GatheringResponsesReadResponse = z.object({
 export const zPostApiV1GatheringResponsesHistoryResponse = z.array(z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21574,7 +21570,6 @@ export const zPostApiV1ConversationParticipantGatheringReadResponse = z.object({
     response: z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -21739,7 +21734,6 @@ export const zPostApiV1ConversationParticipantGatheringReadResponse = z.object({
 export const zPostApiV1ConversationParticipantGatheringSaveResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21901,7 +21895,6 @@ export const zPostApiV1ConversationParticipantGatheringSaveResponse = z.object({
 export const zPostApiV1GatheringResponsesSaveResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -27943,10 +27936,6 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     required: z.boolean(),
                     characterLimit: z.int().gte(1).lte(5000)
                 })).max(6),
-                seedGatheringResponses: z.array(z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6)).max(1000),
                 allowNewResponses: z.boolean(),
                 responseVisibility: z.enum(['everyone', 'facilitators']),
                 communityResultsVisibility: z.enum([
@@ -28187,10 +28176,6 @@ export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
             required: z.boolean(),
             characterLimit: z.int().gte(1).lte(5000)
         })).max(6),
-        seedGatheringResponses: z.array(z.array(z.object({
-            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            value: z.string().max(10000)
-        })).max(6)).max(1000),
         allowNewResponses: z.boolean(),
         responseVisibility: z.enum(['everyone', 'facilitators']),
         communityResultsVisibility: z.enum([
@@ -28714,18 +28699,14 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -28735,11 +28716,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
@@ -29152,18 +29129,14 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -29173,11 +29146,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
@@ -29801,18 +29770,14 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -29822,11 +29787,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
@@ -30239,18 +30200,14 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -30260,11 +30217,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
@@ -30677,18 +30630,14 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -30698,11 +30647,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
@@ -33423,7 +33368,6 @@ export const zPostApiV1GatheringMyResponseResponse = z.union([
         response: z.object({
             responseSlugId: z.string().max(10),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
             isOwn: z.boolean(),
             authorUsername: z.string().optional(),
             moderation: z.enum(['hide', 'move']).optional(),
@@ -33587,354 +33531,6 @@ export const zPostApiV1GatheringMyResponseResponse = z.union([
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementGatheringSeedReadResponse = z.union([
-    z.object({
-        kind: z.enum(['seed']),
-        response: z.object({
-            responseSlugId: z.string().max(10),
-            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
-            isOwn: z.boolean(),
-            authorUsername: z.string().optional(),
-            moderation: z.enum(['hide', 'move']).optional(),
-            answers: z.array(z.object({
-                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                value: z.string().max(10000)
-            })).max(6),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum([
-                        'not_requested',
-                        'pending',
-                        'running',
-                        'failed'
-                    ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ]),
-            savedAt: z.iso.datetime({ offset: true }),
-            baseline: z.object({
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                answers: z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed'
-                        ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            }).optional()
-        })
-    }),
-    z.object({
-        kind: z.enum(['removed']),
-        responseSlugId: z.string().max(10)
-    }),
-    z.object({
-        kind: z.enum(['missing'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementGatheringSeedSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['seed']),
-        response: z.object({
-            responseSlugId: z.string().max(10),
-            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
-            isOwn: z.boolean(),
-            authorUsername: z.string().optional(),
-            moderation: z.enum(['hide', 'move']).optional(),
-            answers: z.array(z.object({
-                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                value: z.string().max(10000)
-            })).max(6),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum([
-                        'not_requested',
-                        'pending',
-                        'running',
-                        'failed'
-                    ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ]),
-            savedAt: z.iso.datetime({ offset: true }),
-            baseline: z.object({
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                answers: z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed'
-                        ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            }).optional()
-        })
-    }),
-    z.object({
-        kind: z.enum(['removed']),
-        responseSlugId: z.string().max(10)
-    }),
-    z.object({
-        kind: z.enum(['missing'])
-    })
-]);
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationManagementGatheringResponsesResponse = z.object({
     conversationTitle: z.string(),
     responseFormat: z.array(z.object({
@@ -33950,7 +33546,6 @@ export const zPostApiV1ConversationManagementGatheringResponsesResponse = z.obje
     responses: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -34117,7 +33712,6 @@ export const zPostApiV1ConversationManagementGatheringResponseHistoryResponse = 
     versions: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),

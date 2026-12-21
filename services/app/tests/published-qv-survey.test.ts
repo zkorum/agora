@@ -428,6 +428,9 @@ test("activity Share confirms the live status by read and links only to the stan
     confirmation.getByText(publishedSetup.conversationTitle),
   ).toBeVisible();
   await expect(
+    confirmation.getByText(messages.project_conversation_close_description),
+  ).toBeVisible();
+  await expect(
     confirmation.getByText(messages.project_conversation_visibility_error),
   ).toBeVisible();
   await expect(confirm).toBeDisabled();
@@ -474,6 +477,9 @@ test("activity Share confirms the live status by read and links only to the stan
   const reopen = page.getByRole("dialog", {
     name: messages.project_conversation_reopen_title,
   });
+  await expect(
+    reopen.getByText(messages.project_conversation_reopen_description),
+  ).toBeVisible();
   await reopen
     .getByRole("button", { name: messages.project_create_cancel })
     .click();

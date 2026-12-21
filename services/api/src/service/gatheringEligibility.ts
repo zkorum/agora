@@ -5,7 +5,6 @@ import {
     inArray,
     isNotNull,
     isNull,
-    or,
     sql,
     type SQL,
 } from "drizzle-orm";
@@ -115,26 +114,22 @@ export async function selectedForAmendment({
     return rows.length > 0;
 }
 
-/** Shared by response readers and display counts; never treat detached authors as public content. */
 export function gatheringResponseEligibility(db: ReplicaDatabase) {
     return and(
         isNull(gatheringResponseTable.deletedAt),
         isNull(gatheringResponseTable.accountHiddenAt),
         isNotNull(gatheringResponseTable.currentContentId),
-        or(
-            eq(gatheringResponseTable.isSeed, true),
-            inArray(
-                gatheringResponseTable.authorId,
-                db
-                    .select({ id: userTable.id })
-                    .from(userTable)
-                    .where(
-                        and(
-                            eq(userTable.isDeleted, false),
-                            isNull(userTable.authRestrictedAt),
-                        ),
+        inArray(
+            gatheringResponseTable.authorId,
+            db
+                .select({ id: userTable.id })
+                .from(userTable)
+                .where(
+                    and(
+                        eq(userTable.isDeleted, false),
+                        isNull(userTable.authRestrictedAt),
                     ),
-            ),
+                ),
         ),
     );
 }
@@ -142,10 +137,7 @@ export function gatheringResponseEligibility(db: ReplicaDatabase) {
 export function gatheringOwnResponseCondition(userId: string | undefined) {
     return userId === undefined
         ? sql`false`
-        : and(
-              eq(gatheringResponseTable.authorId, userId),
-              eq(gatheringResponseTable.isSeed, false),
-          );
+        : eq(gatheringResponseTable.authorId, userId);
 }
 
 /** Hidden and moved responses cannot be offered or copied, even to a facilitator. */
@@ -154,10 +146,20 @@ export function gatheringResponseEligibleForCopy(db: ReplicaDatabase) {
         gatheringResponseEligibility(db),
         isNull(gatheringResponseTable.moderation),
         // Older all-optional forms accepted a completely blank response.
-        exists(db.select({ id: answer.contentId }).from(answer).where(and(
-            eq(answer.contentId, gatheringResponseTable.currentContentId),
-            sql`${answer.value} ~ '[^[:space:]]'`,
-        ))),
+        exists(
+            db
+                .select({ id: answer.contentId })
+                .from(answer)
+                .where(
+                    and(
+                        eq(
+                            answer.contentId,
+                            gatheringResponseTable.currentContentId,
+                        ),
+                        sql`${answer.value} ~ '[^[:space:]]'`,
+                    ),
+                ),
+        ),
     );
 }
 
@@ -173,7 +175,6 @@ export function eligibleGatheringResponseVersions({
     return db
         .select({
             id: gatheringResponseContentTable.responseId,
-            isSeed: gatheringResponseTable.isSeed,
             configId: gatheringResponseTable.configId,
             responseSlugId: gatheringResponseTable.slugId,
             contentId: gatheringResponseContentTable.id,

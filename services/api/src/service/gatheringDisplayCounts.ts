@@ -6,7 +6,6 @@ import {
     isNotNull,
     isNull,
     or,
-    sql,
     type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -72,11 +71,9 @@ export function gatheringDisplayCountsQuery({
             conversationId: conversationTable.id,
             projectId: conversationTable.projectId,
             responseCount: count(gatheringResponseTable.id),
-            // PostgreSQL's filtered count distinguishes real participants from seeds and empty LEFT JOINs.
-            participantCount:
-                sql<number>`count(*) filter (where ${eq(gatheringResponseTable.isSeed, false)})`
-                    .mapWith(Number)
-                    .as("participant_count"),
+            participantCount: count(gatheringResponseTable.authorId).as(
+                "participant_count",
+            ),
         })
         .from(conversationTable)
         .innerJoin(

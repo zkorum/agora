@@ -63,7 +63,7 @@ export async function requireUsableActivity({
             })
         )
             throw httpErrors.unprocessableEntity(
-                "Add a response or allow new responses",
+                "Select a response or allow additional participants",
             );
         return settings;
     }

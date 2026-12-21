@@ -142,7 +142,7 @@ async function eraseGathering({ db, userId, limit }: Page) {
   const rows = await db
     .select({ id: response.id, scope: response.conversationId })
     .from(response)
-    .where(and(eq(response.authorId, userId), eq(response.isSeed, false)))
+    .where(eq(response.authorId, userId))
     .orderBy(response.id)
     .limit(limit);
   if (!rows.length) return false;

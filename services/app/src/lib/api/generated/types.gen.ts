@@ -6906,7 +6906,6 @@ export type PostApiV1ConversationManagementModerationFeedResponses = {
             responses: Array<{
                 responseSlugId: string;
                 sourceVersion: string;
-                isSeed: boolean;
                 isOwn: boolean;
                 authorUsername?: string;
                 moderation?: 'hide' | 'move';
@@ -8766,7 +8765,6 @@ export type PostApiV1GatheringResponsesListResponses = {
         responses: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -9034,7 +9032,6 @@ export type PostApiV1GatheringResponsesReadResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9158,7 +9155,6 @@ export type PostApiV1GatheringResponsesHistoryResponses = {
     200: Array<{
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9287,7 +9283,6 @@ export type PostApiV1ConversationParticipantGatheringReadResponses = {
         response?: {
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -9427,7 +9422,6 @@ export type PostApiV1ConversationParticipantGatheringSaveResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9542,12 +9536,6 @@ export type PostApiV1GatheringResponsesSaveData = {
                 value: string;
             }>;
         } | {
-            action: 'seed';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
             action: 'edit';
             responseSlugId: string;
             sourceVersion: string;
@@ -9569,7 +9557,6 @@ export type PostApiV1GatheringResponsesSaveResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -15610,10 +15597,6 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     required: boolean;
                     characterLimit: number;
                 }>;
-                seedGatheringResponses: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
                 allowNewResponses: boolean;
                 responseVisibility: 'everyone' | 'facilitators';
                 communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
@@ -15827,10 +15810,6 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     required: boolean;
                     characterLimit: number;
                 }>;
-                seedGatheringResponses: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         };
     };
@@ -15857,10 +15836,6 @@ export type PostApiV1ConversationDraftGatheringSaveResponses = {
                 required: boolean;
                 characterLimit: number;
             }>;
-            seedGatheringResponses: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
             allowNewResponses: boolean;
             responseVisibility: 'everyone' | 'facilitators';
             communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
@@ -16466,7 +16441,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -16474,10 +16449,6 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -16487,10 +16458,6 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -16775,7 +16742,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -16783,10 +16750,6 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -16796,10 +16759,6 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -17243,7 +17202,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17251,10 +17210,6 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17264,10 +17219,6 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -17548,7 +17499,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17556,10 +17507,6 @@ export type PostApiV1ConversationDraftGetResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17569,10 +17516,6 @@ export type PostApiV1ConversationDraftGetResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -17836,7 +17779,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17844,10 +17787,6 @@ export type PostApiV1ConversationDraftSaveData = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17857,10 +17796,6 @@ export type PostApiV1ConversationDraftSaveData = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -18131,7 +18066,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -18139,10 +18074,6 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -18152,10 +18083,6 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
@@ -18518,7 +18445,7 @@ export type PostApiV1ConversationCreateData = {
         conversationType: 'gathering';
         gathering: {
             gatheringMode: 'new';
-            allowNewResponses?: boolean;
+            allowNewResponses?: true;
             responseVisibility: 'everyone' | 'facilitators';
             responseFormat: Array<{
                 fieldId: string;
@@ -18526,10 +18453,6 @@ export type PostApiV1ConversationCreateData = {
                 required: boolean;
                 characterLimit: number;
             }>;
-            seedGatheringResponses?: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
         } | {
             gatheringMode: 'amend';
             allowNewResponses?: boolean;
@@ -18539,10 +18462,6 @@ export type PostApiV1ConversationCreateData = {
                 responseSlugId: string;
                 sourceVersion: string;
             }>;
-            seedGatheringResponses?: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
         };
     } | {
         conversationTitle: string;
@@ -19218,26 +19137,6 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                 conversationBody: string | null;
                 expectedSourceVersion: string;
             };
-            seeds?: Array<{
-                responseSlugId: string;
-                change: {
-                    action: 'add';
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                } | {
-                    action: 'edit';
-                    expectedSourceVersion: string;
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                } | {
-                    action: 'remove';
-                    expectedSourceVersion: string;
-                };
-            }>;
             admission?: {
                 allowNewResponses: boolean;
                 expected: boolean;
@@ -21822,7 +21721,6 @@ export type PostApiV1GatheringMyResponseResponses = {
         response: {
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -21930,287 +21828,10 @@ export type PostApiV1GatheringMyResponseResponses = {
 
 export type PostApiV1GatheringMyResponseResponse = PostApiV1GatheringMyResponseResponses[keyof PostApiV1GatheringMyResponseResponses];
 
-export type PostApiV1ConversationManagementGatheringSeedReadData = {
-    body: {
-        conversationSlugId: string;
-        responseSlugId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/seed/read';
-};
-
-export type PostApiV1ConversationManagementGatheringSeedReadResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'seed';
-        response: {
-            responseSlugId: string;
-            sourceVersion: string;
-            isSeed: boolean;
-            isOwn: boolean;
-            authorUsername?: string;
-            moderation?: 'hide' | 'move';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-            displayContent: {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'original';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'translated';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            };
-            savedAt: string;
-            baseline?: {
-                sourceVersion: string;
-                answers: Array<{
-                    fieldId: string;
-                    value: string;
-                }>;
-                displayContent: {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'original';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'translated';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'not_requested' | 'pending' | 'running' | 'failed';
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                };
-            };
-        };
-    } | {
-        kind: 'removed';
-        responseSlugId: string;
-    } | {
-        kind: 'missing';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringSeedReadResponse = PostApiV1ConversationManagementGatheringSeedReadResponses[keyof PostApiV1ConversationManagementGatheringSeedReadResponses];
-
-export type PostApiV1ConversationManagementGatheringSeedSaveData = {
-    body: {
-        conversationSlugId: string;
-        responseSlugId: string;
-        change: {
-            action: 'add';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
-            action: 'edit';
-            expectedSourceVersion: string;
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
-            action: 'remove';
-            expectedSourceVersion: string;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/seed/save';
-};
-
-export type PostApiV1ConversationManagementGatheringSeedSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'seed';
-        response: {
-            responseSlugId: string;
-            sourceVersion: string;
-            isSeed: boolean;
-            isOwn: boolean;
-            authorUsername?: string;
-            moderation?: 'hide' | 'move';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-            displayContent: {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'original';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'translated';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            };
-            savedAt: string;
-            baseline?: {
-                sourceVersion: string;
-                answers: Array<{
-                    fieldId: string;
-                    value: string;
-                }>;
-                displayContent: {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'original';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'translated';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'not_requested' | 'pending' | 'running' | 'failed';
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                };
-            };
-        };
-    } | {
-        kind: 'removed';
-        responseSlugId: string;
-    } | {
-        kind: 'missing';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringSeedSaveResponse = PostApiV1ConversationManagementGatheringSeedSaveResponses[keyof PostApiV1ConversationManagementGatheringSeedSaveResponses];
-
 export type PostApiV1ConversationManagementGatheringResponsesData = {
     body: {
         conversationSlugId: string;
-        view: 'analysis' | 'moderation' | 'moderated' | 'all' | 'seeds';
+        view: 'analysis' | 'moderation' | 'moderated' | 'all';
         beforeResponseSlugId?: string;
     };
     path?: never;
@@ -22237,7 +21858,6 @@ export type PostApiV1ConversationManagementGatheringResponsesResponses = {
         responses: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -22367,7 +21987,6 @@ export type PostApiV1ConversationManagementGatheringResponseHistoryResponses = {
         versions: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';

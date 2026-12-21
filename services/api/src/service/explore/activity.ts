@@ -150,7 +150,6 @@ export function weeklyContributors({
         )
         .where(
             and(
-                eq(gatheringResponseTable.isSeed, false),
                 isNull(gatheringResponseTable.accountHiddenAt),
                 isNull(gatheringResponseTable.deletedAt),
                 isNull(gatheringResponseTable.moderation),

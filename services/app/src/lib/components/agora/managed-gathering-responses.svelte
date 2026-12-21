@@ -386,9 +386,7 @@
         >
           <strong dir="auto"
             >{response.authorUsername ??
-              (response.isSeed
-                ? m.gathering_analysis_seed()
-                : m.gathering_analysis_anonymous())}</strong
+              m.gathering_analysis_anonymous()}</strong
           >
           <GatheringAnswerList
             search={section === "moderation" ? feed.search : undefined}
@@ -403,26 +401,22 @@
             })}
           />
           <div class="flex flex-wrap gap-2">
-            {#if section === "analysis" || !response.isSeed}
-              <Button
-                variant="quiet"
-                size="control"
-                class="max-w-full wrap-anywhere whitespace-normal"
-                aria-haspopup="dialog"
-                onclick={(
-                  event: MouseEvent & { currentTarget: HTMLElement },
-                ) => {
-                  show({ response, opener: event.currentTarget });
-                }}>{m.gathering_response_versions()}</Button
-              >
-            {/if}
+            <Button
+              variant="quiet"
+              size="control"
+              class="max-w-full wrap-anywhere whitespace-normal"
+              aria-haspopup="dialog"
+              onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+                show({ response, opener: event.currentTarget });
+              }}>{m.gathering_response_versions()}</Button
+            >
             {#if section === "moderation" && review?.hasHistory}<FacilitatorReports
                 {review}
                 {conversationSlugId}
                 onError={feed.reportError}
                 refresh={feed.refresh}
               />{/if}
-            {#if section === "moderation" && review && !review.isSeed && !response.isSeed && !response.isOwn}
+            {#if section === "moderation" && review && !response.isOwn}
               <ContributionReviewActions
                 dir={getTextDirection()}
                 response

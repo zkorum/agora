@@ -23,7 +23,6 @@ import {
     isNull,
     lt,
     ne,
-    sql,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
@@ -78,7 +77,6 @@ import {
     gatheringResponseVisibilityCondition,
 } from "./gatheringAccess.js";
 import { buildGatheringDisplayContent } from "./gatheringTranslationDisplay.js";
-import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
 import {
     originalContentDisplayRequest,
     type ContentDisplayRequest,
@@ -248,8 +246,7 @@ async function readResponsePage({
         return {
             responseSlugId: response.slugId,
             sourceVersion: content.publicId,
-            isSeed: response.isSeed,
-            isOwn: !response.isSeed && response.authorId === userId,
+            isOwn: response.authorId === userId,
             authorUsername:
                 response.authorId === null
                     ? undefined
@@ -356,8 +353,6 @@ async function readGatheringFormatReport({
                 isClosed: conversation.isClosed,
             } satisfies z.infer<typeof Dto.gatheringLoadResponse>;
             if (!report) return format;
-            // Eligible non-seeds have an author; the schema requires seeds to
-            // have none. Count both populations in one pass.
             const totals = (
                 await tx
                     .select({
@@ -460,7 +455,12 @@ export async function manageGatheringResultsVisibility({
                 ? "everyone"
                 : "facilitators_only");
         if (change === undefined) return { kind: "standalone", visibility };
-        if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId: gathering.id }))
+        if (
+            await useCommonPost().isConversationIdLocked({
+                db: tx,
+                conversationId: gathering.id,
+            })
+        )
             throw httpErrors.forbidden();
         await requireConversationCapabilityBySlug({
             db: tx,
@@ -542,9 +542,7 @@ export async function listGatheringResponses({
                 rows.length <= request.limit
                     ? {
                           accessibleCount: rows.length,
-                          participantResponseCount: rows.filter(
-                              (row) => row.authorId !== null,
-                          ).length,
+                          participantResponseCount: rows.length,
                       }
                     : (
                           await tx
@@ -719,212 +717,6 @@ export async function readOwnGatheringResponse({
     });
 }
 
-async function findManagedGatheringSeed({
-    tx,
-    conversationId,
-    responseSlugId,
-}: {
-    tx: PostgresTransaction;
-    conversationId: number;
-    responseSlugId: string;
-}) {
-    return (
-        await tx
-            .select()
-            .from(gatheringResponseTable)
-            .where(
-                and(
-                    eq(gatheringResponseTable.conversationId, conversationId),
-                    eq(gatheringResponseTable.slugId, responseSlugId),
-                    eq(gatheringResponseTable.isSeed, true),
-                ),
-            )
-    ).at(0);
-}
-
-export async function readManagedGatheringSeed({
-    db,
-    userId,
-    request,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    request: z.infer<typeof Dto.gatheringReadRequest>;
-}): Promise<z.infer<typeof Dto.managedGatheringSeed>> {
-    return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const { conversation } = await loadManagedGathering({
-            tx,
-            userId,
-            ...request,
-            view: "seeds",
-            accessMode: "read",
-        });
-        const seed = await findManagedGatheringSeed({
-            tx,
-            conversationId: conversation.id,
-            responseSlugId: request.responseSlugId,
-        });
-        if (seed?.deletedAt)
-            return { kind: "removed", responseSlugId: seed.slugId };
-        if (
-            seed?.currentContentId == null ||
-            seed.accountHiddenAt !== null ||
-            seed.moderation !== null
-        )
-            return { kind: "missing" };
-        return {
-            kind: "seed",
-            response: await displayResponse({
-                tx,
-                conversationSlugId: request.conversationSlugId,
-                response: seed,
-                userId,
-                contentId: seed.currentContentId,
-            }),
-        };
-    });
-}
-
-export async function saveManagedGatheringSeed({
-    db,
-    userId,
-    request,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    request: z.infer<typeof Dto.saveManagedGatheringSeed>;
-}): Promise<z.infer<typeof Dto.managedGatheringSeed>> {
-    return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const result = await applyManagedGatheringSeed({ tx, userId, request, standalone: true });
-        if (result.kind === "removed") return result;
-        const { response } = result;
-        return {
-            kind: "seed",
-            response: await displayResponse({
-                tx,
-                conversationSlugId: request.conversationSlugId,
-                response,
-                userId,
-                contentId: response.currentContentId,
-            }),
-        };
-    });
-}
-
-export async function applyManagedGatheringSeed({
-    tx,
-    userId,
-    request,
-    standalone = false,
-}: {
-    standalone?: boolean;
-    tx: PostgresTransaction;
-    userId: string;
-    request: z.infer<typeof Dto.saveManagedGatheringSeed>;
-}) {
-    const { conversation } = await loadManagedGathering({
-        tx,
-        userId,
-        ...request,
-        view: "seeds",
-        accessMode: "write",
-    });
-    const change = request.change;
-    const seed = await findManagedGatheringSeed({
-        tx,
-        conversationId: conversation.id,
-        responseSlugId: request.responseSlugId,
-    });
-    if (
-        (change.action !== "remove" && conversation.isClosed) ||
-            (await useCommonPost().isConversationIdLocked({
-                db: tx,
-                conversationId: conversation.id,
-            }))
-    )
-        throw httpErrors.forbidden("Gathering is closed or locked");
-    const now = new Date();
-    if (change.action !== "add") {
-        if (
-            seed?.currentContentId == null ||
-            seed.deletedAt !== null ||
-            seed.accountHiddenAt !== null ||
-            seed.moderation !== null
-        )
-            throw httpErrors.notFound("Seed not found");
-        const version = (
-            await tx
-                .select({
-                    sourceVersion: gatheringResponseContentTable.publicId,
-                })
-                .from(gatheringResponseContentTable)
-                .where(
-                    eq(gatheringResponseContentTable.id, seed.currentContentId),
-                )
-        ).at(0);
-        if (version?.sourceVersion !== change.expectedSourceVersion)
-            throw httpErrors.conflict("Response changed");
-        if (change.action === "remove") {
-            await tx
-                .update(gatheringResponseTable)
-                .set({ deletedAt: now, currentContentId: null })
-                .where(eq(gatheringResponseTable.id, seed.id));
-            await queuePublicGatheringResponseChange({ tx, conversation });
-            if (standalone && !conversation.isClosed)
-                await requireUsableActivity({ tx, conversationId: conversation.id });
-            return { kind: "removed", responseSlugId: seed.slugId } as const;
-        }
-    } else if (seed) {
-        throw httpErrors.conflict("Response already exists");
-    }
-    const format = await readGatheringFormat({
-        tx,
-        configId: conversation.config.id,
-    });
-    let answers: Answers;
-    try {
-        answers = parseGatheringAnswers({
-            format,
-            answers: change.answers,
-        });
-    } catch {
-        throw httpErrors.badRequest("Invalid Gathering answers");
-    }
-    const response = seed
-        ? {
-              ...seed,
-              currentContentId: (
-                  await saveGatheringVersion({
-                      tx,
-                      response: seed,
-                      answers,
-                  })
-              ).id,
-          }
-        : (
-              await insertGatheringResponse({
-                  tx,
-                  conversationId: conversation.id,
-                  configId: conversation.config.id,
-                  owner: { isSeed: true, authorId: null },
-                  answers,
-                  slugId: request.responseSlugId,
-              })
-          ).response;
-    await tx
-        .update(conversationTable)
-        .set({ lastReactedAt: now })
-        .where(eq(conversationTable.id, conversation.id));
-    const workIds = await createEagerGatheringTranslationWork({
-        tx,
-        conversationSlugId: request.conversationSlugId,
-        now,
-        scope: { kind: "response", contentId: response.currentContentId },
-    });
-    await queuePublicGatheringResponseChange({ tx, conversation });
-    return { kind: "seed", response, workIds } as const;
-}
-
 async function loadManagedGathering({
     tx,
     userId,
@@ -965,9 +757,6 @@ async function loadManagedGathering({
         visible,
         condition: and(
             visible,
-            view === "analysis" || accessMode === "snapshot"
-                ? undefined
-                : eq(gatheringResponseTable.isSeed, view === "seeds"),
             view === "all"
                 ? undefined
                 : view === "moderated"
@@ -1085,15 +874,7 @@ export async function listManagedGatheringResponses({
                     total: count(),
                 })
                 .from(gatheringResponseTable)
-                .where(
-                    and(
-                        visible,
-                        snapshot
-                            ? undefined
-                            : eq(gatheringResponseTable.isSeed, false),
-                        matches,
-                    ),
-                )
+                .where(and(visible, matches))
                 .groupBy(gatheringResponseTable.moderation);
             totals = publishedTotals(groups);
             onCounts(totals);
@@ -1106,10 +887,9 @@ export async function listManagedGatheringResponses({
                   await tx
                       .select({
                           responseCount: count(),
-                          participantCount:
-                              sql<number>`count(*) filter (where ${eq(gatheringResponseTable.isSeed, false)})`.mapWith(
-                                  Number,
-                              ),
+                          participantCount: count(
+                              gatheringResponseTable.authorId,
+                          ),
                       })
                       .from(gatheringResponseTable)
                       .where(condition)
@@ -1362,12 +1142,11 @@ export async function saveGatheringResponse({
             "newSourceVersion" in request
                 ? request.newSourceVersion
                 : undefined;
-        const access = await getGatheringPermissions({
-            tx,
-            userId,
-            projectId: conversation.projectId,
-            projectOnly: newSourceVersion !== undefined,
+        const allowed = await checkConversationParticipationWithDeviceStatus({
+            ...admission,
+            deviceStatus: identity,
         });
+        if (!allowed.success) throw httpErrors.forbidden(allowed.reason);
         const format = await readGatheringFormat({
             tx,
             configId: conversation.config.id,
@@ -1405,23 +1184,16 @@ export async function saveGatheringResponse({
             ).at(0);
             if (existing?.currentContentId == null)
                 throw httpErrors.notFound("Response not found");
-            if (
-                existing.isSeed
-                    ? newSourceVersion !== undefined || !access.canEdit
-                    : existing.authorId !== userId
-            )
-                throw httpErrors.forbidden();
-            if (!existing.isSeed) {
-                const allowed =
-                    await checkConversationParticipationWithDeviceStatus({
-                        ...admission,
-                        deviceStatus: identity,
-                    });
-                if (!allowed.success)
-                    throw httpErrors.forbidden(allowed.reason);
+            if (existing.authorId !== userId) throw httpErrors.forbidden();
+            if (existing.moderation === "hide") {
+                const access = await getGatheringPermissions({
+                    tx,
+                    userId,
+                    projectId: conversation.projectId,
+                    projectOnly: newSourceVersion !== undefined,
+                });
+                if (!access.isSiteModerator) throw httpErrors.forbidden();
             }
-            if (existing.moderation === "hide" && !access.isSiteModerator)
-                throw httpErrors.forbidden();
             const current = (
                 await tx
                     .select()
@@ -1464,12 +1236,10 @@ export async function saveGatheringResponse({
                         contentId: current.id,
                     });
             }
-            if (!existing.isSeed) {
-                await requireImmediateContributionPublication({
-                    tx,
-                    conversationId: conversation.id,
-                });
-            }
+            await requireImmediateContributionPublication({
+                tx,
+                conversationId: conversation.id,
+            });
             const content = await saveGatheringVersion({
                 tx,
                 response: existing,
@@ -1478,61 +1248,47 @@ export async function saveGatheringResponse({
             });
             response = { ...existing, currentContentId: content.id };
         } else {
-            const isSeed = change.action === "seed";
-            if (isSeed && !access.canEdit) throw httpErrors.forbidden();
-            if (!isSeed) {
-                const allowed =
-                    await checkConversationParticipationWithDeviceStatus({
-                        ...admission,
-                        deviceStatus: identity,
-                    });
-                if (!allowed.success)
-                    throw httpErrors.forbidden(allowed.reason);
-                if (
-                    !conversation.config.allowNewResponses &&
-                    !(
-                        newSourceVersion &&
-                        (await selectedForAmendment({
-                            tx,
-                            conversationId: conversation.id,
-                            userId,
-                        }))
-                    )
+            if (
+                !conversation.config.allowNewResponses &&
+                !(
+                    newSourceVersion &&
+                    (await selectedForAmendment({
+                        tx,
+                        conversationId: conversation.id,
+                        userId,
+                    }))
                 )
-                    throw httpErrors.forbidden("New responses disabled");
-                await requireImmediateContributionPublication({
-                    tx,
-                    conversationId: conversation.id,
-                });
-                const existing = await tx
-                    .select({ id: gatheringResponseTable.id })
-                    .from(gatheringResponseTable)
-                    .where(
-                        and(
-                            eq(
-                                gatheringResponseTable.conversationId,
-                                conversation.id,
-                            ),
-                            eq(gatheringResponseTable.authorId, userId),
-                            eq(gatheringResponseTable.isSeed, false),
-                            newSourceVersion
-                                ? isNull(gatheringResponseTable.deletedAt)
-                                : undefined,
+            )
+                throw httpErrors.forbidden("New responses disabled");
+            await requireImmediateContributionPublication({
+                tx,
+                conversationId: conversation.id,
+            });
+            const existing = await tx
+                .select({ id: gatheringResponseTable.id })
+                .from(gatheringResponseTable)
+                .where(
+                    and(
+                        eq(
+                            gatheringResponseTable.conversationId,
+                            conversation.id,
                         ),
-                    )
-                    .limit(1);
-                if (existing.length > 0)
-                    throw httpErrors.conflict("Response already exists");
-            }
+                        eq(gatheringResponseTable.authorId, userId),
+                        newSourceVersion
+                            ? isNull(gatheringResponseTable.deletedAt)
+                            : undefined,
+                    ),
+                )
+                .limit(1);
+            if (existing.length > 0)
+                throw httpErrors.conflict("Response already exists");
             response = (
                 await insertGatheringResponse({
                     tx,
                     newSourceVersion,
                     conversationId: conversation.id,
                     configId: conversation.config.id,
-                    owner: isSeed
-                        ? { isSeed: true, authorId: null }
-                        : { isSeed: false, authorId: userId },
+                    authorId: userId,
                     answers,
                 })
             ).response;
@@ -1541,17 +1297,6 @@ export async function saveGatheringResponse({
             .update(conversationTable)
             .set({ lastReactedAt: now })
             .where(eq(conversationTable.id, conversation.id));
-        if (response.isSeed) {
-            await createEagerGatheringTranslationWork({
-                tx,
-                conversationSlugId: request.conversationSlugId,
-                now,
-                scope: {
-                    kind: "response",
-                    contentId: response.currentContentId,
-                },
-            });
-        }
         if (response.moderation === null)
             await queuePublicGatheringResponseChange({ tx, conversation });
         return await displayResponse({
@@ -1600,14 +1345,7 @@ export async function deleteGatheringResponse({
         ).at(0);
         if (response?.currentContentId == null)
             throw httpErrors.notFound("Response not found");
-        if (
-            response.isSeed
-                ? !ctx.access.canEdit
-                : response.authorId !== ctx.userId
-        )
-            throw httpErrors.forbidden();
-        if (response.isSeed && response.moderation !== null)
-            throw httpErrors.conflict("Moderated seed response");
+        if (response.authorId !== ctx.userId) throw httpErrors.forbidden();
         const content = (
             await tx
                 .select({ publicId: gatheringResponseContentTable.publicId })
@@ -1639,8 +1377,6 @@ export async function deleteGatheringResponse({
             .update(gatheringResponseTable)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(gatheringResponseTable.id, response.id));
-        if (response.isSeed && !ctx.conversation.isClosed)
-            await requireUsableActivity({ tx, conversationId: ctx.conversation.id });
         if (response.moderation === null)
             await queuePublicGatheringResponseChange({
                 tx,
@@ -1686,10 +1422,7 @@ export async function moderateGatheringResponse({
         ).at(0);
         if (response === undefined)
             throw httpErrors.notFound("Response not found");
-        if (
-            !ctx.access.isSiteModerator &&
-            (response.isSeed || response.authorId === ctx.userId)
-        )
+        if (!ctx.access.isSiteModerator && response.authorId === ctx.userId)
             throw httpErrors.forbidden();
         await recordGatheringModeration({
             tx,
@@ -1754,10 +1487,8 @@ async function recordGatheringModeration({
         .returning({
             authorId: gatheringResponseTable.authorId,
             contentId: gatheringResponseTable.currentContentId,
-            isSeed: gatheringResponseTable.isSeed,
         });
     if (
-        !target.isSeed &&
         target.authorId &&
         target.contentId &&
         ((current === null && request.action === "move") ||
@@ -1815,7 +1546,6 @@ export async function moderateManagedGatheringResponse({
                 .where(
                     and(
                         visible,
-                        eq(gatheringResponseTable.isSeed, false),
                         ne(gatheringResponseTable.authorId, userId),
                         eq(
                             gatheringResponseTable.slugId,
@@ -1873,10 +1603,7 @@ export async function readManagedGatheringResponseHistory({
                 .where(
                     and(
                         request.scope === "moderation"
-                            ? and(
-                                  visible,
-                                  eq(gatheringResponseTable.isSeed, false),
-                              )
+                            ? and(visible)
                             : condition,
                         eq(
                             gatheringResponseTable.slugId,
@@ -1970,7 +1697,10 @@ export async function updateGatheringSettings({
             ...request,
         });
         if (!ctx.conversation.isClosed)
-            await requireUsableActivity({ tx, conversationId: ctx.conversation.id });
+            await requireUsableActivity({
+                tx,
+                conversationId: ctx.conversation.id,
+            });
     });
     return { success: true };
 }
@@ -1986,13 +1716,22 @@ export async function applyGatheringAdmission({
     allowNewResponses: boolean;
     expected?: boolean;
 }) {
+    if (conversation.config.gatheringMode !== "amend")
+        throw httpErrors.badRequest(
+            "Only amendments can change who may submit responses",
+        );
     if (
         expected !== undefined &&
         conversation.config.allowNewResponses !== expected
     )
         throw httpErrors.conflict("Gathering admission changed");
     if (conversation.config.allowNewResponses === allowNewResponses) return;
-    if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId: conversation.id }))
+    if (
+        await useCommonPost().isConversationIdLocked({
+            db: tx,
+            conversationId: conversation.id,
+        })
+    )
         throw httpErrors.forbidden();
     await tx
         .update(gatheringConfigTable)

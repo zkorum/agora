@@ -711,7 +711,6 @@ class GatheringResponse(Base):
     conversation_id: Mapped[int] = mapped_column(Integer)
     config_id: Mapped[int] = mapped_column(Integer)
     author_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
-    is_seed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     baseline_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

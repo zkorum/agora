@@ -273,6 +273,7 @@
         {#if activeSection === "survey"}
           <ActivitySurveyReport
             {scope}
+            isGathering
             restriction={report.collectionRestriction}
             {headingId}
           />

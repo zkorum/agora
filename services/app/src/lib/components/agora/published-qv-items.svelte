@@ -45,7 +45,7 @@
       plan,
     }),
   );
-  const content = $derived({ statements, responses: [], format: [] });
+  const content = $derived({ statements, format: [] });
   const visible = $derived(new Set(statements.map((row) => row.id)));
   // The API appends new statements after all surviving published statements.
   const hasNew = $derived(

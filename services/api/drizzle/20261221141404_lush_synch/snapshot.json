@@ -1,0 +1,146 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3b965784-33fe-4950-a789-dc2ffd59835a",
+  "prevIds": [
+    "995dc441-35b5-48da-a74d-d62d89bc523a"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_response"
+      ],
+      "writes": [
+        "s|ck|public.gathering_response.gathering_response_seed_author_check",
+        "n|ck|public.gathering_response.gathering_response_seed_author_check",
+        "e|ck|public.gathering_response.gathering_response_seed_author_check",
+        "n|con|public.gathering_response.gathering_response_seed_author_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "e|col|public.gathering_response.is_seed",
+        "e|col|public.gathering_response.author_id"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "gathering_response",
+        "is_seed"
+      ],
+      "writes": [
+        "s|col|public.gathering_response.is_seed",
+        "n|col|public.gathering_response.is_seed",
+        "e|col|public.gathering_response.is_seed"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "gathering_response",
+        "gathering_response_author_unique"
+      ],
+      "writes": [
+        "s|idx|public.gathering_response_author_unique",
+        "n|idx|public.gathering_response_author_unique",
+        "e|idx|public.gathering_response_author_unique",
+        "n|rel|public.gathering_response_author_unique"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "n|col|public.gathering_response.conversation_id",
+        "n|col|public.gathering_response.author_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f6c0523c4abaee4d"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_config"
+      ],
+      "writes": [
+        "s|ck|public.gathering_config.gathering_new_responses_check",
+        "n|ck|public.gathering_config.gathering_new_responses_check",
+        "e|ck|public.gathering_config.gathering_new_responses_check",
+        "n|con|public.gathering_config.gathering_new_responses_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_config",
+        "n|sch|public",
+        "n|col|public.gathering_config.gathering_mode",
+        "n|col|public.gathering_config.allow_new_responses"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_response"
+      ],
+      "writes": [
+        "s|ck|public.gathering_response.gathering_response_author_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "n|col|public.gathering_response.author_id",
+        "n|col|public.gathering_response.account_hidden_at",
+        "e|col|public.gathering_response.author_id",
+        "e|col|public.gathering_response.account_hidden_at"
+      ],
+      "sqlHash": "3cb50260de04ef27"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gathering_config",
+        "name": "gathering_new_responses_check",
+        "value": "((\"gathering_mode\" = 'amend') or (\"allow_new_responses\" = true))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"gathering_response\",\"is_seed\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"gathering_response\",\"gathering_response_seed_author_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"gathering_response_author_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"gathering_response\",\"gathering_response_author_check\"]",
+      "set": {
+        "value": "(((\"author_id\" is not null)) or ((\"account_hidden_at\" is not null)))"
+      }
+    }
+  ]
+}

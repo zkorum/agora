@@ -145,6 +145,7 @@
       {#if settingsOpen}
         <PublishedParticipationSettings
           setupQuery={query}
+          gathering={method === "gathering"}
           {conversationSlugId}
           projectSlugId={setup.projectSlugId}
           {userId}

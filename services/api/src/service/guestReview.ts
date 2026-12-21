@@ -133,7 +133,6 @@ export async function guestReview({
             and(
                 inArray(gathering.authorId, users),
                 isNull(gathering.deletedAt),
-                eq(gathering.isSeed, false),
             ),
         )
         .orderBy(gathering.id);

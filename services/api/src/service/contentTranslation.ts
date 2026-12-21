@@ -2434,7 +2434,6 @@ export async function scheduleInheritedConversationTranslations({
                 tx: db,
                 conversationIds: gatheringIds,
                 targetLanguageCodes,
-                scope: { kind: "conversation" },
             })) {
                 workIds.push(
                     ...(await createEagerTranslationWorkBatch({

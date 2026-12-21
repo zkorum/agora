@@ -4,7 +4,6 @@
 
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import { publishedSurveyOptions } from "#lib/api/published-activity-survey.js";
-  import type { ManagedGatheringSeedChange } from "#lib/api/published-gathering.js";
   import {
     createPublishedPreviewAnalysis,
     previewRestriction,
@@ -50,7 +49,6 @@
     closed,
     method,
     preferredGroupCount,
-    seedChanges,
     dirty = false,
     discard,
     disabled = false,
@@ -63,7 +61,6 @@
     closed: boolean;
     method: VisibilityMethod;
     preferredGroupCount?: number | null;
-    seedChanges?: readonly ManagedGatheringSeedChange[];
     dirty?: boolean;
     discard?: () => void;
     disabled?: boolean;
@@ -73,10 +70,6 @@
   const visit = getActivityPreviewVisit();
   const kept = getPublishedPreviewSettings();
   const publicClient = createPublicConversationPageClient(globalThis.fetch);
-  let gatheringSnapshot = $state.raw<{
-    changes: typeof seedChanges;
-    count: number;
-  }>();
   function connectAnalysis(signal: AbortSignal): ReadPreviewAnalysis {
     const owner = userId;
     const slug = conversationSlugId;
@@ -87,7 +80,6 @@
       conversationSlugId === slug;
     if (!publicClient || !input) throw new Error("Preview unavailable");
     const collection = input.activity.collection;
-    gatheringSnapshot = undefined;
     let retire: (() => void) | undefined;
     const read = createPublishedPreviewAnalysis({
       signal,
@@ -130,11 +122,6 @@
       if (!active()) return { kind: "unavailable" };
       const projectedReport =
         report.kind === "checkpoint" ? report : projectAnalysis(report);
-      if (method === "gathering")
-        gatheringSnapshot =
-          projectedReport.kind === "gathering" && projectedReport.responses
-            ? { changes: seedChanges, count: projectedReport.responses.length }
-            : undefined;
       return $state.snapshot(
         previewReportInput({ collection, report: projectedReport }),
       );
@@ -183,41 +170,7 @@
         },
       };
     }
-    if (
-      report.kind !== "gathering" ||
-      !report.responses ||
-      !seedChanges?.length
-    )
-      return report;
-    const changes = new Map(
-      seedChanges.map((seed) => [seed.responseSlugId, seed.change]),
-    );
-    // Only project edits and removals onto the matching public seed version.
-    const responses = report.responses.flatMap((row) => {
-      const change = changes.get(row.responseSlugId);
-      if (
-        !row.isSeed ||
-        !change ||
-        change.action === "add" ||
-        row.sourceVersion !== change.expectedSourceVersion
-      )
-        return [row];
-      return change.action === "remove"
-        ? []
-        : [{ ...row, answers: change.answers }];
-    });
-    const publicIds = new Set(
-      report.responses.map((row) => row.responseSlugId),
-    );
-    for (const [responseSlugId, change] of changes) {
-      if (change.action === "add" && !publicIds.has(responseSlugId))
-        responses.push({
-          isSeed: true,
-          responseSlugId,
-          answers: change.answers,
-        });
-    }
-    return { ...report, responses };
+    return report;
   }
   const scope = $derived({
     client: session.client,
@@ -343,20 +296,8 @@
     )
       return;
     const { participation } = settings;
-    if (participation.kind === "gathering") {
-      if (!gatheringSnapshot || gatheringSnapshot.changes !== seedChanges)
-        return;
-      if (
-        participationIssue({
-          method: "gathering",
-          count: gatheringSnapshot.count,
-          allowSubmissions: participation.allowNewResponses,
-        })
-      )
-        return m.authoring_gathering_min();
+    if (participation.kind === "gathering" || !projected.statementsComplete)
       return;
-    }
-    if (!projected.statementsComplete) return;
     if (
       participationIssue({
         method: participation.kind === "polis" ? "polis" : "comparisons",

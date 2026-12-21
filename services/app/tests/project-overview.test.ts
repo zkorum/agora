@@ -891,6 +891,52 @@ test("summary targets original Settings controls and restores the opener through
   ).toBeFocused();
 });
 
+test("closing a Gathering explains participation and warns about newly visible responses", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/v1/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title,
+        publishedCount: 1,
+        draftCount: 0,
+        conversations: [
+          {
+            title: "Suggestions",
+            conversationType: "gathering",
+            status: "open",
+            conversationSlugId: "ideas001",
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementOverviewResponse,
+    }),
+  );
+  await page.route("**/management/gathering/results-visibility/get", (route) =>
+    route.fulfill({ json: { kind: "standalone", visibility: "while_closed" } }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("article")
+    .getByRole("button", { name: /Suggestions/ })
+    .click();
+  await page
+    .getByRole("button", {
+      name: messages.project_conversation_actions_close,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_conversation_close_title,
+  });
+  await expect(
+    dialog.getByText(messages.project_conversation_close_description),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.project_conversation_close_responses),
+  ).toBeVisible();
+});
+
 test("confirm the right activity, recover by read and share the closed standalone activity", async ({
   page,
   context,
@@ -934,6 +980,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   ).toBeEnabled();
   const close = menu.getByRole("button", {
     name: fr.project_conversation_actions_close,
+    exact: true,
   });
   await close.click();
   const confirmation = page.getByRole("dialog", {
@@ -998,7 +1045,10 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(link);
   await menu
-    .getByRole("button", { name: fr.project_conversation_actions_reopen })
+    .getByRole("button", {
+      name: fr.project_conversation_actions_reopen,
+      exact: true,
+    })
     .click();
   const reopen = page.getByRole("dialog", {
     name: fr.project_conversation_reopen_title,

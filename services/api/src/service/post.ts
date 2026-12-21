@@ -687,7 +687,6 @@ export async function createNewPost({
                     tx,
                     conversationSlugId,
                     now,
-                    scope: { kind: "conversation" },
                 })),
             );
         }

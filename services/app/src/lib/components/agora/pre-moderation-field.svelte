@@ -5,17 +5,22 @@
   let {
     value,
     projectDefault,
+    gathering = false,
     dir,
     disabled,
     onchange,
   }: {
     value: boolean | null;
     projectDefault?: boolean;
+    gathering?: boolean;
     dir: "ltr" | "rtl";
     disabled: boolean;
     onchange: (value: boolean | null) => void;
   } = $props();
   const effective = $derived(value ?? projectDefault);
+  const label = $derived(
+    gathering ? m.gathering_approval_heading() : m.pre_moderation_heading(),
+  );
   const inheritLabel = $derived(
     projectDefault === undefined
       ? m.pre_moderation_default()
@@ -32,13 +37,15 @@
   variant="field"
   {dir}
   {disabled}
-  label={m.pre_moderation_heading()}
-  placeholder={m.pre_moderation_heading()}
-  hint={effective === undefined
-    ? m.pre_moderation_inherit_hint()
-    : effective
-      ? m.pre_moderation_on_hint()
-      : m.pre_moderation_off_hint()}
+  {label}
+  placeholder={label}
+  hint={gathering
+    ? undefined
+    : effective === undefined
+      ? m.pre_moderation_inherit_hint()
+      : effective
+        ? m.pre_moderation_on_hint()
+        : m.pre_moderation_off_hint()}
   value={value === null ? "inherit" : value ? "on" : "off"}
   items={[
     { value: "inherit", label: inheritLabel },

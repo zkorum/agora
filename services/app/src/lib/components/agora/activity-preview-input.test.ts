@@ -42,12 +42,6 @@ const gathering = {
   content: {
     format: [],
     statements: [],
-    responses: [
-      {
-        id: "seed",
-        answers: [{ fieldId: "prompt", value: "Seed answer" }],
-      },
-    ],
   },
   linkedSource: {
     id: "source",
@@ -119,7 +113,6 @@ test.each([
         visibility: "everyone",
         responses: [
           {
-            isSeed: false,
             responseSlugId: "accepted",
             savedAt: "2026-12-11T00:00:00Z",
             answers: [{ fieldId: "prompt", value: "Public source copy" }],
@@ -128,13 +121,11 @@ test.each([
       },
       linkedSource: { ...gathering.linkedSource, id, responseVisibility },
     });
-    // Assert what is actually handed to the iframe, including any nested editor data.
     const snapshot = JSON.stringify(input);
     expect(snapshot).not.toContain("Rejected wording");
     expect(input.activity.collection?.visibility).toBe(
       visible ? "everyone" : "facilitators_only",
     );
-    expect(snapshot.includes("Seed answer")).toBe(visible);
     expect(snapshot.includes("Public source copy")).toBe(visible);
   },
 );
@@ -151,7 +142,7 @@ test.each([
     publishedRestriction: "while_closed",
   },
 ] as const)(
-  "$source Gathering withholds staged answers until close without reporting them as private",
+  "$source Gathering distinguishes results hidden until close from private results",
   ({ draftCollection, publishedRestriction }) => {
     const input = activityPreviewInput({
       ...gathering,
@@ -159,14 +150,12 @@ test.each([
       publishedRestriction,
     });
     expect(input.activity.collection).toEqual({ visibility: "while_closed" });
-    expect(JSON.stringify(input)).not.toContain("Seed answer");
   },
 );
 
 test("an empty public Gathering is still visible", () => {
   const input = activityPreviewInput({
     ...gathering,
-    content: { ...gathering.content, responses: [] },
     draftCollection: { visibility: "everyone", responses: [] },
   });
   expect(input.activity.collection).toEqual({
@@ -283,7 +272,7 @@ test("voting previews receive report choices, not the editor's source pins", () 
       },
     },
     project,
-    content: { format: [], statements: [], responses: [] },
+    content: { format: [], statements: [] },
     linkedSource: undefined,
     manualStatementCount: undefined,
     closed: false,

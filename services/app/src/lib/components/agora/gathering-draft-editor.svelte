@@ -78,18 +78,13 @@
   import SettingRow from "$ui/shared/setting-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
-  import {
-    createGatheringAnswerParser,
-    gatheringResponseFormat,
-  } from "../../../../../shared/src/gathering.js";
+  import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
   import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import { MAX_LENGTH_CONVERSATION_TITLE } from "../../../../../shared/src/shared.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
-  import type { AuthoringContent } from "./conversation-authoring.js";
-  import type { ParticipationSettings } from "./conversation-settings.js";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
@@ -97,6 +92,7 @@
   import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import GatheringControls from "./gathering-controls.svelte";
   import GatheringResponseFormatEditor from "./gathering-response-format-editor.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
   import {
@@ -108,7 +104,6 @@
   import DraftPublication from "./mapping-draft-publication.svelte";
   import { practiceProject } from "./practice-project.js";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import SeedContentPanel from "./seed-content-panel.svelte";
 
   let {
     draftSlugId,
@@ -252,7 +247,7 @@
       void goto(anchor.href, { replace: true, state: page.state });
   }
   let modalBase = $state.raw<{
-    content: AuthoringContent;
+    responseFormat: GatheringResponseFormat;
     original: GatheringDraftSnapshot;
   }>();
   const dir = $derived(getTextDirection());
@@ -307,8 +302,9 @@
       result?.amendmentSource || unresolvedAmendment
         ? ("amend" as const)
         : ("new" as const),
-    allowNewResponses:
-      edit?.patch.allowNewResponses ?? draft?.change.allowNewResponses ?? true,
+    allowNewResponses: result?.amendmentSource
+      ? (edit?.patch.allowNewResponses ?? result.draft.change.allowNewResponses)
+      : true,
     responseVisibility:
       visibility === "everyone"
         ? ("everyone" as const)
@@ -317,45 +313,29 @@
   const closeSourceOnPublish = $derived(
     edit?.patch.closeSourceOnPublish ?? draft?.change.closeSourceOnPublish,
   );
-  const savedContent = $derived<AuthoringContent>({
-    statements: [],
-    format: draft?.change.responseFormat.length
-      ? draft.change.responseFormat
-      : defaultGatheringResponseFormat(),
-    responses:
-      draft?.change.seedGatheringResponses.map((answers, index) => ({
-        id: `saved-seed:${index}`,
-        answers,
-      })) ?? [],
-  });
-  const content = $derived(
-    modalBase?.content ?? edit?.patch.content ?? savedContent,
+  const approval = $derived(
+    edit?.patch.preModerationEnabledOverride === undefined
+      ? (draft?.change.preModerationEnabledOverride ?? null)
+      : edit.patch.preModerationEnabledOverride,
   );
-  const format = $derived(gatheringResponseFormat.safeParse(content.format));
+  const responseFormat = $derived(
+    modalBase?.responseFormat ??
+      edit?.patch.responseFormat ??
+      (draft?.change.responseFormat.length
+        ? draft.change.responseFormat
+        : defaultGatheringResponseFormat()),
+  );
+  const format = $derived(gatheringResponseFormat.safeParse(responseFormat));
   const missingFormat = $derived(
     !unresolvedAmendment &&
       !draft?.change.responseFormat.length &&
-      !edit?.patch.content,
+      !edit?.patch.responseFormat,
   );
-  const validatedSeeds = $derived.by(() => {
-    if (!format.success) return undefined;
-    const parse = createGatheringAnswerParser(format.data);
-    try {
-      return content.responses.map((response) => ({
-        ...response,
-        answers: parse(response.answers),
-      }));
-    } catch {
-      return undefined;
-    }
-  });
   const missingResponses = $derived(
     !unresolvedAmendment &&
       participationIssue({
         method: "gathering",
-        count:
-          (validatedSeeds?.length ?? 0) +
-          (result?.amendmentSource?.eligibleResponseCount ?? 0),
+        count: result?.amendmentSource?.eligibleResponseCount ?? 0,
         allowSubmissions: participation.allowNewResponses,
       }) !== undefined,
   );
@@ -397,7 +377,7 @@
         !previewConflict &&
         !!previewReview &&
         !pending &&
-        !!validatedSeeds,
+        format.success,
       isDirty: () => dirty,
       draftSave: {
         save: () => void save(),
@@ -563,11 +543,9 @@
   }
 
   function trackModal(editing: boolean) {
-    // Pin the editor's opening snapshot until Done or Cancel. A background
-    // refresh must not retarget a seed or change the format beneath the dialog.
     modalBase =
       editing && result
-        ? { content, original: edit?.original ?? result }
+        ? { responseFormat, original: edit?.original ?? result }
         : undefined;
   }
 
@@ -632,22 +610,6 @@
     if (stage(patch)) void closeDetails();
   }
 
-  function stageFormat(next: GatheringResponseFormat) {
-    const fields = new Set(next.map(({ fieldId }) => fieldId));
-    return stage({
-      content: {
-        ...content,
-        format: next,
-        responses: content.responses.map((response) => ({
-          ...response,
-          answers: response.answers.filter(({ fieldId }) =>
-            fields.has(fieldId),
-          ),
-        })),
-      },
-    });
-  }
-
   const saveDisabled = $derived(
     !dirty ||
       pending ||
@@ -657,18 +619,16 @@
       !result ||
       query.isFetching ||
       (!!keptVisibility && !visibilityEditable) ||
-      (!!edit &&
-        (!title.trim() ||
-          (!format.success && !unresolvedAmendment) ||
-          (!!edit.patch.content && !validatedSeeds))),
+      (!!edit && (!title.trim() || (!format.success && !unresolvedAmendment))),
   );
   function gatheringProposal({
     title,
     descriptionHtml,
-    content,
+    responseFormat,
     ...choices
   }: GatheringDraftPatch): GatheringDraftChange | undefined {
-    const format = content && gatheringResponseFormat.safeParse(content.format);
+    const format =
+      responseFormat && gatheringResponseFormat.safeParse(responseFormat);
     if (format && !format.success) return;
     return {
       ...choices,
@@ -676,16 +636,7 @@
       ...(descriptionHtml === undefined
         ? {}
         : { conversationBody: descriptionHtml }),
-      ...(content && format
-        ? {
-            responseSetup: {
-              responseFormat: format.data,
-              seedGatheringResponses: content.responses.map(
-                ({ answers }) => answers,
-              ),
-            },
-          }
-        : {}),
+      ...(format ? { responseSetup: { responseFormat: format.data } } : {}),
     };
   }
   const proposal = $derived(edit && gatheringProposal(edit.patch));
@@ -747,7 +698,6 @@
       return;
     }
     const { current } = frozen;
-    const priorContent = edit?.patch.content;
     const visibility = keptVisibility?.change;
     clearDraftEdits();
     if (decision.kind === "satisfied") return;
@@ -762,7 +712,8 @@
           descriptionHtml: change.conversationBody,
           allowNewResponses: change.allowNewResponses,
           closeSourceOnPublish: change.closeSourceOnPublish,
-          content: change.responseSetup ? priorContent : undefined,
+          responseFormat: change.responseSetup?.responseFormat,
+          preModerationEnabledOverride: change.preModerationEnabledOverride,
         },
       });
     }
@@ -940,7 +891,7 @@
   }
 
   function getPreview() {
-    if (!result || !format.success || !validatedSeeds) return undefined;
+    if (!result || !format.success) return undefined;
     const source = sourceId ? copies.data : undefined;
     if (sourceId && (!source || source.kind === "changed" || copies.isError))
       return undefined;
@@ -962,7 +913,7 @@
         project: result.project,
         authentication: result.project.participationMode,
       }),
-      content: { ...content, format: format.data, responses: validatedSeeds },
+      content: { statements: [], format: format.data },
       draftCollection:
         restriction === "everyone"
           ? {
@@ -970,8 +921,7 @@
               responses: source?.kind === "public" ? source.responses : [],
             }
           : { visibility: restriction },
-      preModerationEnabled:
-        preview.approval ?? result.project.preModerationEnabled,
+      preModerationEnabled: approval ?? result.defaults.preModerationEnabled,
       linkedSource: undefined,
       manualStatementCount: undefined,
       closed: false,
@@ -1138,7 +1088,6 @@
     {projectSlugId}
     targetType="gathering"
     gathering={{
-      hasSeeds: draft.change.seedGatheringResponses.length > 0,
       controls: amendmentControls,
     }}
     onsaved={() => void query.refetch()}
@@ -1146,6 +1095,7 @@
   {#if settings}
     <DraftSettings
       {settingsKey}
+      showApproval={false}
       additionalEdited={!!visibilityEdit}
       {result}
       {query}
@@ -1223,33 +1173,31 @@
     </DraftSettings>
   {/if}
   {#if !unresolvedAmendment}
-    <GatheringResponseFormatSummary fields={content.format}>
+    <GatheringResponseFormatSummary fields={responseFormat}>
       {#if !result.amendmentSource}<GatheringResponseFormatEditor
-          fields={content.format}
-          onsave={stageFormat}
+          fields={responseFormat}
+          onsave={(next: GatheringResponseFormat) =>
+            stage({ responseFormat: next })}
           oneditingchange={trackModal}
           disabled={pending}
           {dir}
         />{/if}
     </GatheringResponseFormatSummary>
   {/if}
-  {#if format.success && !unresolvedAmendment}
-    <SeedContentPanel
-      {content}
-      {participation}
-      linkedSourceId={undefined}
-      preparingMappingStatements={false}
-      {pending}
-      status="draft"
-      {dir}
-      onchange={(next: AuthoringContent) => stage({ content: next })}
-      oneditingchange={trackModal}
-      onparticipation={(next: ParticipationSettings) =>
-        next.kind === "gathering" &&
-        stage({ allowNewResponses: next.allowNewResponses })}
-    />
-  {/if}
-  {#if missingFormat || (!validatedSeeds && content.responses.length > 0)}
+  <GatheringControls
+    amendment={!!result.amendmentSource}
+    allowNewResponses={participation.allowNewResponses}
+    onallow={(allowNewResponses: boolean) => {
+      if (result.amendmentSource) stage({ allowNewResponses });
+    }}
+    {approval}
+    onapproval={(preModerationEnabledOverride: boolean | null) =>
+      stage({ preModerationEnabledOverride })}
+    projectDefault={result.defaults.preModerationEnabled}
+    disabled={pending || settings}
+    {dir}
+  />
+  {#if missingFormat || (!format.success && !unresolvedAmendment)}
     <p role="status">{m.authoring_check_content()}</p>
   {:else if missingResponses}
     <p role="status">{m.authoring_gathering_min()}</p>
@@ -1280,7 +1228,7 @@
           missingResponses ||
           linked.isError ||
           !linkedDraftCanPublish(linked.data?.review) ||
-          !validatedSeeds ||
+          !format.success ||
           query.isFetching ||
           query.isError}
       />

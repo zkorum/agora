@@ -13,7 +13,6 @@ import type { ParticipationMode } from "@/shared/participationMode.js";
 import { Dto } from "@/shared/types/dto.js";
 import { validateSeedOpinionAdditions } from "@/shared/utils/seedOpinions.js";
 import {
-    createGatheringAnswerParser,
     gatheringCreation,
     gatheringVisibility,
 } from "@/shared/gathering.js";
@@ -43,21 +42,6 @@ export type ConversationCreationInput =
     | z.infer<typeof linkedAmendmentCreation>;
 
 const draftDocument = z.record(z.string(), z.unknown());
-
-export function validateGatheringDraftSeedResponses({
-    format,
-    responses,
-}: {
-    format: Parameters<typeof createGatheringAnswerParser>[0];
-    responses: Parameters<ReturnType<typeof createGatheringAnswerParser>>[0][];
-}) {
-    const parse = createGatheringAnswerParser(format);
-    try {
-        for (const answers of responses) parse(answers);
-    } catch {
-        throw httpErrors.badRequest("Invalid seed Gathering answers");
-    }
-}
 
 export function readMappingDraftSeeds({
     draftSlugId,
@@ -414,14 +398,12 @@ export function linkedDraftContent({
     linkedConversation,
     savingSettings,
     replacedGatheringSource = false,
-    discardIncompatibleSeeds = false,
     standaloneFormat,
 }: {
     content: DraftContent;
     linkedConversation: DraftLinkedConversation | undefined;
     savingSettings: boolean;
     replacedGatheringSource?: boolean;
-    discardIncompatibleSeeds?: boolean;
     standaloneFormat?: z.infer<
         typeof Dto.gatheringDraftChange
     >["responseFormat"];
@@ -453,10 +435,6 @@ export function linkedDraftContent({
                         (replacedGatheringSource && !savingSettings)
                             ? undefined
                             : gathering.responseVisibility,
-                    seedGatheringResponses:
-                        replacedGatheringSource && discardIncompatibleSeeds
-                            ? undefined
-                            : gathering?.seedGatheringResponses,
                 },
             };
         }
@@ -472,10 +450,6 @@ export function linkedDraftContent({
                         ? "facilitators"
                         : "everyone",
                     responseFormat: standaloneFormat,
-                    allowNewResponses: content.gathering?.allowNewResponses,
-                    seedGatheringResponses: discardIncompatibleSeeds
-                        ? undefined
-                        : content.gathering?.seedGatheringResponses,
                 },
             };
     }

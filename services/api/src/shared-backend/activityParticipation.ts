@@ -139,7 +139,6 @@ export async function readKnownActivities({
                                 and(
                                     eq(gathering.conversationId, activity.id),
                                     eq(gathering.authorId, userId),
-                                    eq(gathering.isSeed, false),
                                     isNull(gathering.deletedAt),
                                     isNull(gathering.accountHiddenAt),
                                     isNotNull(gathering.currentContentId),

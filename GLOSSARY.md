@@ -56,8 +56,8 @@ A conversation collecting free-text responses using a fixed response format.
 ### gatheringMode
 
 Whether a Gathering starts a new response collection or an amendment round based
-on copied responses from an earlier Gathering. This is separate from whether new
-participant responses are allowed.
+on copied responses from an earlier Gathering. Only amendment rounds can
+restrict contributions to participants whose responses were selected.
 
 ### gatheringResponseFormat
 
@@ -109,14 +109,6 @@ added through the participant contribution flow.
 
 - Other code names: shared `seedOpinions` inputs; `qvStatements`.
 - UI: seed statement or statement to rank (EN), according to the flow.
-
-### seedGatheringResponse
-
-An organizer-supplied Gathering response, rather than one added through the
-participant contribution flow. “Seed” describes origin, not a separate content
-type or necessarily AI-generated content.
-
-- UI: response in Gathering setup; seed response when distinguishing its origin (EN).
 
 ### seedSuggestion
 

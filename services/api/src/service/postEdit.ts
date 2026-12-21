@@ -1611,7 +1611,6 @@ export async function updateConversation({
                     tx,
                     conversationSlugId: data.conversationSlugId,
                     now,
-                    scope: { kind: "conversation" },
                 })),
             );
         }

@@ -3250,6 +3250,10 @@ export const gatheringConfigTable = pgTable(
             inArray(table.gatheringMode, ["new", "amend"]),
         ),
         check(
+            "gathering_new_responses_check",
+            sqlOr(eq(table.gatheringMode, "amend"), eq(table.allowNewResponses, true)),
+        ),
+        check(
             "gathering_visibility_check",
             inArray(table.responseVisibility, ["everyone", "facilitators"]),
         ),
@@ -3302,7 +3306,6 @@ export const gatheringResponseTable = pgTable(
         conversationId: integer("conversation_id").notNull(),
         configId: integer("config_id").notNull(),
         authorId: uuid("author_id").references(() => userTable.id),
-        isSeed: boolean("is_seed").notNull().default(false),
         currentContentId: integer("current_content_id"),
         baselineContentId: integer("baseline_content_id"),
         sourceConversationId: integer("source_conversation_id").references(
@@ -3344,7 +3347,7 @@ export const gatheringResponseTable = pgTable(
         ),
         uniqueIndex("gathering_response_author_unique")
             .on(table.conversationId, table.authorId)
-            .where(sqlAnd(eq(table.isSeed, false), isNull(table.deletedAt))),
+            .where(isNull(table.deletedAt)),
         index("gathering_response_author_idx").on(table.authorId),
         foreignKey({
             name: "gathering_response_current_fk",
@@ -3363,13 +3366,8 @@ export const gatheringResponseTable = pgTable(
             ],
         }),
         check(
-            "gathering_response_seed_author_check",
-            sqlOr(eq(table.isSeed, false), isNull(table.authorId)),
-        ),
-        check(
             "gathering_response_author_check",
             sqlOr(
-                eq(table.isSeed, true),
                 isNotNull(table.authorId),
                 isNotNull(table.accountHiddenAt),
             ),

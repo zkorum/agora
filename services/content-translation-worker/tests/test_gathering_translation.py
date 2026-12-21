@@ -176,7 +176,6 @@ def gathering_session() -> Iterator[Session]:
                 conversation_id=1,
                 config_id=1,
                 author_id=AUTHOR_ID,
-                is_seed=False,
                 current_content_id=1,
                 created_at=now,
             )

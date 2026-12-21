@@ -60,7 +60,7 @@ export function mappingDraftPreviewInput({
         }),
       ),
     },
-    content: { statements, responses: [], format: [] },
+    content: { statements, format: [] },
     linkedSource: undefined,
     manualStatementCount: manual.length,
     preModerationEnabled:

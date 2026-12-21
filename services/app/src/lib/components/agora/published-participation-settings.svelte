@@ -45,6 +45,7 @@
   import PublishedMappingResultPreference from "./published-mapping-result-preference.svelte";
   import {
     changedParticipation,
+    changeParticipationApproval,
     override,
   } from "./published-participation-review.js";
   import {
@@ -56,6 +57,7 @@
 
   let {
     setupQuery,
+    gathering,
     userId,
     conversationSlugId,
     projectSlugId,
@@ -63,6 +65,7 @@
     resultsSettings,
   }: {
     setupQuery: CreateQueryResult;
+    gathering: boolean;
     userId: string;
     conversationSlugId: string;
     projectSlugId?: string;
@@ -94,7 +97,7 @@
       ? query.data
       : undefined,
   );
-  const hasPreModeration = $derived(!!saved?.preModeration);
+  const hasPreModeration = $derived(!gathering && !!saved?.preModeration);
   const sections = $derived([
     ...(toolbar.details
       ? [{ id: "details", label: m.conversation_settings_details() }]
@@ -212,17 +215,7 @@
     });
   }
   function changeApproval(value: boolean | null) {
-    if (!saved?.preModeration) return;
-    const expected = edit?.preModeration
-      ? edit.preModeration.expected
-      : saved.preModeration.override;
-    edit = changedParticipation({
-      expected: edit?.expected ?? saved.choice,
-      preferences: edit?.preferences,
-      choice: edit?.choice ?? saved.choice,
-      preModeration:
-        value === expected ? undefined : { expected, override: value },
-    });
+    if (saved) edit = changeParticipationApproval({ edit, saved, value });
   }
   function done() {
     if (!canStage) return;
@@ -347,7 +340,7 @@
             onchange={changePreferences}
           />
         </section>
-        {#if saved.preModeration}
+        {#if hasPreModeration && saved.preModeration}
           <section
             id={`${id}-moderation`}
             tabindex="-1"

@@ -27,7 +27,7 @@ import { readPublishedPreviewContext } from "../src/service/publishedParticipati
 import type { RankingItemDisplayPreferences } from "../src/service/rankingItemDisplay.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
 import { readPublishedQvSetup, savePublishedQvItems } from "../src/service/managementLinks.js";
-import { insertGatheringResponse } from "../src/service/gatheringPersistence.js";
+import { insertGatheringResponse, insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     getSurveyConfigForConversation,
     setSurveyConfigForConversation,
@@ -136,6 +136,29 @@ describe("project conversation drafts", () => {
             .insert(schema.userTable)
             .values({ id, username: id.slice(0, 20) });
         return id;
+    }
+
+    async function addResponses({ slug, values }: { slug: string; values: string[][] }) {
+        const fields = await db.select({
+            fieldId: schema.gatheringFieldTable.id,
+            conversationId: schema.conversationTable.id,
+            configId: schema.gatheringFieldTable.configId,
+        }).from(schema.conversationTable)
+          .innerJoin(schema.gatheringFieldTable, eq(schema.gatheringFieldTable.configId, schema.conversationTable.gatheringConfigId))
+          .where(eq(schema.conversationTable.slugId, slug))
+          .orderBy(schema.gatheringFieldTable.position);
+        const { conversationId, configId } = fields[0];
+        const authors = values.map(() => randomUUID());
+        await db.insert(schema.userTable).values(authors.map(id => ({ id, username: id.slice(0, 20) })));
+        await db.transaction(tx => insertInitialGatheringResponses({
+            tx, conversationId, configId,
+            responses: values.map((row, i) => ({
+                authorId: authors[i],
+                answers: fields.map(({ fieldId }, j) => ({ fieldId, value: row[j] })),
+                source: undefined,
+            })),
+        }));
+        return authors;
     }
 
     async function createManager(organizationId: number) {
@@ -406,7 +429,7 @@ describe("project conversation drafts", () => {
         }}});
     });
 
-    it("commits the Gathering response format and seeds together without replacing other fields", async () => {
+    it("commits the Gathering response format without replacing other fields", async () => {
         const { userId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
         const first = { fieldId: randomUUID(), label: "First question", required: true, characterLimit: 80 };
@@ -418,8 +441,8 @@ describe("project conversation drafts", () => {
         })).statusCode).toBe(200);
         const save = ({ actor, ...edit }: Omit<z.infer<typeof Dto.saveGatheringDraftRequest>, "draftSlugId" | "saveId"> & { actor: string }) =>
             post({ action: "gathering/save", userId: actor, payload: { ...bookmark, saveId: randomUUID(), ...edit } });
-        const firstSetup = { responseFormat: [first], seedGatheringResponses: [[{ fieldId: first.fieldId, value: "Answer one" }]] };
-        const secondSetup = { responseFormat: [second], seedGatheringResponses: [[{ fieldId: second.fieldId, value: "Answer two" }]] };
+        const firstSetup = { responseFormat: [first] };
+        const secondSetup = { responseFormat: [second] };
         expect((await save({ actor: userId, expectedRevision: 0, change: { responseSetup: firstSetup } })).statusCode).toBe(200);
         expect((await save({
             actor: collaborator, expectedRevision: 1,
@@ -435,7 +458,7 @@ describe("project conversation drafts", () => {
             actor: collaborator, expectedRevision: 3, settings: { isIndexed: true },
             change: {
                 conversationTitle: "Do not save",
-                responseSetup: { ...firstSetup, seedGatheringResponses: secondSetup.seedGatheringResponses },
+                allowNewResponses: false,
             },
         })).statusCode).toBe(400);
         const participation = { participationModeSettingsSource: "project_inherited" } as const;
@@ -888,15 +911,10 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        [
-                            { fieldId: detailField, value: detail },
-                            { fieldId, value: "<x>\n&" },
-                        ],
-                    ],
                 },
             }),
         };
+        await addResponses({ slug: gathering.sourceConversationSlugId, values: [["<x>\n&", detail]] });
         const mappingSlug = await createSource({
             conversationType: "polis",
             seedOpinionList: ["Mapping idea"],
@@ -1245,9 +1263,6 @@ describe("project conversation drafts", () => {
                             gathering: {
                                 gatheringMode: "new",
                                 responseFormat: [{ fieldId }],
-                                seedGatheringResponses: [
-                                    [{ fieldId, value: "Organizer seed" }],
-                                ],
                             },
                         },
                     },
@@ -1295,9 +1310,6 @@ describe("project conversation drafts", () => {
             copy.content.gathering.responseFormat?.at(0)?.fieldId;
         expect(copiedField).toBeDefined();
         expect(copiedField).not.toBe(fieldId);
-        expect(copy.content.gathering.seedGatheringResponses).toEqual([
-            [{ fieldId: copiedField, value: "Organizer seed" }],
-        ]);
         expect(
             (
                 await post({
@@ -1578,14 +1590,11 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        "Fund heating first",
-                        "Fund insulation first",
-                    ].map((value) => [{ fieldId, value }]),
                 },
             }),
         });
         if (!source.success) throw new Error("Missing source");
+        await addResponses({ slug: source.conversationSlugId, values: [["Fund heating first"], ["Fund insulation first"]] });
         if (languages) {
             await db
                 .update(schema.conversationContentTable)
@@ -2765,16 +2774,12 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        "Night buses",
-                        "Free <b>fares</b>",
-                        "Bus shelters",
-                    ].map((value) => [{ fieldId, value }]),
                 },
             }),
         });
         if (!created.success) throw new Error("Missing Gathering fixture");
         const sourceSlug = created.conversationSlugId;
+        await addResponses({ slug: sourceSlug, values: [["Night buses"], ["Free <b>fares</b>"], ["Bus shelters"]] });
         const draft = await createDraft("polis");
         const save = (expectedRevision: number, changes: object = {}) =>
             post({
@@ -3014,19 +3019,17 @@ describe("project conversation drafts", () => {
                                     characterLimit: 100,
                                 },
                             ],
-                            seedGatheringResponses: [
-                                [{ fieldId, value: title }],
-                                ...(title === "B" && visibility === "inherited"
-                                    ? Array.from({ length: 999 }, (_, i) => [
-                                            { fieldId, value: `Seed ${String(i)}` },
-                                      ])
-                                    : []),
-                            ],
                         },
                     }),
                 });
                 if (!created.success)
                     throw new Error("Missing source Gathering");
+                await addResponses({ slug: created.conversationSlugId, values: [
+                    [title],
+                    ...(title === "B" && visibility === "inherited"
+                        ? Array.from({ length: 999 }, (_, i) => [`Response ${String(i)}`])
+                        : []),
+                ] });
                 const [source] = await db
                     .select({
                         id: conversation.id,
@@ -3059,7 +3062,6 @@ describe("project conversation drafts", () => {
                     },
                 });
             const save = (
-                fieldId: string,
                 revision: number,
                 sourceSlug?: string,
             ) =>
@@ -3085,9 +3087,6 @@ describe("project conversation drafts", () => {
                                     visibility === "inherited"
                                         ? undefined
                                         : visibility,
-                                seedGatheringResponses: [
-                                    [{ fieldId, value: "My seed" }],
-                                ],
                             },
                         },
                     },
@@ -3098,36 +3097,33 @@ describe("project conversation drafts", () => {
                     userId,
                     payload: { draftId: draft.id, expectedRevision: revision },
                 });
-            expect((await save(a.fieldId, 0, a.slug)).statusCode).toBe(200);
-            expect((await save(b.fieldId, 0, b.slug)).statusCode).toBe(409);
+            expect((await save(0, a.slug)).statusCode).toBe(200);
+            expect((await save(0, b.slug)).statusCode).toBe(409);
             const switched = Dto.conversationDraft.parse((await link(b.slug, 1)).json());
             if (switched.content.conversationType !== "gathering")
                 throw new Error("Missing Gathering draft");
-            expect(switched.content.gathering?.seedGatheringResponses).toEqual([
-                [{ fieldId: a.fieldId, value: "My seed" }],
-            ]);
             expect(
                 switched.content.gathering?.responseVisibility,
             ).toBeUndefined();
-            expect((await publish(2)).statusCode).toBe(400);
-            expect((await save(b.fieldId, 2)).statusCode).toBe(200);
+            expect((await save(2)).statusCode).toBe(200);
             const participant = await createUser();
             const late = await db.transaction((tx) =>
                 insertGatheringResponse({
                     tx,
                     conversationId: b.id,
                     configId: b.configId,
-                    owner: { isSeed: false, authorId: participant },
+                    authorId: participant,
                     answers: [{ fieldId: b.fieldId, value: "Late answer" }],
                 }),
             );
+            const hiddenAuthor = await createUser();
             const hidden = await db.transaction((tx) =>
                 insertGatheringResponse({
                     tx,
                     conversationId: b.id,
                     configId: b.configId,
-                    owner: { isSeed: true, authorId: null },
-                    answers: [{ fieldId: b.fieldId, value: "Hidden seed" }],
+                    authorId: hiddenAuthor,
+                    answers: [{ fieldId: b.fieldId, value: "Hidden answer" }],
                 }),
             );
             await db
@@ -3161,7 +3157,6 @@ describe("project conversation drafts", () => {
             const copies = await db
                 .select({
                     author: response.authorId,
-                    seed: response.isSeed,
                     source: response.sourceConversationId,
                     version: response.sourceResponseContentId,
                     value: answer.value,
@@ -3174,28 +3169,20 @@ describe("project conversation drafts", () => {
                 )
                 .where(eq(response.conversationId, target.id))
                 .orderBy(response.id);
-            const otherSeeds = visibility === "inherited" ? 999 : 0;
-            expect(copies).toHaveLength(3 + otherSeeds);
+            const otherResponses = visibility === "inherited" ? 999 : 0;
+            expect(copies).toHaveLength(2 + otherResponses);
             expect(
-                copies.slice(1, 1 + otherSeeds).map((copy) => copy.value),
+                copies.slice(1, 1 + otherResponses).map((copy) => copy.value),
             ).toEqual(
-                Array.from({ length: otherSeeds }, (_, i) => `Seed ${String(i)}`),
+                Array.from({ length: otherResponses }, (_, i) => `Response ${String(i)}`),
             );
-            expect([copies[0], ...copies.slice(-2)]).toMatchObject([
-                { seed: true, author: null, source: b.id, value: "B" },
+            expect([copies[0], copies.at(-1)]).toMatchObject([
+                { author: expect.any(String), source: b.id, value: "B" },
                 {
-                    seed: false,
                     author: participant,
                     source: b.id,
                     version: late.content.id,
                     value: "Late answer",
-                },
-                {
-                    seed: true,
-                    author: null,
-                    source: null,
-                    version: null,
-                    value: "My seed",
                 },
             ]);
             expect(copies[0].field).not.toBe(b.fieldId);
@@ -3220,27 +3207,20 @@ describe("project conversation drafts", () => {
                 projectSlug,
                 conversationSlugId: result.conversationSlugId,
             });
-            if (visibility === "inherited") {
-                expect(fromAmendment.statusCode).toBe(400); // Over the manual Gathering seed limit; never silently truncate.
-            } else {
-                const fresh = Dto.conversationDraft.parse(fromAmendment.json());
-                if (
-                    fresh.content.conversationType !== "gathering" ||
-                    fresh.content.gathering?.gatheringMode !== "new"
-                )
-                    throw new Error("Expected a fresh Gathering");
-                const form = fresh.content.gathering;
-                const newField = form.responseFormat?.at(0)?.fieldId;
-                expect(newField).toBeDefined();
-                expect(newField).not.toBe(copies[0].field);
-                expect(form.allowNewResponses).toBe(true);
-                expect(form.seedGatheringResponses).toEqual(
-                    ["B", "My seed"].map((value) => [
-                        { fieldId: newField, value },
-                    ]),
-                );
-                expect(fresh.linkedConversation).toBeUndefined();
-            }
+            expect(fromAmendment.statusCode).toBe(200);
+            const fresh = Dto.conversationDraft.parse(fromAmendment.json());
+            if (
+                fresh.content.conversationType !== "gathering" ||
+                fresh.content.gathering?.gatheringMode !== "new"
+            )
+                throw new Error("Expected a fresh Gathering");
+            const form = fresh.content.gathering;
+            const newField = form.responseFormat?.at(0)?.fieldId;
+            expect(newField).toBeDefined();
+            expect(newField).not.toBe(copies[0].field);
+            expect(form.allowNewResponses).toBe(true);
+            expect(form).not.toHaveProperty("seedGatheringResponses");
+            expect(fresh.linkedConversation).toBeUndefined();
         },
     );
 
@@ -3279,9 +3259,6 @@ describe("project conversation drafts", () => {
                                           characterLimit: 100,
                                       },
                                   ],
-                                  seedGatheringResponses: [
-                                      [{ fieldId, value: "Original" }],
-                                  ],
                               },
                           }),
                 }),
@@ -3294,6 +3271,10 @@ describe("project conversation drafts", () => {
                 .where(eq(schema.conversationTable.slugId, sourceSlug));
             const draft = await createDraft("prioritizing");
             const expectedRecipients = [];
+            if (sourceType === "gathering") {
+                const [authorId] = await addResponses({ slug: sourceSlug, values: [["Original"]] });
+                expectedRecipients.push({ userId: authorId });
+            }
             if (sourceType === "polis") {
                 const voter = await createUser();
                 const [seed] = await db
@@ -3902,19 +3883,14 @@ describe("project conversation drafts", () => {
                     gatheringMode: "new",
                     responseVisibility: "facilitators",
                     responseFormat,
-                    seedGatheringResponses: ["First", "Second", "Hidden"].map(
-                        (value) => [
-                            {
-                                fieldId: detailFieldId,
-                                value: `${value} details`,
-                            },
-                            { fieldId, value },
-                        ],
-                    ),
                 },
             }),
         });
         if (!source.success) throw new Error("Missing Gathering source");
+        await addResponses({
+            slug: source.conversationSlugId,
+            values: ["First", "Second", "Hidden"].map(value => [value, `${value} details`]),
+        });
         const versions = await db
             .select({
                 responseSlugId: schema.gatheringResponseTable.slugId,
@@ -5234,9 +5210,6 @@ describe("project conversation drafts", () => {
                                 required: true,
                                 characterLimit: 100,
                             },
-                        ],
-                        seedGatheringResponses: [
-                            [{ fieldId, value: "Opening suggestion" }],
                         ],
                     },
                 },

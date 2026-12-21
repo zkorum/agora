@@ -560,7 +560,7 @@ describe("published activity save", () => {
         },
     );
 
-    it("saves Gathering responses, admission and visibility together", async () => {
+    it("rejects changes to admission in a normal Gathering without applying other edits", async () => {
         const scope = await create({
             conversationType: "gathering",
             gathering: {
@@ -578,7 +578,6 @@ describe("published activity save", () => {
         });
         const setup = await readPublishedGatheringSetup(scope);
         if (setup?.kind !== "gathering") throw new Error("Missing Gathering");
-        const { fieldId } = setup.responseFormat[0];
         const saved = await post({
             action: "save",
             payload: {
@@ -586,13 +585,6 @@ describe("published activity save", () => {
                 method: "gathering",
                 saveId: randomUUID(),
                 setup: {
-                    seeds: ["First", "Second"].map((value) => ({
-                        responseSlugId: randomUUID().slice(0, 8),
-                        change: {
-                            action: "add",
-                            answers: [{ fieldId, value }],
-                        },
-                    })),
                     admission: { expected: true, allowNewResponses: false },
                     visibility: {
                         expected: "everyone",
@@ -601,17 +593,11 @@ describe("published activity save", () => {
                 },
             },
         });
-        expect(saved.statusCode, saved.body).toBe(200);
+        expect(saved.statusCode, saved.body).toBe(400);
         expect(await readPublishedGatheringSetup(scope)).toMatchObject({
-            allowNewResponses: false,
-            responseVisibility: "facilitators",
+            allowNewResponses: true,
+            responseVisibility: "everyone",
         });
-        expect(
-            await db.$count(
-                schema.gatheringResponseTable,
-                eq(schema.gatheringResponseTable.isSeed, true),
-            ),
-        ).toBe(2);
     });
 
     it("checks QV item and survey versions and rejects cross-method sections", async () => {

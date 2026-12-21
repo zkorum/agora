@@ -4372,7 +4372,6 @@ export interface ApiV1ConversationCreatePostRequestOneOfGatheringOneOf {
     'allowNewResponses'?: boolean;
     'responseVisibility': ApiV1ConversationCreatePostRequestOneOfGatheringOneOfResponseVisibilityEnum;
     'responseFormat': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2ResponseFormatInner>;
-    'seedGatheringResponses'?: Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
 }
 
 export const ApiV1ConversationCreatePostRequestOneOfGatheringOneOfGatheringModeEnum = {
@@ -4393,7 +4392,6 @@ export interface ApiV1ConversationCreatePostRequestOneOfGatheringOneOf1 {
     'responseVisibility': ApiV1ConversationCreatePostRequestOneOfGatheringOneOf1ResponseVisibilityEnum;
     'sourceConversationSlugId': string;
     'selectedResponses': Array<ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf1SelectionOneOfSelectedResponsesInner>;
-    'seedGatheringResponses'?: Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
 }
 
 export const ApiV1ConversationCreatePostRequestOneOfGatheringOneOf1GatheringModeEnum = {
@@ -4807,7 +4805,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatherin
     'allowNewResponses'?: boolean;
     'responseVisibility'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatheringOneOfResponseVisibilityEnum;
     'responseFormat'?: Array<ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatheringOneOfResponseFormatInner>;
-    'seedGatheringResponses'?: Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
 }
 
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatheringOneOfGatheringModeEnum = {
@@ -4828,7 +4825,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatherin
     'responseVisibility'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatheringOneOf1ResponseVisibilityEnum;
     'sourceConversationSlugId'?: string;
     'selectedResponses'?: Array<ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf1SelectionOneOfSelectedResponsesInner>;
-    'seedGatheringResponses'?: Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
 }
 
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOfGatheringOneOf1GatheringModeEnum = {
@@ -4955,7 +4951,6 @@ export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraft
     'conversationTitle': string;
     'conversationBody'?: string;
     'responseFormat': Array<ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeResponseFormatInner>;
-    'seedGatheringResponses': Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
     'allowNewResponses': boolean;
     'responseVisibility': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeResponseVisibilityEnum;
     'communityResultsVisibility'?: ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum;
@@ -5075,7 +5070,6 @@ export type ApiV1ConversationDraftGatheringSavePostRequestChangeCommunityResults
 
 export interface ApiV1ConversationDraftGatheringSavePostRequestChangeResponseSetup {
     'responseFormat': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2ResponseFormatInner>;
-    'seedGatheringResponses': Array<Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>>;
 }
 export interface ApiV1ConversationDraftGetPostRequest {
     'draftId': string;
@@ -9419,7 +9413,6 @@ export type ApiV1ConversationManagementActivitySavePostRequestOneOf2MethodEnum =
 
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2Setup {
     'content'?: ApiV1ConversationManagementActivitySavePostRequestOneOf1SetupContent;
-    'seeds'?: Array<ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInner>;
     'admission'?: ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupAdmission;
     'visibility'?: ApiV1ConversationManagementActivitySavePostRequestOneOfSetupVisibility;
 }
@@ -9427,49 +9420,6 @@ export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupAd
     'allowNewResponses': boolean;
     'expected': boolean;
 }
-export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInner {
-    'responseSlugId': string;
-    'change': ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChange;
-}
-/**
- * @type ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChange
- */
-export type ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChange = ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf | ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1 | ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2;
-
-export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf {
-    'action': ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOfActionEnum;
-    'answers': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>;
-}
-
-export const ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOfActionEnum = {
-    Add: 'add',
-} as const;
-
-export type ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOfActionEnum = typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOfActionEnum[keyof typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOfActionEnum];
-
-export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1 {
-    'action': ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1ActionEnum;
-    'expectedSourceVersion': string;
-    'answers': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>;
-}
-
-export const ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1ActionEnum = {
-    Edit: 'edit',
-} as const;
-
-export type ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1ActionEnum = typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1ActionEnum[keyof typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf1ActionEnum];
-
-export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2 {
-    'action': ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2ActionEnum;
-    'expectedSourceVersion': string;
-}
-
-export const ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2ActionEnum = {
-    Remove: 'remove',
-} as const;
-
-export type ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2ActionEnum = typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2ActionEnum[keyof typeof ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChangeOneOf2ActionEnum];
-
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf3 {
     'conversationSlugId': string;
     'saveId': string;
@@ -9846,7 +9796,6 @@ export const ApiV1ConversationManagementGatheringResponsesPostRequestViewEnum = 
     Moderation: 'moderation',
     Moderated: 'moderated',
     All: 'all',
-    Seeds: 'seeds',
 } as const;
 
 export type ApiV1ConversationManagementGatheringResponsesPostRequestViewEnum = typeof ApiV1ConversationManagementGatheringResponsesPostRequestViewEnum[keyof typeof ApiV1ConversationManagementGatheringResponsesPostRequestViewEnum];
@@ -9905,48 +9854,6 @@ export const ApiV1ConversationManagementGatheringResultsVisibilitySavePostReques
 
 export type ApiV1ConversationManagementGatheringResultsVisibilitySavePostRequestVisibilityEnum = typeof ApiV1ConversationManagementGatheringResultsVisibilitySavePostRequestVisibilityEnum[keyof typeof ApiV1ConversationManagementGatheringResultsVisibilitySavePostRequestVisibilityEnum];
 
-/**
- * @type ApiV1ConversationManagementGatheringSeedReadPost200Response
- */
-export type ApiV1ConversationManagementGatheringSeedReadPost200Response = ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf | ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1 | ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2;
-
-export interface ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf {
-    'kind': ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOfKindEnum;
-    'response': ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOneOf2ResponsesInner;
-}
-
-export const ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOfKindEnum = {
-    Seed: 'seed',
-} as const;
-
-export type ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOfKindEnum = typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOfKindEnum[keyof typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOfKindEnum];
-
-export interface ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1 {
-    'kind': ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1KindEnum;
-    'responseSlugId': string;
-}
-
-export const ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1KindEnum = {
-    Removed: 'removed',
-} as const;
-
-export type ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf1KindEnum];
-
-export interface ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2 {
-    'kind': ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2KindEnum;
-}
-
-export const ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2KindEnum = {
-    Missing: 'missing',
-} as const;
-
-export type ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2KindEnum = typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2KindEnum[keyof typeof ApiV1ConversationManagementGatheringSeedReadPost200ResponseOneOf2KindEnum];
-
-export interface ApiV1ConversationManagementGatheringSeedSavePostRequest {
-    'conversationSlugId': string;
-    'responseSlugId': string;
-    'change': ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupSeedsInnerChange;
-}
 /**
  * @type ApiV1ConversationManagementGatheringSetupPost200Response
  */
@@ -10345,7 +10252,6 @@ export type ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOne
 export interface ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOneOf2ResponsesInner {
     'responseSlugId': string;
     'sourceVersion': string;
-    'isSeed': boolean;
     'isOwn': boolean;
     'authorUsername'?: string;
     'moderation'?: ApiV1ConversationManagementModerationFeedPost200ResponsePublishedOneOf2ResponsesInnerModerationEnum;
@@ -14013,24 +13919,8 @@ export interface ApiV1GatheringResponsesReadPostRequest {
 }
 export interface ApiV1GatheringResponsesSavePostRequest {
     'conversationSlugId': string;
-    'change': ApiV1GatheringResponsesSavePostRequestChange;
+    'change': ApiV1ConversationParticipantGatheringSavePostRequestChange;
 }
-/**
- * @type ApiV1GatheringResponsesSavePostRequestChange
- */
-export type ApiV1GatheringResponsesSavePostRequestChange = ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf | ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf1 | ApiV1GatheringResponsesSavePostRequestChangeOneOf;
-
-export interface ApiV1GatheringResponsesSavePostRequestChangeOneOf {
-    'action': ApiV1GatheringResponsesSavePostRequestChangeOneOfActionEnum;
-    'answers': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>;
-}
-
-export const ApiV1GatheringResponsesSavePostRequestChangeOneOfActionEnum = {
-    Seed: 'seed',
-} as const;
-
-export type ApiV1GatheringResponsesSavePostRequestChangeOneOfActionEnum = typeof ApiV1GatheringResponsesSavePostRequestChangeOneOfActionEnum[keyof typeof ApiV1GatheringResponsesSavePostRequestChangeOneOfActionEnum];
-
 export interface ApiV1GatheringSettingsUpdatePostRequest {
     'conversationSlugId': string;
     'allowNewResponses': boolean;
@@ -28354,82 +28244,6 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1GatheringResponsesReadPostRequest} apiV1GatheringResponsesReadPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationManagementGatheringSeedReadPost: async (apiV1GatheringResponsesReadPostRequest: ApiV1GatheringResponsesReadPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1GatheringResponsesReadPostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationManagementGatheringSeedReadPost', 'apiV1GatheringResponsesReadPostRequest', apiV1GatheringResponsesReadPostRequest)
-            const localVarPath = `/api/v1/conversation/management/gathering/seed/read`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1GatheringResponsesReadPostRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @param {ApiV1ConversationManagementGatheringSeedSavePostRequest} apiV1ConversationManagementGatheringSeedSavePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationManagementGatheringSeedSavePost: async (apiV1ConversationManagementGatheringSeedSavePostRequest: ApiV1ConversationManagementGatheringSeedSavePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationManagementGatheringSeedSavePostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationManagementGatheringSeedSavePost', 'apiV1ConversationManagementGatheringSeedSavePostRequest', apiV1ConversationManagementGatheringSeedSavePostRequest)
-            const localVarPath = `/api/v1/conversation/management/gathering/seed/save`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationManagementGatheringSeedSavePostRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -37444,30 +37258,6 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1GatheringResponsesReadPostRequest} apiV1GatheringResponsesReadPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest: ApiV1GatheringResponsesReadPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementGatheringSeedReadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementGatheringSeedReadPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @param {ApiV1ConversationManagementGatheringSeedSavePostRequest} apiV1ConversationManagementGatheringSeedSavePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest: ApiV1ConversationManagementGatheringSeedSavePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationManagementGatheringSeedReadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationManagementGatheringSeedSavePost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
          * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -41201,24 +40991,6 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1GatheringResponsesReadPostRequest} apiV1GatheringResponsesReadPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest: ApiV1GatheringResponsesReadPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementGatheringSeedReadPost200Response> {
-            return localVarFp.apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {ApiV1ConversationManagementGatheringSeedSavePostRequest} apiV1ConversationManagementGatheringSeedSavePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest: ApiV1ConversationManagementGatheringSeedSavePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationManagementGatheringSeedReadPost200Response> {
-            return localVarFp.apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
          * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -44551,26 +44323,6 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationManagementGatheringResultsVisibilitySavePost(apiV1ConversationManagementGatheringResultsVisibilitySavePostRequest: ApiV1ConversationManagementGatheringResultsVisibilitySavePostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationManagementGatheringResultsVisibilitySavePost(apiV1ConversationManagementGatheringResultsVisibilitySavePostRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {ApiV1GatheringResponsesReadPostRequest} apiV1GatheringResponsesReadPostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest: ApiV1GatheringResponsesReadPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationManagementGatheringSeedReadPost(apiV1GatheringResponsesReadPostRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {ApiV1ConversationManagementGatheringSeedSavePostRequest} apiV1ConversationManagementGatheringSeedSavePostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest: ApiV1ConversationManagementGatheringSeedSavePostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationManagementGatheringSeedSavePost(apiV1ConversationManagementGatheringSeedSavePostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

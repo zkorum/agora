@@ -1,4 +1,4 @@
-import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
+import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
 import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
 import type { Dto } from "../../../../../shared/src/types/dto.js";
 import {
@@ -271,38 +271,15 @@ export function settingsChanges({
   return changes;
 }
 
-function formatKey(format: Setup["responseFormat"]) {
+function setupKey({ responseFormat }: Setup) {
   return JSON.stringify(
-    format.map((f) => [
+    responseFormat.map((f) => [
       f.fieldId,
       f.label.trim(),
       f.required,
       f.characterLimit,
     ]),
   );
-}
-function setupKey(value: Setup) {
-  const optional = new Set(
-    value.responseFormat.filter((f) => !f.required).map((f) => f.fieldId),
-  );
-  return JSON.stringify([
-    formatKey(value.responseFormat),
-    value.seedGatheringResponses.map((answers) =>
-      // The shared answer parser fills omitted optional answers with "".
-      answers
-        .filter(
-          (answer) => answer.value !== "" || !optional.has(answer.fieldId),
-        )
-        .sort((a, b) => a.fieldId.localeCompare(b.fieldId))
-        .map((answer) => [answer.fieldId, answer.value]),
-    ),
-  ]);
-}
-function setup(change: Gathering["change"]): Setup {
-  return {
-    responseFormat: change.responseFormat,
-    seedGatheringResponses: change.seedGatheringResponses,
-  };
 }
 
 function resultsVisibility(change: Gathering["change"]) {
@@ -329,8 +306,8 @@ export function gatheringChanges({
   const field = draftFields({ original: before, current: latest, mine });
   if (mine.responseSetup !== undefined) {
     const values = {
-      original: setup(before),
-      current: setup(latest),
+      original: { responseFormat: before.responseFormat },
+      current: { responseFormat: latest.responseFormat },
       mine: mine.responseSetup,
     };
     const fields = new Set(before.responseFormat.map((field) => field.fieldId));
@@ -348,26 +325,19 @@ export function gatheringChanges({
         mineUnavailable: removed ? "removed" : undefined,
       })
     ) {
+      if (source) block("source");
       if (
-        source &&
-        formatKey(latest.responseFormat) !==
-          formatKey(mine.responseSetup.responseFormat)
+        !gatheringResponseFormat.safeParse(mine.responseSetup.responseFormat)
+          .success
       )
-        block("source");
-      try {
-        const parse = createGatheringAnswerParser(
-          mine.responseSetup.responseFormat,
-        );
-        for (const answers of mine.responseSetup.seedGatheringResponses)
-          parse(answers);
-      } catch {
         block("response-setup");
-      }
       changes.responseSetup = mine.responseSetup;
     }
   }
-  if (keepMine(field("allowNewResponses")))
+  if (keepMine(field("allowNewResponses"))) {
+    if (!source) block("source");
     changes.allowNewResponses = mine.allowNewResponses;
+  }
   if (keepMine(field("closeSourceOnPublish"))) {
     if (!source) block("source");
     changes.closeSourceOnPublish = mine.closeSourceOnPublish;

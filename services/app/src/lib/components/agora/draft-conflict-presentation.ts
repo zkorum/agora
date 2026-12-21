@@ -230,25 +230,13 @@ export function presentDraftConflict({
       return present({
         label: m.draft_preview_format(),
         values: conflict,
-        format: ({ responseFormat, seedGatheringResponses }) =>
-          [
-            ...responseFormat.map(
+        format: ({ responseFormat }) =>
+          responseFormat
+            .map(
               (f) =>
                 `${f.label}${f.required ? ` (${m.gathering_format_required()})` : ""} · ${m.gathering_format_max_characters({ limit: formatExactAmount(f.characterLimit) })}`,
-            ),
-            ...seedGatheringResponses.map((answers, index) => {
-              const byField = new Map(
-                answers.map((answer) => [answer.fieldId, answer.value]),
-              );
-              return [
-                `${m.gathering_analysis_seed()} ${formatExactAmount(index + 1)}`,
-                ...responseFormat.map((f) => {
-                  const value = byField.get(f.fieldId);
-                  return `${f.label}: ${value?.length ? value : m.editor_conflict_empty()}`;
-                }),
-              ].join("\n");
-            }),
-          ].join("\n\n"),
+            )
+            .join("\n\n"),
       });
     case "communityResultsVisibility":
       return present({
@@ -277,7 +265,7 @@ export function presentDraftConflict({
           aiLabelingEnabled: m.conversation_settings_ai_labels,
           allowParticipantStatements: m.conversation_settings_allow_opinions,
           allowOpposition: m.authoring_opposition,
-          allowNewResponses: m.conversation_settings_allow_responses,
+          allowNewResponses: m.gathering_additional_participants,
           closeSourceOnPublish: m.project_conversation_actions_close,
           isIndexed: m.conversation_settings_discovery,
         }[conflict.field](),

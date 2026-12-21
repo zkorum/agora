@@ -24,7 +24,6 @@ import {
 import { withSeedOpinionChangeRollback } from "./conversationSeedOpinionChanges.js";
 import {
     applyGatheringAdmission,
-    applyManagedGatheringSeed,
     manageGatheringResultsVisibility,
 } from "./gathering.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
@@ -172,19 +171,7 @@ async function applySetup({
             break;
         }
         case "gathering": {
-            const { admission, seeds, visibility } = request.setup ?? {};
-            const seen = new Set<string>();
-            for (const seed of seeds ?? []) {
-                if (seen.has(seed.responseSlugId))
-                    throw httpErrors.conflict("Duplicate seed");
-                seen.add(seed.responseSlugId);
-                const result = await applyManagedGatheringSeed({
-                    tx: db,
-                    userId,
-                    request: { conversationSlugId, ...seed },
-                });
-                if (result.kind === "seed") workIds.push(...result.workIds);
-            }
+            const { admission, visibility } = request.setup ?? {};
             if (admission) {
                 const conversation = await lockGatheringConversation({
                     tx: db,
@@ -300,7 +287,7 @@ export async function savePublishedActivity({
                 if (
                     request.method === "gathering" &&
                     !activity.closed &&
-                    (request.setup?.seeds?.length || request.setup?.admission)
+                    request.setup?.admission
                 )
                     await requireUsableActivity({
                         tx,

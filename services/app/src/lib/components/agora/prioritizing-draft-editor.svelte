@@ -283,7 +283,6 @@
     statements:
       modalBase?.statements ?? edit?.patch.statements ?? savedStatements,
     format: [],
-    responses: [],
   });
   const participation = $derived(
     draftParticipation({ change: opening?.change, patch: edit?.patch }),

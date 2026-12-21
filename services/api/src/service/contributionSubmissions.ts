@@ -256,7 +256,6 @@ export async function saveContributionSubmission({
                             conversationId,
                         ),
                         eq(gatheringResponseTable.authorId, authorId),
-                        eq(gatheringResponseTable.isSeed, false),
                         isNull(gatheringResponseTable.deletedAt),
                     ),
                 );
@@ -839,7 +838,6 @@ export async function approveContributionSubmission({
                                 conversationId,
                             ),
                             eq(gatheringResponseTable.authorId, authorId),
-                            eq(gatheringResponseTable.isSeed, false),
                             isNull(gatheringResponseTable.deletedAt),
                         ),
                     )
@@ -869,7 +867,7 @@ export async function approveContributionSubmission({
                       conversationId,
                       configId,
                       answers,
-                      owner: { isSeed: false, authorId },
+                      authorId,
                   });
             await tx
                 .update(gatheringResponseSubmissionTable)

@@ -288,7 +288,6 @@ test("Gathering checks a lost move reply without waiting for pre-write history",
   const response = {
     responseSlugId: contributionSlugId,
     sourceVersion,
-    isSeed: false,
     isOwn: false,
     answers,
     displayContent: {

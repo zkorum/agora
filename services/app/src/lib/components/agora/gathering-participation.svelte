@@ -83,7 +83,7 @@
     return {
       kind: "gathering" as const,
       responseCount: responses.length,
-      participantCount: responses.filter((row) => !row.isSeed).length,
+      participantCount: responses.length,
     };
   });
   const tabs = $derived([

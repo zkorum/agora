@@ -23,7 +23,6 @@ export function prepareGatheringRows({
   responseFormat: Readonly<GatheringResponseFormat>;
   locale: Locale;
 }) {
-  const seedLabel = m.gathering_analysis_seed({}, { locale });
   const anonymous = m.gathering_analysis_anonymous({}, { locale });
   return responses.map((response) => {
     const fields = getGatheringResponseFields({
@@ -34,11 +33,8 @@ export function prepareGatheringRows({
       ? response.authorUsername
       : undefined;
     const author = {
-      ...(username
-        ? { username }
-        : { name: response.isSeed ? seedLabel : anonymous }),
+      ...(username ? { username } : { name: anonymous }),
       timestamp: parseAuthorTimestamp(response.savedAt),
-      detail: response.isSeed && username ? seedLabel : undefined,
     } satisfies ContentAuthor;
     // Most visits only browse. Normalize full answers once, on the first search.
     let searchTerms: string[] | undefined;
@@ -67,7 +63,6 @@ export function sortGatheringRows({
   sort: GatheringResponseSort;
 }) {
   return [...rows].sort(({ author: a }, { author: b }) => {
-    // Seeds without a date follow dated submissions in either direction.
     if (a.timestamp === undefined) return b.timestamp === undefined ? 0 : 1;
     if (b.timestamp === undefined) return -1;
     return sort === "newest"

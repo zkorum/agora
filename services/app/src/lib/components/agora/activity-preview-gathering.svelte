@@ -80,7 +80,6 @@
       (saved = {
         responseSlugId: saved?.responseSlugId ?? crypto.randomUUID(),
         savedAt: new Date().toISOString(),
-        isSeed: false,
         answers,
       })}
   />

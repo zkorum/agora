@@ -30,6 +30,28 @@ export function changedParticipation(edit: Draft) {
     : undefined;
 }
 
+export function changeParticipationApproval({
+  edit,
+  saved,
+  value,
+}: {
+  edit: Draft | undefined;
+  saved: Settings;
+  value: boolean | null;
+}) {
+  if (!saved.preModeration || saved.isLocked) return edit;
+  const expected = edit?.preModeration
+    ? edit.preModeration.expected
+    : saved.preModeration.override;
+  return changedParticipation({
+    expected: edit?.expected ?? saved.choice,
+    preferences: edit?.preferences,
+    choice: edit?.choice ?? saved.choice,
+    preModeration:
+      value === expected ? undefined : { expected, override: value },
+  });
+}
+
 export function reviewParticipation({
   draft,
   current,

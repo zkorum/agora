@@ -108,14 +108,7 @@ export function activityPreviewInput({
 
       return {
         visibility: "everyone",
-        responses: [
-          ...(draftCollection?.responses ?? []),
-          ...content.responses.map(({ id, answers }) => ({
-            isSeed: true as const,
-            responseSlugId: id,
-            answers,
-          })),
-        ],
+        responses: draftCollection?.responses ?? [],
       };
     }
     return {

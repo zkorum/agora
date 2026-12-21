@@ -8,13 +8,11 @@ import {
     conversationTable,
     projectTable,
     gatheringConfigTable,
-    gatheringAnswerTable,
     rankingItemTable,
     rankingItemContentTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
-import { MAX_SEED_GATHERING_RESPONSES_PER_CREATION } from "@/shared/gatheringLimits.js";
 import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "@/shared/seedOpinions.js";
 import {
     maxDraftDocumentBytes,
@@ -31,96 +29,33 @@ import {
 } from "./draftManagementAccess.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
-import { eligibleGatheringResponseVersions } from "./gatheringEligibility.js";
-import { readGatheringAnswersByContentId } from "./gatheringPersistence.js";
 import { eligibleMappingOpinions } from "./linkedMappingOpinions.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 
 async function duplicateGatheringSettings({
     tx,
-    conversationId,
     configId,
 }: {
     tx: PostgresTransaction;
-    conversationId: number;
     configId: number;
 }) {
     const config = (
         await tx
             .select({
-                gatheringMode: gatheringConfigTable.gatheringMode,
                 responseVisibility: gatheringConfigTable.responseVisibility,
-                allowNewResponses: gatheringConfigTable.allowNewResponses,
             })
             .from(gatheringConfigTable)
             .where(eq(gatheringConfigTable.id, configId))
     ).at(0);
     if (!config) throw new Error("Missing Gathering configuration");
     const fields = await readGatheringFormat({ tx, configId });
-    const newIds = new Map(
-        fields.map((field) => [field.fieldId, randomUUID()]),
-    );
-    function newFieldId(id: string) {
-        const mapped = newIds.get(id);
-        if (!mapped) throw new Error("Gathering seed has an unknown field");
-        return mapped;
-    }
-    const eligible = eligibleGatheringResponseVersions({
-        db: tx,
-        conversationId,
-    });
-    const seeds = tx
-        .select({ id: eligible.id, contentId: eligible.contentId })
-        .from(eligible)
-        .where(eq(eligible.isSeed, true))
-        .orderBy(eligible.id)
-        .limit(MAX_SEED_GATHERING_RESPONSES_PER_CREATION + 1)
-        .as("organizer_seed_responses");
-    // Measure the text in PostgreSQL before loading answers. Even a legal
-    // number of responses can exceed the whole draft's byte budget.
-    const roots = await tx
-        .select({
-            contentId: seeds.contentId,
-            bytes: sql`coalesce(sum(octet_length(${gatheringAnswerTable.value})), 0)`.mapWith(
-                Number,
-            ),
-        })
-        .from(seeds)
-        .leftJoin(
-            gatheringAnswerTable,
-            eq(gatheringAnswerTable.contentId, seeds.contentId),
-        )
-        .groupBy(seeds.id, seeds.contentId)
-        .orderBy(seeds.id);
-    if (roots.length > MAX_SEED_GATHERING_RESPONSES_PER_CREATION)
-        throw httpErrors.badRequest(
-            "Too many Gathering seed responses for a draft",
-        );
-    if (
-        roots.reduce((total, row) => total + row.bytes, 0) >
-        maxDraftDocumentBytes
-    )
-        throw httpErrors.badRequest("Draft content exceeds storage limit");
-    const contentIds = roots.map((row) => row.contentId);
-    const answers = await readGatheringAnswersByContentId({ tx, contentIds });
     return {
         gatheringMode: "new" as const,
         responseFormat: fields.map((field) => ({
             ...field,
-            fieldId: newFieldId(field.fieldId),
+            fieldId: randomUUID(),
         })),
         responseVisibility: config.responseVisibility,
-        allowNewResponses:
-            config.gatheringMode === "amend" || config.allowNewResponses,
-        seedGatheringResponses: contentIds.map((id) => {
-            const values = answers.get(id);
-            if (values?.length !== fields.length)
-                throw new Error("Gathering seed is missing a field answer");
-            return values.map(({ fieldId, value }) => ({
-                fieldId: newFieldId(fieldId),
-                value,
-            }));
-        }),
     };
 }
 
@@ -175,10 +110,20 @@ export async function readDraftForDuplicate({
                     ? eq(conversationDraftTable.id, target.draftId)
                     : and(
                           eq(conversationDraftTable.slugId, target.draftSlugId),
-                            eq(conversationDraftTable.conversationType, bookmarkMethod === "qv" || bookmarkMethod === "comparisons" ? "prioritizing" : bookmarkMethod),
-                            bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
-                                ? eq(sql<string>`${conversationDraftTable.content}->>'prioritizationType'`, bookmarkMethod)
-                               : undefined,
+                          eq(
+                              conversationDraftTable.conversationType,
+                              bookmarkMethod === "qv" ||
+                                  bookmarkMethod === "comparisons"
+                                  ? "prioritizing"
+                                  : bookmarkMethod,
+                          ),
+                          bookmarkMethod === "qv" ||
+                              bookmarkMethod === "comparisons"
+                              ? eq(
+                                    sql<string>`${conversationDraftTable.content}->>'prioritizationType'`,
+                                    bookmarkMethod,
+                                )
+                              : undefined,
                       ),
                 activeDraft,
                 exists(
@@ -201,9 +146,14 @@ export async function readDraftForDuplicate({
         conversationType: source.conversationType,
     });
     const { projectId } = source;
-    const communityResultsVisibility = readDraftCommunityResultsVisibility(content);
-    if ("draftSlugId" in target && bookmarkMethod === "comparisons" &&
-        draft.conversationType === "prioritizing" && draft.prioritizationType === "comparisons") {
+    const communityResultsVisibility =
+        readDraftCommunityResultsVisibility(content);
+    if (
+        "draftSlugId" in target &&
+        bookmarkMethod === "comparisons" &&
+        draft.conversationType === "prioritizing" &&
+        draft.prioritizationType === "comparisons"
+    ) {
         return {
             projectId,
             communityResultsVisibility,
@@ -251,8 +201,6 @@ export async function readDraftForDuplicate({
             ? gathering.responseFormat
             : undefined;
     if (gathering.gatheringMode === "amend") {
-        // An amendment inherits its format. Keep the organizer's answers usable
-        // without carrying the selection or a live dependency into the new draft.
         const slug =
             linkedConversation?.sourceConversationSlugId ??
             gathering.sourceConversationSlugId;
@@ -289,19 +237,15 @@ export async function readDraftForDuplicate({
             responseVisibility =
                 sourceConfig.visibility === "facilitators"
                     ? "facilitators"
-                    : responseVisibility ?? sourceConfig.visibility;
+                    : (responseVisibility ?? sourceConfig.visibility);
         }
-    }
-    // Drafts can be incomplete. Remap even answers whose field hasn't been saved yet.
-    const ids = new Map<string, string>();
-    function freshId(id: string) {
-        const mapped = ids.get(id) ?? randomUUID();
-        ids.set(id, mapped);
-        return mapped;
     }
     return {
         projectId,
-        communityResultsVisibility: gathering.gatheringMode === "new" ? communityResultsVisibility : undefined,
+        communityResultsVisibility:
+            gathering.gatheringMode === "new"
+                ? communityResultsVisibility
+                : undefined,
         settings: {
             ...draft,
             surveyConfig: duplicateSurvey(draft.surveyConfig),
@@ -309,19 +253,8 @@ export async function readDraftForDuplicate({
                 gatheringMode: "new",
                 responseFormat: fields?.map((field) => ({
                     ...field,
-                    fieldId: freshId(field.fieldId),
+                    fieldId: randomUUID(),
                 })),
-                seedGatheringResponses: gathering.seedGatheringResponses?.map(
-                    (answers) =>
-                        answers.map((answer) => ({
-                            ...answer,
-                            fieldId: freshId(answer.fieldId),
-                        })),
-                ),
-                allowNewResponses:
-                    gathering.gatheringMode === "amend"
-                        ? true
-                        : gathering.allowNewResponses,
                 responseVisibility,
             },
         } satisfies DraftContent,
@@ -342,11 +275,13 @@ export async function readSettingsForDuplicate({
         return {
             conversationType: "gathering",
             surveyConfig: duplicateSurvey(
-                await getSurveyConfigForConversation({ db: tx, conversationId }),
+                await getSurveyConfigForConversation({
+                    db: tx,
+                    conversationId,
+                }),
             ),
             gathering: await duplicateGatheringSettings({
                 tx,
-                conversationId,
                 configId: gatheringConfigId,
             }),
         };

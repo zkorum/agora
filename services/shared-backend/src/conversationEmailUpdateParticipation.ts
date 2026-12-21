@@ -222,7 +222,6 @@ export function buildConversationEmailParticipationQuery({
                     participantId: gatheringResponseTable.authorId,
                     scope,
                 }),
-                eq(gatheringResponseTable.isSeed, false),
                 isNull(gatheringResponseTable.deletedAt),
                 isNull(gatheringResponseTable.accountHiddenAt),
                 isNotNull(gatheringResponseTable.currentContentId),

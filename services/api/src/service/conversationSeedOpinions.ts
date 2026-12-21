@@ -108,7 +108,7 @@ export async function appendConversationSeedOpinions({
     if (opinions.length === 0)
         return { addedSeedOpinions, addedOpinions, rankingItemSources };
     if (conversation.conversationType === "gathering")
-        throw httpErrors.badRequest("Use Gathering seed responses");
+        throw httpErrors.badRequest("Gathering does not support seed statements");
 
     // Bound provider concurrency and resolve languages before the sequential persistence loop.
     // Prepared content is reused by both persisters instead of sanitizing/detecting it again.

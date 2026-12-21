@@ -47,7 +47,7 @@ type Field =
         | "closeSourceOnPublish";
     } & EditValues<boolean | undefined>)
   | ({ field: "responseSetup" } & EditValues<
-      Pick<Gathering["change"], "responseFormat" | "seedGatheringResponses">
+      Pick<Gathering["change"], "responseFormat">
     >)
   | ({ field: "responseVisibility" } & EditValues<
       Gathering["change"]["responseVisibility"]

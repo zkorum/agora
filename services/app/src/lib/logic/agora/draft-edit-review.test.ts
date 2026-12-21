@@ -446,7 +446,6 @@ const setup = {
   responseFormat: [
     { fieldId, label: "Park", characterLimit: 240, required: true },
   ],
-  seedGatheringResponses: [[{ fieldId, value: "Garden" }]],
 };
 const gathering: Pick<Gathering, "draft"> = {
   draft: {
@@ -462,7 +461,7 @@ const gathering: Pick<Gathering, "draft"> = {
   },
 };
 
-test("Gathering never pairs a competing format with the other editor's answers", () => {
+test("Gathering resolves competing formats independently of moderation", () => {
   const current = {
     draft: {
       ...gathering.draft,
@@ -474,13 +473,12 @@ test("Gathering never pairs a competing format with the other editor's answers",
     },
   };
   const responseSetup = {
-    ...setup,
-    seedGatheringResponses: [[{ fieldId, value: "Woods" }]],
+    responseFormat: [{ ...setup.responseFormat[0], label: "Woods" }],
   };
   const review = reviewGatheringDraft({
     original: gathering,
     current,
-    mine: { responseSetup, allowNewResponses: false },
+    mine: { responseSetup, preModerationEnabledOverride: true },
   });
   if (review.kind !== "conflict") throw new Error("Missing group conflict");
   expect(review.conflicts).toMatchObject([
@@ -489,24 +487,18 @@ test("Gathering never pairs a competing format with the other editor's answers",
   expect(review.resolve(new Map([["responseSetup", "current"]]))).toEqual({
     kind: "ready",
     expectedRevision: 6,
-    changes: { allowNewResponses: false },
+    changes: { preModerationEnabledOverride: true },
   });
   expect(review.resolve(new Map([["responseSetup", "mine"]]))).toEqual({
     kind: "ready",
     expectedRevision: 6,
-    changes: { allowNewResponses: false, responseSetup },
+    changes: { preModerationEnabledOverride: true, responseSetup },
   });
-  const invalid = {
-    ...responseSetup,
-    seedGatheringResponses: [
-      [{ fieldId: crypto.randomUUID(), value: "Wrong field" }],
-    ],
-  };
   expect(
     reviewGatheringDraft({
       original: gathering,
       current: gathering,
-      mine: { responseSetup: invalid },
+      mine: { responseSetup: { responseFormat: [] } },
     }),
   ).toEqual({ kind: "blocked", reason: "response-setup" });
 });
@@ -522,6 +514,20 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
     ...gathering,
     amendmentSource: { ...source, conversationSlugId: "source02" },
   };
+  expect(
+    reviewGatheringDraft({
+      original: gathering,
+      current: gathering,
+      mine: { allowNewResponses: false },
+    }),
+  ).toEqual({ kind: "blocked", reason: "source" });
+  expect(
+    reviewGatheringDraft({
+      original: current,
+      current,
+      mine: { allowNewResponses: false },
+    }),
+  ).toMatchObject({ kind: "ready", changes: { allowNewResponses: false } });
   expect(
     reviewGatheringDraft({
       original: { ...gathering, amendmentSource: source },
@@ -550,7 +556,6 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
       change: {
         ...gathering.draft.change,
         responseFormat: [],
-        seedGatheringResponses: [],
       },
     },
   };
@@ -558,7 +563,11 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
     reviewGatheringDraft({
       original: gathering,
       current: removed,
-      mine: { responseSetup: { ...setup, seedGatheringResponses: [] } },
+      mine: {
+        responseSetup: {
+          responseFormat: [{ ...setup.responseFormat[0], label: "Place" }],
+        },
+      },
     }),
   ).toMatchObject({
     kind: "conflict",

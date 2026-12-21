@@ -251,7 +251,6 @@
     }}
     content={{
       statements: participation.statements,
-      responses: [],
       format: [],
     }}
     disabled={disabled ||

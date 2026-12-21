@@ -33,7 +33,6 @@
     sourceId,
     sourceTitle,
     clear,
-    losesSeeds,
     busy,
     disabled,
     onconfirm,
@@ -46,7 +45,6 @@
     sourceId: string | undefined;
     sourceTitle: string | undefined;
     clear: boolean;
-    losesSeeds: boolean;
     busy: boolean;
     disabled: boolean;
     onconfirm: (selection: PublishedSelection | null) => void;
@@ -154,9 +152,7 @@
         {/if}
       {/if}
     {/if}
-    {#if losesSeeds}
-      <p>{m.gathering_change_source_confirm()}</p>
-    {:else if targetType === "polis" && sourceId}
+    {#if targetType === "polis" && sourceId}
       <p>{m.linked_mapping_source_change()}</p>
     {/if}
     {@render feedback()}

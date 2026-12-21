@@ -43,12 +43,7 @@ export async function excludeAccountFromLiveInputs({
         .set({
             accountHiddenAt: hiddenAt,
         })
-        .where(
-            and(
-                eq(gatheringResponseTable.authorId, userId),
-                eq(gatheringResponseTable.isSeed, false),
-            ),
-        );
+        .where(eq(gatheringResponseTable.authorId, userId));
     await setRetainedParticipantAccountHidden({
         db,
         userId,

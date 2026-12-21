@@ -427,7 +427,6 @@ export async function applyPublishedParticipationSettings({
                         tx,
                         conversationSlugId,
                         now,
-                        scope: { kind: "conversation" },
                     })),
                 );
         }

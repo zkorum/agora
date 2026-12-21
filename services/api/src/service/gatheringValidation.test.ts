@@ -15,7 +15,7 @@ describe("Gathering contracts", () => {
         required: true,
         characterLimit: 10,
     };
-    it("defaults participant admission by mode, independently of seeds", () => {
+    it("defaults participant admission by mode", () => {
         expect(
             gatheringCreation.parse({
                 gatheringMode: "new",
@@ -123,20 +123,24 @@ describe("Gathering contracts", () => {
             parseAnswers([{ fieldId: randomUUID(), value: "Hi" }]),
         ).toThrow();
     });
-    it("allows a large seed batch while bounding each creation request", () => {
+    it("rejects organizer responses and disabling participation in a new Gathering", () => {
         const request = {
             gatheringMode: "new",
             responseVisibility: "everyone",
             responseFormat: [field],
-            seedGatheringResponses: Array.from({ length: 1_000 }, () => [
-                { fieldId: field.fieldId, value: "Seed" },
-            ]),
         };
-        expect(gatheringCreation.safeParse(request).success).toBe(true);
         expect(
             gatheringCreation.safeParse({
                 ...request,
-                seedGatheringResponses: [...request.seedGatheringResponses, []],
+                allowNewResponses: false,
+            }).success,
+        ).toBe(false);
+        expect(
+            gatheringCreation.safeParse({
+                ...request,
+                seedGatheringResponses: [
+                    [{ fieldId: field.fieldId, value: "Seed" }],
+                ],
             }).success,
         ).toBe(false);
     });

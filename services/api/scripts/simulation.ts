@@ -69,7 +69,6 @@ async function observe() {
         .from(gatheringResponseTable)
         .where(
             and(
-                eq(gatheringResponseTable.isSeed, false),
                 isNull(gatheringResponseTable.deletedAt),
             ),
         );

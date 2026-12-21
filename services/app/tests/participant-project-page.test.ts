@@ -7222,7 +7222,6 @@ async function mockGatheringCollection({
             responseSlugId: `r${String(id)}`,
             sourceVersion: firstVersion,
             savedAt: id === 1 ? "2026-03-01T00:00:00Z" : "2026-01-01T00:00:00Z",
-            isSeed: false,
             isOwn: false,
             answers: [{ fieldId, value: "Original" }],
             displayContent: {
@@ -7244,9 +7243,14 @@ async function mockGatheringCollection({
       } satisfies PostApiV1GatheringResponsesListResponse,
     });
   });
+  function activityStreams() {
+    return [...projectApi.streams].filter(([, topics]) =>
+      topics.includes("conversation:activity"),
+    );
+  }
   function wake() {
     generation++;
-    for (const stream of projectApi.streams.keys())
+    for (const [stream] of activityStreams())
       stream.write(
         `event: gathering_responses_updated\ndata: ${JSON.stringify({
           conversationSlugId: "activity",
@@ -7254,7 +7258,15 @@ async function mockGatheringCollection({
         })}\n\n`,
       );
   }
-  return { cursors, checks, ids, delayed, wake, isSigned: () => signed };
+  return {
+    cursors,
+    checks,
+    ids,
+    delayed,
+    wake,
+    activityStreams,
+    isSigned: () => signed,
+  };
 }
 
 if (process.env.PROFILE_READS === "1") {
@@ -7319,7 +7331,7 @@ test("Gathering refreshes only the requested window and searches all translated 
   page,
   projectApi,
 }) => {
-  const { cursors, checks, ids, delayed, wake, isSigned } =
+  const { cursors, checks, ids, delayed, wake, activityStreams, isSigned } =
     await mockGatheringCollection({
       page,
       projectApi,
@@ -7329,7 +7341,7 @@ test("Gathering refreshes only the requested window and searches all translated 
   await page.goto("/conversation/activity?tab=analysis");
   await expect.poll(isSigned).toBe(true);
   await expect(page.getByText("Idea 101 v1")).toBeVisible();
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(activityStreams).toHaveLength(1);
   const list = page.getByRole("group", { name: en.gathering_analysis_all });
   const next = list.getByRole("button", {
     name: en.authoring_next,
@@ -7407,14 +7419,14 @@ test("Gathering retires a searched collection when the window check loses access
   page,
   projectApi,
 }) => {
-  const { cursors, wake } = await mockGatheringCollection({
+  const { cursors, wake, activityStreams } = await mockGatheringCollection({
     page,
     projectApi,
     size: 101,
     delayTail: false,
   });
   await page.goto("/conversation/activity?tab=analysis");
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(activityStreams).toHaveLength(1);
   await page
     .getByRole("searchbox", { name: en.authoring_search_responses })
     .fill("Edited tail");
@@ -7478,7 +7490,6 @@ test("Gathering onboarding submits the original answers once when the account ca
     responseSlugId: "shade",
     sourceVersion: firstVersion,
     savedAt: "2026-01-08T12:00:00Z",
-    isSeed: false,
     isOwn: true,
     answers,
     displayContent: {

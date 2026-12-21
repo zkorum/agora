@@ -88,9 +88,7 @@
   <div id="{id}-consequences" class="grid gap-3">
     <p>
       {closing
-        ? method === "gathering"
-          ? m.project_conversation_close_gathering()
-          : m.project_conversation_close_description()
+        ? m.project_conversation_close_description()
         : m.project_conversation_reopen_description()}
     </p>
     <ActivityReadFeedback

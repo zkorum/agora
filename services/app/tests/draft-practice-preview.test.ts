@@ -115,7 +115,6 @@ const gathering = {
           characterLimit: 160,
         },
       ],
-      seedGatheringResponses: [],
       allowNewResponses: true,
       responseVisibility: "everyone",
       participation: { participationModeSettingsSource: "project_inherited" },
@@ -212,7 +211,7 @@ test("a Gathering draft denial followed by a failed refresh offers Retry", async
   await expect(title).toBeVisible();
 });
 
-test("an outage preserves unsaved work until the project list confirms loss of access", async ({
+test("a Gathering outage preserves unsaved work until the project list confirms loss of access", async ({
   page,
 }) => {
   await page.clock.install();
@@ -224,15 +223,27 @@ test("an outage preserves unsaved work until the project list confirms loss of a
     }),
   );
   await openDraft({ page, conversationType: "gathering" });
-  const allowResponses = page.getByRole("switch", {
-    name: messages.conversation_settings_allow_responses,
+  const approval = page.getByRole("combobox", {
+    name: messages.gathering_approval_heading,
   });
-  await allowResponses.click();
+  await approval.click();
+  await page
+    .getByRole("option", { name: messages.pre_moderation_on, exact: true })
+    .click();
   const stagedSave = page.getByRole("banner").getByRole("button", {
     name: messages.participant_statement_draft_save,
   });
   await expect(stagedSave).toBeVisible();
-  await allowResponses.click();
+  await approval.click();
+  await page
+    .getByRole("option", {
+      name: messages.pre_moderation_inherit.replace(
+        "{choice}",
+        messages.pre_moderation_off,
+      ),
+      exact: true,
+    })
+    .click();
   await expect(stagedSave).toBeHidden();
   await page
     .getByRole("button", { name: messages.conversation_settings_edit_name })
@@ -890,33 +901,14 @@ test("a newer saved draft requires another publication review even if its title 
   await expect(confirm).toBeEnabled();
 });
 
-test("cancelling the switch to an amendment keeps the saved Gathering responses", async ({
+test("cancelling an amendment keeps the saved Gathering response format", async ({
   page,
 }) => {
-  const answer = "Start near the schools";
   const writes: unknown[] = [];
   await page.route("**/api/v1/conversation/draft/**", (route) => {
     const request = route.request();
     if (request.url().endsWith("/gathering/resolve"))
-      return route.fulfill({
-        json: {
-          ...gathering,
-          draft: {
-            ...draft,
-            change: {
-              ...gathering.draft.change,
-              seedGatheringResponses: [
-                [
-                  {
-                    fieldId: gathering.draft.change.responseFormat[0].fieldId,
-                    value: answer,
-                  },
-                ],
-              ],
-            },
-          },
-        },
-      });
+      return route.fulfill({ json: gathering });
     if (request.url().endsWith("/resolve"))
       return route.fulfill({ json: { kind: "unavailable" } });
     if (request.url().endsWith("/linked/review"))
@@ -937,14 +929,15 @@ test("cancelling the switch to an amendment keeps the saved Gathering responses"
   const dialog = page.getByRole("dialog", {
     name: messages.linked_picker_choose,
   });
-  await expect(
-    dialog.getByText(messages.gathering_change_source_confirm),
-  ).toBeVisible();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(amend).not.toBeChecked();
   await expect(amend).toBeFocused();
-  await expect(page.getByText(answer)).toBeVisible();
+  await expect(page.getByText("Where is shade needed?")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: messages.gathering_format_edit }),
+  ).toBeEnabled();
   expect(writes).toEqual([]);
 });
 
@@ -978,7 +971,10 @@ test("Gathering replaces an unavailable source, then recovers an unconfirmed unl
           draft: {
             ...draft,
             revision,
-            change: { ...gathering.draft.change, allowNewResponses: false },
+            change: {
+              ...gathering.draft.change,
+              allowNewResponses: writes.length === 2,
+            },
           },
         },
       });
@@ -1058,6 +1054,11 @@ test("Gathering replaces an unavailable source, then recovers an unconfirmed unl
     .getByRole("button", { name: messages.linked_picker_apply })
     .click();
   await expect(publish).toBeEnabled();
+  await expect(
+    page.getByRole("switch", {
+      name: messages.gathering_additional_participants,
+    }),
+  ).not.toBeChecked();
   await page
     .getByRole("button", { name: messages.linked_picker_choose })
     .click();
@@ -1076,8 +1077,7 @@ test("Gathering replaces an unavailable source, then recovers an unconfirmed unl
   await page
     .getByRole("button", { name: messages.project_create_check_again })
     .press("Enter");
-  await expect(page.getByText(messages.authoring_gathering_min)).toBeVisible();
-  await expect(publish).toBeDisabled();
+  await expect(publish).toBeEnabled();
   await expect(
     page.getByRole("radio", {
       name: messages.project_detail_gathering,
@@ -1117,6 +1117,12 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
   let saveId: string | undefined;
   let checks = 0;
   const reviewedRevision = draft.revision + 1;
+  const responseFormat = [
+    {
+      ...gathering.draft.change.responseFormat[0],
+      label: "Which street needs more trees?",
+    },
+  ];
   let refreshOffline = true;
   await page.route("**/api/v1/conversation/draft/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -1160,6 +1166,8 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
         change: {
           ...saved.draft.change,
           conversationTitle: "Later title",
+          responseFormat,
+          preModerationEnabledOverride: true,
           communityResultsVisibility: "facilitators_only",
           responseVisibility: "facilitators",
           participation,
@@ -1169,6 +1177,31 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
     return route.abort("connectionreset");
   });
   await openDraft({ page, conversationType: "gathering" });
+  const approval = page.getByRole("combobox", {
+    name: messages.gathering_approval_heading,
+  });
+  await expect(approval).toContainText(messages.pre_moderation_off);
+  await expect(
+    page.getByRole("switch", {
+      name: messages.gathering_additional_participants,
+    }),
+  ).toHaveCount(0);
+  await approval.click();
+  await page
+    .getByRole("option", { name: messages.pre_moderation_on, exact: true })
+    .click();
+  await expect(approval).toContainText(messages.pre_moderation_on);
+  await page
+    .getByRole("button", { name: messages.gathering_format_edit })
+    .click();
+  const format = page.getByRole("dialog", {
+    name: messages.gathering_format_edit,
+  });
+  await format
+    .getByRole("textbox", { name: messages.gathering_format_label })
+    .fill(responseFormat[0].label);
+  await format.getByRole("button", { name: messages.authoring_done }).click();
+  await expect(page.getByText(responseFormat[0].label)).toBeVisible();
   await page
     .getByRole("button", { name: messages.conversation_settings_edit_name })
     .click();
@@ -1217,7 +1250,10 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
     draft: {
       ...saved.draft,
       revision: reviewedRevision,
-      change: { ...saved.draft.change, allowNewResponses: false },
+      change: {
+        ...saved.draft.change,
+        conversationBody: "<p>School grounds</p>",
+      },
     },
   };
   const save = page.getByRole("banner").getByRole("button", {
@@ -1263,6 +1299,8 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
       expectedRevision: reviewedRevision,
       change: {
         conversationTitle: "Saved together",
+        responseSetup: { responseFormat },
+        preModerationEnabledOverride: true,
         communityResultsVisibility: "facilitators_only",
       },
       settings: { participation },

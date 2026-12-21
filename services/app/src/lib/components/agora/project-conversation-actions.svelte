@@ -105,8 +105,8 @@
           {lifecycle.status === "unknown"
             ? m.project_create_check_again()
             : lifecycle.status === "closed"
-              ? `${m.project_conversation_actions_reopen()}…`
-              : `${m.project_conversation_actions_close()}…`}
+              ? m.project_conversation_actions_reopen()
+              : m.project_conversation_actions_close()}
         </Button>
       {/if}
     {/snippet}

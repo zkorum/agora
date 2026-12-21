@@ -291,7 +291,6 @@ export async function gatheringParticipants({
         .where(
             and(
                 eq(gatheringResponseTable.conversationId, conversationId),
-                eq(gatheringResponseTable.isSeed, false),
                 isNull(gatheringResponseTable.moderation),
                 gatheringResponseEligibility(db),
             ),

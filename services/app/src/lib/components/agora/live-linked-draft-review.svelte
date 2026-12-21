@@ -64,7 +64,6 @@
     projectSlugId: string;
     targetType: "polis" | "prioritizing" | "gathering";
     gathering?: {
-      hasSeeds: boolean;
       controls: Snippet;
     };
     onsaved: () => void;
@@ -445,7 +444,7 @@
             ? m.linked_mapping_choose_responses()
             : m.linked_picker_change()}</Button
         >
-      {:else if source && review.kind === "planned" && !gathering?.hasSeeds}
+      {:else if source && review.kind === "planned"}
         <Button
           variant="neutral"
           loading={operation === "selection" && !picking}
@@ -637,7 +636,6 @@
       ? review.sourceTitle
       : undefined}
     clear={picking.kind === "clear"}
-    losesSeeds={gathering?.hasSeeds ?? false}
     {busy}
     disabled={disabled || staleSelection || !!confirming}
     onconfirm={confirmSelection}

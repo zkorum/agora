@@ -448,7 +448,6 @@ CREATE TABLE "gathering_response" (
 	"conversation_id" integer NOT NULL,
 	"config_id" integer NOT NULL,
 	"author_id" uuid,
-	"is_seed" boolean DEFAULT false NOT NULL,
 	"current_content_id" integer,
 	"baseline_content_id" integer,
 	"source_conversation_id" integer,
@@ -460,8 +459,7 @@ CREATE TABLE "gathering_response" (
 	"deleted_at" timestamp(3),
 	"created_at" timestamp(3) DEFAULT now() NOT NULL,
 	CONSTRAINT "gathering_response_config_id_unique" UNIQUE("config_id","id"),
-	CONSTRAINT "gathering_response_seed_author_check" CHECK ((("is_seed" = false) or (("author_id" is null)))),
-	CONSTRAINT "gathering_response_author_check" CHECK ((("is_seed" = true) or (("author_id" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "gathering_response_author_check" CHECK (((("author_id" is not null)) or (("account_hidden_at" is not null)))),
 	CONSTRAINT "gathering_response_deletion_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))),
 	CONSTRAINT "gathering_response_moderation_check" CHECK (((("moderation" is null)) or ("moderation" in ('hide', 'move')))),
 	CONSTRAINT "gathering_response_provenance_check" CHECK (((((("source_conversation_slug_id" is null)) and (("source_conversation_type" is null)) and (("baseline_content_id" is null)) and (("source_conversation_id" is null)) and (("source_response_content_id" is null)))) or (((("source_conversation_slug_id" is not null)) and (("source_conversation_type" is not null)) and ("source_conversation_type" = 'gathering') and (("baseline_content_id" is not null))))))
@@ -919,7 +917,7 @@ CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WH
 
 CREATE INDEX "email_idx" ON "email" ("email");
 
-CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));
+CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "gathering_response_author_idx" ON "gathering_response" ("author_id");
 

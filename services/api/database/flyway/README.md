@@ -71,6 +71,27 @@ Deploy the API and Svelte app together. Older Svelte tabs must reload before
 publishing a draft because confirmation now requires the reviewed revision.
 Vue uses the separate creation flow.
 
+## Gathering test data
+
+Verify a recovery backup and stop writers before applying V0145.2 and V0146
+together. V0145.2 enables submissions in normal Gatherings and their drafts.
+Open activities will accept eligible participants immediately. Amendment
+settings, open/closed status and visibility are unchanged.
+
+V0145.2 permanently removes organizer responses marked `is_seed`, including
+their versions, answers, translations, translation jobs and moderation records.
+It removes `seedGatheringResponses` from Gathering drafts. A linked item can
+lose its reference to a deleted version. Restrictive foreign keys such as
+abuse reports block deletion and roll back V0145.2; review those references
+before retrying. Recovery after commit requires restoring the backup.
+
+An amendment with only organizer responses will be empty. If it restricts
+contributions to original authors, enable additional participants in Setup
+before reopening it.
+
+V0146 drops `gathering_response.is_seed`. Deploy the matching API, clients,
+translation and deletion workers before resuming writes.
+
 ## Project survey migration
 
 Verify a recovery backup and stop the API and all writers, including translation,

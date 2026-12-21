@@ -679,10 +679,6 @@ export async function queueProjectSurveyUpdatedEvents({
                                               gatheringResponseTable.authorId,
                                               userId,
                                           ),
-                                          eq(
-                                              gatheringResponseTable.isSeed,
-                                              false,
-                                          ),
                                           isNull(
                                               gatheringResponseTable.moderation,
                                           ),

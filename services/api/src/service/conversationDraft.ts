@@ -56,7 +56,6 @@ import {
     readDraftContent,
     readMappingDraftSeeds,
     retainMappingDraftSeedIds,
-    validateGatheringDraftSeedResponses,
     applyDraftSeedItemChanges,
     prioritizingDraftSeedItems,
     splitDraftDocument,
@@ -290,8 +289,9 @@ function gatheringDraftEditor({
                     required: field.required ?? false,
                     characterLimit: field.characterLimit ?? 240,
                 })) ?? [],
-            seedGatheringResponses: gathering?.seedGatheringResponses ?? [],
-            allowNewResponses: gathering?.allowNewResponses ?? (source === undefined),
+            allowNewResponses: gathering?.gatheringMode === "amend"
+                ? (gathering.allowNewResponses ?? false)
+                : true,
             responseVisibility: gathering?.responseVisibility ?? source?.responseVisibility ?? "everyone",
             communityResultsVisibility:
                 source === undefined ? communityResultsVisibility : undefined,
@@ -1797,20 +1797,14 @@ export function createConversationDraftService({
                     content.gathering?.gatheringMode === "new"
                         ? content.gathering.responseFormat
                         : undefined;
-                if (responseSetup) {
-                    validateGatheringDraftSeedResponses({
-                        format: gatheringSource?.responseFormat ?? responseSetup.responseFormat,
-                        responses: responseSetup.seedGatheringResponses,
-                    });
-                }
-                const settings = {
-                    responseVisibility:
-                        communityResultsVisibility === undefined
-                            ? (responseVisibility ?? content.gathering?.responseVisibility)
-                            : gatheringSourceVisibility(communityResultsVisibility),
-                    seedGatheringResponses: responseSetup?.seedGatheringResponses ?? content.gathering?.seedGatheringResponses,
-                    allowNewResponses: allowNewResponses ?? content.gathering?.allowNewResponses,
-                };
+                const amendment = gatheringSource !== undefined || typeof planned === "string";
+                if (!amendment && allowNewResponses !== undefined)
+                    throw httpErrors.badRequest("Only amendments can change who may submit responses");
+                if (amendment && responseSetup)
+                    throw httpErrors.badRequest("Amendments inherit their response format");
+                const visibility = communityResultsVisibility === undefined
+                    ? (responseVisibility ?? content.gathering?.responseVisibility)
+                    : gatheringSourceVisibility(communityResultsVisibility);
                 document = {
                     ...stored.content,
                     ...(change.edit.preModerationEnabledOverride !== undefined && {
@@ -1837,9 +1831,17 @@ export function createConversationDraftService({
                             ...link, closeSourceOnPublish: closeSourceOnPublish ?? link.closeSourceOnPublish,
                         },
                     } : {}),
-                    gathering: gatheringSource || typeof planned === "string"
-                        ? { gatheringMode: "amend", ...settings }
-                        : { gatheringMode: "new", responseFormat: responseSetup?.responseFormat ?? responseFormat, ...settings },
+                    gathering: amendment
+                        ? {
+                              gatheringMode: "amend",
+                              responseVisibility: visibility,
+                              allowNewResponses: allowNewResponses ?? content.gathering?.allowNewResponses ?? false,
+                          }
+                        : {
+                              gatheringMode: "new",
+                              responseVisibility: visibility,
+                              responseFormat: responseSetup?.responseFormat ?? responseFormat,
+                          },
                 };
                 if (gatheringSource && closeSourceOnPublish !== undefined)
                     gatheringSource.closeSourceOnPublish = closeSourceOnPublish;
@@ -2012,7 +2014,6 @@ export function createConversationDraftService({
                         content: draftContent,
                         linkedConversation,
                         savingSettings: change.kind === "save",
-                        discardIncompatibleSeeds: change.kind === "link" && "draftSlugId" in request,
                         standaloneFormat: change.kind === "link" ? change.standaloneFormat : undefined,
                         replacedGatheringSource:
                             selection !== undefined &&

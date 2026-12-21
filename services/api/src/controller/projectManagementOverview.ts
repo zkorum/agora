@@ -8,9 +8,7 @@ import {
     listManagedGatheringResponses,
     moderateManagedGatheringResponse,
     readManagedGatheringResponseHistory,
-    readManagedGatheringSeed,
     readOwnGatheringResponse,
-    saveManagedGatheringSeed,
 } from "@/service/gathering.js";
 import {
     readPublishedComparisonSetup,
@@ -287,36 +285,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 ...request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/gathering/seed/read",
-        {
-            schema: {
-                body: Dto.gatheringReadRequest,
-                response: { 200: Dto.managedGatheringSeed },
-            },
-        },
-        async (request) =>
-            await readManagedGatheringSeed({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/gathering/seed/save",
-        {
-            schema: {
-                body: Dto.saveManagedGatheringSeed,
-                response: { 200: Dto.managedGatheringSeed },
-            },
-        },
-        async (request) =>
-            await saveManagedGatheringSeed({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
             }),
     );
     api.post(

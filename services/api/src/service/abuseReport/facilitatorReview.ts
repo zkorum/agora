@@ -244,7 +244,7 @@ export async function contributions({
     const selection = {
         id: table.id,
         contributionSlugId: table.slugId,
-        isSeed: table.isSeed,
+        isSeed: "isSeed" in table ? table.isSeed : sql<boolean>`false`,
         authorId: table.authorId,
     };
     if (table === opinion)

@@ -116,6 +116,10 @@ const approvedRetirementHashes = new Map([
         "services/api/database/flyway/V0142__20261221072908_noisy_tana_nile.sql",
         "533764f621fbb83729883be36f8ad310d2716a1b185369bf90143ef20ca4895e",
     ],
+    [
+        "services/api/database/flyway/V0145.2__backfill_gathering_admission_and_remove_seeds.sql",
+        "9632cdbe9f3d6afd67d9e8db4dd3c9f5f962008d10bc58f6c303b200ace8c61d",
+    ],
 ]);
 
 export function getApprovedRetirementFinding(
