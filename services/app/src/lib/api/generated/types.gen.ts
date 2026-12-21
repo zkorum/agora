@@ -1978,6 +1978,7 @@ export type PostApiV1NotificationInboxResponses = {
             numVotes: number;
             message: string;
             isSeed: boolean;
+            conversationTitle?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -1990,6 +1991,7 @@ export type PostApiV1NotificationInboxResponses = {
             };
             username: string;
             message: string;
+            conversationTitle?: string;
         } | {
             slugId: string;
             isRead: boolean;

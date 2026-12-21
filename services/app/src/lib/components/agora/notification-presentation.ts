@@ -53,9 +53,18 @@ export function resolveExportNotification({
   return item && isExportNotification(item) ? item : undefined;
 }
 
+function mappingConversation(
+  title: string | undefined,
+): NotificationItemProps["conversation"] {
+  return title ? { kind: "polis", title } : undefined;
+}
+
 export function presentNotification(
   item: InboxNotification,
-): Pick<NotificationItemProps, "title" | "leading" | "detail" | "href"> {
+): Pick<
+  NotificationItemProps,
+  "title" | "leading" | "detail" | "href" | "conversation"
+> {
   switch (item.type) {
     case "participant_moderation":
       return {
@@ -87,6 +96,7 @@ export function presentNotification(
       return {
         leading: { username: item.username },
         title: m.notification_new_opinion({ username: item.username }),
+        conversation: mappingConversation(item.conversationTitle),
         href: participantOpinionHref(item.routeTarget),
       };
     case "opinion_vote": {
@@ -99,6 +109,7 @@ export function presentNotification(
         : m.notification_opinion_vote;
       return {
         leading: "vote",
+        conversation: mappingConversation(item.conversationTitle),
         title:
           numVotes === 1
             ? singular()

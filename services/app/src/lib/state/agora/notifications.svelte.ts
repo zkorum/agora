@@ -14,6 +14,7 @@ import {
   postApiV1NotificationMarkAllRead,
 } from "#lib/api/generated/sdk.gen.js";
 import type { PostApiV1NotificationInboxResponse as NotificationPage } from "#lib/api/generated/types.gen.js";
+import { watchNotificationStream } from "#lib/api/notification-stream.js";
 import { safeReadRetry } from "#lib/api/safe-read-retry.js";
 
 type InboxNotification = NotificationPage["notificationList"][number];
@@ -296,6 +297,17 @@ function createInbox({
           receive(result.data);
         void acknowledge();
       }
+    });
+    watchNotificationStream({
+      client: owner.client,
+      signal: lifetime.signal,
+      async refresh() {
+        if (retired()) return;
+        const joinedRead = head.getCurrentResult().isFetching;
+        await head.refetch({ cancelRefetch: false });
+        if (joinedRead && !retired())
+          await head.refetch({ cancelRefetch: false });
+      },
     });
     return () => {
       lifetime.abort();

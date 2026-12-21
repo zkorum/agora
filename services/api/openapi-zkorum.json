@@ -12012,6 +12012,9 @@
                                                                     },
                                                                     "isSeed": {
                                                                         "type": "boolean"
+                                                                    },
+                                                                    "conversationTitle": {
+                                                                        "type": "string"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12075,6 +12078,9 @@
                                                                         "type": "string"
                                                                     },
                                                                     "message": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "conversationTitle": {
                                                                         "type": "string"
                                                                     }
                                                                 },

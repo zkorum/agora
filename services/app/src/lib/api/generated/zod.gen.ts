@@ -5159,7 +5159,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                 }),
                 numVotes: z.int().gte(1).lte(9007199254740991),
                 message: z.string(),
-                isSeed: z.boolean()
+                isSeed: z.boolean(),
+                conversationTitle: z.string().optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5172,7 +5173,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     opinionSlugId: z.string().max(10)
                 }),
                 username: z.string(),
-                message: z.string()
+                message: z.string(),
+                conversationTitle: z.string().optional()
             }),
             z.object({
                 slugId: z.string().max(10),

@@ -835,9 +835,7 @@ export const zodSecurityAddEmailNotification = zodNotificationBase
     })
     .strict();
 
-export const zodRegularNotificationItem = z.discriminatedUnion("type", [
-    zodOpinionVoteNotification,
-    zodNewOpinionNotification,
+const transferNotifications = [
     zodExportStartedNotification,
     zodExportCompletedNotification,
     zodExportFailedNotification,
@@ -845,6 +843,19 @@ export const zodRegularNotificationItem = z.discriminatedUnion("type", [
     zodImportStartedNotification,
     zodImportCompletedNotification,
     zodImportFailedNotification,
+] as const;
+
+export const zodRegularNotificationItem = z.discriminatedUnion("type", [
+    zodOpinionVoteNotification,
+    zodNewOpinionNotification,
+    ...transferNotifications,
+]);
+
+const inboxContext = { conversationTitle: z.string().optional() };
+export const zodInboxNotificationItem = z.discriminatedUnion("type", [
+    zodOpinionVoteNotification.extend(inboxContext),
+    zodNewOpinionNotification.extend(inboxContext),
+    ...transferNotifications,
 ]);
 
 export const zodNotificationItem = z.discriminatedUnion("type", [

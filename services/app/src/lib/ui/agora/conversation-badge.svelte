@@ -39,7 +39,7 @@
     | {
         kind: ConversationViewKind;
         method?: PrioritizationMethod;
-        variant?: keyof typeof styles;
+        variant?: keyof typeof styles | "inline";
         status?: never;
       }
     | {
@@ -63,25 +63,29 @@
     props.kind === "prioritizing" ? props.method : undefined}
   {@const methodLabel = badgeMethod && prioritizationMethodLabel(badgeMethod)}
   {@const iconLabel =
-    variant === "icon"
+    variant === "icon" || variant === "inline"
       ? methodLabel
         ? `${kindLabel}: ${methodLabel}`
         : kindLabel
       : methodLabel}
-  <span class={[base, styles[variant].badge]}>
-    <span
-      class={[
-        "inline-flex text-sky-white",
-        styles[variant].tile,
-        presentation.tileColor,
-      ]}
-    >
-      <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
+  {#if variant === "inline"}
+    <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
+  {:else}
+    <span class={[base, styles[variant].badge]}>
+      <span
+        class={[
+          "inline-flex text-sky-white",
+          styles[variant].tile,
+          presentation.tileColor,
+        ]}
+      >
+        <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
+      </span>
+      {#if variant !== "icon"}
+        <span class={{ "p-1.5": variant === "guidance" }}>{kindLabel}</span>
+      {/if}
     </span>
-    {#if variant !== "icon"}
-      <span class={{ "p-1.5": variant === "guidance" }}>{kindLabel}</span>
-    {/if}
-  </span>
+  {/if}
 {:else}
   {@const status = statuses[props.status]}
   <span class={[base, "gap-1.5 rounded-md px-2.5 py-1.25 text-xs"]}>

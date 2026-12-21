@@ -74,6 +74,7 @@ import {
     zodOpinionModerationProperties,
     zodUserReportReason,
     zodUserReportExplanation,
+    zodInboxNotificationItem,
     zodRegularNotificationItem,
     zodSecurityAddEmailNotification,
     zodPolisKey,
@@ -4422,7 +4423,7 @@ export class Dto {
         .object({
             notificationList: z.array(
                 z.union([
-                    zodRegularNotificationItem,
+                    zodInboxNotificationItem,
                     participantModerationNotice,
                     z.strictObject({
                         type: z.literal("contribution_decision"),

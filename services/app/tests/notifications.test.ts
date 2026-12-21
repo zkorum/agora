@@ -302,7 +302,7 @@ async function checkScrollTitle(page: Page) {
   await expect(compactTitle).toBeHidden();
 
   await main.hover();
-  await page.mouse.wheel(0, 480);
+  await page.mouse.wheel(0, 200);
   await expect(compactTitle).toBeInViewport({ ratio: 1 });
   await expect(heading).not.toBeInViewport();
   await expect(reminder).toBeInViewport({ ratio: 1 });
@@ -314,6 +314,67 @@ async function checkScrollTitle(page: Page) {
   await expect(compactTitle).toBeHidden();
 }
 
+test("a live alert updates the workspace badge and shows the activity from the inbox", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  const delivery = Promise.withResolvers<string>();
+  let available = false;
+  await page.route("**/api/v1/realtime/stream", async (route) => {
+    expectBearerToken(route.request());
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: await delivery.promise,
+    });
+  });
+  const notice = {
+    type: "new_opinion",
+    slugId: "notice",
+    createdAt: "2026-10-01T00:00:00Z",
+    isRead: false,
+    conversationTitle:
+      "Water storage in the Adour valley: managing seasonal shortages across farms and villages",
+    username: "town_reader",
+    message: "Collect rainwater",
+    routeTarget: {
+      type: "opinion",
+      conversationSlugId: "water",
+      opinionSlugId: "rain",
+    },
+  } satisfies PostApiV1NotificationInboxResponse["notificationList"][number];
+  await page.route("**/api/v1/notification/inbox", (route) =>
+    route.fulfill({
+      json: {
+        notificationList: available ? [notice] : [],
+        stickyNotificationList: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/notification/mark-all-read", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  const initial = page.waitForResponse("**/api/v1/notification/inbox");
+  await page.goto("/projects");
+  await initial;
+  const link = page.getByRole("link", { name: /Notifications/ });
+  await expect(link).toHaveAccessibleName("Notifications");
+  available = true;
+  delivery.resolve("event: notification\ndata: {}\n\n".repeat(3));
+  await expect(link).toHaveAccessibleName("Notifications (1)");
+  await link.click();
+  await page.setViewportSize({ width: 360, height: 650 });
+  const row = page.getByRole("article").filter({ hasText: notice.message });
+  await expect(
+    row.getByRole("img", { name: messages.project_detail_polis }),
+  ).toBeVisible();
+  const title = row.getByText(notice.conversationTitle);
+  await expect(title).toHaveCSS("text-overflow", "ellipsis");
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  await expect(row.locator("time")).toBeInViewport({ ratio: 1 });
+});
+
 test("opening the inbox acknowledges regular alerts; the email reminder stays pinned through pagination and retry", async ({
   page,
 }) => {
@@ -324,6 +385,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
     (_, index) =>
       ({
         type: "opinion_vote",
+        conversationTitle: "Local agriculture",
         slugId: `n${String(index)}`,
         createdAt: new Date(Date.UTC(2026, 10, 30 - index)).toISOString(),
         routeTarget: {
@@ -395,6 +457,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   await expect(inboxLink).toHaveAccessibleName("Notifications (9+)");
   await inboxLink.click();
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Local agriculture").first()).toBeVisible();
   await expect(
     page
       .getByRole("listitem")

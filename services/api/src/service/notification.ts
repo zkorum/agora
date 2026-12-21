@@ -31,6 +31,7 @@ import type {
     ImportRouteTarget,
     RegularNotificationItem,
     SecurityAddEmailNotification,
+    zodInboxNotificationItem,
 } from "@/shared/types/zod.js";
 import {
     and,
@@ -367,7 +368,7 @@ async function readNotificationPage({
     lastSlugId,
     requireReadableOpinion,
 }: GetNotificationsProps & { requireReadableOpinion: boolean }) {
-    const notificationItemList: RegularNotificationItem[] = [];
+    const notificationItemList: z.infer<typeof zodInboxNotificationItem>[] = [];
 
     const stickyNotificationList: SecurityAddEmailNotification[] = [];
 
@@ -547,12 +548,23 @@ async function readNotificationPage({
           )
         : undefined;
 
+    const currentConversation = eq(
+        conversationContentTable.id,
+        conversationTable.currentContentId,
+    );
+    function inboxContext(conversationTitle: string | null) {
+        return requireReadableOpinion && conversationTitle
+            ? { conversationTitle }
+            : {};
+    }
+
     {
         const notificationTableResponse = await db
             .select({
                 createdAt: notificationTable.createdAt,
                 isRead: notificationTable.isRead,
                 conversationSlugId: conversationTable.slugId,
+                conversationTitle: conversationContentTable.title,
                 opinionSlugId: opinionTable.slugId,
                 username: userTable.username,
                 opinionContent: opinionContentTable.content,
@@ -581,6 +593,7 @@ async function readNotificationPage({
                     notificationNewOpinionTable.conversationId,
                 ),
             )
+            .leftJoin(conversationContentTable, currentConversation)
             .leftJoin(
                 userTable,
                 eq(
@@ -623,12 +636,10 @@ async function readNotificationPage({
                     },
                 };
 
-                notificationItemList.push(
-                    buildNotification({
-                        content,
-                        record: notificationItem,
-                    }),
-                );
+                notificationItemList.push({
+                    ...buildNotification({ content, record: notificationItem }),
+                    ...inboxContext(notificationItem.conversationTitle),
+                });
 
                 if (!notificationItem.isRead) {
                     numNewNotifications += 1;
@@ -643,6 +654,7 @@ async function readNotificationPage({
                 createdAt: notificationTable.createdAt,
                 isRead: notificationTable.isRead,
                 conversationSlugId: conversationTable.slugId,
+                conversationTitle: conversationContentTable.title,
                 opinionSlugId: opinionTable.slugId,
                 opinionContent: opinionContentTable.content,
                 numVotes: notificationOpinionVoteTable.numVotes,
@@ -672,6 +684,7 @@ async function readNotificationPage({
                     notificationOpinionVoteTable.conversationId,
                 ),
             )
+            .leftJoin(conversationContentTable, currentConversation)
             .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
             .where(
                 and(
@@ -707,12 +720,10 @@ async function readNotificationPage({
                     isSeed: notificationItem.isSeed,
                 };
 
-                notificationItemList.push(
-                    buildNotification({
-                        content,
-                        record: notificationItem,
-                    }),
-                );
+                notificationItemList.push({
+                    ...buildNotification({ content, record: notificationItem }),
+                    ...inboxContext(notificationItem.conversationTitle),
+                });
 
                 if (!notificationItem.isRead) {
                     numNewNotifications += 1;
