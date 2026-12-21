@@ -11,6 +11,10 @@
 
   import EmbedDialog from "./embed-dialog.svelte";
   import ParticipantShareActions from "./participant-share-actions.svelte";
+  import {
+    dismissProjectShareChanged,
+    projectShareInvitation,
+  } from "./project-share-notice.js";
 
   let props: { compact?: boolean; title?: string } & (
     | {
@@ -22,7 +26,34 @@
         conversationSlugId?: never;
       }
   ) = $props();
-  let dialog = $state<"qr" | "embed">();
+  let triggerRef = $state.raw<HTMLButtonElement | null>(null);
+  let menuOpen = $state(false);
+  let dialog = $state<"qr-pending" | "qr" | "embed">();
+  function setMenuOpen(next: boolean) {
+    menuOpen = next;
+    if (!next || props.projectAddress === undefined) return;
+    if (dialog === "qr-pending") dialog = undefined;
+    dismissProjectShareChanged();
+  }
+  function showProjectQrFor(link: string) {
+    return () => {
+      if (dialog === "qr-pending")
+        dialog = link === standaloneUrl ? "qr" : undefined;
+    };
+  }
+  export function isOpen() {
+    return menuOpen || dialog !== undefined;
+  }
+  export function isFocused() {
+    return triggerRef === document.activeElement;
+  }
+  export function focus() {
+    triggerRef?.focus({ preventScroll: true });
+  }
+
+  const projectOverview = $derived(
+    props.projectAddress !== undefined && !props.compact,
+  );
   const standaloneUrl = $derived(
     browser && props.projectAddress !== undefined
       ? new URL(participantProjectHref(props.projectAddress), location.origin)
@@ -39,14 +70,22 @@
 </script>
 
 <ConversationActionMenu
+  bind:triggerRef
+  onOpenChange={setMenuOpen}
   label={m.project_detail_share()}
+  outlined={projectOverview}
+  introduction={projectShareInvitation(props.projectAddress)}
   disabled={!standaloneUrl}
 >
   {#snippet trigger()}
-    {#if props.compact}
+    {#if projectOverview}
+      <Icon name="share" size={18} />
+      {m.project_detail_share()}
+    {:else if props.compact}
       <span class="grid size-11 place-items-center"
         ><Icon name="share" size={18} /></span
       >
+      <span class="sr-only">{m.project_detail_share()}</span>
     {:else}
       <span
         class="
@@ -55,15 +94,13 @@
           @max-[18rem]/action-bar:w-9
         "><Icon name="share" size={16} /></span
       >
-    {/if}
-    <span
-      class={props.compact
-        ? "sr-only"
-        : `
+      <span
+        class="
           @max-[18rem]/action-bar:sr-only
           @max-[7.5rem]/share:sr-only
-        `}>{m.project_detail_share()}</span
-    >
+        ">{m.project_detail_share()}</span
+      >
+    {/if}
   {/snippet}
   {#snippet children(open: boolean, close: CloseActionMenu)}
     {#if standaloneUrl}
@@ -75,7 +112,12 @@
             {open}
             variant="participant"
             onclose={close}
-            onqr={() => (dialog = "qr")}
+            onqrpending={props.projectAddress !== undefined
+              ? () => (dialog = "qr-pending")
+              : undefined}
+            onqr={props.projectAddress !== undefined
+              ? showProjectQrFor(standaloneUrl)
+              : () => (dialog = "qr")}
             onembed={props.conversationSlugId
               ? () => (dialog = "embed")
               : undefined}
@@ -86,7 +128,6 @@
   {/snippet}
 </ConversationActionMenu>
 
-<!-- The menu restores focus to Share before mounting the chosen dialog. -->
 {#if dialog === "embed" && props.conversationSlugId}
   <EmbedDialog
     conversationSlugId={props.conversationSlugId}

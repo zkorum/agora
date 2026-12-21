@@ -6419,6 +6419,7 @@ export class Dto {
             project: z
                 .object({
                     sourceVersion: z.uuid(),
+                    publicSlug: publicProjectSlugSchema.optional(),
                     title: z.string(),
                     subtitle: z.string().optional(),
                     bodyHtml: z.string().optional(),

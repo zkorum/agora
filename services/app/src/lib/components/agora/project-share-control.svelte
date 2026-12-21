@@ -20,7 +20,6 @@
 
   type ShareTab = "share" | "publish";
   let {
-    open = $bindable(false),
     project,
     projectTitle,
     feedback,
@@ -29,7 +28,6 @@
     onopen,
     onDirectoryVisibilityChange,
   }: {
-    open?: boolean;
     project: Extract<ShareSettings, { shareable: true }> | undefined;
     projectTitle: string;
     feedback: Snippet;
@@ -38,6 +36,13 @@
     onopen: () => void;
     onDirectoryVisibilityChange: (change: ListingChange) => Promise<void>;
   } = $props();
+
+  let popover = $state.raw<{
+    activeSurface(): "menu" | "qr" | undefined;
+  }>();
+  export function activeSurface() {
+    return popover?.activeSurface();
+  }
 
   let tab = $state<ShareTab>("share");
   let draftSlug = $state("");
@@ -70,7 +75,7 @@
 <ManagementSharePopover
   title={projectTitle}
   destination={{ kind: "project", address, publishing: tab === "publish" }}
-  bind:open
+  bind:this={popover}
   onopen={() => {
     tab = "share";
     draftSlug = suggestPublicProjectSlug(projectTitle);

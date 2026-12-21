@@ -3463,6 +3463,7 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
         };
         project: {
             sourceVersion: string;
+            publicSlug?: string;
             title: string;
             subtitle?: string;
             bodyHtml?: string;

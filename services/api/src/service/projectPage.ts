@@ -2446,6 +2446,7 @@ async function readParticipantProjectAddress({
     });
     return {
         project,
+        publicSlug: link.publicSlug,
         additionalLanguageCodes,
         projectTranslationPolicy: getProjectContentTranslationPolicy({
             project,
@@ -2802,11 +2803,15 @@ export async function readParticipantProjectOverview({
     const spokenLanguages = readerId
         ? await readSpokenLanguages({ db: tx, userId: readerId })
         : [];
-    const { project, additionalLanguageCodes, projectTranslationPolicy } =
-        await readParticipantProjectAddress({
-            db: tx,
-            projectAddress: request.projectAddress,
-        });
+    const {
+        project,
+        publicSlug,
+        additionalLanguageCodes,
+        projectTranslationPolicy,
+    } = await readParticipantProjectAddress({
+        db: tx,
+        projectAddress: request.projectAddress,
+    });
     const defaultLanguageCode = getProjectDefaultDisplayLanguage({
         sourceLanguageCode: project.sourceLanguageCode,
     });
@@ -2856,6 +2861,7 @@ export async function readParticipantProjectOverview({
             : undefined;
     return {
         projectId: project.projectId,
+        publicSlug,
         projectTranslationPolicy,
         spokenLanguages,
         project: {
@@ -2910,6 +2916,7 @@ export async function fetchParticipantProject({
             const {
                 project,
                 projectId,
+                publicSlug,
                 spokenLanguages,
                 projectTranslationPolicy,
             } = await readParticipantProjectOverview({ db: tx, ...params });
@@ -2929,6 +2936,7 @@ export async function fetchParticipantProject({
             return {
                 project: {
                     ...project,
+                    publicSlug,
                     conversationCount: totals.activityCount,
                     participationCount: totals.participationCount,
                     voteCount: totals.voteCount,

@@ -1575,6 +1575,16 @@ describe("project and conversation links", () => {
             projectId,
         });
         const publicSlug = "riverside";
+        const server = participantApi();
+        const invitationPage = async () => {
+            const response = await server.inject({
+                method: "POST",
+                url: "/api/v1/project/participant/page/fetch",
+                payload: { projectAddress: invitation },
+            });
+            return Dto.fetchParticipantProjectResponse.parse(response.json())
+                .project;
+        };
 
         await expect(getProjectShareSettings(scope)).resolves.toMatchObject({
             projectSlugId,
@@ -1613,6 +1623,7 @@ describe("project and conversation links", () => {
             });
         await expect(publish()).resolves.toMatchObject({ success: true });
         await expect(publish()).resolves.toMatchObject({ success: true });
+        expect((await invitationPage()).publicSlug).toBe(publicSlug);
         await expect(
             resolveProjectLink({ db, reference: publicSlug }),
         ).resolves.toEqual({ kind: "public", projectId, publicSlug });
@@ -1633,6 +1644,7 @@ describe("project and conversation links", () => {
             ...scope,
             change: { kind: "unpublish" },
         });
+        expect(await invitationPage()).not.toHaveProperty("publicSlug");
         await expect(
             resolveProjectLink({ db, reference: publicSlug }),
         ).resolves.toBeUndefined();

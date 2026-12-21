@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import messages from "../messages/en.json" with { type: "json" };
 import type {
@@ -9,19 +9,25 @@ import type {
 } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockQuietWorkspace,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-test("project sharing can undo listing changes, confirms renames and checks lost replies without replay", async ({
+const projectSlugId = "qB-lWum";
+const title = "Neighbourhood garden";
+const publicSlug = "neighbourhood-garden";
+const managementPath = `/manage/project/${projectSlugId}`;
+
+async function prepareProject({
   page,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  directoryVisibility,
+}: {
+  page: Page;
+  directoryVisibility: "listed" | "unlisted";
+}) {
   await page.route("**/api/v1/**", (route) => route.abort());
   await provisionSignedInDevice(page);
-  const projectSlugId = "qB-lWum";
-  const title = "Neighbourhood garden";
-  const publicSlug = "neighbourhood-garden";
+  await mockQuietWorkspace(page);
   await page.route("**/api/v1/project/management/list", (route) =>
     route.fulfill({
       json: {
@@ -30,7 +36,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
             title,
             projectSlugId,
             access: "managing",
-            directoryVisibility: "unlisted",
+            directoryVisibility,
             managingOrganizationNames: [],
             managementOrganizationSlugIds: ["test-organization-slug"],
             conversationCount: 0,
@@ -39,14 +45,67 @@ test("project sharing can undo listing changes, confirms renames and checks lost
       },
     }),
   );
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({ json: { title, access: "managing", conversations: [] } }),
+  );
   await page.route("**/api/v1/project/management/overview", (route) =>
     route.fulfill({
       json: { title, draftCount: 0, publishedCount: 0, conversations: [] },
     }),
   );
-  await page.route("**/api/v1/project/management/navigation", (route) =>
-    route.fulfill({ json: { title, access: "managing", conversations: [] } }),
+  return page
+    .getByRole("banner")
+    .getByRole("button", { name: messages.project_detail_share, exact: true });
+}
+
+test("returning to an unlisted project dismisses its old public QR code", async ({
+  page,
+}) => {
+  const share = await prepareProject({ page, directoryVisibility: "listed" });
+  let listed = true;
+  let reads = 0;
+  await page.route("**/api/v1/project/management/share/read", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        shareable: true,
+        projectSlugId,
+        publicSlug,
+        directoryVisibility: listed ? "listed" : "unlisted",
+      } satisfies PostApiV1ProjectManagementShareReadResponse,
+    });
+  });
+  await page.goto(managementPath);
+  await share.press("Enter");
+  await page
+    .getByRole("button", { name: messages.project_workspace_show_qr_code })
+    .click();
+  const qr = page.getByRole("dialog", {
+    name: messages.participant_share_qr_title,
+  });
+  await expect(qr.getByRole("img")).toBeVisible();
+  expect(reads).toBe(1);
+  listed = false;
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
   );
+  await expect(qr).toBeHidden();
+  await expect(share).toBeFocused();
+  const toast = page.getByText(messages.project_share_changed);
+  await expect(toast).toBeVisible();
+  await share.press("Enter");
+  await expect(
+    page.getByText(messages.participant_share_project_invitation_notice),
+  ).toBeVisible();
+  expect(await toast.count()).toBe(0);
+});
+
+test("project sharing can undo listing changes, confirms renames and checks lost replies without replay", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const share = await prepareProject({ page, directoryVisibility: "unlisted" });
   await page.route("**/api/v1/project/management/settings/get", (route) =>
     route.fulfill({
       json: {
@@ -112,11 +171,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
       ? route.fulfill({ json: listing })
       : route.abort("connectionreset");
   });
-  const managementPath = `/manage/project/${projectSlugId}`;
   await page.goto(managementPath);
-  const share = page
-    .getByRole("banner")
-    .getByRole("button", { name: messages.project_detail_share, exact: true });
   const popover = page.getByRole("dialog", {
     name: messages.project_workspace_share_title,
   });
@@ -138,9 +193,13 @@ test("project sharing can undo listing changes, confirms renames and checks lost
     await page.evaluate(() => navigator.clipboard.readText());
   const projectBase = `${new URL(page.url()).origin}/project`;
   const invitation = `${projectBase}/p_${projectSlugId}`;
+  const invitationNotice = popover.getByText(
+    messages.participant_share_project_invitation_notice,
+  );
 
   await share.press("Enter");
   await expect(shareTab).toBeFocused();
+  await expect(invitationNotice).toBeVisible();
   await expect(livePage).toHaveAttribute("href", `/project/p_${projectSlugId}`);
   await expect(livePage).toHaveAttribute("target", "_blank");
   await expect(livePage).toHaveAttribute("rel", "noopener noreferrer");
@@ -185,6 +244,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   ).toHaveCount(0);
   await shareTab.click();
   await expect(livePage).toHaveAttribute("href", `/project/${publicSlug}`);
+  await expect(invitationNotice).toHaveCount(0);
   await expect(
     popover.getByText(messages.project_workspace_invitation_link),
   ).toHaveCount(0);
@@ -282,6 +342,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   expect(readsAfterLastWrite).toBeGreaterThan(0);
   await shareTab.click();
   await expect(livePage).toHaveAttribute("href", `/project/p_${projectSlugId}`);
+  await expect(invitationNotice).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(share).toBeFocused();
 
@@ -323,6 +384,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
   // Even if the participant read fails, mobile Back must return to Manage.
   await page.setViewportSize({ width: 390, height: 844 });
   await share.click();
+  await expect(invitationNotice).toBeInViewport({ ratio: 1 });
   await livePage.click();
   await expect(page).toHaveURL(invitation);
   await page

@@ -268,7 +268,7 @@ export async function resolveProjectLink({
     reference: string;
     expectedIdentity?: string;
 }): Promise<
-    | { kind: "invitation"; projectId: number }
+    | { kind: "invitation"; projectId: number; publicSlug?: string }
     | { kind: "public"; projectId: number; publicSlug: string }
     | undefined
 > {
@@ -279,13 +279,23 @@ export async function resolveProjectLink({
         );
         if (!slugId.success) return undefined;
         const rows = await writer
-            .select({ projectId: projectTable.id })
+            .select({
+                projectId: projectTable.id,
+                publicSlug: projectPublicSlugTable.slug,
+            })
             .from(projectTable)
             .innerJoin(projectContentTable, activeProjectContent)
+            .leftJoin(projectPublicSlugTable, and(currentSlug, listedProject))
             .where(and(shareableProject, eq(projectTable.slugId, slugId.data)))
             .limit(1);
         const project = rows.at(0);
-        return project && { kind: "invitation", projectId: project.projectId };
+        return (
+            project && {
+                kind: "invitation",
+                projectId: project.projectId,
+                publicSlug: toUnionUndefined(project.publicSlug),
+            }
+        );
     }
 
     const publicSlug = publicProjectSlugSchema.safeParse(reference);

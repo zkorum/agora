@@ -61,8 +61,12 @@
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const locale = $derived(getDisplayLocale());
-  let open = $state<boolean>(false);
+  let shareControl = $state.raw<{
+    activeSurface(): "menu" | "qr" | undefined;
+  }>();
+  const shareSurface = $derived(shareControl?.activeSurface());
   let linksVisible = $state(false);
+  const shareActive = $derived(shareSurface !== undefined || linksVisible);
   let submitting = $state<ListingChange["kind"] | "retry">();
   let failed = $state(false);
   let edit = $state<{ original: string; slug: string }>();
@@ -110,8 +114,7 @@
   const shareKey = $derived(options.queryKey.slice(0, -1));
   const query = createQuery(() => ({
     ...options,
-    enabled:
-      (open || linksVisible) && !!session.client && session.userId === userId,
+    enabled: shareActive && !!session.client && session.userId === userId,
   }));
   const settings = $derived(
     query.data?.shareable &&
@@ -179,6 +182,7 @@
       cache,
       projectAddress: projectInvitationAddress(project.projectSlugId),
       directoryVisibility: project.directoryVisibility,
+      publicSlug: project.publicSlug,
     });
     for (const slug of [retired, project.publicSlug]) {
       if (!slug) continue;
@@ -309,7 +313,7 @@
       const confirmed = change ? await save(change) : await check();
       if (!current()) return;
       failed = !confirmed;
-      if (!confirmed && !open && !linksVisible) {
+      if (!confirmed && shareSurface !== "menu" && !linksVisible) {
         const id = noticeId;
         showStatusToast({
           id,
@@ -379,7 +383,7 @@
 {#snippet share()}
   {#if query.data !== null && query.data?.shareable !== false}
     <ProjectShareControl
-      bind:open
+      bind:this={shareControl}
       project={settings}
       {projectTitle}
       {feedback}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
@@ -48,6 +48,7 @@
   import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectReadState from "./project-read-state.svelte";
+  import { notifyProjectShareChanged } from "./project-share-notice.js";
   import SubscriptionBell from "./subscription-bell.svelte";
   import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
 
@@ -152,6 +153,30 @@
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
   );
+  const shareAddress = $derived(project?.publicSlug ?? projectAddress);
+  const shareKey = $derived(
+    project && `${project.sourceVersion}:${shareAddress}`,
+  );
+  let shareControl = $state.raw<{
+    isOpen(): boolean;
+    isFocused(): boolean;
+    focus(): void;
+  }>();
+  async function handleShareReplacement() {
+    const previous = navigating.to ? undefined : shareControl;
+    if (!previous) return;
+    const wasOpen = previous.isOpen();
+    if (!wasOpen && !previous.isFocused()) return;
+    await tick();
+    if (navigating.to || !shareControl || shareControl === previous) return;
+    if (document.activeElement === document.body) shareControl.focus();
+    if (wasOpen) notifyProjectShareChanged();
+  }
+  function watchShareTarget() {
+    if (shareKey) void untrack(handleShareReplacement);
+  }
+  $effect.pre(watchShareTarget);
+
   const documentCount = $derived(
     projectDocumentsConfigured ? project?.documentCount : undefined,
   );
@@ -322,12 +347,6 @@
                     ])}
                 />
                 {#key projectAddress}
-                  {#if publicSlug && !overview.isPlaceholderData}
-                    <ParticipantShareControl
-                      compact
-                      projectAddress={publicSlug}
-                    />
-                  {/if}
                   <div class="flex items-center gap-1">
                     <SubscriptionBell
                       target={{ kind: "project", projectAddress }}
@@ -403,23 +422,41 @@
             {/if}
           </div>
         {/if}
-        <Metrics
-          variant="inline"
-          items={[
-            {
-              icon: "participants",
-              value: participations,
-              label: m.participant_project_participations({
-                count: participations,
-              }),
-            },
-            {
-              icon: "vote",
-              value: votes,
-              label: m.participant_project_votes({ count: votes }),
-            },
-          ]}
-        />
+        <div
+          class="
+            ms-auto flex w-full max-w-full min-w-0 flex-wrap items-center
+            gap-x-5 gap-y-2
+            sm:w-auto
+          "
+        >
+          <Metrics
+            variant="inline"
+            items={[
+              {
+                icon: "participants",
+                value: participations,
+                label: m.participant_project_participations({
+                  count: participations,
+                }),
+              },
+              {
+                icon: "vote",
+                value: votes,
+                label: m.participant_project_votes({ count: votes }),
+              },
+            ]}
+          />
+          {#if !overview.isPlaceholderData}
+            {#key shareKey}
+              <div class="ms-auto flex max-w-full">
+                <ParticipantShareControl
+                  bind:this={shareControl}
+                  projectAddress={shareAddress}
+                />
+              </div>
+            {/key}
+          {/if}
+        </div>
       </div>
     </header>
 

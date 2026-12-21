@@ -86,6 +86,7 @@ interface ProjectApi {
   }[];
   nextAttempts: number;
   singleCard?: boolean;
+  invitationPublicSlug?: string;
   cardDescription?: string;
   documentCount?: number;
   activityIndexed?: boolean | "stalled";
@@ -503,6 +504,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
       const data: PostApiV1ProjectParticipantPageFetchResponse = {
         project: {
           sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
+          publicSlug: isInvitation ? api.invitationPublicSlug : listedAddress,
           title: french ? "Le quartier" : "The neighbourhood",
           bannerImageUrl: api.bannerImageUrl,
           bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
@@ -7491,6 +7493,19 @@ test("description controls stay independent of whole-card activity links", async
   }
 });
 
+const replacementOverview = {
+  project: {
+    sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0003",
+    publicSlug: listedAddress,
+    title: "New neighbourhood",
+    attributions: [],
+    conversationCount: 1,
+    participationCount: 0,
+    voteCount: 0,
+  },
+  conversations: [],
+} satisfies PostApiV1ProjectParticipantPageFetchResponse;
+
 test("a project search recovers from a reused address with the new overview and the same input", async ({
   page,
   projectApi,
@@ -7499,21 +7514,8 @@ test("a project search recovers from a reused address with the new overview and 
   await openInteractivePage({ page, path: `/project/${listedAddress}` });
   const search = page.getByRole("searchbox", { name: "Search activities" });
   await expect(search).toBeVisible();
-  const replacement = "1b907977-39d3-4dcc-a528-7dfb0e1e0003";
   await page.route(`**${firstPath}`, (route) =>
-    route.fulfill({
-      json: {
-        project: {
-          sourceVersion: replacement,
-          title: "New neighbourhood",
-          attributions: [],
-          conversationCount: 1,
-          participationCount: 0,
-          voteCount: 0,
-        },
-        conversations: [],
-      } satisfies PostApiV1ProjectParticipantPageFetchResponse,
-    }),
+    route.fulfill({ json: replacementOverview }),
   );
   const searches: unknown[] = [];
   await page.route(`**${nextPath}`, (route) => {
@@ -7545,7 +7547,7 @@ test("a project search recovers from a reused address with the new overview and 
     },
     {
       projectAddress: listedAddress,
-      expectedIdentity: replacement,
+      expectedIdentity: replacementOverview.project.sourceVersion,
       search: "flowers",
     },
   ]);
@@ -7923,6 +7925,87 @@ projectTest(
     expect(projectApi.requests).toHaveLength(2);
   },
 );
+
+test("project Share uses the public address when available and explains permanent invitations", async ({
+  page,
+  context,
+  projectApi,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const share = page.locator("main header").first().getByRole("button", {
+    name: en.project_detail_share,
+    exact: true,
+  });
+  const menu = page.getByRole("dialog");
+  const notice = menu.getByText(en.participant_share_project_invitation_notice);
+  const copy = menu.getByRole("button", {
+    name: en.project_workspace_copy_link,
+  });
+  const clipboard = async () =>
+    await page.evaluate(() => navigator.clipboard.readText());
+
+  await openInteractivePage({ page, path: `/project/${invitation}` });
+  await share.press("Enter");
+  await expect(notice).toBeVisible();
+  await copy.click();
+  await expect(share).toBeFocused();
+  expect(await clipboard()).toBe(
+    new URL(`/project/${invitation}`, page.url()).href,
+  );
+  await expect(page.getByText(en.project_share_changed)).toHaveCount(0);
+
+  projectApi.invitationPublicSlug = listedAddress;
+  await page.setViewportSize({ width: 375, height: 720 });
+  await openInteractivePage({ page, path: `/project/${invitation}` });
+  await share.click();
+  await expect(copy).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await copy.click();
+  await expect(share).toBeFocused();
+  expect(await clipboard()).toBe(
+    new URL(`/project/${listedAddress}`, page.url()).href,
+  );
+});
+
+test("a refresh that reassigns a public address dismisses the previous project's QR code", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const share = page.locator("main header").first().getByRole("button", {
+    name: en.project_detail_share,
+    exact: true,
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route(`**${firstPath}`, async (route) => {
+    await release.promise;
+    await route.fulfill({ json: replacementOverview });
+  });
+  const dialog = page.getByRole("dialog");
+  const showQr = dialog.getByRole("button", {
+    name: en.project_workspace_show_qr_code,
+  });
+  try {
+    await page.getByRole("button", { name: en.refresh, exact: true }).click();
+    await share.press("Enter");
+    await showQr.click();
+    await expect(dialog.locator("img")).toBeVisible();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(
+    page.getByRole("heading", { name: "New neighbourhood" }),
+  ).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(share).toBeFocused();
+  const toast = page.getByText(en.project_share_changed);
+  await expect(toast).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 680 });
+  await share.press("Enter");
+  await expect(showQr).toBeVisible();
+  expect(await toast.count()).toBe(0);
+});
 
 test("the Share sheet keeps focus across rotation and closes only after a deliberate pull", async ({
   page,

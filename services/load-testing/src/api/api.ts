@@ -18732,6 +18732,7 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor {
 }
 export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'sourceVersion': string;
+    'publicSlug'?: string;
     'title': string;
     'subtitle'?: string;
     'bodyHtml'?: string;
