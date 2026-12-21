@@ -77,6 +77,7 @@
       analysis: LinkedMappingAnalysis | undefined;
       unloadedResponseIds?: ReadonlySet<string>;
       generationCheck?: Snippet;
+      cancelVerification?: () => void;
       requireChange?: boolean;
       retryRefresh?: () => void;
     };
@@ -415,7 +416,6 @@
     failure = undefined;
     try {
       const saved = await saveSelection();
-      // Cancelling a nested security check resumes editing the same choices.
       if (saved === undefined) return;
       if (saved) {
         picking = false;
@@ -852,36 +852,51 @@
     </fieldset>
   {/snippet}
   {#snippet footer(requestClose: () => void)}
-    <div class="flex w-full flex-wrap justify-end gap-2.5">
+    <div class="
+      flex w-full flex-col items-end
+      [&>p]:mb-2.5
+    ">
       {@render live?.generationCheck?.()}
-      <Button
-        variant="neutral"
-        disabled={pending || applying}
-        onclick={requestClose}>{m.project_create_cancel()}</Button
-      >
-      {#if conflict}
-        <Button variant="solid" disabled={pending} onclick={restart}
-          >{m.linked_picker_change()}</Button
-        >
-      {:else}
+      <div class="flex w-full flex-wrap justify-end gap-2.5">
         <Button
-          variant="solid"
-          loading={applying}
-          disabled={!applying &&
-            (pending ||
-              !draftSource ||
-              (mode.kind === "follow-up" && !mode.onconfirm) ||
-              (live?.requireChange && !dirty))}
-          onclick={apply}
-          >{failure === "apply"
-            ? m.auth_retry()
-            : targetType === "polis" &&
-                !planningMapping &&
-                draftSource?.contributions.length
-              ? m.linked_mapping_generate()
-              : m.linked_picker_apply()}</Button
+          variant="neutral"
+          disabled={!live?.cancelVerification && (pending || applying)}
+          onclick={live?.cancelVerification ?? requestClose}
+          >{m.project_create_cancel()}</Button
         >
-      {/if}
+        {#if conflict}
+          <Button variant="solid" disabled={pending} onclick={restart}
+            >{m.linked_picker_change()}</Button
+          >
+        {:else}
+          <Button
+            variant="solid"
+            class="h-auto min-h-10 max-w-full py-1"
+            loading={applying}
+            disabled={!applying &&
+              (pending ||
+                !draftSource ||
+                (mode.kind === "follow-up" && !mode.onconfirm) ||
+                (live?.requireChange && !dirty))}
+            onclick={apply}
+          >
+            <span
+              class={[
+                "min-w-0 wrap-anywhere whitespace-normal",
+                !applying && "px-3",
+              ]}
+            >
+              {failure === "apply"
+                ? m.auth_retry()
+                : targetType === "polis" &&
+                    !planningMapping &&
+                    draftSource?.contributions.length
+                  ? m.linked_mapping_generate()
+                  : m.linked_picker_apply()}
+            </span>
+          </Button>
+        {/if}
+      </div>
     </div>
   {/snippet}
 {/if}

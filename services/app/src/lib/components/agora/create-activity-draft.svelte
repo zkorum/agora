@@ -526,6 +526,7 @@
     {onconfirm}
     {oncancel}
     pending={busy}
+    cancelVerification={generationCheck?.getCancel()}
   >
     {#if targetType === "polis" && generationLimited}
       <p class="w-full" role="alert"

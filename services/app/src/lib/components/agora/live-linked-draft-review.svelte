@@ -421,6 +421,17 @@
         retry={refresh}
       />
     {/if}
+    {#if !picking && targetType === "polis"}
+      <MappingGenerationCheck bind:this={generationCheck} />
+      {@const cancelVerification = generationCheck?.getCancel()}
+      {#if cancelVerification}
+        <Button
+          variant="neutral"
+          class="justify-self-start"
+          onclick={cancelVerification}>{m.project_create_cancel()}</Button
+        >
+      {/if}
+    {/if}
     <div class="flex flex-wrap gap-2">
       {#if source && targetType !== "gathering"}
         <Button
@@ -569,9 +580,6 @@
         </div>
       {/each}
     {/if}
-    {#if !picking && targetType === "polis"}
-      <MappingGenerationCheck bind:this={generationCheck} />
-    {/if}
   </section>
 {/if}
 {#snippet selectionFeedback()}
@@ -656,6 +664,7 @@
       selection={current?.selection}
       requireChange={current?.mappingGeneration?.status === "failed"}
       pending={busy || !!confirming}
+      cancelVerification={generationCheck?.getCancel()}
       onconfirm={disabled || staleSelection ? undefined : confirmSelection}
       {oncancel}
     >

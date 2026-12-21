@@ -35,6 +35,7 @@ import type { ParticipantOpinionFilter } from "./participant-opinion-filter.js";
 
 export interface MappingGenerationVerifier {
   verify(current: () => boolean): Promise<string | undefined>;
+  getCancel(): (() => void) | undefined;
 }
 
 export interface LinkedContributionPager {
