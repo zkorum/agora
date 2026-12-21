@@ -1,7 +1,7 @@
 # Shared analysis worker package
 
 `agora-shared-analysis-worker` provides Python database models and helpers for
-opinion-group analysis, description generation and translation.
+opinion-group analysis, survey publication, description generation and translation.
 
 ## Run and build
 
@@ -9,6 +9,7 @@ This library ships inside each worker image. Run or rebuild the worker that
 uses the code you changed:
 
 - [Math updater](../math-updater/README.md)
+- [Scoring worker](../scoring-worker/README.md)
 - [AI description retry worker](../ai-description-retry-worker/README.md)
 - [Description translation retry worker](../description-translation-retry-worker/README.md)
 - [Credit voting worker](../credit-voting-worker/README.md)

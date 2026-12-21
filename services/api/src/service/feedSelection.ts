@@ -1,6 +1,8 @@
 import { notAutoProvisioned } from "./organizationProvisioning.js";
 import {
     conversationModerationTable,
+    comparisonAnalysisCloseTable,
+    conversationAnalysisCloseTable,
     conversationTable,
     organizationTable,
     projectOrganizationOwnershipTable,
@@ -38,6 +40,8 @@ import {
     latestConversationDisplaySnapshot,
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
+import { servedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 
@@ -90,10 +94,7 @@ function feedVisibilityConditions({
                 isNull(projectOrganizationOwnershipTable.deletedAt),
                 effectiveConversationIndexing(),
                 isNull(organizationTable.deletedAt),
-                or(
-                    notAutoProvisioned(),
-                    eq(userTable.isDeleted, false),
-                ),
+                or(notAutoProvisioned(), eq(userTable.isDeleted, false)),
             ),
         );
     return and(
@@ -177,20 +178,21 @@ export async function selectFeedCandidates({
     }
 
     const rankedAt = request.cursor?.rankedAt ?? new Date();
+    const ranking = servedComparisonStatsSnapshot(reader);
     const score = conversationEngagementScore({
         createdAt: conversationTable.createdAt,
         lastReactedAt: conversationTable.lastReactedAt,
         opinionCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.itemCount,
+            rankingCount: sql<number>`coalesce(${ranking.itemCount}, ${rankingConversationConfigTable.itemCount})`,
             snapshotCount: snapshot.opinionCount,
             qvCount: qvConfigTable.itemCount,
         }),
         voteCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.voteCount,
+            rankingCount: sql<number>`coalesce(${ranking.voteCount}, ${rankingConversationConfigTable.voteCount})`,
             snapshotCount: snapshot.voteCount,
         }),
         participantCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.participantCount,
+            rankingCount: sql<number>`coalesce(${ranking.participantCount}, ${rankingConversationConfigTable.participantCount})`,
             snapshotCount: snapshot.participantCount,
             qvCount:
                 sql<number>`coalesce(${qvLiveStatsTable.participantCount}, 0)`.mapWith(
@@ -208,6 +210,18 @@ export async function selectFeedCandidates({
         })
         .from(conversationTable)
         .leftJoinLateral(snapshot, sql`true`)
+        .leftJoin(
+            conversationAnalysisCloseTable,
+            currentAnalysisCloseCondition(),
+        )
+        .leftJoin(
+            comparisonAnalysisCloseTable,
+            eq(
+                comparisonAnalysisCloseTable.closeId,
+                conversationAnalysisCloseTable.id,
+            ),
+        )
+        .leftJoinLateral(ranking, sql`true`)
         .leftJoin(
             rankingConversationConfigTable,
             eq(

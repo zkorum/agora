@@ -37,10 +37,10 @@ revisions. Changed source data is requeued or rejected if no longer eligible. A 
 its lease cannot publish results or completion events. A crash after provider execution can cause
 a repeated provider call; database publication is protected by ownership and unique output keys.
 
-Project survey work is scoped to a project, immutable revision and question UUID. Only that
-question's prompt and option labels go to the provider. The worker rechecks project availability
-and the exact source at publication, then inserts the prompt and UUID-keyed option labels together
-without overwriting an active translation. The worker rechecks current targets during preparation,
+Survey work identifies the immutable prompt and option content IDs for one question.
+Only that question's prompt and option labels go to the provider. The worker
+checks the owner and exact content versions again before publishing the prompt
+and option translations together. It rechecks current targets during preparation,
 publication and failure handling. Enabled activity overrides can supply targets for shared questions
 even when project translation is off. Project text itself requires project translation to be on.
 The API controls authorized reads.

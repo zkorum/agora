@@ -451,6 +451,7 @@ async function fillSurveyForConversation({
     }
 
     let questionsAnswered = 0;
+    let reviewToken = surveyForm.reviewToken;
     let justCompleted = false;
     for (const question of [...surveyForm.questions].sort(
         (a, b) => a.displayOrder - b.displayOrder,
@@ -478,6 +479,7 @@ async function fillSurveyForConversation({
             questionSlugId: question.questionSlugId,
             expectedQuestionSemanticVersion: question.currentSemanticVersion,
             knownSurveyRevision: surveyForm.currentRevision,
+            reviewToken,
             answer: answerResult.answer,
             did,
             prefixedKey,
@@ -498,6 +500,7 @@ async function fillSurveyForConversation({
             };
         }
 
+        reviewToken = saveResult.reviewToken;
         questionsAnswered += 1;
         justCompleted ||= saveResult.justCompleted;
         surveyGate = saveResult.surveyGate;

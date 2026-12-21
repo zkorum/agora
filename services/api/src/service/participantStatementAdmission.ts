@@ -180,7 +180,7 @@ class RejectedStatement extends Error {
     }
 }
 
-/** Settings editors take conversation UPDATE; submissions read policy only after SHARE. */
+/** Lock before reading policy. Mapping also schedules analysis in this transaction. */
 export async function withParticipantStatementAdmission<T>({
     db,
     conversationSlugId,
@@ -275,7 +275,7 @@ export async function withParticipantStatementAdmission<T>({
                     })
                     .from(conversationTable)
                     .where(eq(conversationTable.slugId, conversationSlugId))
-                    .for("share")
+                    .for(family === "polis" ? "no key update" : "share")
             ).at(0);
             if (conversation?.contentId == null || conversation.isImporting)
                 throw httpErrors.notFound("Conversation unavailable");

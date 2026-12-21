@@ -13,7 +13,6 @@
     type InitialConversationPage,
   } from "#lib/api/conversation-page-query.js";
   import { postApiV1OpinionFetchCommentStatsByConversation } from "#lib/api/generated/sdk.gen.js";
-  import { zPostApiV1OpinionFetchCommentStatsByConversationResponse } from "#lib/api/generated/zod.gen.js";
   import {
     forgetParticipationStatus,
     type ParticipationEntry,
@@ -220,17 +219,20 @@
     };
   }
   let tabBarHeight = $state(0);
+  const statsKey = $derived(["mapping-stats", conversationSlugId] as const);
   const stats = createQuery(() => ({
-    queryKey: ["mapping-stats", conversationSlugId],
+    queryKey: statsKey,
     enabled:
-      !!client && conversation?.presentation.conversationType === "polis",
+      !!client &&
+      conversation?.conversationSlugId === conversationSlugId &&
+      conversation.presentation.conversationType === "polis",
     ...safeReadRetry,
     staleTime: 30_000,
-    async queryFn({ signal }) {
+    async queryFn({ signal, queryKey: [, slug] }) {
       if (!client) throw new Error("Missing activity client");
       const { data } = await postApiV1OpinionFetchCommentStatsByConversation({
         client,
-        body: { conversationSlugId },
+        body: { conversationSlugId: slug },
         signal,
         throwOnError: true,
       });
@@ -238,7 +240,8 @@
     },
   }));
   const counts = $derived(
-    !stats.isError || isTransientReadFailure(stats.error)
+    stats.data === cache.getQueryData(statsKey) &&
+      (!stats.isError || isTransientReadFailure(stats.error))
       ? stats.data
       : undefined,
   );
@@ -261,7 +264,11 @@
     return counts && { kind: "mapping", displayed: counts, latest: counts };
   });
   function refreshStats() {
-    if (stats.isEnabled) void stats.refetch({ cancelRefetch: false });
+    if (!stats.isEnabled) return;
+    // A post-write refresh must not join an initial read from before the write.
+    const filter = { queryKey: statsKey, exact: true };
+    void cache.cancelQueries(filter);
+    void cache.refetchQueries(filter);
   }
   const admitted = $derived(
     !query.isPlaceholderData &&
@@ -388,52 +395,64 @@
       queueMicrotask(() => void drain());
     }
 
+    const statsFilter = { queryKey: statsKey, exact: true };
+    let refreshingStats = false;
     const statsReads = createLiveRead(async () => {
-      if (stats.isEnabled) await stats.refetch({ cancelRefetch: false });
+      if (!isCurrent() || !stats.isEnabled) return;
+      refreshingStats = true;
+      try {
+        await cache.refetchQueries(statsFilter, { cancelRefetch: false });
+      } finally {
+        refreshingStats = false;
+      }
     });
-    let lastStatsAt = 0;
+
+    // A selection event can name the original frame, not the served one.
+    // Even complete counters and higher snapshot IDs can belong to a replay.
+    function wakeStats(replaceFrame = false) {
+      if (!isCurrent() || !stats.isEnabled) return;
+      // Retire pre-subscription reads. Let a slow live read make progress
+      // through bursts, but never publish a superseded selection.
+      if (replaceFrame || !refreshingStats)
+        void cache.cancelQueries(statsFilter);
+      void cache.invalidateQueries({ ...statsFilter, refetchType: "none" });
+      statsReads.wake();
+    }
+
+    // Login or a locale change can replace this subscription without
+    // replacing the public stats observer or reconnecting the stream.
+    if (cache.getQueryState(statsKey)?.isInvalidated) statsReads.wake();
+
     const unsubscribe = liveRefresh.subscribe({
       topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
       conversationSlugId: slug,
       onReconnect: () => {
         forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
-        refreshStats();
+        wakeStats(true);
       },
       onNewOpinion: () => {
-        statsReads.wake();
+        wakeStats();
       },
       onAnalysis(event) {
-        if (
-          event.changeKind !== "descriptions" &&
-          event.conversationViewSnapshotId !==
-            stats.data?.conversationViewSnapshotId
-        )
-          statsReads.wake();
+        if (event.changeKind === "descriptions") return;
+        const lifecycleChanged =
+          event.isClosed !== undefined && event.isClosed !== wasClosed;
+        wakeStats(
+          lifecycleChanged ||
+            event.closedSelectionChanged === true ||
+            event.closingCheckpointIds !== undefined,
+        );
+        if (lifecycleChanged) onWakeup();
       },
       onOpinionStats(event) {
-        if (
-          !stats.isEnabled ||
-          event.timestamp < lastStatsAt ||
-          (stats.data &&
-            event.conversationViewSnapshotId <
-              stats.data.conversationViewSnapshotId)
-        )
-          return;
-        const result =
-          zPostApiV1OpinionFetchCommentStatsByConversationResponse.safeParse(
-            event,
-          );
-        if (!result.success) return;
-        lastStatsAt = event.timestamp;
-        const queryKey = ["mapping-stats", slug];
-        void cache.cancelQueries({ queryKey });
-        cache.setQueryData(queryKey, result.data);
-        if (event.isClosed !== wasClosed) onWakeup();
+        const lifecycleChanged = event.isClosed !== wasClosed;
+        wakeStats(lifecycleChanged);
+        if (lifecycleChanged) onWakeup();
       },
       onSourceInvalidation: (change) => {
         if (change && "opinions" in change) onWakeup();
-        statsReads.wake();
+        wakeStats();
         const target = removal?.body.target;
         if (
           !change ||
@@ -453,6 +472,7 @@
       onSettings: () => {
         forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
+        wakeStats(true);
         void cache.invalidateQueries({
           queryKey: ["participation-survey", slug],
         });
@@ -512,6 +532,7 @@
         {locale}
         viewerId={userId}
         {confirmActivity}
+        isGathering={conversation.presentation.conversationType === "gathering"}
         isClosed={conversation.isClosed}
         onBlocked={() => void query.refetch({ cancelRefetch: false })}
       />

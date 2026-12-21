@@ -75,7 +75,7 @@ import {
 import { organizationRosterRoutes } from "../src/controller/organizationRoster.js";
 import { projectOwnershipRoutes } from "../src/controller/projectOwnership.js";
 import { projectOwnershipEmailResponse } from "../src/shared/types/project-ownership.js";
-import { deleteSurveyConfigByAuthor } from "../src/service/survey.js";
+import { saveSurveyConfigByAuthor } from "../src/service/survey.js";
 import {
     organizationPendingInvitation,
     organizationRosterResponse as schemaRosterResponse,
@@ -1891,8 +1891,10 @@ describe("organization roles and PostgreSQL governance integrity", () => {
                 .where(eq(conversationTable.id, conversationId))
                 .for("update");
             const pending = Promise.allSettled([
-                deleteSurveyConfigByAuthor({
+                saveSurveyConfigByAuthor({
                     db,
+                    surveyConfig: null,
+                    enqueueTranslationWork: async () => undefined,
                     userId: bob,
                     conversationSlugId: "activity",
                     now: new Date(),

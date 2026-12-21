@@ -1,4 +1,4 @@
-import type { RawAxiosRequestConfig } from "axios";
+import { isAxiosError, type RawAxiosRequestConfig } from "axios";
 import { storeToRefs } from "pinia";
 import {
   type ApiV1SurveyAnswerSavePostRequest,
@@ -10,6 +10,7 @@ import {
 import {
   Dto,
   type SaveProjectSurveyRequest,
+  type SurveyAnswerSaveRequest,
   type SurveyAnswerSaveResponse,
   type SurveyCompletionCountsResponse,
   type SurveyConfigDeleteResponse,
@@ -71,7 +72,7 @@ export function useBackendSurveyApi() {
     AxiosSuccessResponse<SurveyFormFetchResponse> | AxiosErrorResponse
   > {
     try {
-      const params = { conversationSlugId };
+      const params = { conversationSlugId, scopedRevision: true };
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyFormFetchPost(params);
       const response = await DefaultApiFactory(
@@ -130,13 +131,15 @@ export function useBackendSurveyApi() {
     questionSlugId,
     expectedQuestionSemanticVersion,
     knownSurveyRevision,
+    reviewToken,
     answer,
     isCurrent,
   }: {
     conversationSlugId: string;
     questionSlugId: string;
     expectedQuestionSemanticVersion: number;
-    knownSurveyRevision: number;
+    knownSurveyRevision: SurveyAnswerSaveRequest["knownSurveyRevision"];
+    reviewToken?: string;
     answer: SurveyAnswerSubmission | null;
     isCurrent: () => boolean;
   }): Promise<
@@ -149,7 +152,9 @@ export function useBackendSurveyApi() {
         conversationSlugId,
         questionSlugId,
         expectedQuestionSemanticVersion,
-        knownSurveyRevision,
+        knownSurveyRevision:
+          Dto.scopedSurveyRevision.parse(knownSurveyRevision),
+        reviewToken,
         answer,
       };
       const { url, options } =
@@ -172,6 +177,7 @@ export function useBackendSurveyApi() {
       };
     } catch (error) {
       if (!isCurrent()) return { status: "cancelled" };
+      if (isAxiosError(error) && error.response?.status === 409) throw error;
       return createAxiosErrorResponse(error);
     }
   }
@@ -194,7 +200,13 @@ export function useBackendSurveyApi() {
     try {
       const params = {
         conversationSlugId,
-        expectedForm,
+        expectedForm: {
+          surveyConfigId: expectedForm.surveyConfigId,
+          reviewToken: expectedForm.reviewToken,
+          currentRevision: Dto.scopedSurveyRevision.parse(
+            expectedForm.currentRevision
+          ),
+        },
       };
       if (projectId !== undefined) {
         const request = { projectId, activity: params };
@@ -287,9 +299,11 @@ export function useBackendSurveyApi() {
 
   async function updateSurveyConfig({
     conversationSlugId,
+    expectedVersion,
     surveyConfig,
   }: {
     conversationSlugId: string;
+    expectedVersion: string;
     surveyConfig: SurveyConfig;
   }): Promise<
     AxiosSuccessResponse<SurveyConfigUpdateResponse> | AxiosErrorResponse
@@ -297,6 +311,7 @@ export function useBackendSurveyApi() {
     try {
       const params = Dto.surveyConfigUpdateRequest.parse({
         conversationSlugId,
+        expectedVersion,
         surveyConfig,
       } satisfies z.input<typeof Dto.surveyConfigUpdateRequest>);
       const url = "/api/v1/survey/config/update";
@@ -313,19 +328,22 @@ export function useBackendSurveyApi() {
         data: Dto.surveyConfigUpdateResponse.parse(response.data),
       };
     } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 409) throw error;
       return createAxiosErrorResponse(error);
     }
   }
 
   async function deleteSurveyConfig({
     conversationSlugId,
+    expectedVersion,
   }: {
     conversationSlugId: string;
+    expectedVersion: string;
   }): Promise<
     AxiosSuccessResponse<SurveyConfigDeleteResponse> | AxiosErrorResponse
   > {
     try {
-      const params = { conversationSlugId };
+      const params = { conversationSlugId, expectedVersion };
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyConfigDeletePost(params);
       const encodedUcan = await buildEncodedUcan(url, options);
@@ -343,6 +361,7 @@ export function useBackendSurveyApi() {
         data: Dto.surveyConfigDeleteResponse.parse(response.data),
       };
     } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 409) throw error;
       return createAxiosErrorResponse(error);
     }
   }
@@ -351,10 +370,12 @@ export function useBackendSurveyApi() {
     conversationSlugId,
     analysisView,
     checkpointViewSnapshotId,
+    signal,
   }: {
     conversationSlugId: string;
     analysisView?: AnalysisView;
     checkpointViewSnapshotId?: number;
+    signal?: AbortSignal;
   }): Promise<SurveyResultsAggregatedResponse> {
     const params = Dto.surveyResultsAggregatedRequest.parse({
       conversationSlugId,
@@ -365,7 +386,7 @@ export function useBackendSurveyApi() {
       await DefaultApiAxiosParamCreator().apiV1SurveyResultsAggregatedPost(
         params
       );
-    const config = await createOptionalAuthConfig({ url, options });
+    const config = await createOptionalAuthConfig({ url, options, signal });
     const response = await DefaultApiFactory(
       undefined,
       undefined,

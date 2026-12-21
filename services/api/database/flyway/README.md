@@ -71,6 +71,24 @@ Deploy the API and Svelte app together. Older Svelte tabs must reload before
 publishing a draft because confirmation now requires the reviewed revision.
 Vue uses the separate creation flow.
 
+## Project survey migration
+
+Verify a recovery backup and stop the API and all writers, including translation,
+analysis, scoring, credit voting, export and deletion workers. Apply V0141.1
+through V0144 together. These migrations permanently discard internal project
+survey definitions, answers, translations and queued project question translations.
+Activity surveys, including the per-conversation Amplify backfill in V0085.2,
+stay in place. V0143 rebuilds the translation source enum and its indexes.
+
+V0143.1 enforces the project question foreign key on new ranking sources.
+If an internal ranking referenced a discarded question, its old source remains
+unavailable and the constraint stays unvalidated for existing rows. Check
+`pg_constraint.convalidated` for `ranking_source_project_question_fk` before
+release. V0144 indexes project survey history, including retired definitions.
+Deploy the matching API and both clients together. Older editors must reload
+before changing surveys or previously saved answers. To roll back,
+keep writers offline and restore the backup.
+
 ## Optional survey write-ins
 
 Apply V0134 and V0134.1 together before enabling the updated API, Mapping

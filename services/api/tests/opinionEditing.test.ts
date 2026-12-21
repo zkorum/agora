@@ -656,7 +656,9 @@ describe("statement editing and seed deletion", () => {
                 expect(eligible).toBeUndefined();
                 expect(candidates).not.toHaveBeenCalled();
             } else {
-                expect(eligible).toEqual(new Set());
+                expect(eligible).toEqual(
+                    new Set(mode === "no_required_questions" ? [voterId] : []),
+                );
                 expect(candidates).toHaveBeenCalledOnce();
             }
         },

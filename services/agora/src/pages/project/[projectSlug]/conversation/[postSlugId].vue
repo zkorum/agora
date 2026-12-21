@@ -39,6 +39,7 @@
             "
             :total-vote-count="displayedActionBarStats.totalVoteCount"
             :is-loading="isActionBarLoading"
+            :counts-unavailable="checkpointStatsUnavailable"
             :conversation-slug-id="
               loadedConversationData.metadata.conversationSlugId
             "
@@ -83,7 +84,7 @@
                 :editing-opinion="editingOpinion"
                 v-bind="analysisRouteProps"
                 @edit-opinion="beginEditOpinion"
-                @analysis-live-pause-stats="setAnalysisLivePauseStats"
+                @analysis-live-pause-stats="setAnalysisStats"
               />
             </KeepAlive>
           </router-view>
@@ -150,7 +151,7 @@ import { getConversationEditReturnPath } from "src/utils/router/conversationEdit
 import type { ConversationRouteContext } from "src/utils/router/conversationRouteContext";
 import { getSingleRouteParam } from "src/utils/router/params";
 import { useConversationDisplayContent } from "src/utils/translation/useConversationDisplayContent";
-import { computed, ref, watch } from "vue";
+import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -176,9 +177,6 @@ const { isAuthInitialized, isGuestOrLoggedIn, userId } = storeToRefs(
 const languageStore = useLanguageStore();
 const { displayLanguage } = storeToRefs(languageStore);
 const { changeDisplayLanguage } = languageStore;
-const pausedAnalysisActionBarStats = ref<
-  ConversationActionBarStats | undefined
->();
 // The language change can remount the view. Carry only the explicit choice
 // across that read, and consume it before sending, even if the reply is lost.
 let projectTranslationRequest: string | undefined;
@@ -322,6 +320,8 @@ watch(
 
 const {
   actionBarStats,
+  setAnalysisStats,
+  checkpointStatsUnavailable,
   isLoadingCheckpointStats,
   isLoadingCommentStats,
   refetchCommentStats,
@@ -329,7 +329,6 @@ const {
   conversationData,
   currentTab,
   routeQuery: computed(() => conversationRoute.query),
-  overrideStats: pausedAnalysisActionBarStats,
 });
 
 const displayedActionBarStats = computed<ConversationActionBarStats>(() => {
@@ -399,21 +398,6 @@ const { tabContentStyle } = useTabScrollRestoration({
   actionBarElement,
 });
 
-watch(
-  () => ({
-    conversationSlugId: conversationData.value?.metadata.conversationSlugId,
-    currentTab: currentTab.value,
-  }),
-  ({ conversationSlugId: nextSlugId, currentTab: nextTab }, previous) => {
-    if (
-      nextTab !== "analysis" ||
-      (previous !== undefined && nextSlugId !== previous.conversationSlugId)
-    ) {
-      pausedAnalysisActionBarStats.value = undefined;
-    }
-  }
-);
-
 watch(conversationData, async (data, previousData) => {
   if (
     previousData !== undefined &&
@@ -424,12 +408,6 @@ watch(conversationData, async (data, previousData) => {
     await invalidateUserVotes(data.metadata.conversationSlugId);
   }
 });
-
-function setAnalysisLivePauseStats(
-  stats: ConversationActionBarStats | undefined
-): void {
-  pausedAnalysisActionBarStats.value = stats;
-}
 
 function handleSameTabActionBarClick(): void {
   scrollToActionBar({ behavior: "smooth" });

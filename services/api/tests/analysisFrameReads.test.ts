@@ -8,7 +8,9 @@ import {
     fetchAnalysisFrameGroupsByFrameKey,
     fetchAnalysisFrameGroupLabelsByFrameKey,
     fetchAnalysisFrameManifestByConversationSlugId,
+    fetchCommentStatsByConversationSlugId,
 } from "../src/service/comment.js";
+import { fetchConversationAnalysisUpdatedEventForLatestViewSnapshot } from "../src/service/realtimeEventOutbox.js";
 import { requirePublicCommunityResults } from "../src/service/communityResultsVisibility.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
 import {
@@ -741,7 +743,7 @@ describe("published analysis frame reads", () => {
         });
         // Keep the candidate fixed; this fixture isolates view admission. The
         // worker integration tests cover the generation's numerical capture.
-        const stage = async (dataGeneration: number) => {
+        const stage = async (dataGeneration: number, participantCount = 2) => {
             await db.insert(schema.polisAnalysisCloseGenerationTable).values({
                 closeId: close.id,
                 conversationId,
@@ -753,6 +755,7 @@ describe("published analysis frame reads", () => {
                 .values({
                     ...frame.viewValues,
                     isClosed: true,
+                    participantCount,
                     activatedAt: null,
                     closeReplacementGeneration: dataGeneration,
                 })
@@ -775,7 +778,21 @@ describe("published analysis frame reads", () => {
             db: withReplicas(db, [replicaDb]),
             conversationSlugId: frame.conversationSlugId,
         };
+        const expectPublishedCounts = async (
+            conversationViewSnapshotId: number,
+        ) => {
+            const stats = await fetchCommentStatsByConversationSlugId(read);
+            expect(stats.conversationViewSnapshotId).toBe(
+                conversationViewSnapshotId,
+            );
+            expect(
+                await fetchConversationAnalysisUpdatedEventForLatestViewSnapshot(
+                    read,
+                ),
+            ).toMatchObject(stats);
+        };
         const replacement = await stage(2);
+        await expectPublishedCounts(originalViewId);
         const initial = Dto.analysisFrameManifest.parse(
             await fetchAnalysisFrameManifestByConversationSlugId(read),
         );
@@ -869,6 +886,7 @@ describe("published analysis frame reads", () => {
             (await fetchAnalysisFrameManifestByConversationSlugId(read))
                 .frameKey,
         ).toEqual(replacement);
+        await expectPublishedCounts(replacement.conversationViewSnapshotId);
         await db
             .update(closeTable)
             .set({
@@ -890,6 +908,7 @@ describe("published analysis frame reads", () => {
         });
         // Switching back to a previously published result can lower the
         // snapshot id while increasing the selection revision.
+        await expectPublishedCounts(liveView.id);
         await db
             .update(closeTable)
             .set({
@@ -900,6 +919,7 @@ describe("published analysis frame reads", () => {
                 selectionRevision: 5,
             })
             .where(eq(closeTable.id, close.id));
+        await expectPublishedCounts(replacement.conversationViewSnapshotId);
         expect(
             await fetchAnalysisFrameManifestByConversationSlugId(read),
         ).toMatchObject({
@@ -924,7 +944,12 @@ describe("published analysis frame reads", () => {
         };
         const historical =
             await fetchAnalysisFrameManifestByConversationSlugId(closingLink);
-        const lastClosingFrame = await stage(4);
+        const lastClosingFrame = await stage(4, 1);
+        expect(
+            await fetchAnalysisCheckpointsByConversationSlugId(read),
+        ).toMatchObject([
+            { conversationViewSnapshotId: originalViewId, participantCount: 2 },
+        ]);
         await publish(4);
         const closingFrame = {
             ...lastClosingFrame,
@@ -954,11 +979,15 @@ describe("published analysis frame reads", () => {
                 })
             ).frameKey,
         ).toBeUndefined();
+        const publishedCheckpoint = {
+            conversationViewSnapshotId: originalViewId,
+            participantCount: 1,
+            totalParticipantCount: 2,
+            reasons: [{ reason: "conversation_closed" }],
+        };
         expect(
-            (await fetchAnalysisCheckpointsByConversationSlugId(read)).map(
-                (checkpoint) => checkpoint.conversationViewSnapshotId,
-            ),
-        ).toEqual([originalViewId]);
+            await fetchAnalysisCheckpointsByConversationSlugId(read),
+        ).toMatchObject([publishedCheckpoint]);
 
         await stage(5);
         await db
@@ -978,6 +1007,9 @@ describe("published analysis frame reads", () => {
             (await fetchAnalysisFrameManifestByConversationSlugId(closingLink))
                 .frameKey,
         ).toEqual(closingFrame);
+        expect(
+            await fetchAnalysisCheckpointsByConversationSlugId(read),
+        ).toMatchObject([publishedCheckpoint]);
         expect(
             (
                 await fetchAnalysisFrameGroupLabelsByFrameKey({

@@ -13,7 +13,6 @@ import {
     opinionContentTable,
     rankingItemTable,
     surveyResponseTable,
-    projectSurveyAnswerTable,
     voteTable,
     analysisInputParticipantEligibilityTable,
     analysisInputSnapshotTable,
@@ -107,8 +106,15 @@ export async function lockAccountConversations({
         )
         .unionAll(
             db
-                .select({ conversationId: surveyResponseTable.conversationId })
+                .select({ conversationId: conversationTable.id })
                 .from(surveyResponseTable)
+                .innerJoin(
+                    conversationTable,
+                    eq(
+                        conversationTable.id,
+                        surveyResponseTable.conversationId,
+                    ),
+                )
                 .where(eq(surveyResponseTable.participantId, userId)),
         )
         .unionAll(
@@ -188,17 +194,17 @@ export async function lockAccountConversations({
                               conversationTable.projectId,
                               db
                                   .select({
-                                      id: projectSurveyAnswerTable.projectId,
+                                      id: surveyResponseTable.projectId,
                                   })
-                                  .from(projectSurveyAnswerTable)
+                                  .from(surveyResponseTable)
                                   .where(
                                       and(
                                           eq(
-                                              projectSurveyAnswerTable.userId,
+                                              surveyResponseTable.participantId,
                                               userId,
                                           ),
                                           isNull(
-                                              projectSurveyAnswerTable.deletedAt,
+                                              surveyResponseTable.withdrawnAt,
                                           ),
                                       ),
                                   ),

@@ -2,7 +2,7 @@
   import { onMount, type Snippet, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { retainsSurveyCompletion } from "$logic/agora/project-survey.js";
+  import { projectSurveyEditImpact } from "$logic/agora/project-survey.js";
   import { createProjectSurveyExample } from "$logic/agora/project-survey-examples.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
@@ -25,6 +25,7 @@
     MAX_LENGTH_SURVEY_OPTION,
     MAX_LENGTH_SURVEY_QUESTION,
   } from "../../../../../shared/src/shared.js";
+  import type { SurveyImpact } from "../../../../../shared/src/surveyChoice.js";
   import type { ChoiceDisplays } from "./activity-survey-config.js";
   import EditorDialog from "./editor-dialog.svelte";
   import ProjectSurveyNavigation from "./project-survey-navigation.svelte";
@@ -32,6 +33,7 @@
   import ProjectSurveyPrivacyField from "./project-survey-privacy-field.svelte";
   import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import { pinnedQuestion } from "./ranking-source-navigation.js";
+  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
   import SurveyMeaningChangeField from "./survey-meaning-change-field.svelte";
 
   type SurveyValue = ProjectSurvey | undefined;
@@ -103,7 +105,6 @@
   type LimitInputEvent = Event & { currentTarget: HTMLInputElement };
   type View =
     | { kind: "edit" | "remove" }
-    | { kind: "review"; saveProject: () => Promise<boolean> }
     | {
         kind: "preview";
         survey: ProjectSurvey;
@@ -114,9 +115,11 @@
   let opener: HTMLButtonElement | undefined;
   let previewForm = $state.raw<{ canAdvance(): boolean }>();
   let view = $state.raw<View>();
-  const confirmation = $derived(
-    view?.kind === "review" || view?.kind === "remove",
-  );
+  let review = $state.raw<{
+    impact: SurveyImpact;
+    saveProject: () => Promise<boolean>;
+  }>();
+  const confirmation = $derived(view?.kind === "remove");
   let baseline = $state.raw<{
     editor: Editor;
     confirmedSurvey: SurveyValue;
@@ -254,6 +257,7 @@
   }
 
   function close() {
+    review = undefined;
     view = undefined;
     baseline = undefined;
     questions = [];
@@ -375,19 +379,11 @@
     const previous = view?.kind;
     view = { kind: "edit" };
     saveFailed = false;
-    void focusField(
-      previous === "review"
-        ? "save"
-        : previous === "preview"
-          ? "open-preview"
-          : "open-remove",
-    );
+    void focusField(previous === "preview" ? "open-preview" : "open-remove");
   }
 
   const canGoBack = $derived(
-    view?.kind === "review" ||
-      view?.kind === "remove" ||
-      (view?.kind === "preview" && view.fromEditor),
+    view?.kind === "remove" || (view?.kind === "preview" && view.fromEditor),
   );
   const surveyTitle = $derived(
     scope === "activity"
@@ -402,36 +398,44 @@
     else back();
   }
 
-  const projectEditAction = $derived.by(() => {
+  const projectImpact = $derived.by(() => {
     if (
       view?.kind !== "edit" ||
       baseline?.editor.scope !== "project" ||
       "apply" in baseline.editor ||
-      !baseline.confirmedSurvey ||
       !parsedDraft.success
     )
-      return "save";
+      return;
     try {
-      return retainsSurveyCompletion({
+      const impact = projectSurveyEditImpact({
         previous: baseline.confirmedSurvey,
         next: finalizeSurveyEdit({
           confirmedSurvey: baseline.confirmedSurvey,
           survey: parsedDraft.data,
         }),
-      })
-        ? "save"
-        : "review";
+      });
+      if (
+        impact.required.length ||
+        impact.removed.length ||
+        (baseline.confirmedSurvey && impact.optional.length)
+      )
+        return impact;
     } catch {
-      // Finalizing can reject changes to a saved privacy flag or a version overflow.
       return "invalid";
     }
   });
   async function save(source: "edit" | "remove" | "review") {
-    if (saveDisabled || pending || !baseline || view?.kind !== source)
+    if (
+      saveDisabled ||
+      pending ||
+      !baseline ||
+      !view ||
+      (review ? source !== "review" : view.kind !== source)
+    )
       return false;
     saveFailed = false;
     let survey: SurveyValue;
-    if (view.kind === "edit") {
+    if (source === "edit") {
       if (!parsedDraft.success) {
         await focusInvalidField();
         return false;
@@ -441,8 +445,8 @@
     pending = true;
     try {
       let saveProject: () => Promise<boolean>;
-      if (view.kind === "review") {
-        saveProject = view.saveProject;
+      if (review) {
+        saveProject = review.saveProject;
       } else {
         const { editor: target, confirmedSurvey: expectedSurvey } = baseline;
         if (target.scope === "activity") {
@@ -460,14 +464,12 @@
           return true;
         }
         saveProject = () => target.save({ survey, expectedSurvey });
-        if (projectEditAction === "invalid") {
+        if (projectImpact === "invalid") {
           saveFailed = true;
           return false;
         }
-        if (projectEditAction === "review") {
-          // Confirmation and retry must submit exactly the project edit that was reviewed.
-          view = { kind: "review", saveProject };
-          void focusField("review-back");
+        if (projectImpact) {
+          review = { impact: projectImpact, saveProject };
           return false;
         }
       }
@@ -482,7 +484,7 @@
   }
   async function submit(source: "edit" | "remove" | "review") {
     if (await save(source)) close();
-    else if (saveFailed) void focusField("error");
+    else if (saveFailed && !review) void focusField("error");
   }
   async function saveOnExit(exitingThroughNavigation: boolean) {
     if (saveDisabled) return false;
@@ -635,7 +637,7 @@
     : view?.kind === "edit" &&
         baseline &&
         (baseline.editor.scope === "activity" || baseline.editor.survey) &&
-        projectEditAction === "save"
+        !projectImpact
       ? {
           save: saveOnExit,
           validate: () => parsedDraft.success,
@@ -653,29 +655,25 @@
   {dir}
   title={view?.kind === "preview"
     ? m.authoring_preview()
-    : view?.kind === "review"
-      ? m.project_survey_review_confirm_title()
-      : view?.kind === "remove"
-        ? m.survey_remove()
-        : surveyTitle}
+    : view?.kind === "remove"
+      ? m.survey_remove()
+      : surveyTitle}
   description={view?.kind === "preview"
     ? view.page === 0
       ? m.project_survey_preview_help()
       : undefined
-    : view?.kind === "review"
-      ? m.project_survey_review_confirm_description()
-      : view?.kind === "edit"
-        ? scope === "activity"
-          ? displays
-            ? m.activity_survey_stage_help({
-                done: m.authoring_done(),
-                save: activitySaveLabel ?? m.activity_survey_save(),
-              })
-            : m.activity_survey_edit_help()
-          : stagesProjectSurvey
-            ? m.project_survey_stage_help()
-            : m.activity_survey_project_help()
-        : undefined}
+    : view?.kind === "edit"
+      ? scope === "activity"
+        ? displays
+          ? m.activity_survey_stage_help({
+              done: m.authoring_done(),
+              save: activitySaveLabel ?? m.activity_survey_save(),
+            })
+          : m.activity_survey_edit_help()
+        : stagesProjectSurvey
+          ? m.project_survey_stage_help()
+          : m.activity_survey_project_help()
+      : undefined}
   closeLabel={m.workspace_dialog_close()}
   footerInset="action"
   wide={!confirmation}
@@ -813,8 +811,7 @@
                 (prompt: string) => {
                   question.prompt = prompt;
                   if (prompt.trim() === confirmed?.prompt.trim())
-                    question.promptSemanticVersion =
-                      confirmed.promptSemanticVersion;
+                    delete question.textChangeIsSemantic;
                 }
               }
               inputProps={{
@@ -844,8 +841,7 @@
               label={m.survey_invalidate_question()}
               hint={m.survey_invalidate_question_hint()}
               disabled={pending}
-              confirmedVersion={confirmed.promptSemanticVersion}
-              bind:version={question.promptSemanticVersion}
+              bind:textChangeIsSemantic={question.textChangeIsSemantic}
             />
           {/if}
           <div class="flex flex-wrap items-end gap-x-4 gap-y-1">
@@ -1006,8 +1002,7 @@
                     (label: string) => {
                       option.label = label;
                       if (label.trim() === confirmedOption?.label.trim())
-                        option.semanticVersion =
-                          confirmedOption.semanticVersion;
+                        delete option.textChangeIsSemantic;
                     }
                   }
                   inputProps={{
@@ -1103,8 +1098,7 @@
                 label={m.survey_invalidate_option()}
                 hint={m.survey_invalidate_option_hint()}
                 disabled={pending}
-                confirmedVersion={confirmedOption.semanticVersion}
-                bind:version={option.semanticVersion}
+                bind:textChangeIsSemantic={option.textChangeIsSemantic}
               />
             {/if}
           {/each}
@@ -1183,7 +1177,19 @@
         : m.project_survey_remove_confirm()}</p
     >
   {/if}
-  {#if saveFailed}
+  <SurveyImpactDialog
+    scope="project"
+    impact={review?.impact}
+    {pending}
+    disabled={saveDisabled}
+    error={saveFailed ? m.project_survey_save_error() : undefined}
+    oncancel={() => {
+      review = undefined;
+      saveFailed = false;
+    }}
+    onconfirm={() => submit("review")}
+  />
+  {#if saveFailed && !review}
     <p
       id={`${id}-error`}
       tabindex="-1"
@@ -1243,21 +1249,6 @@
         >{stagesProjectSurvey
           ? m.project_survey_apply()
           : m.survey_remove()}</Button
-      >
-    {:else if view?.kind === "review"}
-      <Button
-        id={`${id}-review-back`}
-        variant="neutral"
-        size="control"
-        disabled={pending}
-        onclick={back}>{m.project_survey_back()}</Button
-      >
-      <Button
-        variant="solid"
-        size="control"
-        loading={pending}
-        onclick={() => submit("review")}
-        disabled={saveDisabled}>{m.project_survey_review_confirm_save()}</Button
       >
     {/if}
   {/snippet}

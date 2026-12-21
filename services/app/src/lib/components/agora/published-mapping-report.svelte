@@ -657,8 +657,10 @@
         summary={section === "summary"
           ? () => void viewMore("survey")
           : undefined}
-        mappingFrame={report
+        publication={report
           ? {
+              method: "mapping",
+              query: separateFrame ? selectedQuery : liveQuery,
               surveyFrame: report.surveyFrame,
               candidate: presentation?.candidate,
               participantCount: report.counters?.participantCount,

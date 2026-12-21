@@ -11,7 +11,7 @@ from export_worker.capture import (
     Roster,
     ServedFrame,
     capture_individual_answers,
-    capture_project_write_ins,
+    capture_project_answers,
     capture_survey_aggregates,
 )
 from export_worker.tables import Capture
@@ -32,6 +32,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
     )
     now = datetime.now()
     counted, survey_only, withdrawn = uuid4(), uuid4(), uuid4()
+    snapshot = m.SurveyAggregateSnapshot(id=1, conversation_id=1, survey_config_id=1)
     with postgres_db.begin() as conn:
         conn.execute(
             insert(m.SurveyQuestion).values(
@@ -100,19 +101,19 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                     updated_at=now,
                 )
             )
-            for snapshot in (1, 2):
+            for snapshot_id in (1, 2):
                 conn.execute(
                     insert(m.SurveyExportAnswer).values(
-                        snapshot_id=snapshot, response_id=index, completed=True
+                        snapshot_id=snapshot_id, response_id=index, completed=True
                     )
                 )
                 conn.execute(
                     insert(m.SurveyExportAnswer).values(
-                        snapshot_id=snapshot,
-                        question_content_id=snapshot,
+                        snapshot_id=snapshot_id,
+                        question_content_id=snapshot_id,
                         response_id=index,
                         answer_id=index,
-                        option_content_id=snapshot,
+                        option_content_id=snapshot_id,
                         option_selection_id=index,
                         write_in_version=version,
                         completed=True,
@@ -122,8 +123,9 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
         out.include("survey-answers")
         roster = Roster(out=out, owner=True)
         roster.ids.update({counted: 4, withdrawn: 7})
-        capture_individual_answers(session, out=out, roster=roster, snapshot_id=1)
+        capture_individual_answers(session, out=out, roster=roster, snapshot=snapshot)
     [answer] = out.rows("survey-answers")
+    assert answer["survey_scope"] == "activity"
     assert answer["write_in"] == "Private"
     assert (answer["participant_id"], answer["question"], answer["answer"]) == (
         4,
@@ -140,19 +142,24 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
     cleared.mkdir()
     with closing(Capture(cleared)) as out, Session(postgres_db) as session:
         out.include("survey-answers")
-        capture_individual_answers(session, out=out, roster=roster, snapshot_id=1)
+        capture_individual_answers(session, out=out, roster=roster, snapshot=snapshot)
     [completion] = out.rows("survey-answers")
     assert completion["participant_id"] == 4 and completion["completion_recorded"]
     assert completion["question"] is None and completion["answer"] is None
 
 
-def test_project_write_in_requires_the_counted_version_and_current_permission(
+def test_project_answers_require_the_counted_version_and_current_permission(
     postgres_db, tmp_path
 ):
     models = [
         m.SurveyExportAnswer,
-        m.ProjectSurveyAnswer,
+        m.SurveyResponse,
+        m.SurveyQuestion,
+        m.SurveyQuestionOption,
+        m.SurveyAnswer,
+        m.SurveyAnswerOption,
         m.SurveyAggregateSnapshot,
+        m.SurveyConfig,
         m.SurveyChoiceCaptureSource,
         m.SurveyAggregateQuestion,
         m.SurveyAggregateOption,
@@ -160,7 +167,19 @@ def test_project_write_in_requires_the_counted_version_and_current_permission(
     ]
     m.Base.metadata.create_all(postgres_db, tables=[model.__table__ for model in models])
     now = datetime.now()
-    user, question, choice, version = (uuid4() for _ in range(4))
+    user, question, choice, version, other = (uuid4() for _ in range(5))
+    dates = {"created_at": now, "updated_at": now}
+
+    def answer(identity):
+        return m.SurveyAnswer(
+            id=identity,
+            project_id=1,
+            survey_response_id=1,
+            survey_question_id=1,
+            answered_question_semantic_version=1,
+            **dates,
+        )
+
     with Session(postgres_db) as session, session.begin():
         session.add_all(
             [
@@ -187,6 +206,7 @@ def test_project_write_in_requires_the_counted_version_and_current_permission(
                 m.SurveyChoiceCaptureSource(
                     id=1, capture_id=1, project_id=1, project_survey_revision=1
                 ),
+                m.SurveyConfig(id=1, project_id=1, **dates),
                 m.SurveyAggregateQuestion(
                     id=1,
                     capture_id=1,
@@ -207,34 +227,146 @@ def test_project_write_in_requires_the_counted_version_and_current_permission(
                     option_text="Other",
                     created_at=now,
                 ),
-                m.ProjectSurveyAnswer(
+                m.SurveyResponse(id=1, project_id=1, participant_id=user, **dates),
+                m.SurveyQuestion(
+                    id=1,
                     project_id=1,
-                    user_id=user,
-                    question_id=question,
-                    semantic_version=1,
-                    selected_option_ids=[str(choice)],
-                    option_text_values={str(choice): "Train"},
-                    write_in_version=version,
+                    survey_config_id=1,
+                    project_question_id=question,
+                    slug_id="question",
+                    current_content_id=1,
+                    question_type="choice",
+                    choice_display="auto",
+                    display_order=0,
+                    is_required=False,
+                    **dates,
                 ),
-                m.SurveyExportAnswer(snapshot_id=1, completed=True, write_in_version=version),
+                answer(1),
+                m.SurveyAggregateOption(
+                    id=2,
+                    survey_aggregate_question_id=1,
+                    project_option_id=other,
+                    option_order=1,
+                    option_text="Bike",
+                    created_at=now,
+                ),
+                m.SurveyExportAnswer(
+                    snapshot_id=1,
+                    completed=True,
+                    write_in_version=version,
+                    response_id=1,
+                    answer_id=1,
+                    option_selection_id=1,
+                ),
             ]
         )
+        for i, identity in enumerate((choice, other), 1):
+            session.add(
+                m.SurveyQuestionOption(
+                    id=i,
+                    project_option_id=identity,
+                    current_content_id=i,
+                    survey_question_id=1,
+                    slug_id=str(i),
+                    display_order=i,
+                    allows_text=i == 1,
+                    **dates,
+                )
+            )
+            session.add(
+                m.SurveyAnswerOption(
+                    id=i,
+                    survey_answer_id=1,
+                    survey_question_id=1,
+                    survey_question_option_id=i,
+                    write_in="Train" if i == 1 else None,
+                    write_in_version=version if i == 1 else None,
+                )
+            )
+        session.add(
+            m.SurveyExportAnswer(
+                snapshot_id=1, completed=True, response_id=1, answer_id=1, option_selection_id=2
+            )
+        )
+        session.add(m.SurveyExportAnswer(snapshot_id=1, completed=True, response_id=1))
     with closing(Capture(tmp_path)) as out, Session(postgres_db) as session:
         out.include("survey-answers")
         roster = Roster(out=out, owner=True)
         roster.ids[user] = 3
-        enabled = {(question, choice)}
-        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=set())
-        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=enabled)
-        session.execute(update(m.ProjectSurveyAnswer).values(write_in_version=uuid4()))
-        capture_project_write_ins(session, out=out, roster=roster, snapshot_id=1, enabled=enabled)
-    [answer] = out.rows("survey-answers")
-    assert (answer["participant_id"], answer["answer"], answer["write_in"]) == (3, "Other", "Train")
+        snapshot = session.get_one(m.SurveyAggregateSnapshot, 1)
+        option = session.get_one(m.SurveyQuestionOption, 1)
+
+        def capture():
+            return capture_project_answers(session, out=out, roster=roster, snapshot=snapshot)
+
+        activity = session.get_one(m.Conversation, 1)
+        activity.project_id = 2
+        assert capture() == "unavailable"
+        activity.project_id = 1
+        snapshot.survey_choice_capture_id = 2
+        assert capture() == "no_project_survey"
+        snapshot.survey_choice_capture_id = 1
+        config = session.get_one(m.SurveyConfig, 1)
+        config.deleted_at = now
+        assert capture() == "unavailable"
+        config.deleted_at = None
+        assert capture() == "selections"
+        option.allows_text = False
+        capture()
+        option.allows_text = True
+        session.execute(
+            update(m.SurveyAnswerOption)
+            .where(m.SurveyAnswerOption.id == 1)
+            .values(write_in_version=uuid4())
+        )
+        capture()
+        session.execute(
+            update(m.SurveyAnswerOption)
+            .where(m.SurveyAnswerOption.id == 1)
+            .values(deleted_at=now, write_in=None, write_in_version=None)
+        )
+        session.add(
+            m.SurveyAnswerOption(
+                id=3, survey_answer_id=1, survey_question_id=1, survey_question_option_id=1
+            )
+        )
+        capture()
+        session.execute(update(m.SurveyAnswer).values(deleted_at=now))
+        session.add(answer(2))
+        session.execute(
+            insert(m.SurveyExportAnswer).values(
+                snapshot_id=1, completed=True, response_id=1, answer_id=2
+            )
+        )
+        capture()
+        session.execute(update(m.SurveyAnswer).values(deleted_at=now))
+        capture()
+        session.execute(update(m.SurveyResponse).values(withdrawn_at=now))
+        capture()
+    rows = list(out.rows("survey-answers"))
+    assert all(
+        r["survey_scope"] == "project" and r["participant_id"] == 3 and r["completion_recorded"]
+        for r in rows
+    )
+    expected = [("Other", "Train", False)]
+    expected += [("Bike", None, False)]
+    expected += [("Other", None, False), ("Bike", None, False)] * 2
+    expected += [("Bike", None, False), (None, None, True), (None, None, None)]
+    assert [(r["answer"], r["write_in"], r["skipped"]) for r in rows] == expected
 
 
 @pytest.mark.parametrize(
     "scenario",
-    ["reordered", "different", "missing", "extra_group", "replacement", "ambiguous", "direct"],
+    [
+        "reordered",
+        "retired",
+        "different",
+        "missing",
+        "extra_group",
+        "replacement",
+        "ambiguous",
+        "direct",
+    ],
 )
 def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tmp_path, scenario):
     models = [
@@ -260,7 +392,10 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
         survey_aggregate_snapshot_id=1,
         result_id=1,
         outcome=m.AnalysisResultOutcomeEnum.success,
-        report_participant_count=4,
+        total_participant_count=4,
+        total_vote_count=10,
+        total_statement_count=3,
+        moderated_statement_count=0,
         participant_count=4,
         vote_count=10,
         input_id=1,
@@ -300,7 +435,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
                     question_text="Where?",
                     is_required=False,
                     question_semantic_version=1,
-                    is_public_aggregate_suppression_enabled=True,
+                    is_public_aggregate_suppression_enabled=scenario != "retired",
                     created_at=now,
                 ),
                 m.SurveyAggregateOption(
@@ -386,7 +521,23 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
             )
 
         session.add_all([result(None, 3), result(40, 1, suppressed=True), result(41, 2)])
-        if scenario == "reordered":
+        if scenario == "retired":
+            session.add(
+                m.SurveyQuestion(
+                    id=1,
+                    slug_id="question",
+                    conversation_id=1,
+                    survey_config_id=1,
+                    question_type="choice",
+                    choice_display="auto",
+                    display_order=0,
+                    current_content_id=None,
+                    is_public_aggregate_suppression_enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        if scenario in {"reordered", "retired"}:
             # Legacy captures could mark just one option in a group as suppressed.
             session.add(
                 m.SurveyAggregateOption(
@@ -418,10 +569,8 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
                     out=out,
                     frame=frame,
                     survey=survey,
-                    config_id=None,
                     owner=owner,
                     groups={20: ("k2", 0), 21: ("k2", 1)},
-                    unprotected_project_questions=[],
                 )
             [overall] = out.rows("survey-aggregates")
             assert overall["count"] == 3
@@ -437,7 +586,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
                 )
                 for r in out.rows("group-survey-aggregates")
             ]
-            if scenario == "reordered":
+            if scenario in {"reordered", "retired"}:
                 hidden = (None, None, None, True)
                 assert rows == [
                     ("k2", 0, "Here", 2, 2, None, False),

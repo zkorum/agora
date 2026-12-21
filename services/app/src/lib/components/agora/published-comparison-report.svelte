@@ -221,12 +221,27 @@
     return content && prioritizationItemText(content);
   }
 
-  // Comparison surveys describe the current activity, not a ranking checkpoint.
   const hasSurvey = $derived(
-    !unavailable && (live?.kind === "report" || live?.kind === "restricted")
-      ? live.hasSurvey
+    !unavailable &&
+      (live?.kind === "report" || live?.kind === "restricted") &&
+      (live.hasSurvey === true ||
+        ((selected?.kind === "report" || selected?.kind === "restricted") &&
+          selected.hasSurvey === true)),
+  );
+  const publication = $derived(
+    current && selected?.kind === "report"
+      ? {
+          method: "comparisons" as const,
+          surveyFrame: frame?.surveyFrame,
+          paused: !!paused,
+          query: checkpointSlugId === undefined ? liveQuery : checkpointQuery,
+        }
       : undefined,
   );
+  const surveyScope = $derived({
+    ...scope,
+    comparison: { checkpointSlugId },
+  });
   type Section = "summary" | "ranking" | "survey" | "personal";
   const sections = $derived([
     { value: "summary", label: m.comparison_analysis_summary() },
@@ -246,7 +261,10 @@
   const tab = $derived.by(() => {
     const view = page.url.searchParams.get("view");
     if (view === "personal" && personal) return view;
-    if (view === "survey" && (hasSurvey || (!live && !unavailable)))
+    if (
+      view === "survey" &&
+      (hasSurvey || (!unavailable && !restriction && !publication))
+    )
       return view;
     return view === "ranking" || (view === null && checkpointSlugId)
       ? "ranking"
@@ -256,11 +274,10 @@
   const compact = $derived(tab === "summary");
   export function displayedCounts(): ParticipantCounts | undefined {
     if (restriction || unavailable || live?.kind !== "report") return undefined;
-    const displayedFrame = tab === "survey" ? live.frame : frame;
-    if (!displayedFrame) return undefined;
+    if (!frame) return undefined;
     return {
       kind: "comparisons",
-      displayed: displayedFrame.counts,
+      displayed: frame.counts,
       latest: live.frame?.counts,
     };
   }
@@ -270,7 +287,7 @@
     const url = new URL(page.url.href);
     if (checkpoint) {
       url.searchParams.set("checkpoint", checkpoint.id);
-      url.searchParams.set("view", "ranking");
+      if (tab !== "survey") url.searchParams.set("view", "ranking");
     } else {
       url.searchParams.delete("checkpoint");
     }
@@ -322,9 +339,25 @@
   <p class="text-sm text-ink-light">{m.polis_analysis_no_observations()}</p>
 {/snippet}
 
+{#snippet checkpointFallback()}
+  {#if selected?.kind === "missing-checkpoint"}
+    <p role="status">{m.polis_analysis_no_observations()}</p>
+    <Button
+      variant="neutral"
+      onclick={() => {
+        selectCheckpoint(undefined);
+      }}
+    >
+      {m.polis_controls_live()}
+    </Button>
+  {:else if !problem}
+    <ActivitySkeleton view="analysis" />
+  {/if}
+{/snippet}
+
 <AnalysisReportLayout>
   {#snippet controls()}
-    {#if current && tab !== "survey" && tab !== "personal" && !restriction && !unavailable}
+    {#if current && tab !== "personal" && !restriction && !unavailable && selected?.kind !== "missing-checkpoint"}
       <CheckpointTimeline
         {checkpoints}
         {selectedCheckpoint}
@@ -398,10 +431,17 @@
         {...problem}
       />
     {/if}
-    {#if hasSurvey}
+    {#if hasSurvey || checkpointSlugId !== undefined}
       <ActivitySurveyReport
-        {scope}
-        {restriction}
+        scope={surveyScope}
+        {publication}
+        restriction={unavailable ? "unavailable" : restriction}
+        checkpointFallback={checkpointSlugId !== undefined &&
+        !publication &&
+        !restriction &&
+        !unavailable
+          ? checkpointFallback
+          : undefined}
         configured={hasSurvey}
         headingId={rankingId}
       />
@@ -441,13 +481,7 @@
       {:else if unavailable}
         <p role="status">{m.participant_conversation_not_found()}</p>
       {:else if selected?.kind === "missing-checkpoint"}
-        <p role="status">{m.polis_analysis_no_observations()}</p>
-        <Button
-          variant="neutral"
-          onclick={() => {
-            selectCheckpoint(undefined);
-          }}>{m.polis_controls_live()}</Button
-        >
+        {@render checkpointFallback()}
       {:else}
         {#if problem}
           <ReadRetry
@@ -510,9 +544,10 @@
         {/if}
       {/if}
     </AnalysisReportSection>
-    {#if compact && hasSurvey && checkpointSlugId === undefined && !paused}
+    {#if compact && hasSurvey && publication && !paused}
       <ActivitySurveyReport
-        {scope}
+        scope={surveyScope}
+        {publication}
         {restriction}
         configured={hasSurvey}
         headingId={`${uid}-survey`}

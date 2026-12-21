@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { seedProjectSurvey } from "./fixtures/projectSurvey.js";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api-postgres";
@@ -379,36 +380,49 @@ describe("account deletion and guest participation", () => {
         );
         const moved = { projectId: guest.projectId, questionId: randomUUID() };
         const choice = randomUUID();
-        const guestVersion = randomUUID();
         const withheld = { projectId: other.id, questionId: randomUUID() };
         const withdrawn = { projectId: other.id, questionId: randomUUID() };
+        const now = new Date("2026-10-01T10:00:00Z");
+        const respond = await seedProjectSurvey({
+            db,
+            projectId: guest.projectId,
+            questions: [
+                {
+                    id: moved.questionId,
+                    options: [
+                        { id: choice, label: "Other", allowsText: true },
+                        { id: randomUUID(), label: "Walk" },
+                    ],
+                },
+            ],
+        });
+        await respond({
+            userId: guest.userId,
+            questionId: moved.questionId,
+            choice,
+            writeIn: "By train",
+        });
+        const otherResponse = await seedProjectSurvey({
+            db,
+            projectId: other.id,
+            questions: [
+                { id: withheld.questionId },
+                { id: withdrawn.questionId },
+            ],
+        });
+        await otherResponse({
+            userId: guest.userId,
+            questionId: withheld.questionId,
+        });
+        const previous = await otherResponse({
+            userId,
+            questionId: withdrawn.questionId,
+            withdrawnAt: now,
+        });
         await db
-            .insert(schema.projectSurveyQuestionIdentityTable)
-            .values([moved, withheld, withdrawn]);
-        const now = new Date();
-        await db.insert(schema.projectSurveyAnswerTable).values([
-            {
-                ...moved,
-                userId: guest.userId,
-                semanticVersion: 1,
-                selectedOptionIds: [choice],
-                optionTextValues: { [choice]: "By train" },
-                writeInVersion: guestVersion,
-            },
-            {
-                ...withheld,
-                userId: guest.userId,
-                semanticVersion: 1,
-                selectedOptionIds: [],
-            },
-            {
-                ...withdrawn,
-                userId,
-                semanticVersion: 1,
-                selectedOptionIds: [],
-                deletedAt: now,
-            },
-        ]);
+            .update(schema.surveyAnswerTable)
+            .set({ deletedAt: now })
+            .where(eq(schema.surveyAnswerTable.id, previous.answerId));
         expect(
             await db.transaction((tx) =>
                 findAccountParticipationSource({ db: tx, userId }),
@@ -422,41 +436,42 @@ describe("account deletion and guest participation", () => {
                 now,
             }),
         );
+        const {
+            surveyResponseTable: response,
+            surveyQuestionTable: question,
+            surveyAnswerTable: answer,
+            surveyAnswerOptionTable: selection,
+        } = schema;
         const answers = await db
             .select({
-                questionId: schema.projectSurveyAnswerTable.questionId,
-                deletedAt: schema.projectSurveyAnswerTable.deletedAt,
+                questionId: question.projectQuestionId,
+                deletedAt: answer.deletedAt,
             })
-            .from(schema.projectSurveyAnswerTable)
-            .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+            .from(response)
+            .innerJoin(answer, eq(answer.surveyResponseId, response.id))
+            .innerJoin(question, eq(question.id, answer.surveyQuestionId))
+            .where(eq(response.participantId, userId));
         expect(answers).toHaveLength(3);
         const movedAnswers = await db
-            .select()
-            .from(schema.projectSurveyAnswerTable)
-            .where(
+            .select({
+                userId: response.participantId,
+                writeIn: selection.writeIn,
+                optionId: schema.surveyQuestionOptionTable.projectOptionId,
+            })
+            .from(response)
+            .innerJoin(answer, eq(answer.surveyResponseId, response.id))
+            .innerJoin(selection, eq(selection.surveyAnswerId, answer.id))
+            .innerJoin(
+                schema.surveyQuestionOptionTable,
                 eq(
-                    schema.projectSurveyAnswerTable.questionId,
-                    moved.questionId,
+                    schema.surveyQuestionOptionTable.id,
+                    selection.surveyQuestionOptionId,
                 ),
-            );
-        expect(movedAnswers).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    userId: guest.userId,
-                    optionTextValues: null,
-                    writeInVersion: null,
-                }),
-                expect.objectContaining({
-                    userId,
-                    selectedOptionIds: [choice],
-                    optionTextValues: { [choice]: "By train" },
-                    writeInVersion: expect.any(String),
-                }),
-            ]),
-        );
-        expect(movedAnswers.map((row) => row.writeInVersion)).not.toContain(
-            guestVersion,
-        );
+            )
+            .where(eq(response.projectId, guest.projectId));
+        expect(movedAnswers).toEqual([
+            { userId, writeIn: "By train", optionId: choice },
+        ]);
         expect(answers).toEqual(
             expect.arrayContaining([
                 { questionId: moved.questionId, deletedAt: null },

@@ -6,6 +6,9 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+from copy import deepcopy
+from dataclasses import replace
+from functools import lru_cache
 from threading import Event, Lock, Thread
 from typing import TYPE_CHECKING, cast
 
@@ -48,6 +51,7 @@ from agora_analysis_worker_shared.db import (
     AnalysisWorkStatePersistenceError,
     CheckpointActivationContext,
     LineageAssignmentInvariantError,
+    OpinionGroupConfigRecord,
     capture_closing_analysis_input,
     claim_work_items_and_fetch_inputs_batch,
     complete_computed_analysis_work_items_batch,
@@ -91,6 +95,7 @@ from agora_analysis_worker_shared.provider_errors import is_provider_output_erro
 from agora_analysis_worker_shared.retained_inputs import (
     AnalysisResultInput,
     LiveAnalysisResultInput,
+    RetainedAnalysisInput,
     prepare_analysis_baseline,
 )
 from agora_analysis_worker_shared.simulation_providers import (
@@ -125,7 +130,8 @@ if TYPE_CHECKING:
     from agora_analysis_worker_shared.analysis_compute import ComputedAnalysisBundle
     from agora_analysis_worker_shared.db import (
         ClaimedWorkItem,
-        OpinionGroupConfigRecord,
+        OpinionGroupSpecRecord,
+        OpinionGroupVariantRecord,
         PersistComputedAnalysisResult,
         StoredInputSnapshot,
     )
@@ -1175,15 +1181,36 @@ def process_or_finalize_ai_description_first_pass_after_persist(
         return False
 
 
+@lru_cache(maxsize=4)
+def _compute_matrix(
+    snapshot: RetainedAnalysisInput,
+    spec: OpinionGroupSpecRecord,
+    variants: tuple[OpinionGroupVariantRecord, ...],
+) -> ComputedAnalysisBundle:
+    return compute_analysis_bundle(
+        snapshot=snapshot, config=OpinionGroupConfigRecord(spec, list(variants))
+    )
+
+
 def _compute_claim_bundle(
     *,
     snapshot: NumericalAnalysisInput,
     config: OpinionGroupConfigRecord,
 ) -> ComputedAnalysisBundle:
-    return compute_analysis_bundle(
-        snapshot=snapshot,
-        config=config,
+    if len(snapshot.votes) > 50_000 or len(snapshot.opinions) > 2_000:
+        return compute_analysis_bundle(snapshot=snapshot, config=config)
+    matrix = RetainedAnalysisInput(
+        conversation_id=snapshot.conversation_id,
+        data_generation=0,
+        participant_count=snapshot.participant_count,
+        opinions=tuple(snapshot.opinions),
+        votes=tuple(
+            vote if vote.revision_id is None else replace(vote, revision_id=None)
+            for vote in snapshot.votes
+        ),
     )
+    bundle = _compute_matrix(matrix, config.spec, tuple(config.variants))
+    return replace(deepcopy(bundle), data_generation=snapshot.data_generation)
 
 
 def _is_non_retryable_ai_description_error(error: Exception) -> bool:
@@ -1310,6 +1337,17 @@ def _run_worker(resources: ExitStack) -> None:
                 context={"claims": _format_claims(claims)},
             )
         _enqueue_conversations_for_math_work(vk, conversation_ids=sorted(ids))
+
+    def published_live_claims(
+        claims: list[ClaimedWorkItem], result: PersistComputedAnalysisResult
+    ) -> list[ClaimedWorkItem]:
+        if result.rejected:
+            log.info("[MathUpdater] Publication rejected=%s", result.rejected)
+        released = [
+            claim for claim in claims if claim.uses_closing_inputs or claim.id in result.rejected
+        ]
+        enqueue_followups(released, result.requeue_conversation_ids)
+        return [claim for claim in claims if claim not in released]
 
     def complete_live_work(claims: list[ClaimedWorkItem]) -> list[int]:
         live = [claim for claim in claims if not claim.uses_closing_inputs]
@@ -1646,19 +1684,23 @@ def _run_worker(resources: ExitStack) -> None:
             baselines: dict[int, PreparedAnalysisBaseline] = {}
             for claim in live_claims:
                 source = claimed_input_batch.inputs_by_conversation_id[claim.conversation_id]
-                baselines[claim.conversation_id] = prepare_analysis_baseline(
-                    effective=prepare_input_snapshot(
+                complete = prepare_input_snapshot(
+                    conversation_id=claim.conversation_id,
+                    data_generation=claim.data_generation,
+                    rows=source.complete.votes,
+                    opinion_rows=source.complete.opinions,
+                )
+                effective = complete
+                if source.effective != source.complete:
+                    effective = prepare_input_snapshot(
                         conversation_id=claim.conversation_id,
                         data_generation=claim.data_generation,
                         rows=source.effective.votes,
                         opinion_rows=source.effective.opinions,
-                    ),
-                    complete=prepare_input_snapshot(
-                        conversation_id=claim.conversation_id,
-                        data_generation=claim.data_generation,
-                        rows=source.complete.votes,
-                        opinion_rows=source.complete.opinions,
-                    ),
+                    )
+                baselines[claim.conversation_id] = prepare_analysis_baseline(
+                    effective=effective,
+                    complete=complete,
                     source_counts=source.source_counts,
                 )
             stored_snapshots = persist_analysis_baselines_batch(
@@ -1666,7 +1708,12 @@ def _run_worker(resources: ExitStack) -> None:
                 baselines=list(baselines.values()),
             )
             result_inputs_by_conversation_id = {
-                conversation_id: LiveAnalysisResultInput(numerical=baseline.effective)
+                conversation_id: LiveAnalysisResultInput(
+                    numerical=baseline.effective,
+                    counters=claimed_input_batch.inputs_by_conversation_id[
+                        conversation_id
+                    ].counters,
+                )
                 for conversation_id, baseline in baselines.items()
             }
         except (SQLAlchemyError, AnalysisWorkStatePersistenceError, ValueError) as error:
@@ -1913,6 +1960,7 @@ def _run_worker(resources: ExitStack) -> None:
                     ),
                 )
                 did_persist_computed_results = False
+                published: list[ClaimedWorkItem] = []
                 persist_started_at = time.perf_counter()
                 try:
                     completed_result = persist_computed_analysis_results_batch(
@@ -1924,16 +1972,11 @@ def _run_worker(resources: ExitStack) -> None:
                         ai_generation_expected=True,
                     )
                     did_persist_computed_results = True
-                    # Closing releases its lease in the persistence transaction,
-                    # before the rest of this batch runs first-pass enrichment.
-                    enqueue_followups(
-                        [claim for claim in completed_claims if claim.uses_closing_inputs],
-                        completed_result.pending_close_conversation_ids,
-                    )
+                    published = published_live_claims(completed_claims, completed_result)
                     log.info(
                         "[MathUpdater] Persisted computed results count=%d ai_work=%d "
                         "ai_view_snapshots=%d persist_ms=%.1f",
-                        len(completed_claims),
+                        len(completed_claims) - len(completed_result.rejected),
                         len(completed_result.ai_description_work_conversation_ids),
                         len(completed_result.ai_description_work_view_snapshot_ids),
                         (time.perf_counter() - persist_started_at) * 1000,
@@ -1943,7 +1986,7 @@ def _run_worker(resources: ExitStack) -> None:
                             primary_engine=primary_engine,
                             vk=vk,
                             worker_id=worker_id,
-                            analysis_claims=completed_claims,
+                            analysis_claims=published,
                             persist_result=completed_result,
                             lease_ttl_seconds=settings.lease_ttl_seconds,
                             heartbeat_interval_seconds=settings.heartbeat_interval_seconds,
@@ -1957,11 +2000,11 @@ def _run_worker(resources: ExitStack) -> None:
                     )
                     computed_newer_generation_ids: list[int] = []
                     if ready_to_complete_computed_claims:
-                        computed_newer_generation_ids = complete_live_work(completed_claims)
+                        computed_newer_generation_ids = complete_live_work(published)
                         log.info(
                             "[MathUpdater] Completed non-empty math work completed=%d "
                             "newer_generation=%d conversations=%s",
-                            len(completed_claims),
+                            len(published),
                             len(computed_newer_generation_ids),
                             _format_processed_conversations_for_log(
                                 conversation_ids=computed_newer_generation_ids,
@@ -1972,7 +2015,7 @@ def _run_worker(resources: ExitStack) -> None:
                         "[MathUpdater] Batch complete claimed=%d completed=%d failed=%d "
                         "non_retryable=%d batch_ms=%.1f",
                         len(claims),
-                        len(completed_claims),
+                        len(completed_claims) - len(completed_result.rejected),
                         len(failed_claims),
                         len(non_retryable_failed_claims),
                         (time.perf_counter() - batch_started_at) * 1000,
@@ -1988,7 +2031,7 @@ def _run_worker(resources: ExitStack) -> None:
                     )
                     if did_persist_computed_results:
                         isolated_complete_failed_claims: list[ClaimedWorkItem] = []
-                        for claim in completed_claims:
+                        for claim in published:
                             try:
                                 complete_live_work([claim])
                             except SQLAlchemyError as isolated_error:
@@ -2028,10 +2071,6 @@ def _run_worker(resources: ExitStack) -> None:
                                     bundles_by_conversation_id=bundles_by_conversation_id,
                                     ai_generation_expected=True,
                                 )
-                                if claim.uses_closing_inputs:
-                                    enqueue_followups(
-                                        [claim], isolated_result.pending_close_conversation_ids
-                                    )
                             except (
                                 SQLAlchemyError,
                                 AnalysisWorkStatePersistenceError,
@@ -2054,6 +2093,8 @@ def _run_worker(resources: ExitStack) -> None:
                             # Persistence committed. Later failures must resume this result,
                             # not release its claim and regenerate the same analysis.
                             try:
+                                if not published_live_claims([claim], isolated_result):
+                                    continue
                                 ready_to_complete_isolated_claim = (
                                     process_or_finalize_ai_description_first_pass_after_persist(
                                         primary_engine=primary_engine,

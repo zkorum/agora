@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { surveyQuestionEdit } from "./surveyChoice.js";
 
 import {
     isPostgresText,
@@ -6,8 +7,6 @@ import {
     MAX_LENGTH_SURVEY_QUESTION,
 } from "./shared.js";
 
-// The first version is implicit in existing session-storage surveys.
-const semanticVersion = z.int().positive().optional();
 const surveyItemId = z.uuid().toLowerCase();
 const invalidSurveyText = "Invalid survey text";
 const surveyText = z
@@ -20,14 +19,14 @@ const option = z.strictObject({
     id: surveyItemId,
     label: surveyText.max(MAX_LENGTH_SURVEY_OPTION),
     allowsText: z.boolean().optional(),
-    semanticVersion,
+    textChangeIsSemantic: z.boolean().optional(),
 });
 
 const choiceQuestion = z.strictObject({
     id: surveyItemId,
     prompt: surveyText.max(MAX_LENGTH_SURVEY_QUESTION),
-    semanticVersion,
-    promptSemanticVersion: semanticVersion,
+    semanticVersion: z.int().positive().optional(),
+    textChangeIsSemantic: z.boolean().optional(),
     required: z.boolean(),
     isPublicAggregateSuppressionEnabled: z.boolean().default(true),
     options: z
@@ -136,92 +135,76 @@ export function projectSurveyQuestionErrors(error: z.ZodError<ProjectSurvey>) {
     ).properties?.questions?.items;
 }
 
-export function nextSurveySemanticVersion(version: number | undefined): number {
-    const next = (version ?? 1) + 1;
-    if (!Number.isSafeInteger(next))
-        throw new RangeError("Survey version exceeds the safe integer range");
-    return next;
+export function surveyChoiceConfig(q: ProjectSurveyQuestion) {
+    return {
+        questionText: q.prompt,
+        isRequired: q.required,
+        textChangeIsSemantic: q.textChangeIsSemantic,
+        constraints: {
+            minSelections: q.minSelections,
+            maxSelections: q.multiple ? q.maxSelections : 1,
+            multiple:
+                q.multiple && q.maxSelections === 1
+                    ? (true as const)
+                    : undefined,
+        },
+        options: q.options.map((option) => ({
+            optionSlugId: option.id,
+            optionText: option.label,
+            textChangeIsSemantic: option.textChangeIsSemantic,
+            allowsText: option.allowsText ?? false,
+        })),
+    };
 }
 
-function savedWordingVersion({
-    wordingChanged,
-    proposed,
-    previous,
-}: {
-    wordingChanged: boolean;
-    proposed: number | undefined;
-    previous: number | undefined;
-}): number | undefined {
-    return wordingChanged && (proposed ?? 1) > (previous ?? 1)
-        ? nextSurveySemanticVersion(previous)
-        : previous;
-}
-
-/** Only a confirmed save assigns versions. Reopening staged activity edits
- * must not advance a question twice or assign history to a new option. */
 export function finalizeSurveyEdit({
     survey,
     confirmedSurvey,
+    saved = false,
 }: {
     survey: ProjectSurvey;
     confirmedSurvey: ProjectSurvey | undefined;
+    saved?: boolean;
 }): ProjectSurvey {
     const originals = new Map(confirmedSurvey?.questions.map((q) => [q.id, q]));
     return {
         questions: survey.questions.map((question) => {
             const original = originals.get(question.id);
-            if (!original)
-                return {
-                    ...question,
-                    semanticVersion: undefined,
-                    promptSemanticVersion: undefined,
-                    options: question.options.map((option) => ({
-                        ...option,
-                        semanticVersion: undefined,
-                    })),
-                };
             if (
-                original.isPublicAggregateSuppressionEnabled &&
+                original?.isPublicAggregateSuppressionEnabled &&
                 !question.isPublicAggregateSuppressionEnabled
             )
                 throw new SurveyPrivacyProtectionError();
-            const promptSemanticVersion = savedWordingVersion({
-                wordingChanged: question.prompt !== original.prompt,
-                proposed: question.promptSemanticVersion,
-                previous: original.promptSemanticVersion,
+            const { meaningChanged } = surveyQuestionEdit({
+                previous: original && surveyChoiceConfig(original),
+                next: surveyChoiceConfig(question),
             });
             const originalOptions = new Map(
-                original.options.map((option) => [option.id, option]),
+                original?.options.map((option) => [option.id, option]),
             );
-            let answersChanged =
-                promptSemanticVersion !== original.promptSemanticVersion ||
-                question.multiple !== original.multiple ||
-                question.minSelections !== original.minSelections ||
-                (question.multiple &&
-                    question.maxSelections !== original.maxSelections) ||
-                question.options.length !== original.options.length;
             const options = question.options.map((option) => {
                 const previous = originalOptions.get(option.id);
-                if (!previous) {
-                    answersChanged = true;
-                    return { ...option, semanticVersion: undefined };
-                }
-                const semanticVersion = savedWordingVersion({
-                    wordingChanged: option.label !== previous.label,
-                    proposed: option.semanticVersion,
-                    previous: previous.semanticVersion,
-                });
-                if (semanticVersion !== previous.semanticVersion)
-                    answersChanged = true;
-                return { ...option, semanticVersion };
+                return {
+                    ...option,
+                    allowsText: option.allowsText || undefined,
+                    textChangeIsSemantic:
+                        !saved && previous && option.label !== previous.label
+                            ? option.textChangeIsSemantic
+                            : undefined,
+                };
             });
             return {
                 ...question,
+                ...(question.multiple ? {} : {maxSelections: undefined}),
                 options,
-                promptSemanticVersion,
-                semanticVersion: answersChanged
-                    ? nextSurveySemanticVersion(original.semanticVersion)
-                    : original.semanticVersion,
+                textChangeIsSemantic:
+                    !saved && original && question.prompt !== original.prompt
+                        ? question.textChangeIsSemantic
+                        : undefined,
+                semanticVersion:
+                    original && meaningChanged
+                        ? (original.semanticVersion ?? 1) + 1
+                        : original?.semanticVersion,
             };
         }),
     };

@@ -10173,6 +10173,7 @@ export type PostApiV1RankingBwsResultsResponses = {
             displayContent: null;
             externalUrl: null;
         }>;
+        rankingStatsSnapshotId?: number;
         closedAnalysisSelection?: {
             closeId: number;
             selectionRevision: number;
@@ -10276,6 +10277,7 @@ export type PostApiV1PrioritizationComparisonsResultsResponses = {
             displayContent: null;
             externalUrl: null;
         }>;
+        rankingStatsSnapshotId?: number;
         closedAnalysisSelection?: {
             closeId: number;
             selectionRevision: number;
@@ -10322,6 +10324,7 @@ export type PostApiV1RankingBwsStatsCheckpointsResponses = {
      */
     200: Array<{
         rankingStatsSnapshotId: number;
+        hasSurvey?: boolean;
         createdAt: string;
         itemCount: number;
         voteCount: number;
@@ -10362,6 +10365,7 @@ export type PostApiV1PrioritizationComparisonsStatsCheckpointsResponses = {
      */
     200: Array<{
         rankingStatsSnapshotId: number;
+        hasSurvey?: boolean;
         createdAt: string;
         itemCount: number;
         voteCount: number;
@@ -10482,6 +10486,7 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
                 displayContent: null;
                 externalUrl: null;
             }>;
+            surveyFrame?: string;
             counts: {
                 itemCount: number;
                 comparisonCount: number;
@@ -10592,6 +10597,7 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
                 displayContent: null;
                 externalUrl: null;
             }>;
+            surveyFrame?: string;
             counts: {
                 itemCount: number;
                 comparisonCount: number;
@@ -12095,6 +12101,7 @@ export type PostApiV1PrioritizationComparisonsStatementsCreateResponse = PostApi
 export type PostApiV1SurveyFormFetchData = {
     body: {
         conversationSlugId: string;
+        scopedRevision?: boolean;
     };
     path?: never;
     query?: never;
@@ -12108,11 +12115,16 @@ export type PostApiV1SurveyFormFetchResponses = {
     200: {
         success: true;
         surveyConfigId: number;
+        reviewToken?: string;
         projectSurvey?: {
             projectId: number;
             revision: number;
         };
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         questions: Array<{
             questionSlugId: string | string;
             questionText: string;
@@ -12122,6 +12134,7 @@ export type PostApiV1SurveyFormFetchResponses = {
             questionType: 'choice';
             constraints: {
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
@@ -12209,6 +12222,7 @@ export type PostApiV1SurveyFormFetchResponse = PostApiV1SurveyFormFetchResponses
 export type PostApiV1ConversationParticipantOnboardingSurveyReadData = {
     body: {
         conversationSlugId: string;
+        scopedRevision?: boolean;
     };
     path?: never;
     query?: never;
@@ -12221,7 +12235,11 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
      */
     200: {
         success: true;
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         surveyGate: {
             hasSurvey: boolean;
             canParticipate: boolean;
@@ -12239,6 +12257,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
             questionType: 'choice';
             constraints: {
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
@@ -12568,7 +12587,12 @@ export type PostApiV1SurveyAnswerSaveData = {
         conversationSlugId: string;
         questionSlugId: string | string;
         expectedQuestionSemanticVersion: number;
-        knownSurveyRevision: number;
+        knownSurveyRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
+        reviewToken?: string;
         answer: {
             questionType: 'choice';
             optionTextValues?: {
@@ -12595,8 +12619,13 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             status: 'no_survey' | 'not_started' | 'in_progress' | 'needs_update' | 'complete_valid';
         };
         justCompleted: boolean;
+        reviewToken?: string;
         surveyConfigId: number;
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         savedQuestion: {
             questionSlugId: string | string;
             questionText: string;
@@ -12606,6 +12635,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             questionType: 'choice';
             constraints: {
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
@@ -12646,11 +12676,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -12660,6 +12695,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -12867,11 +12903,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -12881,6 +12922,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -12987,7 +13029,12 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveData = {
         conversationSlugId: string;
         questionSlugId: string | string;
         expectedQuestionSemanticVersion: number;
-        knownSurveyRevision: number;
+        knownSurveyRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
+        reviewToken?: string;
         answer: {
             questionType: 'choice';
             optionTextValues?: {
@@ -12995,7 +13042,6 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveData = {
             };
             optionSlugIds: Array<string | string>;
         } | null;
-        reviewToken?: string;
     };
     path?: never;
     query?: never;
@@ -13008,6 +13054,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveResponses = {
      */
     200: {
         saved: boolean;
+        reviewToken?: string;
         participationStatus: {
             status: 'ready';
         } | {
@@ -13045,7 +13092,12 @@ export type PostApiV1ProjectSurveyResponseWithdrawData = {
             conversationSlugId: string;
             expectedForm?: {
                 surveyConfigId: number;
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
+                reviewToken?: string;
             };
             skipEmailUpdateConsent?: boolean;
         };
@@ -13100,11 +13152,16 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -13114,6 +13171,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -13257,7 +13315,12 @@ export type PostApiV1SurveyResponseWithdrawData = {
         conversationSlugId: string;
         expectedForm?: {
             surveyConfigId: number;
-            currentRevision: number;
+            currentRevision: {
+                assignmentRevision: number;
+                projectRevision: number;
+                activityRevision: number;
+            } | number;
+            reviewToken?: string;
         };
         skipEmailUpdateConsent?: boolean;
     };
@@ -13311,11 +13374,16 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -13325,6 +13393,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -13464,6 +13533,7 @@ export type PostApiV1SurveyResponseWithdrawResponse = PostApiV1SurveyResponseWit
 export type PostApiV1SurveyConfigUpdateData = {
     body: {
         conversationSlugId: string;
+        expectedVersion: string;
         surveyConfig: {
             questions: Array<{
                 questionSlugId?: string;
@@ -13474,6 +13544,7 @@ export type PostApiV1SurveyConfigUpdateData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -13513,6 +13584,7 @@ export type PostApiV1SurveyConfigUpdateResponse = PostApiV1SurveyConfigUpdateRes
 export type PostApiV1SurveyConfigDeleteData = {
     body: {
         conversationSlugId: string;
+        expectedVersion: string;
     };
     path?: never;
     query?: never;
@@ -13538,6 +13610,9 @@ export type PostApiV1SurveyConfigDeleteResponse = PostApiV1SurveyConfigDeleteRes
 export type PostApiV1ConversationParticipantSurveyReportData = {
     body: {
         conversationSlugId: string;
+        comparison?: {
+            checkpointSlugId?: string;
+        };
         mapping?: {
             analysisView?: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             checkpointSlugId?: string;
@@ -13643,6 +13718,9 @@ export type PostApiV1ConversationParticipantSurveyReportResponse = PostApiV1Conv
 export type PostApiV1ConversationManagementSurveyReportData = {
     body: {
         conversationSlugId: string;
+        comparison?: {
+            checkpointSlugId?: string;
+        };
         mapping?: {
             analysisView?: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             checkpointSlugId?: string;
@@ -13762,6 +13840,20 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
      */
     200: {
         hasSurvey: boolean;
+        comparisonFrame?: {
+            rankingStatsSnapshotId: number;
+            counters: {
+                opinionCount: number;
+                voteCount: number;
+                participantCount: number;
+                totalOpinionCount: number;
+                totalVoteCount: number;
+                totalParticipantCount: number;
+                moderatedOpinionCount: number;
+                hiddenOpinionCount: number;
+                isClosed: boolean;
+            };
+        };
         accessLevel: 'public' | 'owner';
         suppressionThreshold: number;
         suppressedRows: Array<{
@@ -13917,14 +14009,14 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
@@ -13933,14 +14025,14 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -13957,6 +14049,7 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -14002,6 +14095,7 @@ export type PostApiV1ConversationManagementSurveySaveData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -14046,6 +14140,7 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -14070,6 +14165,7 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -14122,14 +14218,14 @@ export type PostApiV1ProjectSurveyFetchResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
@@ -14138,14 +14234,14 @@ export type PostApiV1ProjectSurveyFetchResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -14167,14 +14263,14 @@ export type PostApiV1ProjectSurveySaveData = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled?: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections?: 1;
@@ -14183,14 +14279,14 @@ export type PostApiV1ProjectSurveySaveData = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled?: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections?: number;
@@ -14215,14 +14311,14 @@ export type PostApiV1ProjectSurveySaveResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
@@ -14231,14 +14327,14 @@ export type PostApiV1ProjectSurveySaveResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -14699,6 +14795,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -14914,6 +15011,7 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -14980,6 +15078,7 @@ export type PostApiV1ConversationDraftQvSettingsSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15046,6 +15145,7 @@ export type PostApiV1ConversationDraftQvSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15197,6 +15297,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15389,6 +15490,7 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15573,6 +15675,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15678,6 +15781,7 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16024,6 +16128,7 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16221,6 +16326,7 @@ export type PostApiV1ConversationDraftMappingSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16341,6 +16447,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16408,6 +16515,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16450,6 +16558,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16490,6 +16599,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16536,6 +16646,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16645,6 +16756,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16712,6 +16824,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16754,6 +16867,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16794,6 +16908,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16840,6 +16955,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17108,6 +17224,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17175,6 +17292,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17217,6 +17335,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17257,6 +17376,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17303,6 +17423,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17408,6 +17529,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17475,6 +17597,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17517,6 +17640,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17557,6 +17681,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17603,6 +17728,7 @@ export type PostApiV1ConversationDraftGetResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17691,6 +17817,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17758,6 +17885,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17800,6 +17928,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17840,6 +17969,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17886,6 +18016,7 @@ export type PostApiV1ConversationDraftSaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17981,6 +18112,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18048,6 +18180,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18090,6 +18223,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18130,6 +18264,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18176,6 +18311,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18364,6 +18500,7 @@ export type PostApiV1ConversationCreateData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18432,6 +18569,7 @@ export type PostApiV1ConversationCreateData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18476,6 +18614,7 @@ export type PostApiV1ConversationCreateData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18524,6 +18663,7 @@ export type PostApiV1ConversationCreateData = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18822,6 +18962,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18947,6 +19088,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -19053,6 +19195,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -19164,6 +19307,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -19188,6 +19332,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -20733,14 +20878,14 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
@@ -20749,14 +20894,14 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -20802,14 +20947,14 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
                     id: string;
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled?: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: false;
                     minSelections?: 1;
@@ -20818,14 +20963,14 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
                     id: string;
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled?: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: true;
                     minSelections?: number;
@@ -20870,14 +21015,14 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
@@ -20886,14 +21031,14 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
                 id: string;
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -20958,14 +21103,14 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
                     id: string;
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: false;
                     minSelections: 1;
@@ -20974,14 +21119,14 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
                     id: string;
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: true;
                     minSelections: number;
@@ -21583,6 +21728,7 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };

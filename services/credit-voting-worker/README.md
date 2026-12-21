@@ -99,8 +99,11 @@ does not check for duplicates or decide which rankings are allowed.
   refresh; a sustained burst cannot trigger an aggregate per individual Save.
 - Account-deleted/hidden, detached, withdrawn and retired responses do not count.
   Live counts and new captures check both the current project survey and the
-  QV activity’s own survey. Every question needs a valid answer or, for an
-  optional question, an explicit skip. Linked Mapping surveys only supply
+  QV activity’s own survey. Required questions need a valid current answer.
+  Missing or outdated optional answers leave existing ballots eligible. Participants
+  must answer or skip those questions before participating again. Only current
+  valid choices contribute to new survey totals. Withdrawing either active survey
+  excludes the ballot until that survey is complete again. Linked Mapping surveys only supply
   memberships. Survey reads are bounded in participant batches; withdrawing
   later does not rewrite a frozen capture.
 - Startup discovery drains bounded batches, then runs at reconciliation cadence,

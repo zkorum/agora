@@ -1,4 +1,5 @@
 import type { PostApiV1ConversationManagementActivitySaveData } from "#lib/api/generated/types.gen.js";
+import { isSingleChoice } from "../../../../../shared/src/surveyChoice.js";
 import { surveyKey } from "$logic/agora/draft-settings-review.js";
 import type { DraftSettingsEdit } from "$state/agora/draft-settings.js";
 
@@ -62,27 +63,25 @@ export function activitySurveyFromConfig({
           ? semanticVersions?.[question.questionSlugId]
           : undefined,
         prompt: question.questionText,
-        promptSemanticVersion:
-          keys && question.textChangeIsSemantic ? 2 : undefined,
+        textChangeIsSemantic: keys && question.textChangeIsSemantic,
         required: question.isRequired,
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled ?? true,
         options: options.map(({ id, option }) => ({
           id,
           label: option.optionText,
-          semanticVersion: keys && option.textChangeIsSemantic ? 2 : undefined,
+          textChangeIsSemantic: keys && option.textChangeIsSemantic,
           allowsText: option.allowsText,
         })),
       };
-      const field: ProjectSurveyQuestion =
-        question.constraints.maxSelections === 1
-          ? { ...base, multiple: false, minSelections: 1 }
-          : {
-              ...base,
-              multiple: true,
-              minSelections: question.constraints.minSelections,
-              maxSelections: question.constraints.maxSelections,
-            };
+      const field: ProjectSurveyQuestion = isSingleChoice(question.constraints)
+        ? { ...base, multiple: false, minSelections: 1 }
+        : {
+            ...base,
+            multiple: true,
+            minSelections: question.constraints.minSelections,
+            maxSelections: question.constraints.maxSelections,
+          };
       return { id, question, options, field };
     },
   );
@@ -232,17 +231,20 @@ export function activitySurveyToConfig({
           type: "choice",
           minSelections: question.minSelections,
           maxSelections: question.multiple ? question.maxSelections : 1,
+          multiple:
+            question.multiple && question.maxSelections === 1
+              ? true
+              : undefined,
         },
         choiceDisplay:
           displays?.[question.id] ?? original?.choiceDisplay ?? "auto",
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled,
-        textChangeIsSemantic:
-          (question.promptSemanticVersion ?? 1) > 1
-            ? true
-            : saved?.question.questionText === question.prompt
-              ? saved.question.textChangeIsSemantic
-              : undefined,
+        textChangeIsSemantic: question.textChangeIsSemantic
+          ? true
+          : saved?.question.questionText === question.prompt
+            ? saved.question.textChangeIsSemantic
+            : undefined,
         options: question.options.map((option, displayOrder) => {
           const originalOption = previous?.options.get(option.id);
           const savedOption = saved?.options.get(option.id);
@@ -251,12 +253,11 @@ export function activitySurveyToConfig({
             optionText: option.label,
             allowsText: option.allowsText,
             displayOrder,
-            textChangeIsSemantic:
-              (option.semanticVersion ?? 1) > 1
-                ? true
-                : savedOption?.optionText === option.label
-                  ? savedOption.textChangeIsSemantic
-                  : undefined,
+            textChangeIsSemantic: option.textChangeIsSemantic
+              ? true
+              : savedOption?.optionText === option.label
+                ? savedOption.textChangeIsSemantic
+                : undefined,
           };
         }),
       };

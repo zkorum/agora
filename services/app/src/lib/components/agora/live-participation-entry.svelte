@@ -52,6 +52,7 @@
     locale,
     viewerId,
     isClosed,
+    isGathering,
     confirmActivity,
     onBlocked,
   }: {
@@ -60,6 +61,7 @@
     locale: Locale;
     viewerId: string | undefined;
     isClosed: boolean;
+    isGathering: boolean;
     confirmActivity: () => Promise<boolean>;
     onBlocked: () => void;
   } = $props();
@@ -735,6 +737,7 @@
         {#key step.routeResolution.kind === "question" ? step.routeResolution.questionSlugId : step.routeResolution.kind}
           <LiveParticipationSurvey
             bind:this={survey}
+            {isGathering}
             client={session.client}
             {conversationSlugId}
             {locale}

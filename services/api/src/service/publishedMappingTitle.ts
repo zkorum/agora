@@ -2,6 +2,9 @@ import { httpErrors } from "@fastify/sensible";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { log } from "@/app.js";
+import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
+import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -113,9 +116,23 @@ export async function readPublishedMappingTitleTarget(scope: Scope) {
 }
 
 export async function savePublishedMappingTitle(
-    params: Omit<Scope, "method"> & { conversationTitle: string },
+    params: Omit<Scope, "method"> & { conversationTitle: string; valkey?: Valkey },
 ) {
-    return await savePublishedActivityContent({ ...params, method: "polis" });
+    const { valkey, ...scope } = params;
+    const { result, schedule } = await getPrimaryDatabase(scope.db).transaction(async (tx) => {
+        const result = await savePublishedActivityContent({ ...scope, db: tx, method: "polis" });
+        const schedule = result.kind === "saved" && result.changedConversationId !== undefined
+            ? await scheduleConversationAnalysisRefresh({
+                  db: tx,
+                  conversationId: result.changedConversationId,
+                  log,
+                  queueStrategy: "caller_will_enqueue",
+              })
+            : undefined;
+        return { result, schedule };
+    });
+    if (schedule) enqueueConversationForMathWork({ valkey, schedule, log });
+    return result;
 }
 
 export async function savePublishedActivityContent({
@@ -161,7 +178,7 @@ export async function savePublishedActivityContent({
             : normalized?.content.plainText ?? null;
         if (current.conversationTitle === conversationTitle && current.conversationBody === conversationBody) {
             const workIds: number[] = [];
-            return { kind: "saved", conversationTitle, workIds } as const;
+            return { kind: "saved", conversationTitle, workIds, changedConversationId: undefined } as const;
         }
 
         const {
@@ -275,6 +292,6 @@ export async function savePublishedActivityContent({
                   now,
                   log,
               });
-        return { kind: "saved", conversationTitle, workIds } as const;
+        return { kind: "saved", conversationTitle, workIds, changedConversationId: conversationId } as const;
     });
 }

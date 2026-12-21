@@ -8812,6 +8812,7 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'preferredOpinionGroupCount': number | null;
     'postAsOrganizationSlug'?: string;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
+    'surveyVersion'?: string;
     'createdAt': string;
     'updatedAt': string;
     'isLocked': boolean;
@@ -11015,7 +11016,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurve
     'id': string;
     'prompt': string;
     'semanticVersion'?: number;
-    'promptSemanticVersion'?: number;
+    'textChangeIsSemantic'?: boolean;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
     'options': Array<ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner>;
@@ -11039,7 +11040,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurve
     'id': string;
     'prompt': string;
     'semanticVersion'?: number;
-    'promptSemanticVersion'?: number;
+    'textChangeIsSemantic'?: boolean;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
     'options': Array<ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner>;
@@ -11051,7 +11052,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurve
     'id': string;
     'label': string;
     'allowsText'?: boolean;
-    'semanticVersion'?: number;
+    'textChangeIsSemantic'?: boolean;
 }
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig {
     'questions': Array<ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfigQuestionsInner>;
@@ -11639,6 +11640,7 @@ export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOne
 export interface ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1Frame {
     'checkpointSlugId'?: string;
     'ranking': Array<ApiV1RankingBwsResultsPost200ResponseRankingsInner>;
+    'surveyFrame'?: string;
     'counts': ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameCounts;
     'servedInputMode'?: ApiV1ConversationParticipantComparisonsReportPost200ResponseOneOf1FrameServedInputModeEnum;
 }
@@ -12588,7 +12590,7 @@ export type ApiV1ConversationParticipantOnboardingSurveyReadPost200Response = Ap
 
 export interface ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOf {
     'success': boolean;
-    'currentRevision': number;
+    'currentRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
     'reviewToken': string;
     'canEdit': boolean;
@@ -12636,13 +12638,18 @@ export const ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneO
 
 export type ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum = typeof ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum[keyof typeof ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum];
 
+export interface ApiV1ConversationParticipantOnboardingSurveySavePost200Response {
+    'saved': boolean;
+    'reviewToken'?: string;
+    'participationStatus': ApiV1ConversationParticipantOnboardingStatusPost200Response;
+}
 export interface ApiV1ConversationParticipantOnboardingSurveySavePostRequest {
     'conversationSlugId': string;
     'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
     'expectedQuestionSemanticVersion': number;
-    'knownSurveyRevision': number;
-    'answer': ApiV1SurveyAnswerSavePostRequestAnswer | null;
+    'knownSurveyRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'reviewToken'?: string;
+    'answer': ApiV1SurveyAnswerSavePostRequestAnswer | null;
 }
 export interface ApiV1ConversationParticipantQvReadPost200Response {
     'viewerId'?: string;
@@ -12984,7 +12991,11 @@ export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInn
 
 export interface ApiV1ConversationParticipantSurveyReportPostRequest {
     'conversationSlugId': string;
+    'comparison'?: ApiV1ConversationParticipantSurveyReportPostRequestComparison;
     'mapping'?: ApiV1ConversationParticipantSurveyReportPostRequestMapping;
+}
+export interface ApiV1ConversationParticipantSurveyReportPostRequestComparison {
+    'checkpointSlugId'?: string;
 }
 export interface ApiV1ConversationParticipantSurveyReportPostRequestMapping {
     'analysisView'?: ApiV1ConversationParticipantSurveyReportPostRequestMappingAnalysisViewEnum;
@@ -13352,6 +13363,7 @@ export interface ApiV1ConversationUpdatePostRequest {
     'expectedConversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
     'participantStatementsChange'?: ApiV1ConversationUpdatePostRequestParticipantStatementsChange;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
+    'expectedSurveyVersion'?: string;
     'newSeedOpinionList'?: Array<string>;
     'seedOpinionChanges'?: Array<ApiV1ConversationUpdatePostRequestSeedOpinionChangesInner>;
     'qvStatementUpdate'?: ApiV1ConversationUpdatePostRequestQvStatementUpdate;
@@ -18933,7 +18945,8 @@ export interface ApiV1ProjectSurveyResponseWithdrawPostRequestActivity {
 }
 export interface ApiV1ProjectSurveyResponseWithdrawPostRequestActivityExpectedForm {
     'surveyConfigId': number;
-    'currentRevision': number;
+    'currentRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
+    'reviewToken'?: string;
 }
 export interface ApiV1ProjectSurveySavePostRequest {
     'projectSlug': string;
@@ -18953,7 +18966,7 @@ export interface ApiV1ProjectSurveySavePostRequestSurveyQuestionsInnerOneOf {
     'id': string;
     'prompt': string;
     'semanticVersion'?: number;
-    'promptSemanticVersion'?: number;
+    'textChangeIsSemantic'?: boolean;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled'?: boolean;
     'options': Array<ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner>;
@@ -18977,7 +18990,7 @@ export interface ApiV1ProjectSurveySavePostRequestSurveyQuestionsInnerOneOf1 {
     'id': string;
     'prompt': string;
     'semanticVersion'?: number;
-    'promptSemanticVersion'?: number;
+    'textChangeIsSemantic'?: boolean;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled'?: boolean;
     'options': Array<ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOfOptionsInner>;
@@ -19077,6 +19090,7 @@ export interface ApiV1RankingBwsLoadPostRequest {
 }
 export interface ApiV1RankingBwsResultsPost200Response {
     'rankings': Array<ApiV1RankingBwsResultsPost200ResponseRankingsInner>;
+    'rankingStatsSnapshotId'?: number;
     'closedAnalysisSelection'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseClosedAnalysisSelection;
     'counters'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Counters;
 }
@@ -19185,6 +19199,7 @@ export type ApiV1RankingBwsSavePostRequestComparisonMethodEnum = typeof ApiV1Ran
 
 export interface ApiV1RankingBwsStatsCheckpointsPost200ResponseInner {
     'rankingStatsSnapshotId': number;
+    'hasSurvey'?: boolean;
     'createdAt': string;
     'itemCount': number;
     'voteCount': number;
@@ -19285,8 +19300,9 @@ export interface ApiV1SurveyAnswerSavePost200ResponseOneOf {
     'success': boolean;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
     'justCompleted': boolean;
+    'reviewToken'?: string;
     'surveyConfigId': number;
-    'currentRevision': number;
+    'currentRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'savedQuestion': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestion;
     'routeResolution': ApiV1OpinionCreatePost200ResponseOneOf1OneOf1ParticipationStatusOneOfNextStepOneOf2RouteResolution;
     'recovery'?: ApiV1SurveyAnswerSavePost200ResponseOneOfRecovery;
@@ -19342,8 +19358,9 @@ export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOf1KindEnum = ty
 export interface ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfForm {
     'success': boolean;
     'surveyConfigId': number;
+    'reviewToken'?: string;
     'projectSurvey'?: ApiV1SurveyFormFetchPost200ResponseOneOfProjectSurvey;
-    'currentRevision': number;
+    'currentRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'questions': Array<ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInner>;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
 }
@@ -19432,7 +19449,8 @@ export interface ApiV1SurveyAnswerSavePostRequest {
     'conversationSlugId': string;
     'questionSlugId': ApiV1OpinionCreatePost200ResponseOneOf1OneOf1ParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
     'expectedQuestionSemanticVersion': number;
-    'knownSurveyRevision': number;
+    'knownSurveyRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
+    'reviewToken'?: string;
     'answer': ApiV1SurveyAnswerSavePostRequestAnswer | null;
     'skipEmailUpdateConsent'?: boolean;
 }
@@ -19463,12 +19481,17 @@ export interface ApiV1SurveyConfigDeletePost200Response {
     'success': boolean;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
 }
+export interface ApiV1SurveyConfigDeletePostRequest {
+    'conversationSlugId': string;
+    'expectedVersion': string;
+}
 export interface ApiV1SurveyConfigUpdatePost200Response {
     'currentRevision': number;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
 }
 export interface ApiV1SurveyConfigUpdatePostRequest {
     'conversationSlugId': string;
+    'expectedVersion': string;
     'surveyConfig': ApiV1SurveyConfigUpdatePostRequestSurveyConfig;
 }
 export interface ApiV1SurveyConfigUpdatePostRequestSurveyConfig {
@@ -19515,8 +19538,9 @@ export type ApiV1SurveyFormFetchPost200Response = ApiV1SurveyFormFetchPost200Res
 export interface ApiV1SurveyFormFetchPost200ResponseOneOf {
     'success': boolean;
     'surveyConfigId': number;
+    'reviewToken'?: string;
     'projectSurvey'?: ApiV1SurveyFormFetchPost200ResponseOneOfProjectSurvey;
-    'currentRevision': number;
+    'currentRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'questions': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInner>;
     'surveyGate': ApiV1UserConversationFetchPost200ResponseInnerInteractionSurveyGate;
 }
@@ -19531,6 +19555,16 @@ export const ApiV1SurveyFormFetchPost200ResponseOneOf1ReasonEnum = {
 
 export type ApiV1SurveyFormFetchPost200ResponseOneOf1ReasonEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOf1ReasonEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOf1ReasonEnum];
 
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision {
+    'assignmentRevision': number;
+    'projectRevision': number;
+    'activityRevision': number;
+}
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevisionAnyOf {
+    'assignmentRevision': number;
+    'projectRevision': number;
+    'activityRevision': number;
+}
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfProjectSurvey {
     'projectId': number;
     'revision': number;
@@ -19578,6 +19612,7 @@ export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum = ty
 
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraints {
     'type': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraintsTypeEnum;
+    'multiple'?: boolean;
     'minSelections': number;
     'maxSelections'?: number;
 }
@@ -19667,8 +19702,13 @@ export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsIn
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
 }
+export interface ApiV1SurveyFormFetchPostRequest {
+    'conversationSlugId': string;
+    'scopedRevision'?: boolean;
+}
 export interface ApiV1SurveyResultsAggregatedPost200Response {
     'hasSurvey': boolean;
+    'comparisonFrame'?: ApiV1SurveyResultsAggregatedPost200ResponseComparisonFrame;
     'accessLevel': ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum;
     'suppressionThreshold': number;
     'suppressedRows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
@@ -19684,6 +19724,10 @@ export const ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum = {
 
 export type ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum];
 
+export interface ApiV1SurveyResultsAggregatedPost200ResponseComparisonFrame {
+    'rankingStatsSnapshotId': number;
+    'counters': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Counters;
+}
 export interface ApiV1SurveyResultsAggregatedPost200ResponseQuestionDisplayContentsInner {
     'questionSlugId': string;
     'sourceContent': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginal;
@@ -30599,13 +30643,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         /**
          * 
          * @summary Read the current participant survey
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationParticipantOnboardingSurveyReadPost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationParticipantOnboardingSurveyReadPost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+        apiV1ConversationParticipantOnboardingSurveyReadPost: async (apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1SurveyFormFetchPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationParticipantOnboardingSurveyReadPost', 'apiV1SurveyFormFetchPostRequest', apiV1SurveyFormFetchPostRequest)
             const localVarPath = `/api/v1/conversation/participant/onboarding/survey/read`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -30628,7 +30672,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1SurveyFormFetchPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -34685,13 +34729,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyConfigDeletePostRequest} apiV1SurveyConfigDeletePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1SurveyConfigDeletePost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
-            assertParamExists('apiV1SurveyConfigDeletePost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+        apiV1SurveyConfigDeletePost: async (apiV1SurveyConfigDeletePostRequest: ApiV1SurveyConfigDeletePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1SurveyConfigDeletePostRequest' is not null or undefined
+            assertParamExists('apiV1SurveyConfigDeletePost', 'apiV1SurveyConfigDeletePostRequest', apiV1SurveyConfigDeletePostRequest)
             const localVarPath = `/api/v1/survey/config/delete`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -34714,7 +34758,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1SurveyConfigDeletePostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -34761,13 +34805,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1SurveyFormFetchPost: async (apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationGetPostRequest' is not null or undefined
-            assertParamExists('apiV1SurveyFormFetchPost', 'apiV1ConversationGetPostRequest', apiV1ConversationGetPostRequest)
+        apiV1SurveyFormFetchPost: async (apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1SurveyFormFetchPostRequest' is not null or undefined
+            assertParamExists('apiV1SurveyFormFetchPost', 'apiV1SurveyFormFetchPostRequest', apiV1SurveyFormFetchPostRequest)
             const localVarPath = `/api/v1/survey/form/fetch`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -34790,7 +34834,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationGetPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1SurveyFormFetchPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -38126,12 +38170,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Read the current participant survey
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantOnboardingSurveyReadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest, options);
+        async apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantOnboardingSurveyReadPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantOnboardingSurveyReadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -38143,7 +38187,7 @@ export const DefaultApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest: ApiV1ConversationParticipantOnboardingSurveySavePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantOnboardingConsentSavePost200Response>> {
+        async apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest: ApiV1ConversationParticipantOnboardingSurveySavePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantOnboardingSurveySavePost200Response>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantOnboardingSurveySavePost']?.[localVarOperationServerIndex]?.url;
@@ -39432,12 +39476,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyConfigDeletePostRequest} apiV1SurveyConfigDeletePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1SurveyConfigDeletePost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest, options);
+        async apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest: ApiV1SurveyConfigDeletePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1SurveyConfigDeletePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1SurveyConfigDeletePost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -39456,12 +39500,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1SurveyFormFetchPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest, options);
+        async apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1SurveyFormFetchPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1SurveyFormFetchPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -41703,12 +41747,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         /**
          * 
          * @summary Read the current participant survey
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantOnboardingSurveyReadPost200Response> {
-            return localVarFp.apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantOnboardingSurveyReadPost200Response> {
+            return localVarFp.apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -41717,7 +41761,7 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest: ApiV1ConversationParticipantOnboardingSurveySavePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantOnboardingConsentSavePost200Response> {
+        apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest: ApiV1ConversationParticipantOnboardingSurveySavePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantOnboardingSurveySavePost200Response> {
             return localVarFp.apiV1ConversationParticipantOnboardingSurveySavePost(apiV1ConversationParticipantOnboardingSurveySavePostRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -42685,12 +42729,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyConfigDeletePostRequest} apiV1SurveyConfigDeletePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyConfigDeletePost200Response> {
-            return localVarFp.apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest: ApiV1SurveyConfigDeletePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyConfigDeletePost200Response> {
+            return localVarFp.apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -42703,12 +42747,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+         * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyFormFetchPost200Response> {
-            return localVarFp.apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest, options).then((request) => request(axios, basePath));
+        apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyFormFetchPost200Response> {
+            return localVarFp.apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -45117,12 +45161,12 @@ export class DefaultApi extends BaseAPI {
     /**
      * 
      * @summary Read the current participant survey
-     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationParticipantOnboardingSurveyReadPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -46207,12 +46251,12 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {ApiV1SurveyConfigDeletePostRequest} apiV1SurveyConfigDeletePostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1SurveyConfigDeletePost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest: ApiV1SurveyConfigDeletePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1SurveyConfigDeletePost(apiV1SurveyConfigDeletePostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -46227,12 +46271,12 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @param {ApiV1ConversationGetPostRequest} apiV1ConversationGetPostRequest 
+     * @param {ApiV1SurveyFormFetchPostRequest} apiV1SurveyFormFetchPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest: ApiV1ConversationGetPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1SurveyFormFetchPost(apiV1ConversationGetPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

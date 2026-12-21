@@ -987,6 +987,7 @@ def _update_counts_and_schedule(
         )
         .values(
             analysis_data_generation=data_generation,
+            analysis_invalidation_generation=data_generation,
         ),
     )
 

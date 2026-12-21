@@ -55,7 +55,10 @@ from agora_analysis_worker_shared.input_snapshot import (
     VoteInputRow,
     prepare_input_snapshot,
 )
-from agora_analysis_worker_shared.retained_inputs import LiveAnalysisResultInput
+from agora_analysis_worker_shared.retained_inputs import (
+    AnalysisViewCounters,
+    LiveAnalysisResultInput,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.sql.elements import ColumnElement
@@ -270,7 +273,11 @@ def test_empty_vote_matrix_publishes_activated_zero_count_snapshot(
                 input_hash=prepared_snapshot.input_hash,
             )
         },
-        inputs_by_conversation_id={10: LiveAnalysisResultInput(numerical=prepared_snapshot)},
+        inputs_by_conversation_id={
+            10: LiveAnalysisResultInput(
+                numerical=prepared_snapshot, counters=AnalysisViewCounters(1, 1, 0, 0, 0, 0)
+            )
+        },
     )
 
     with Session(engine) as session:
@@ -389,6 +396,7 @@ def test_collapsed_projection_is_persisted_and_waits_for_new_generation(
         with Session(engine) as session:
             config = session.execute(select(PolisConversationConfig)).scalar_one()
             config.analysis_data_generation = 3
+            config.analysis_invalidation_generation = 2
             session.commit()
 
     claims = claim_work()
@@ -427,6 +435,8 @@ def test_collapsed_projection_is_persisted_and_waits_for_new_generation(
             ],
         ),
     )
+    if new_votes_before_completion:
+        add_new_votes_generation()
     persisted = persist_computed_analysis_results_batch(
         engine,
         claims=claims,
@@ -435,7 +445,11 @@ def test_collapsed_projection_is_persisted_and_waits_for_new_generation(
                 id=50, conversation_id=10, data_generation=2, input_hash=snapshot.input_hash
             )
         },
-        inputs_by_conversation_id={10: LiveAnalysisResultInput(numerical=snapshot)},
+        inputs_by_conversation_id={
+            10: LiveAnalysisResultInput(
+                numerical=snapshot, counters=AnalysisViewCounters(4, 4, 15, 7, 0, 0)
+            )
+        },
         bundles_by_conversation_id={10: bundle},
         ai_generation_expected=True,
     )
@@ -457,9 +471,8 @@ def test_collapsed_projection_is_persisted_and_waits_for_new_generation(
             assert candidate.raw_output is not None
             assert candidate.raw_output["reason"] == "not_enough_unique_points"
         assert view.activated_at is not None
+        assert (view.vote_count, view.total_vote_count, view.total_participant_count) == (12, 15, 7)
 
-    if new_votes_before_completion:
-        add_new_votes_generation()
     newer_generation_ids = complete_computed_analysis_work_items_batch(
         engine, claims=claims, require_display_safe_activation=True
     )

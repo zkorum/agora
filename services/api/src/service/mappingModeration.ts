@@ -1,3 +1,4 @@
+import type { Valkey } from "@/shared-backend/valkey.js";
 import {
     reportedCondition,
     reportedCount,
@@ -296,11 +297,14 @@ export async function changeManagedMappingOpinion({
     db,
     userId,
     request,
+    valkey,
 }: AccountScope & {
+    valkey?: Valkey;
     request: z.infer<typeof Dto.changeManagedMappingOpinionRequest>;
 }) {
     const scope = {
         db,
+        valkey,
         userId,
         commentSlugId: request.opinionSlugId,
         managementConversationSlugId: request.conversationSlugId,

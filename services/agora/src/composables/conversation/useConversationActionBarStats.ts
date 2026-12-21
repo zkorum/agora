@@ -11,7 +11,7 @@ import {
 } from "src/utils/api/comment/useCommentStatsQuery";
 import { useRankingStatsCheckpointsQuery } from "src/utils/api/comparison/useComparisonQueries";
 import type { MaybeRefOrGetter } from "vue";
-import { computed, toValue } from "vue";
+import { computed, shallowRef, toValue, watch } from "vue";
 import type { LocationQuery } from "vue-router";
 
 export type ConversationActionBarStats = Pick<
@@ -29,7 +29,6 @@ interface UseConversationActionBarStatsParams {
   >;
   currentTab: MaybeRefOrGetter<"comment" | "analysis">;
   routeQuery: MaybeRefOrGetter<LocationQuery>;
-  overrideStats?: MaybeRefOrGetter<ConversationActionBarStats | undefined>;
   enableCommentStats?: MaybeRefOrGetter<boolean>;
 }
 
@@ -37,7 +36,6 @@ export function useConversationActionBarStats({
   conversationData,
   currentTab,
   routeQuery,
-  overrideStats,
   enableCommentStats = true,
 }: UseConversationActionBarStatsParams) {
   const checkpointViewSnapshotId = computed(() =>
@@ -45,6 +43,15 @@ export function useConversationActionBarStats({
   );
   const conversationSlugId = computed(
     () => toValue(conversationData)?.metadata.conversationSlugId ?? ""
+  );
+  const analysisStats = shallowRef<ConversationActionBarStats>();
+  function setAnalysisStats(stats: ConversationActionBarStats | undefined) {
+    analysisStats.value = stats;
+  }
+  watch(
+    [conversationSlugId, () => toValue(currentTab), checkpointViewSnapshotId],
+    () => setAnalysisStats(undefined),
+    { flush: "sync" }
   );
   const shouldLoadPolisCheckpointStats = computed(() => {
     const conversation = toValue(conversationData);
@@ -137,10 +144,8 @@ export function useConversationActionBarStats({
 
   const actionBarStats = computed<ConversationActionBarStats | undefined>(
     () => {
-      const statsOverride =
-        overrideStats === undefined ? undefined : toValue(overrideStats);
-      if (statsOverride !== undefined) {
-        return statsOverride;
+      if (toValue(currentTab) === "analysis" && analysisStats.value) {
+        return analysisStats.value;
       }
 
       if (
@@ -174,14 +179,20 @@ export function useConversationActionBarStats({
     }
   );
 
+  const checkpointStatsUnavailable = computed(
+    () =>
+      analysisStats.value === undefined &&
+      ((shouldLoadRankingCheckpointStats.value &&
+        selectedRankingCheckpoint.value === undefined) ||
+        (shouldLoadPolisCheckpointStats.value &&
+          selectedAnalysisCheckpoint.value === undefined))
+  );
   const isLoadingCheckpointStats = computed(
     () =>
-      (shouldLoadPolisCheckpointStats.value &&
-        selectedAnalysisCheckpoint.value === undefined &&
-        (analysisCheckpointsQuery.isPending.value ||
-          analysisCheckpointsQuery.isRefetching.value)) ||
-      (shouldLoadRankingCheckpointStats.value &&
-        selectedRankingCheckpoint.value === undefined)
+      checkpointStatsUnavailable.value &&
+      (shouldLoadRankingCheckpointStats.value
+        ? rankingCheckpointsQuery.isFetching.value
+        : analysisCheckpointsQuery.isFetching.value)
   );
   const isLoadingCommentStats = computed(
     () =>
@@ -193,6 +204,8 @@ export function useConversationActionBarStats({
 
   return {
     actionBarStats,
+    setAnalysisStats,
+    checkpointStatsUnavailable,
     isLoadingCheckpointStats,
     isLoadingCommentStats,
     refetchCommentStats: () => commentStatsQuery.refetch(),

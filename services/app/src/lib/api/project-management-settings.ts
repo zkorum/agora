@@ -225,6 +225,7 @@ export function projectSettingsMatches({
             finalizeSurveyEdit({
               confirmedSurvey: previous,
               survey: proposal,
+              saved: true,
             }),
           );
     const revision =

@@ -213,6 +213,7 @@ export function useCommonPost() {
 
     interface FetchPostItemsProps {
         db: PostgresJsDatabase;
+        requireCurrentComparisonLifecycle?: boolean;
         limit?: number;
         where: SQL | undefined;
         enableCompactBody: boolean;
@@ -223,6 +224,7 @@ export function useCommonPost() {
 
     async function fetchPostItems({
         db,
+        requireCurrentComparisonLifecycle = false,
         limit,
         where,
         enableCompactBody,
@@ -418,7 +420,15 @@ export function useCommonPost() {
             capabilitiesByProjectId,
         ] = await Promise.all([
             fetchConversationDisplayCountsByConversationId({
-                db,
+                // A pending close has no selection version yet. The detail
+                // page uses this read to start or stop finalization polling.
+                db:
+                    requireCurrentComparisonLifecycle &&
+                    postItems.some(
+                        (item) => item.prioritizationType === "comparisons",
+                    )
+                        ? getPrimaryDatabase(db)
+                        : db,
                 conversationIds,
                 userId: personalizedUserId,
             }),
@@ -656,10 +666,7 @@ export function useCommonPost() {
                             projectCapabilities: capabilitiesByProjectId.get(
                                 postItem.projectId,
                             ),
-                            isClosed:
-                                postItem.prioritizationType === "qv"
-                                    ? displayCounts.isClosed
-                                    : postItem.isClosed,
+                            isClosed: metadata.isClosed,
                             isImporting: postItem.isImporting,
                             isLocked: postItem.moderationAction === "lock",
                         }),

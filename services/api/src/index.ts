@@ -218,6 +218,7 @@ const images = {
 };
 const projectWrite = createProjectWriteService({
     db,
+    queueValkeyRef,
     googleCloudCredentials,
     enqueueTranslationWork,
 });
@@ -315,6 +316,7 @@ server.register(participantContributionRoutes, {
 });
 server.register(opinionRoutes, {
     ...api,
+    queueValkeyRef,
     voteBuffer,
     googleCloudCredentials,
     realtimeSSEManager,

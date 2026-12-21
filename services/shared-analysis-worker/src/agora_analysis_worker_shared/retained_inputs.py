@@ -84,6 +84,7 @@ class AnalysisViewCounters:
 @dataclass(frozen=True)
 class LiveAnalysisResultInput:
     numerical: PreparedInputSnapshot
+    counters: AnalysisViewCounters
     kind: Literal["live"] = field(default="live", init=False)
 
 
@@ -217,23 +218,24 @@ def prepare_analysis_baseline(
         complete_opinions[(opinion.opinion_id, opinion.opinion_content_id)]
         for opinion in effective.opinions
     )
-    participant_set = set(participant_indices)
-    opinion_set = set(opinion_indices)
-    expected = {
-        (
-            participant_indices[vote.local_participant_index],
-            opinion_indices[vote.local_opinion_index],
-        ): vote.vote
-        for vote in effective.votes
-    }
-    projected = {
-        (vote.local_participant_index, vote.local_opinion_index): vote.vote
-        for vote in complete.votes
-        if vote.local_participant_index in participant_set
-        and vote.local_opinion_index in opinion_set
-    }
-    if expected != projected:
-        raise ValueError("Analysis baseline numerical projection mismatch")
+    if effective is not complete:
+        participant_set = set(participant_indices)
+        opinion_set = set(opinion_indices)
+        expected = {
+            (
+                participant_indices[vote.local_participant_index],
+                opinion_indices[vote.local_opinion_index],
+            ): vote.vote
+            for vote in effective.votes
+        }
+        projected = {
+            (vote.local_participant_index, vote.local_opinion_index): vote.vote
+            for vote in complete.votes
+            if vote.local_participant_index in participant_set
+            and vote.local_opinion_index in opinion_set
+        }
+        if expected != projected:
+            raise ValueError("Analysis baseline numerical projection mismatch")
     counts = source_counts or AnalysisSourceCounts(
         vote_count=len(complete.votes), participant_count=complete.participant_count
     )

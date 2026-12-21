@@ -1,18 +1,20 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { log } from "@/app.js";
 import type { Dto } from "@/shared/types/dto.js";
-import { projectSurveySchema } from "@/shared/projectSurvey.js";
+import { isSingleChoice } from "@/shared/surveyChoice.js";
+import { zodSurveyQuestionConstraints } from "@/shared/types/zod.js";
 import { getPrimaryDatabase, type PostgresTransaction } from "@/shared-backend/db.js";
 import {
     conversationContentTable,
     conversationModerationTable,
     conversationTable,
     gatheringConfigTable,
-    projectSurveyQuestionIdentityTable as questionIdentity,
-    projectSurveyRevisionTable as surveyRevision,
+    surveyQuestionTable as questionIdentity,
+    surveyQuestionContentTable as content,
+    surveyConfigTable as config,
     projectTable,
     qvConfigTable,
     rankingConversationConfigTable,
@@ -460,43 +462,31 @@ export async function resolveProjectSurveyQuestionBookmark({
     const uuid = z.uuid().safeParse(questionReference);
     const rows = await primary
         .select({
-            questionId: questionIdentity.questionId,
             questionSlugId: questionIdentity.slugId,
-            definition: surveyRevision.definition,
+            constraints: content.constraints,
         })
         .from(projectTable)
         .innerJoin(
             questionIdentity,
             eq(questionIdentity.projectId, projectTable.id),
         )
-        .innerJoin(
-            surveyRevision,
-            eq(surveyRevision.projectId, projectTable.id),
-        )
+        .innerJoin(config, eq(config.id, questionIdentity.surveyConfigId))
+        .innerJoin(content, eq(content.id, questionIdentity.currentContentId))
         .where(
             and(
                 eq(projectTable.slugId, projectSlugId),
                 isNull(projectTable.deletedAt),
                 projectManagementMembership({ db: primary, userId }),
+                isNull(config.deletedAt),
+                eq(questionIdentity.currentSemanticVersion, version),
                 uuid.success
-                    ? eq(questionIdentity.questionId, uuid.data)
+                    ? eq(questionIdentity.projectQuestionId, uuid.data)
                     : eq(questionIdentity.slugId, questionReference),
             ),
         )
-        .orderBy(desc(surveyRevision.revision))
         .limit(1);
-    // Identities outlive removal. Only the current definition can authorize
-    // opening a single-choice ranking source at this semantic version.
     const row = rows.at(0);
-    if (!row?.definition) return;
-    const question = projectSurveySchema
-        .parse(row.definition)
-        .questions.find((question) => question.id === row.questionId);
-    if (
-        question &&
-        !question.multiple &&
-        (question.semanticVersion ?? 1) === version
-    )
+    if (row && isSingleChoice(zodSurveyQuestionConstraints.parse(row.constraints)))
         return { questionSlugId: row.questionSlugId, version };
 }
 

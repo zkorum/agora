@@ -3075,6 +3075,7 @@ export class Dto {
                 preferredOpinionGroupCount: zodPreferredOpinionGroupCount,
                 postAsOrganizationSlug: zodOrganizationSlug.optional(),
                 surveyConfig: zodSurveyConfig.nullable().optional(),
+                surveyVersion: z.string().regex(/^[0-9a-f]{64}$/).optional(),
                 createdAt: zodDateTimeFlexible,
                 updatedAt: zodDateTimeFlexible,
                 isLocked: z.boolean(),
@@ -3153,6 +3154,7 @@ export class Dto {
                 .strict()
                 .optional(),
             surveyConfig: zodSurveyConfigInput.nullable().optional(),
+            expectedSurveyVersion: z.string().regex(/^[0-9a-f]{64}$/).optional(),
             newSeedOpinionList: z.array(zodOpinionContentInput).optional(),
             seedOpinionChanges: z
                 .array(
@@ -3350,19 +3352,31 @@ export class Dto {
     static surveyFormFetchRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            scopedRevision: z.boolean().optional(),
         })
         .strict();
+    static scopedSurveyRevision = z.strictObject({
+        assignmentRevision: z.int().nonnegative(),
+        projectRevision: z.int().nonnegative(),
+        activityRevision: z.int().nonnegative(),
+    });
+    static surveyFormRevision = z.union([
+        Dto.scopedSurveyRevision,
+        z.int().positive(),
+    ]);
+    static surveyReviewToken = z.string().regex(/^[a-f0-9]{64}$/);
     static surveyFormSnapshot = z
         .object({
             success: z.literal(true),
             surveyConfigId: z.number().int().nonnegative(),
+            reviewToken: Dto.surveyReviewToken.optional(),
             projectSurvey: z
                 .strictObject({
                     projectId: z.int().positive(),
                     revision: z.int().positive(),
                 })
                 .optional(),
-            currentRevision: z.number().int().positive(),
+            currentRevision: Dto.surveyFormRevision,
             questions: z.array(
                 zodSurveyQuestionFormItem.extend({
                     displayContent:
@@ -3461,7 +3475,6 @@ export class Dto {
             conversationSlugId: true,
         });
     static participantOnboardingQuestionId = z.union([zodSlugId, z.uuid()]);
-    static surveyReviewToken = z.string().regex(/^[a-f0-9]{64}$/);
     static participantSurveyWithdrawal =
         Dto.participantOnboardingStatusRequest.extend({
             scope: z.enum(["project", "activity"]),
@@ -3582,7 +3595,8 @@ export class Dto {
             conversationSlugId: zodSlugId,
             questionSlugId: zodParticipantSurveyQuestionId,
             expectedQuestionSemanticVersion: z.number().int().positive(),
-            knownSurveyRevision: z.number().int().positive(),
+            knownSurveyRevision: Dto.surveyFormRevision,
+            reviewToken: Dto.surveyReviewToken.optional(),
             answer: zodSurveyAnswerSubmission.nullable(),
             skipEmailUpdateConsent: z.boolean().optional().default(false),
         })
@@ -3609,8 +3623,9 @@ export class Dto {
                 success: z.literal(true),
                 surveyGate: zodSurveyGateSummary,
                 justCompleted: z.boolean(),
+                reviewToken: Dto.surveyReviewToken.optional(),
                 surveyConfigId: z.number().int().nonnegative(),
-                currentRevision: z.number().int().positive(),
+                currentRevision: Dto.surveyFormRevision,
                 savedQuestion: zodSurveyQuestionFormItem,
                 routeResolution: zodSurveyRouteResolution,
                 recovery: Dto.surveyAnswerRecovery.optional(),
@@ -3635,10 +3650,10 @@ export class Dto {
         .omit({ skipEmailUpdateConsent: true })
         .extend({
             questionSlugId: Dto.participantOnboardingQuestionId,
-            reviewToken: Dto.surveyReviewToken.optional(),
         });
     static participantOnboardingSurveySaveResponse = z.strictObject({
         saved: z.boolean(),
+        reviewToken: Dto.surveyReviewToken.optional(),
         participationStatus: Dto.participantOnboardingStatusResponse,
     });
     static surveyResponseWithdrawRequest = z
@@ -3648,6 +3663,7 @@ export class Dto {
                 .pick({
                     surveyConfigId: true,
                     currentRevision: true,
+                    reviewToken: true,
                 })
                 .optional(),
             skipEmailUpdateConsent: z.boolean().optional().default(false),
@@ -3682,6 +3698,12 @@ export class Dto {
     static surveyResultsAggregatedResponse = z
         .object({
             hasSurvey: z.boolean(),
+            comparisonFrame: z
+                .strictObject({
+                    rankingStatsSnapshotId: z.int().positive(),
+                    counters: Dto.analysisFrameCounters,
+                })
+                .optional(),
             accessLevel: zodSurveyResultsAccessLevel,
             suppressionThreshold: z.number().int().positive(),
             suppressedRows: z.array(zodSurveyAggregateRow),
@@ -3707,9 +3729,16 @@ export class Dto {
         .strict();
     static activitySurveyReportRequest = z.strictObject({
         conversationSlugId: zodSlugId,
-        mapping: Dto.mappingReportRequest.omit({
-            conversationSlugId: true,
-        }).optional(),
+        comparison: z
+            .strictObject({
+                checkpointSlugId: Dto.checkpointSlugId.optional(),
+            })
+            .optional(),
+        mapping: Dto.mappingReportRequest
+            .omit({
+                conversationSlugId: true,
+            })
+            .optional(),
     });
     static activitySurveyReportResponse = z.discriminatedUnion("kind", [
         z.strictObject({
@@ -3748,6 +3777,7 @@ export class Dto {
     static surveyConfigUpdateRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            expectedVersion: z.string().regex(/^[0-9a-f]{64}$/),
             surveyConfig: zodSurveyConfigInput,
         })
         .strict();
@@ -3760,6 +3790,7 @@ export class Dto {
     static surveyConfigDeleteRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            expectedVersion: z.string().regex(/^[0-9a-f]{64}$/),
         })
         .strict();
     static surveyConfigDeleteResponse = z
@@ -6956,6 +6987,7 @@ export class Dto {
     ]);
     static comparisonResultsResponse = z.object({
         rankings: z.array(Dto.comparisonResultItem),
+        rankingStatsSnapshotId: z.int().positive().optional(),
         closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
         counters: Dto.analysisFrameCounters.optional(),
     });
@@ -6994,6 +7026,7 @@ export class Dto {
     static rankingStatsCheckpoint = z
         .object({
             rankingStatsSnapshotId: z.number().int().positive(),
+            hasSurvey: z.boolean().optional(),
             createdAt: zodDateTimeFlexible,
             itemCount: z.number().int().nonnegative(),
             voteCount: z.number().int().nonnegative(),
@@ -7040,6 +7073,7 @@ export class Dto {
                 .strictObject({
                     checkpointSlugId: Dto.checkpointSlugId.optional(),
                     ranking: z.array(Dto.comparisonResultItem),
+                    surveyFrame: z.string().optional(),
                     counts: Dto.comparisonReportCounts,
                     servedInputMode: Dto.closedAnalysisInputMode.optional(),
                 })

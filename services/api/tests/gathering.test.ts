@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
 import {
     applyModeration,
     previewModeration,
@@ -279,49 +280,31 @@ describe("Gathering backend", () => {
         const questionId = randomUUID();
         const included = randomUUID();
         const excluded = randomUUID();
-        await db.insert(schema.projectSurveyQuestionIdentityTable).values({
+        const respond = await seedProjectSurvey({
+            db,
             projectId: activity.projectId,
-            questionId,
-        });
-        await db.insert(schema.projectSurveyRevisionTable).values({
-            projectId: activity.projectId,
-            revision: 1,
-            definition: {
                 questions: [
                     {
                         id: questionId,
                         prompt: "Where do you live?",
-                        required: false,
                         isPublicAggregateSuppressionEnabled: true,
-                        multiple: false,
-                        minSelections: 1,
                         options: [
                             { id: included, label: "Nearby" },
                             { id: excluded, label: "Far away" },
                         ],
                     },
                 ],
-            },
         });
-        await db.insert(schema.projectSurveyQuestionTranslationTable).values({
-            projectId: activity.projectId,
-            revision: 1,
-            questionId,
-            displayLanguageCode: "fr",
-            translatedPrompt: "Où habitez-vous ?",
-            translatedOptions: { [included]: "À proximité", [excluded]: "Loin" },
-        });
-        await db.insert(schema.projectSurveyAnswerTable).values(
-            [eligible, moderated, surveyOnly].map(({ userId }) => ({
-                projectId: activity.projectId,
-                questionId,
-                userId,
-                semanticVersion: 1,
-                selectedOptionIds: [
-                    userId === eligible.userId ? included : excluded,
-                ],
-            })),
-        );
+        const [question]=await db.select().from(schema.surveyQuestionTable).where(eq(schema.surveyQuestionTable.projectQuestionId,questionId));
+        if(!question.currentContentId)throw new Error("Missing prompt");
+        await db.insert(schema.surveyQuestionContentTranslationTable).values({surveyQuestionContentId:question.currentContentId,displayLanguageCode:"fr",translatedQuestionText:"Où habitez-vous ?"});
+        const choices=await db.select().from(schema.surveyQuestionOptionTable).where(eq(schema.surveyQuestionOptionTable.surveyQuestionId,question.id));
+        await db.insert(schema.surveyQuestionOptionContentTranslationTable).values(choices.map(o=>{
+            if(!o.currentContentId)throw new Error("Missing label");
+            return {surveyQuestionOptionContentId:o.currentContentId,displayLanguageCode:"fr" as const,translatedOptionText:o.projectOptionId===included?"À proximité":"Loin"};
+        }));
+        for (const {userId} of [eligible,moderated,surveyOnly])
+            await respond({questionId,userId,choice:userId===eligible.userId?included:excluded});
         const scope = {
             db,
             conversationSlugId: f.conversationSlugId,

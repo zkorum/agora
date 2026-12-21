@@ -3,7 +3,10 @@ import { QueryClient } from "@tanstack/svelte-query";
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
-import { activitySurveyReportOptions } from "./activity-survey-report.js";
+import {
+  activitySurveyReportOptions,
+  surveyFrameMismatch,
+} from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import {
   type ComparisonReport,
@@ -49,6 +52,7 @@ export type PublishedPreviewAnalysis =
   | { kind: "unavailable" }
   | ({
       survey: PreviewSurveyResult;
+      checkpointIds?: readonly string[];
     } & (
       | {
           kind: "mapping";
@@ -70,8 +74,12 @@ export type PublishedPreviewAnalysis =
     ));
 
 export type PublishedPreviewCheckpoint =
-  | { kind: "checkpoint"; mapping: MappingReport }
-  | { kind: "checkpoint"; comparison: ComparisonReport }
+  | { kind: "checkpoint"; mapping: MappingReport; survey: PreviewSurveyResult }
+  | {
+      kind: "checkpoint";
+      comparison: ComparisonReport;
+      survey: PreviewSurveyResult;
+    }
   | { kind: "checkpoint"; missing: true };
 
 export function previewRestriction({
@@ -99,6 +107,7 @@ export function createPublishedPreviewAnalysis({
   visibility,
   preferredGroupCount,
   closed,
+  registerInvalidation,
 }: {
   client: Client;
   signal: AbortSignal;
@@ -108,6 +117,7 @@ export function createPublishedPreviewAnalysis({
   visibility: ResultsVisibility | undefined;
   preferredGroupCount?: number | null;
   closed: boolean;
+  registerInvalidation?: (reset: () => void) => void;
 }) {
   throwIfAborted(signal);
   // Each historical response repeats the full timeline. Only retain the
@@ -115,10 +125,18 @@ export function createPublishedPreviewAnalysis({
   const cache = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
   cache.mount();
   const checkpoints = new Map<string, string>();
+  const positions = new Map<string, string>();
+  let revision = 0;
+  registerInvalidation?.(() => {
+    revision++;
+    checkpoints.clear();
+    cache.clear();
+  });
   signal.addEventListener(
     "abort",
     () => {
       checkpoints.clear();
+      positions.clear();
       cache.clear();
       cache.unmount();
     },
@@ -135,12 +153,16 @@ export function createPublishedPreviewAnalysis({
     locale,
     audience: "participant" as const,
   };
-  const readSurvey = () => {
+  const readSurvey = (checkpointSlugId?: string) => {
     throwIfAborted(signal);
     return cache.query(
       activitySurveyReportOptions({
         ...scope,
-        mapping: method === "mapping" ? { analysisView } : undefined,
+        ...(method === "mapping"
+          ? { mapping: { analysisView, checkpointSlugId } }
+          : method === "comparisons"
+            ? { comparison: { checkpointSlugId } }
+            : {}),
       }),
     );
   };
@@ -194,6 +216,17 @@ export function createPublishedPreviewAnalysis({
       const survey = await readSurvey();
       return admissionLost(survey) ? survey : { kind: "qv", results, survey };
     }
+    return readPublication({ checkpointSlugId, retry: true });
+  }
+
+  async function readPublication({
+    checkpointSlugId,
+    retry,
+  }: {
+    checkpointSlugId?: string;
+    retry: boolean;
+  }): Promise<PublishedPreviewAnalysis | PublishedPreviewCheckpoint> {
+    throwIfAborted(signal);
     const report =
       method === "mapping"
         ? await cache.query(
@@ -205,12 +238,26 @@ export function createPublishedPreviewAnalysis({
     if (report.kind === "missing-checkpoint")
       return { kind: "checkpoint", missing: true };
     if (report.kind !== "report") return report;
+    const survey = await readSurvey(checkpointSlugId);
+    if (admissionLost(survey)) return survey;
+    if (
+      survey.kind === "report" &&
+      surveyFrameMismatch({
+        method: "analysisView" in report ? "mapping" : "comparisons",
+        expected:
+          "analysisView" in report
+            ? report.surveyFrame
+            : report.frame?.surveyFrame,
+        survey,
+      })
+    ) {
+      if (!retry) throw new Error("Preview publication changed");
+      return readPublication({ checkpointSlugId, retry: false });
+    }
     if (checkpointSlugId !== undefined)
       return "analysisView" in report
-        ? { kind: "checkpoint", mapping: report }
-        : { kind: "checkpoint", comparison: report };
-    const survey = await readSurvey();
-    if (admissionLost(survey)) return survey;
+        ? { kind: "checkpoint", mapping: report, survey }
+        : { kind: "checkpoint", comparison: report, survey };
     return "analysisView" in report
       ? { kind: "mapping", current: report, survey }
       : { kind: "comparisons", current: report, survey };
@@ -224,6 +271,7 @@ export function createPublishedPreviewAnalysis({
       checkpointId === undefined ? undefined : checkpoints.get(checkpointId);
     if (checkpointId !== undefined && slug === undefined)
       return { kind: "checkpoint", missing: true };
+    const started = revision;
     let result;
     try {
       result = await read(slug);
@@ -232,12 +280,23 @@ export function createPublishedPreviewAnalysis({
       result = { kind: "unavailable" } as const;
     }
     throwIfAborted(signal);
+    if (started !== revision) throw new Error("Preview publication retired");
     if (result.kind !== "checkpoint") {
       checkpoints.clear();
-      if (result.kind === "mapping" || result.kind === "comparisons")
-        result.current.checkpoints.forEach(({ checkpointSlugId }, index) =>
-          checkpoints.set(String(index), checkpointSlugId),
+      if (result.kind === "mapping" || result.kind === "comparisons") {
+        // A refreshed timeline can gain or lose markers. Never reuse an
+        // existing Preview position for a different publication.
+        const checkpointIds = result.current.checkpoints.map(
+          ({ checkpointSlugId }) => {
+            const id =
+              positions.get(checkpointSlugId) ?? String(positions.size);
+            positions.set(checkpointSlugId, id);
+            checkpoints.set(id, checkpointSlugId);
+            return id;
+          },
         );
+        return { ...result, checkpointIds };
+      }
     }
     return result;
   };

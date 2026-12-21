@@ -81,9 +81,6 @@ from content_translation_worker.models import (
     PreparedContentTranslation,
     ProcessWorkResult,
     ProjectSource,
-    ProjectSurveyQuestionRevision,
-    ProjectSurveyQuestionSource,
-    ProjectSurveyTranslationBundle,
     ProjectTranslationBundle,
     RankingItemSource,
     RankingItemTranslationBundle,
@@ -91,11 +88,6 @@ from content_translation_worker.models import (
     SurveyQuestionSource,
     SurveyRevision,
     SurveyTranslationBundle,
-)
-from content_translation_worker.project_survey import (
-    fetch_project_survey_question,
-    has_project_survey_translation,
-    persist_project_survey_translation,
 )
 from content_translation_worker.target_policy import (
     conversation_translation_targets,
@@ -128,7 +120,6 @@ SUPPORTED_SOURCE_KINDS = {
     ContentTranslationSourceKind.conversation,
     ContentTranslationSourceKind.opinion,
     ContentTranslationSourceKind.project,
-    ContentTranslationSourceKind.project_survey_question,
     ContentTranslationSourceKind.ranking_item,
     ContentTranslationSourceKind.survey_question,
     ContentTranslationSourceKind.gathering_field,
@@ -529,19 +520,6 @@ def retry_failed_eager_work(
 
 
 def _source_revision_for_work_row(row: ContentTranslationWork) -> SourceRevision | None:
-    if row.source_kind == ContentTranslationSourceKind.project_survey_question:
-        if (
-            row.project_id is None
-            or row.project_survey_revision is None
-            or row.project_survey_question_id is None
-            or row.conversation_id is not None
-        ):
-            return None
-        return ProjectSurveyQuestionRevision(
-            project_id=row.project_id,
-            revision=row.project_survey_revision,
-            question_id=row.project_survey_question_id,
-        )
     if row.source_kind == ContentTranslationSourceKind.gathering_field:
         return (
             None
@@ -635,13 +613,7 @@ def claim_content_translation_work(
         # This lock covers only the short claim transaction. Durable row leases
         # coordinate execution after commit, including requests for either script.
         if len(targets) > 1:
-            if isinstance(source_revision, ProjectSurveyQuestionRevision):
-                source_key = (
-                    f"{source_revision.kind.value}:{source_revision.project_id}:"
-                    f"{source_revision.revision}:{source_revision.question_id}"
-                )
-            else:
-                source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
+            source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
             if isinstance(source_revision, SurveyRevision):
                 source_key += ":" + ",".join(
                     str(content_id) for content_id in source_revision.option_content_ids
@@ -666,9 +638,6 @@ def claim_content_translation_work(
                     conversation_id=row.conversation_id,
                     source_kind=row.source_kind,
                     project_content_id=row.project_content_id,
-                    project_id=row.project_id,
-                    project_survey_revision=row.project_survey_revision,
-                    project_survey_question_id=row.project_survey_question_id,
                     conversation_content_id=row.conversation_content_id,
                     opinion_content_id=row.opinion_content_id,
                     survey_question_content_id=row.survey_question_content_id,
@@ -736,12 +705,6 @@ def claim_content_translation_work(
 
 
 def _work_source_condition(revision: SourceRevision) -> ColumnElement[bool]:
-    if isinstance(revision, ProjectSurveyQuestionRevision):
-        return and_(
-            ContentTranslationWork.project_id == revision.project_id,
-            ContentTranslationWork.project_survey_revision == revision.revision,
-            ContentTranslationWork.project_survey_question_id == revision.question_id,
-        )
     if isinstance(revision, GatheringFieldRevision):
         return ContentTranslationWork.gathering_field_id == revision.content_id
     if isinstance(revision, SurveyRevision):
@@ -808,8 +771,6 @@ def _fetch_source_for_active_claim(
     *,
     claim: ClaimedContentTranslationWork,
 ) -> TranslationSource | None:
-    # Producers acquire source lifecycle locks before work rows. Reverse ordering
-    # here would deadlock language-setting edits against publication or failure handling.
     if claim.source_kind in {
         ContentTranslationSourceKind.conversation,
         ContentTranslationSourceKind.opinion,
@@ -826,21 +787,25 @@ def _fetch_source_for_active_claim(
         return None
     # Either configured Chinese script admits the shared execution group.
     targets = translation_target_languages(claim.display_language_code)
-    if isinstance(source, (ProjectSource, ProjectSurveyQuestionSource)):
-        project_id = (
-            source.project_id if isinstance(source, ProjectSource) else source.key.project_id
-        )
-        if not project_target_allowed(
+    if isinstance(source, ProjectSource) or (
+        isinstance(source, SurveyQuestionSource) and source.project_id is not None
+    ):
+        project_id = source.project_id
+        if project_id is None or not project_target_allowed(
             session,
             project_id=project_id,
             targets=targets,
-            survey=isinstance(source, ProjectSurveyQuestionSource),
+            survey=isinstance(source, SurveyQuestionSource),
         ):
             return None
-    elif source.conversation_slug_id != claim.conversation_slug_id or not (
-        conversation_translation_targets(
-            session, conversation_slug_id=source.conversation_slug_id
-        ).intersection(targets)
+    elif (
+        source.conversation_slug_id is None
+        or source.conversation_slug_id != claim.conversation_slug_id
+        or not (
+            conversation_translation_targets(
+                session, conversation_slug_id=source.conversation_slug_id
+            ).intersection(targets)
+        )
     ):
         return None
     return source
@@ -850,8 +815,6 @@ def _fetch_claim_source(
     session: Session, *, claim: ClaimedContentTranslationWork
 ) -> TranslationSource | None:
     revision = claim.source_revision
-    if isinstance(revision, ProjectSurveyQuestionRevision):
-        return fetch_project_survey_question(session, key=revision)
     if (
         isinstance(revision, GatheringFieldRevision)
         or revision.kind == ContentTranslationSourceKind.gathering_response
@@ -881,10 +844,6 @@ def _fetch_claim_source(
 def _has_fresh_translation(
     session: Session, *, claim: ClaimedContentTranslationWork, source: TranslationSource
 ) -> bool:
-    if isinstance(source, ProjectSurveyQuestionSource):
-        return has_project_survey_translation(
-            session, key=source.key, language=claim.display_language_code
-        )
     if isinstance(source, GatheringFieldSource):
         return (
             session.scalar(
@@ -954,8 +913,6 @@ def publish_translation_bundle(
         _persist_conversation_translation(session, bundle=bundle)
     elif isinstance(bundle, ProjectTranslationBundle):
         _persist_project_translation(session, bundle=bundle)
-    elif isinstance(bundle, ProjectSurveyTranslationBundle):
-        persist_project_survey_translation(session, bundle=bundle)
     elif isinstance(bundle, OpinionTranslationBundle):
         _persist_opinion_translation(session, bundle=bundle)
     elif isinstance(bundle, RankingItemTranslationBundle):
@@ -1048,10 +1005,7 @@ def fail_claimed_work(
                 _insert_ranking_item_translation_event(
                     session, source=source, target_language_code=target.value, status="failed"
                 )
-            elif isinstance(
-                source, (GatheringFieldSource, GatheringResponseSource, ProjectSurveyQuestionSource)
-            ):
-                # These reads recover through authorized polling, not public SSE.
+            elif isinstance(source, (GatheringFieldSource, GatheringResponseSource)):
                 continue
             else:
                 _insert_survey_question_translation_event(
@@ -1326,6 +1280,7 @@ def _fetch_survey_question_source(
     row = session.execute(
         select(
             Conversation.slug_id.label("conversation_slug_id"),
+            SurveyQuestion.project_id,
             SurveyQuestion.slug_id.label("question_slug_id"),
             SurveyQuestionContent.id,
             SurveyQuestionContent.public_id,
@@ -1338,7 +1293,7 @@ def _fetch_survey_question_source(
         )
         .join(SurveyQuestion, SurveyQuestion.id == SurveyQuestionContent.survey_question_id)
         .join(SurveyConfig, SurveyConfig.id == SurveyQuestion.survey_config_id)
-        .join(Conversation, Conversation.id == SurveyQuestion.conversation_id)
+        .outerjoin(Conversation, Conversation.id == SurveyQuestion.conversation_id)
         .where(
             and_(
                 SurveyQuestionContent.id == survey_question_content_id,
@@ -1373,6 +1328,7 @@ def _fetch_survey_question_source(
         return None
 
     return SurveyQuestionSource(
+        project_id=row.project_id,
         conversation_slug_id=row.conversation_slug_id,
         question_slug_id=row.question_slug_id,
         content_id=row.id,
@@ -2168,6 +2124,8 @@ def _insert_survey_question_translation_event(
     target_language_code: str,
     status: Literal["completed", "failed"],
 ) -> None:
+    if source.conversation_slug_id is None:
+        return
     _insert_translation_event(
         session,
         subject={

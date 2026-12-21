@@ -86,7 +86,10 @@ export function comparisonReportOptions({
               if (signal.aborted || userId !== scope.getUserId?.()) throw error;
               scope.onSessionError?.(error);
               // A missing checkpoint does not revoke the current report.
-              if (hasHttpStatus(error, 404) && checkpointSlugId)
+              if (
+                checkpointSlugId !== undefined &&
+                hasHttpStatus(error, [400, 404])
+              )
                 return { kind: "missing-checkpoint" } as const;
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               if (audience === "participant")

@@ -7,7 +7,6 @@ import {
 } from "@/shared-backend/schema.js";
 import { resolveConversationTranslationTargetLanguagePolicy } from "./contentTranslation.js";
 
-/** Policy reads need source-language metadata, not the conversation's title or body. */
 export async function readConversationTranslationPolicy({
     tx,
     conversationSlugId,
@@ -19,6 +18,7 @@ export async function readConversationTranslationPolicy({
         await tx
             .select({
                 conversationId: conversationTable.id,
+                contentId: conversationContentTable.id,
                 conversationSlugId: conversationTable.slugId,
                 projectId: conversationTable.projectId,
                 languageSettingsSource:
@@ -51,6 +51,7 @@ export async function readConversationTranslationPolicy({
     if (source === undefined) return undefined;
     return {
         conversationId: source.conversationId,
+        contentId: source.contentId,
         policy: await resolveConversationTranslationTargetLanguagePolicy({
             db: tx,
             source,

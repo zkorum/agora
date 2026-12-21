@@ -22,10 +22,10 @@ typecheck:
 	uv run --extra dev basedpyright
 
 image-buildx:
-	docker buildx build --pull $(NO_CACHE_FLAG) --platform linux/amd64 --build-arg PIP_INSTALL_TARGET=. -t $(IMAGE):$(TAG_ARG) .
+	docker buildx build --pull $(NO_CACHE_FLAG) --platform linux/amd64 --build-arg PIP_INSTALL_TARGET=. -t $(IMAGE):$(TAG_ARG) -f Dockerfile ../..
 
 image-buildx-gpu:
-	docker buildx build --pull $(NO_CACHE_FLAG) --platform linux/amd64 --build-arg "PIP_INSTALL_TARGET=.[gpu]" -t $(IMAGE):$(GPU_TAG_ARG) .
+	docker buildx build --pull $(NO_CACHE_FLAG) --platform linux/amd64 --build-arg "PIP_INSTALL_TARGET=.[gpu]" -t $(IMAGE):$(GPU_TAG_ARG) -f Dockerfile ../..
 
 image-push:
 	docker push $(IMAGE):$(TAG_ARG)

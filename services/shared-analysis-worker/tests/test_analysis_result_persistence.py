@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from project_survey_fixture import publish_project_questions, save_project_answer
 from sqlalchemy import MetaData, create_engine, delete, event, func, literal, select, update
 from sqlalchemy.orm import Session
 
@@ -70,8 +71,6 @@ from agora_analysis_worker_shared.generated_models import (
     PolisAnalysisCloseGeneration,
     PolisConversationConfig,
     PolisVotingPresentation,
-    ProjectSurveyAnswer,
-    ProjectSurveyRevision,
     RealtimeEventOutbox,
     SurveyAggregateQuestion,
     SurveyAggregateResult,
@@ -79,6 +78,7 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyChoiceSelection,
     SurveyConfig,
     SurveyExportAnswer,
+    SurveyResponse,
     User,
     VoteEnumSimple,
 )
@@ -90,6 +90,7 @@ from agora_analysis_worker_shared.input_snapshot import (
 )
 from agora_analysis_worker_shared.retained_inputs import (
     AnalysisSourceCounts,
+    AnalysisViewCounters,
     ClosingAnalysisResultInput,
     LiveAnalysisResultInput,
     RetainedAnalysisInput,
@@ -102,10 +103,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
-    from agora_analysis_worker_shared.retained_inputs import (
-        AnalysisResultInput,
-        AnalysisViewCounters,
-    )
+    from agora_analysis_worker_shared.retained_inputs import AnalysisResultInput
 
 
 SOURCE_COUNTS = AnalysisSourceCounts(vote_count=12, participant_count=6)
@@ -465,6 +463,35 @@ def persist(*, engine: Engine, fixture: Fixture, source: AnalysisResultInput) ->
     )
 
 
+def test_append_after_invalidation_cannot_publish_earlier_work(engine: Engine) -> None:
+    fixture = seed(engine=engine)
+    with Session(engine) as session, session.begin():
+        parent = session.get_one(Conversation, 10)
+        parent.is_closed = False
+        parent.closing_target_revision = None
+        config = session.get_one(PolisConversationConfig, 10)
+        config.analysis_data_generation = 7
+        config.analysis_invalidation_generation = 3
+    result = persist_computed_analysis_results_batch(
+        engine,
+        claims=[fixture.claim],
+        stored_input_snapshots_by_conversation_id={10: fixture.stored},
+        inputs_by_conversation_id={
+            10: LiveAnalysisResultInput(
+                numerical=fixture.prepared, counters=AnalysisViewCounters(2, 2, 12, 6, 0, 0)
+            )
+        },
+        bundles_by_conversation_id={10: bundle()},
+        ai_generation_expected=True,
+    )
+    assert result.rejected == {fixture.claim.id: "invalidated"}
+    assert result.requeue_conversation_ids == (10,)
+    with Session(engine) as session:
+        assert session.get_one(AnalysisWorkState, fixture.claim.id).lease_token is None
+        assert session.scalars(select(AnalysisSnapshot.data_generation)).all() == [1]
+        assert session.scalar(select(func.count()).select_from(RealtimeEventOutbox)) == 0
+
+
 def test_bound_closing_capture_seals_identity_free_input_and_reuses_it(engine: Engine) -> None:
     fixture = seed(engine=engine, empty=True, unvoted=True)
     claim = replace(fixture.claim, data_generation=3, uses_closing_inputs=True)
@@ -652,44 +679,39 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
     fixture = seed(engine=engine)
     with Session(engine) as session, session.begin():
         parent = session.get_one(Conversation, fixture.claim.conversation_id)
-        # A project answer may be submitted elsewhere. Only this Mapping's
-        # numerical participants enter its respondent count and Closing choices.
         question = UUID(int=101)
         options = [str(UUID(int=102)), str(UUID(int=103))]
-        session.add(
-            ProjectSurveyRevision(
-                project_id=parent.project_id,
-                revision=1,
-                definition={
-                    "questions": [
-                        {
-                            "id": str(question),
-                            "prompt": "Districts",
-                            "multiple": True,
-                            "required": True,
-                            "options": [
-                                {"id": o, "label": label, "allowsText": o == options[0]}
-                                for o, label in zip(options, ["East", "West"], strict=True)
-                            ],
-                        }
-                    ]
-                },
-            )
+        publish_project_questions(
+            session.connection(),
+            project_id=parent.project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(question),
+                        "prompt": "Districts",
+                        "multiple": True,
+                        "required": True,
+                        "options": [
+                            {"id": o, "label": label, "allowsText": o == options[0]}
+                            for o, label in zip(options, ["East", "West"], strict=True)
+                        ],
+                    }
+                ]
+            },
         )
-        session.add_all(
-            ProjectSurveyAnswer(
+        for version, user in enumerate(
+            [fixture.prepared.participants[0].user_id, UUID(int=999)], start=201
+        ):
+            save_project_answer(
+                session.connection(),
                 project_id=parent.project_id,
                 user_id=user,
                 question_id=question,
                 semantic_version=1,
                 selected_option_ids=options,
-                option_text_values={options[0]: "Private detail"},
                 write_in_version=UUID(int=version),
             )
-            for version, user in enumerate(
-                [fixture.prepared.participants[0].user_id, UUID(int=999)], start=201
-            )
-        )
         if initial_close:
             parent.closing_analysis_uses_live_inputs = captured_mode == AnalysisInputMode.live
             session.get_one(SurveyConfig, 70).deleted_at = datetime.now(UTC)
@@ -715,7 +737,9 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
     persist(
         engine=engine,
         fixture=fixture,
-        source=LiveAnalysisResultInput(numerical=fixture.prepared),
+        source=LiveAnalysisResultInput(
+            numerical=fixture.prepared, counters=AnalysisViewCounters(2, 2, 12, 6, 0, 0)
+        ),
     )
     with Session(engine) as session:
         if initial_close:
@@ -734,6 +758,16 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
                 SurveyExportAnswer.write_in_version.is_not(None)
             )
         ).all() == [UUID(int=201)]
+        assert (
+            len(
+                session.scalars(
+                    select(SurveyExportAnswer.option_selection_id).where(
+                        SurveyExportAnswer.option_selection_id.is_not(None)
+                    )
+                ).all()
+            )
+            == 2
+        )
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == 2
         assert session.scalar(select(func.count()).select_from(AnalysisSurveyChoiceCapture)) == int(
             initial_close
@@ -756,6 +790,95 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
         assert session.scalar(select(func.count()).select_from(SurveyChoiceSelection)) == (
             2 if initial_close else 0
         )
+
+
+def test_optional_choices_count_without_disclosing_unfinished_project_responses(
+    engine: Engine,
+) -> None:
+    fixture = seed(engine=engine)
+    users = [participant.user_id for participant in fixture.prepared.participants]
+    question, other = UUID(int=11), UUID(int=12)
+    choice = str(UUID(int=13))
+    with Session(engine) as session, session.begin():
+        parent = session.get_one(Conversation, fixture.claim.conversation_id)
+        parent.is_closed = False
+        parent.closing_target_revision = None
+        session.add_all(
+            User(id=user, username=f"user-{i}", updated_at=datetime.now(UTC))
+            for i, user in enumerate(users)
+        )
+        publish_project_questions(
+            session.connection(),
+            project_id=parent.project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(q),
+                        "prompt": prompt,
+                        "multiple": False,
+                        "required": False,
+                        "options": [
+                            {"id": choice, "label": "East"},
+                            {"id": str(UUID(int=14)), "label": "West"},
+                        ],
+                    }
+                    for q, prompt in [(question, "Home"), (other, "Work")]
+                ]
+            },
+        )
+        for i in range(3):
+            save_project_answer(
+                session.connection(),
+                project_id=parent.project_id,
+                user_id=users[i],
+                question_id=question,
+                selected_option_ids=[choice] if i < 2 else [],
+                completed=i != 0,
+            )
+            if i:
+                save_project_answer(
+                    session.connection(),
+                    project_id=parent.project_id,
+                    user_id=users[i],
+                    question_id=other,
+                    selected_option_ids=[],
+                )
+    persist(
+        engine=engine,
+        fixture=fixture,
+        source=LiveAnalysisResultInput(
+            numerical=fixture.prepared, counters=AnalysisViewCounters(2, 2, 12, 6, 0, 0)
+        ),
+    )
+    with Session(engine) as session:
+        totals = session.scalars(
+            select(SurveyAggregateResult.respondent_count)
+            .join(
+                SurveyAggregateQuestion,
+                SurveyAggregateQuestion.id == SurveyAggregateResult.survey_aggregate_question_id,
+            )
+            .where(
+                SurveyAggregateQuestion.project_question_id == question,
+                SurveyAggregateResult.group_id.is_(None),
+            )
+        ).all()
+        assert totals == [2, 2]
+        links = (
+            session.execute(
+                select(
+                    SurveyResponse.participant_id,
+                    SurveyExportAnswer.answer_id,
+                    SurveyExportAnswer.option_selection_id,
+                ).join(SurveyResponse, SurveyResponse.id == SurveyExportAnswer.response_id)
+            )
+            .tuples()
+            .all()
+        )
+        assert {user for user, _, _ in links} == set(users[1:3])
+        assert sum(answer is None for _, answer, _ in links) == 2
+        assert sum(answer is not None and selection is None for _, answer, selection in links) == 3
+        assert sum(selection is not None for _, _, selection in links) == 1
 
 
 def test_closing_retains_broader_source_totals_without_admitting_ineligible_voters(

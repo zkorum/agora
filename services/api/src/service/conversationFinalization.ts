@@ -19,6 +19,7 @@ import {
     rankingConversationStatsItemTable,
     rankingConversationStatsCheckpointTable,
     realtimeEventOutboxTable,
+    surveyAggregateSnapshotTable,
 } from "@/shared-backend/schema.js";
 import { resolveRetainedComparisonBaseline } from "@/shared-backend/comparisonRetention.js";
 import { queueConversationAnalysisUpdatedEventsForViewSnapshots } from "./realtimeEventOutbox.js";
@@ -204,6 +205,7 @@ export async function finalizeCurrentPolisConversation({
             .update(polisConversationConfigTable)
             .set({
                 analysisDataGeneration: sql`${polisConversationConfigTable.analysisDataGeneration} + 1`,
+                analysisInvalidationGeneration: sql`${polisConversationConfigTable.analysisDataGeneration} + 1`,
             })
             .where(eq(polisConversationConfigTable.id, state.configId))
             .returning({
@@ -381,9 +383,21 @@ export async function finalizeCurrentRankingConversation({
     const previous = previousRows.at(0);
     if (
         previous?.scoringInputRevision !== state.revision - 1 ||
-        state.processedRevision !== previous.scoringInputRevision
+        state.processedRevision !== previous.scoringInputRevision ||
+        !previous.surveyCaptured
     )
         return false;
+    // Only the worker can retain the survey choices for the original Closing population.
+    const survey = await db
+        .select({ id: surveyAggregateSnapshotTable.id })
+        .from(surveyAggregateSnapshotTable)
+        .where(
+            eq(
+                surveyAggregateSnapshotTable.rankingStatsSnapshotId,
+                previous.id,
+            ),
+        );
+    if (survey.length) return false;
     // Closing must retain both exact result evidence and a complete restoration
     // baseline. A legacy effective-only capture cannot certify the closing fast path.
     const input = await resolveRetainedComparisonBaseline({
@@ -405,6 +419,7 @@ export async function finalizeCurrentRankingConversation({
             conversationId,
             rankingScoreId: previous.rankingScoreId,
             reusedInputSnapshotId: input.inputSnapshotId,
+            surveyCaptured: true,
             itemCount: previous.itemCount,
             totalItemCount: previous.totalItemCount,
             voteCount: previous.voteCount,

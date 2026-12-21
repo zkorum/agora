@@ -93,12 +93,12 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         expected_options = 1
 
     def fetch_configs(
-        _session: Session, *, conversation_ids: list[int]
+        _session: Session, *, owner_ids: list[int]
     ) -> dict[int, SurveyConfigSnapshot]:
-        return {conversation_id: configs[conversation_id] for conversation_id in conversation_ids}
+        return {owner_id: configs[owner_id] for owner_id in owner_ids}
 
     def fetch_responses(
-        _session: Session, *, conversation_ids: list[int], population: tuple[tuple[int, UUID], ...]
+        _session: Session, *, owner_ids: list[int], population: tuple[tuple[int, UUID], ...]
     ) -> dict[int, list[SurveyResponseSnapshot]]:
         if scenario == "selection":
             return {

@@ -1,3 +1,4 @@
+import {publishProjectQuestions} from "../src/service/survey/definition.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Script } from "@valkey/valkey-glide";
@@ -488,6 +489,36 @@ describe("QV accepted-result fallback", () => {
         });
     });
 
+    it("keeps a QV project's survey with its owner after reassignment", async () => {
+        const { conversation, snapshot } = await fixture();
+        const scope = { db, conversationSlugId: conversation.slugId };
+        const read = () => readActivitySurveyReport({
+            ...scope, displayLanguage: "en", audience: { kind: "participant" },
+        });
+        const questions = [{
+            questionId: randomUUID(), question: "District", scope: "project",
+            protected: false, respondents: 2,
+            options: [{ optionId: randomUUID(), option: "North", count: 2 }],
+        }];
+        const project = { id: conversation.projectId, revision: 1 };
+        await db.update(schema.qvInputSnapshotTable)
+            .set({ surveyReport: { version: 1, project, questions } })
+            .where(eq(schema.qvInputSnapshotTable.id, snapshot.id));
+        await expect(read()).resolves.toMatchObject({
+            hasSurvey: true, rows: [{ isSuppressed: true }],
+        });
+        const destination = await fixture();
+        await db.update(schema.conversationTable)
+            .set({ projectId: destination.conversation.projectId, surveyRevisionOffset: 2 })
+            .where(eq(schema.conversationTable.id, conversation.id));
+        await expect(read()).resolves.toMatchObject({ hasSurvey: false, rows: [] });
+        expect(await fetchParticipantQvResults(scope)).not.toHaveProperty("hasSurvey");
+        await db.update(schema.qvInputSnapshotTable)
+            .set({ surveyReport: { version: 1, questions } })
+            .where(eq(schema.qvInputSnapshotTable.id, snapshot.id));
+        await expect(read()).resolves.toMatchObject({ hasSurvey: false, rows: [] });
+    });
+
     async function rankingFixture() {
         const polis = await seedAnalysisFrame({
             db,
@@ -804,36 +835,20 @@ describe("QV accepted-result fallback", () => {
             sourceTypeAtPublish: "polis",
             sourceTitleAtPublish: "Same title",
         });
-        const [config] = await db
-            .insert(schema.surveyConfigTable)
-            .values({ conversationId: linked.id })
-            .returning();
-        const [question] = await db
-            .insert(schema.surveyQuestionTable)
-            .values({
-                conversationId: linked.id,
-                surveyConfigId: config.id,
-                displayOrder: 0,
-                slugId: randomUUID().slice(0, 8),
-                questionType: "choice",
-            })
-            .returning();
-        const [prompt] = await db
-            .insert(schema.surveyQuestionContentTable)
-            .values({
-                surveyQuestionId: question.id,
-                questionText: "District",
-                constraints: {
-                    type: "choice",
-                    minSelections: 1,
-                    maxSelections: 1,
-                },
-            })
-            .returning();
-        await db
-            .update(schema.surveyQuestionTable)
-            .set({ currentContentId: prompt.id })
-            .where(eq(schema.surveyQuestionTable.id, question.id));
+        const { currentQuestionSources } = await setSurveyConfigForConversation({
+            db, conversationId: linked.id, conversationSlugId: linked.slugId, now: new Date(),
+            sourceLanguageMetadata: {
+                sourceLanguageCode: null, sourceRawLanguageCode: null,
+                sourceLanguageProvider: null, sourceLanguageConfidence: null,
+            },
+            surveyConfig: { questions: [{
+                questionText: "District", questionType: "choice", choiceDisplay: "list",
+                displayOrder: 0, isRequired: false, isPublicAggregateSuppressionEnabled: false,
+                constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
+                options: [{ optionText: "North", displayOrder: 0 }, { optionText: "South", displayOrder: 1 }],
+            }] },
+        });
+        const question = first(currentQuestionSources);
 
         const read = async () =>
             Dto.qvPluralConfiguration.parse(
@@ -844,7 +859,7 @@ describe("QV accepted-result fallback", () => {
         expect(district).toMatchObject({
             source: {
                 kind: "linked_mapping_question",
-                questionSlugId: question.slugId,
+                questionSlugId: question.questionSlugId,
             },
             mapping: { conversationSlugId: linked.slugId, canClose: true },
             question: { revision: 1, semanticVersion: 1 },
@@ -1017,7 +1032,7 @@ describe("QV accepted-result fallback", () => {
         await db
             .update(schema.surveyQuestionTable)
             .set({ currentSemanticVersion: 2 })
-            .where(eq(schema.surveyQuestionTable.id, question.id));
+            .where(eq(schema.surveyQuestionTable.id, question.questionId));
         const changed = await read();
         expect(changed.choices[0].sources).toEqual([{ kind: "unavailable" }]);
         const stale = {
@@ -1129,15 +1144,16 @@ describe("QV accepted-result fallback", () => {
             finalizedAt: conversation.closedFinalizedAt,
         }).returning());
         const questionId = randomUUID();
-        await db.insert(schema.projectSurveyQuestionIdentityTable).values({ projectId, questionId });
-        const [projectSurvey] = await db.insert(schema.projectSurveyRevisionTable).values({
-            projectId, revision: 1,
-            definition: { questions: [{
-                id: questionId, prompt: "District", required: false,
-                isPublicAggregateSuppressionEnabled: false, multiple: false, minSelections: 1,
-                options: [{ id: randomUUID(), label: "East" }, { id: randomUUID(), label: "West" }],
-            }] },
-        }).returning();
+        const originalQuestion = {
+            id:questionId,prompt:"District",required:false,isPublicAggregateSuppressionEnabled:false,
+            multiple:false as const,minSelections:1 as const,
+            options:[{id:randomUUID(),label:"East"},{id:randomUUID(),label:"West"}],
+        };
+        await db.transaction(tx=>publishProjectQuestions({db:tx,projectId,revision:1,survey:{questions:[originalQuestion]},now:new Date()}));
+        const [content]=await db.select({sourceVersion:schema.surveyQuestionContentTable.publicId,id:schema.surveyQuestionTable.id})
+          .from(schema.surveyQuestionTable).innerJoin(schema.surveyQuestionContentTable,eq(schema.surveyQuestionContentTable.id,schema.surveyQuestionTable.currentContentId))
+          .where(eq(schema.surveyQuestionTable.projectQuestionId,questionId));
+        const labels=await db.select().from(schema.surveyQuestionOptionTable).where(eq(schema.surveyQuestionOptionTable.surveyQuestionId,content.id)).orderBy(schema.surveyQuestionOptionTable.displayOrder);
         const optionId = randomUUID();
         await db.insert(schema.prioritizationRankingOptionTable).values({
             id: optionId, conversationId, rankingRule: "qv_cocm_v1",
@@ -1170,14 +1186,16 @@ describe("QV accepted-result fallback", () => {
         await db.insert(schema.qvPluralResultTable).values({
             batchId: ready.id, optionId, snapshotId: snapshot.id, inputMode: "live",
             sourceVersions: [{ kind: "project_question", questionId, semanticVersion: 1, protected: false,
-                sourceVersion: projectSurvey.sourceVersion, revision: 1 }],
+                sourceVersion: content.sourceVersion,optionContentIds:labels.map(o=>o.currentContentId), revision: 1 }],
             coverage: { by_source: ["no_ballots"] },
         });
-        const originalQuestion = projectSurvey.definition?.questions[0];
-        if (!originalQuestion) throw new Error("Missing project question");
-        await db.insert(schema.projectSurveyRevisionTable).values({
-            projectId, revision: 2, definition: { questions: [{...originalQuestion, prompt: "Today's district"}] },
-        });
+        await db.transaction(tx=>publishProjectQuestions({
+            db:tx,projectId,revision:2,now:new Date(),
+            survey:{questions:[{
+                ...originalQuestion,prompt:"Today's district",
+                options:originalQuestion.options.map(o=>({...o,label:`District: ${o.label}`})),
+            }]},
+        }));
         await db.transaction(async (tx) => {
             await refreshClosedQvLiveInputs({ db: tx, conversationIds: [conversationId] });
         });

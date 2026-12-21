@@ -7,7 +7,6 @@ import {
     exists,
     inArray,
     isNotNull,
-    isNull,
     sql,
     type SQLWrapper,
 } from "drizzle-orm";
@@ -20,14 +19,11 @@ import {
     conversationAnalysisCloseTable,
     conversationTable,
     conversationViewSnapshotTable,
-    opinionTable,
     opinionGroupSpecTable,
     polisAnalysisCloseGenerationTable,
     polisAnalysisCloseTable,
     polisConversationConfigTable,
     realtimeEventOutboxTable,
-    surveyResponseTable,
-    voteTable,
 } from "./schema.js";
 import type { Valkey } from "./valkey.js";
 import { VALKEY_QUEUE_KEYS } from "./valkeyQueues.js";
@@ -47,20 +43,11 @@ interface AnalysisScheduleParams {
     log: AnalysisSchedulerLogger;
 }
 
-interface ScheduleAnalysisUpdateParams extends AnalysisScheduleParams {
-    advanceGeneration?: boolean;
-    moderationChanged?: boolean;
-}
-
-interface HasActiveVotesForMathWorkParams {
-    db: PostgresJsDatabase;
-    conversationId: number;
-}
-
-interface HasSurveyResponsesForMathWorkParams {
-    db: PostgresJsDatabase;
-    conversationId: number;
-}
+type ScheduleAnalysisUpdateParams = AnalysisScheduleParams &
+    (
+        | { change?: "invalidate"; moderationChanged?: boolean }
+        | { change: "append" | "drain"; moderationChanged?: never }
+    );
 
 interface EnqueueConversationForMathWorkParams {
     valkey: Pick<Valkey, "zadd"> | undefined;
@@ -76,45 +63,6 @@ interface EnqueueScheduledConversationForMathWorkParams {
 }
 
 type AnalysisSchedulerLogger = Pick<BaseLogger, "info" | "error">;
-
-export async function hasActiveVotesForMathWork({
-    db,
-    conversationId,
-}: HasActiveVotesForMathWorkParams): Promise<boolean> {
-    const rows = await db
-        .select({ voteId: voteTable.id })
-        .from(voteTable)
-        .innerJoin(opinionTable, eq(opinionTable.id, voteTable.opinionId))
-        .where(
-            and(
-                eq(opinionTable.conversationId, conversationId),
-                isNotNull(opinionTable.currentContentId),
-                isNotNull(voteTable.currentContentId),
-            ),
-        )
-        .limit(1);
-
-    return rows.length > 0;
-}
-
-export async function hasSurveyResponsesForMathWork({
-    db,
-    conversationId,
-}: HasSurveyResponsesForMathWorkParams): Promise<boolean> {
-    const rows = await db
-        .select({ responseId: surveyResponseTable.id })
-        .from(surveyResponseTable)
-        .where(
-            and(
-                eq(surveyResponseTable.conversationId, conversationId),
-                isNotNull(surveyResponseTable.completedAt),
-                isNull(surveyResponseTable.withdrawnAt),
-            ),
-        )
-        .limit(1);
-
-    return rows.length > 0;
-}
 
 function getCurrentOpinionGroupSpecIds(
     specRows: {
@@ -207,7 +155,7 @@ export async function scheduleAnalysisUpdate({
     db,
     conversationId,
     log,
-    advanceGeneration = true,
+    change = "invalidate",
     moderationChanged = false,
 }: ScheduleAnalysisUpdateParams): Promise<AnalysisSchedule> {
     return await db.transaction(async (tx) => {
@@ -277,6 +225,8 @@ export async function scheduleAnalysisUpdate({
                               id: polisConversationConfigTable.id,
                               analysisDataGeneration:
                                   polisConversationConfigTable.analysisDataGeneration,
+                              analysisInvalidationGeneration:
+                                  polisConversationConfigTable.analysisInvalidationGeneration,
                           })
                           .from(polisConversationConfigTable)
                           .where(
@@ -375,15 +325,27 @@ export async function scheduleAnalysisUpdate({
             closingSpecs.length > 0
                 ? config.analysisDataGeneration + 1
                 : undefined;
-        const dataGeneration =
-            closingRevision !== undefined
-                ? closingRevision + 1
-                : advanceGeneration || config.analysisDataGeneration === 0
-                  ? config.analysisDataGeneration + 1
-                  : config.analysisDataGeneration;
+        const reuseClosingTarget =
+            change === "drain" &&
+            conversation.isClosed &&
+            conversation.closingTargetRevision ===
+                config.analysisDataGeneration &&
+            config.analysisDataGeneration > 0;
+        const dataGeneration = reuseClosingTarget
+            ? config.analysisDataGeneration
+            : (closingRevision ?? config.analysisDataGeneration) + 1;
+        const previousInvalidationGeneration =
+            config.analysisInvalidationGeneration ??
+            config.analysisDataGeneration;
         await tx
             .update(polisConversationConfigTable)
-            .set({ analysisDataGeneration: dataGeneration })
+            .set({
+                analysisDataGeneration: dataGeneration,
+                analysisInvalidationGeneration:
+                    change === "append" && !conversation.isClosed
+                        ? previousInvalidationGeneration
+                        : dataGeneration,
+            })
             .where(eq(polisConversationConfigTable.id, config.id));
         if (currentClose !== undefined) {
             if (closingRevision !== undefined) {

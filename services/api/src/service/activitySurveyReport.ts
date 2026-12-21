@@ -1,5 +1,15 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, arrayContains, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+    and,
+    arrayContains,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    ne,
+    or,
+    sql,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -11,9 +21,11 @@ import {
     gatheringConfigTable,
     gatheringResponseTable,
     rankingItemTable,
+    surveyQuestionTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { getEligibleParticipantIdsForAnalysis } from "@/shared-backend/surveyAnalysis.js";
+import { readComparisonCheckpoints } from "./comparison.js";
+import { comparisonSurveyFrame } from "./comparisonCloseSelection.js";
 import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
 import type { Dto } from "@/shared/types/dto.js";
 import type {
@@ -25,7 +37,11 @@ import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.j
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { fetchCurrentSurveyQuestionSources } from "./contentTranslation.js";
 import { createContentTranslationAvailabilityService } from "./contentTranslationAvailability.js";
-import { surveyQuestionReadings } from "./surveyQuestionTranslation.js";
+import {
+    capturedActivityQuestions,
+    matchesCapturedQuestion,
+    surveyQuestionReadings,
+} from "./surveyQuestionTranslation.js";
 import { gatheringResponseEligibility } from "./gatheringEligibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
 import type { PolisResultTarget } from "./opinionGroupAnalysis.js";
@@ -37,8 +53,10 @@ import {
     readProjectSurveyTranslations,
 } from "./projectSurveyTranslation.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
-import { readMappingSurveyResults } from "./survey.js";
-import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
+import {
+    readComparisonSurveyResults,
+    readMappingSurveyResults,
+} from "./survey.js";
 import {
     buildProjectSurveyAggregateRows,
     buildPublicSurveyAggregateBlockRows,
@@ -48,8 +66,21 @@ import {
 } from "./surveyResults.js";
 
 const answerId = z.union([z.uuid(), z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)]);
+const projectRevision = z.strictObject({
+    id: z.int().positive(),
+    revision: z.int().positive(),
+});
 const capturedSurvey = z.strictObject({
     version: z.literal(1),
+    project: z
+        .union([
+            projectRevision.extend({
+                questionContentIds: z.array(z.int().positive()).nonempty(),
+                optionContentIds: z.array(z.int().positive()).nonempty(),
+            }),
+            projectRevision,
+        ])
+        .optional(),
     questions: z.array(
         z.strictObject({
             questionId: answerId,
@@ -68,8 +99,6 @@ const capturedSurvey = z.strictObject({
     ),
 });
 
-// Captures retain prompt and option wording, but activity translation work is
-// for the current question. Never apply a later edit to a historical result.
 async function localizeActivityRows({
     db,
     conversationSlugId,
@@ -88,13 +117,7 @@ async function localizeActivityRows({
     questionDisplayContents?: SurveyQuestionResultDisplayContent[];
 }) {
     const unchanged = { rows, questionDisplayContents };
-    const questions = new Map<string, SurveyAggregateRow[]>();
-    for (const row of rows) {
-        if (row.surveyScope === "project") continue;
-        const group = questions.get(row.questionId);
-        if (group) group.push(row);
-        else questions.set(row.questionId, [row]);
-    }
+    const questions = capturedActivityQuestions(rows);
     if (!questions.size) return unchanged;
     const preferences = await createContentTranslationAvailabilityService(
         db,
@@ -110,22 +133,12 @@ async function localizeActivityRows({
         conversationSlugId,
         conversationId,
     });
-    const sources = current.filter((source) => {
-        const recorded = questions.get(source.questionSlugId);
-        if (!recorded) return false;
-        const options = new Map(
-            source.options.map((o) => [o.optionSlugId, o.optionText]),
-        );
-        return (
-            options.size ===
-                new Set(recorded.map((row) => row.optionId)).size &&
-            recorded.every(
-                (row) =>
-                    row.question === source.questionText &&
-                    options.get(row.optionId) === row.option,
-            )
-        );
-    });
+    const sources = current.filter((source) =>
+        matchesCapturedQuestion({
+            source,
+            question: questions.get(source.questionSlugId),
+        }),
+    );
     const readings = await surveyQuestionReadings({ db, sources, preferences });
     const translated = new Map<
         string,
@@ -178,25 +191,45 @@ async function readCapturedQvSurvey({
     if (snapshot.surveyReport === null)
         return { kind: "unavailable", reason: "no_capture" };
     const report = capturedSurvey.parse(snapshot.surveyReport);
-    const currentlyProtected = new Set<string>();
-    if (publicAudience && report.questions.length > 0) {
-        const [definitions, activity] = await Promise.all([
-            loadSurveyDefinitions({ db, conversationId }),
-            getActiveSurveyConfigRecord({ db, conversationId }),
-        ]);
-        for (const question of definitions.project?.definition?.questions ??
-            []) {
-            if (question.isPublicAggregateSuppressionEnabled)
-                currentlyProtected.add(question.id);
-        }
-        for (const question of activity?.questions ?? []) {
-            if (question.isPublicAggregateSuppressionEnabled)
-                currentlyProtected.add(question.slugId);
-        }
-    }
-    const rows = report.questions.flatMap((question) => {
+    const questions = report.questions.filter(
+        (q) => q.scope === "activity" || snapshot.projectMatches,
+    );
+    const current = surveyQuestionTable;
+    const restrictions =
+        publicAudience && questions.some((q) => !q.protected)
+            ? await db
+                  .select({
+                      slug: current.slugId,
+                      projectQuestionId: current.projectQuestionId,
+                      protected: current.isPublicAggregateSuppressionEnabled,
+                  })
+                  .from(current)
+                  .where(
+                      or(
+                          and(
+                              eq(current.conversationId, conversationId),
+                              inArray(
+                                  current.slugId,
+                                  questions
+                                      .filter((q) => q.scope === "activity")
+                                      .map((q) => q.questionId),
+                              ),
+                          ),
+                          and(
+                              eq(current.projectId, snapshot.projectId),
+                              isNotNull(current.currentContentId),
+                          ),
+                      ),
+                  )
+            : [];
+    const protections = new Map(
+        restrictions.map((q) => [q.projectQuestionId ?? q.slug, q.protected]),
+    );
+    const rows = questions.flatMap((question) => {
         const protectedQuestion =
-            question.protected || currentlyProtected.has(question.questionId);
+            question.protected ||
+            (protections.get(question.questionId) ??
+                question.scope === "project");
         return buildPublicSurveyAggregateBlockRows({
             question: {
                 slugId: question.questionId,
@@ -215,20 +248,23 @@ async function readCapturedQvSurvey({
                 }),
         });
     });
-    const wording = rows.some((row) => row.surveyScope === "project")
-        ? await readCapturedProjectSurveyWording({
-              db,
-              conversationId,
-              conversationSlugId,
-              displayLanguage,
-              reference: { qvInputSnapshotId: snapshot.snapshotId },
-              rows,
-          })
-        : undefined;
+    const wording =
+        report.project &&
+        "questionContentIds" in report.project &&
+        rows.some((row) => row.surveyScope === "project")
+            ? await readCapturedProjectSurveyWording({
+                  db,
+                  conversationId,
+                  conversationSlugId,
+                  displayLanguage,
+                  reference: report.project,
+                  rows,
+              })
+            : undefined;
     return {
         kind: "report",
         basis: "captured",
-        hasSurvey: report.questions.length > 0,
+        hasSurvey: questions.length > 0,
         suppressionThreshold: PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
         ...(await localizeActivityRows({
             db,
@@ -322,23 +358,11 @@ export async function comparisonContributors({
     return new Set(responses.map(({ userId }) => userId));
 }
 
-async function comparisonParticipants(scope: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-}) {
-    const candidates = await comparisonContributors(scope);
-    return (
-        (await getEligibleParticipantIdsForAnalysis({
-            ...scope,
-            candidateParticipantIds: [...candidates],
-        })) ?? candidates
-    );
-}
-
 export async function readActivitySurveyReport({
     db,
     conversationSlugId,
     mapping,
+    comparison,
     displayLanguage,
     audience,
 }: z.infer<typeof Dto.activitySurveyReportRequest> & {
@@ -401,6 +425,8 @@ export async function readActivitySurveyReport({
 
             if (mapping && activity.type !== "polis")
                 throw httpErrors.badRequest("Expected a Mapping activity");
+            if (comparison && activity.prioritizationType !== "comparisons")
+                throw httpErrors.badRequest("Expected a comparison activity");
             const reader = {
                 db: tx,
                 conversationId: activity.id,
@@ -454,16 +480,57 @@ export async function readActivitySurveyReport({
                     suppressionThreshold: report.suppressionThreshold,
                 };
             }
-            if (
-                activity.type !== "gathering" &&
-                activity.prioritizationType !== "comparisons"
-            )
+            if (activity.prioritizationType === "comparisons") {
+                let rankingStatsSnapshotId: number | undefined;
+                if (comparison?.checkpointSlugId !== undefined) {
+                    const checkpoints = await readComparisonCheckpoints({
+                        db: tx,
+                        conversationId: activity.id,
+                    });
+                    rankingStatsSnapshotId = checkpoints.find(
+                        (checkpoint) =>
+                            comparisonSurveyFrame({
+                                conversationSlugId,
+                                snapshotId: checkpoint.rankingStatsSnapshotId,
+                            }) === comparison.checkpointSlugId,
+                    )?.rankingStatsSnapshotId;
+                    if (rankingStatsSnapshotId === undefined)
+                        throw httpErrors.notFound(
+                            "Ranking checkpoint not found",
+                        );
+                }
+                const capture = await readComparisonSurveyResults({
+                    ...reader,
+                    rankingStatsSnapshotId,
+                    accessLevel: publicAudience ? "public" : "owner",
+                });
+                if (!capture)
+                    return { kind: "unavailable", reason: "no_capture" };
+                const { results, snapshotId } = capture;
+                return {
+                    kind: "report",
+                    basis: "captured",
+                    hasSurvey: results.hasSurvey,
+                    surveyFrame: comparisonSurveyFrame({
+                        conversationSlugId,
+                        snapshotId,
+                    }),
+                    suppressionThreshold: results.suppressionThreshold,
+                    ...(await localizeActivityRows({
+                        ...reader,
+                        rows: results.fullRows ?? results.suppressedRows,
+                        questionDisplayContents:
+                            results.questionDisplayContents,
+                    })),
+                };
+            }
+            if (activity.type !== "gathering")
                 throw httpErrors.notFound("Activity survey report unavailable");
 
             const scope = { db: tx, conversationId: activity.id };
             const definitions = await loadSurveyDefinitions(scope);
             const hasActivitySurvey = definitions.activity?.deletedAt === null;
-            const projectSurvey = definitions.project?.definition;
+            const projectSurvey = definitions.project?.config;
             const report = {
                 kind: "report",
                 basis: "current",
@@ -471,11 +538,10 @@ export async function readActivitySurveyReport({
             } as const;
             if (!hasActivitySurvey && !projectSurvey)
                 return { ...report, hasSurvey: false, rows: [] };
-            const participantIds = await (activity.type === "gathering"
-                ? gatheringParticipants(scope)
-                : comparisonParticipants(scope));
+            const participantIds = await gatheringParticipants(scope);
             const activityContext = await loadSurveyResultsContext({
                 ...scope,
+                latestActivity: definitions.activity,
                 participantIds,
             });
             const activityRows = buildSurveyAggregateResultRows({
@@ -498,7 +564,12 @@ export async function readActivitySurveyReport({
                               db: tx,
                               projectId: project.projectId,
                               revision: project.revision,
-                              questions: projectSurvey.questions,
+                              questions: projectSurvey.questions.map((q) => ({
+                                  id: q.slugId,
+                                  options: q.options.map((o) => ({
+                                      id: o.slugId,
+                                  })),
+                              })),
                               scope: {
                                   kind: "activity",
                                   conversationSlugId,
@@ -511,7 +582,6 @@ export async function readActivitySurveyReport({
                 project && translations
                     ? projectSurveyWording({
                           bundles: translations,
-                          sourceVersion: project.sourceVersion,
                           rows: projectRows,
                       })
                     : undefined;

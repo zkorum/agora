@@ -1,4 +1,12 @@
-import { and, between, eq, isNotNull, isNull, notExists } from "drizzle-orm";
+import {
+    and,
+    between,
+    eq,
+    isNotNull,
+    isNull,
+    notExists,
+    sql,
+} from "drizzle-orm";
 import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
@@ -51,9 +59,6 @@ export function discoverableProjectConversation(db: ReplicaDatabase) {
     );
 }
 
-/** Aggregate in Postgres: never return accounts, ballot contents or answer text.
- * Use accepted activity inputs rather than visits or mutable project timestamps.
- * Project-level survey answers have no submission timestamp. */
 export function weeklyContributors({
     db,
     asOf,
@@ -209,9 +214,11 @@ export function weeklyContributors({
                 between(qvResponseVersionTable.createdAt, since, asOf),
             ),
         );
-    const surveys = db
+    const activitySurveyAnswers = db
         .select({
-            conversationId: surveyResponseTable.conversationId,
+            conversationId: sql<number>`${surveyAnswerTable.conversationId}`.as(
+                "conversation_id",
+            ),
             userId: surveyResponseTable.participantId,
         })
         .from(surveyAnswerTable)
@@ -221,13 +228,12 @@ export function weeklyContributors({
         )
         .where(
             and(
+                isNotNull(surveyAnswerTable.conversationId),
                 isNull(surveyResponseTable.withdrawnAt),
                 isNull(surveyAnswerTable.deletedAt),
                 between(surveyAnswerTable.updatedAt, since, asOf),
             ),
         );
-    // Collapse repeat contributions before joining the directory. UNION ALL lets
-    // PostgreSQL rescan every contribution source for each eligible conversation.
     const contributions = opinions
         .union(authorEdits)
         .union(votes)
@@ -235,7 +241,7 @@ export function weeklyContributors({
         .union(rankingItems)
         .union(comparisons)
         .union(allocations)
-        .union(surveys)
+        .union(activitySurveyAnswers)
         .as("contributions");
     return db
         .select({

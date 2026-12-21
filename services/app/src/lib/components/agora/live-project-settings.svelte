@@ -47,7 +47,6 @@
   } from "$logic/agora/project-survey.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
@@ -61,6 +60,7 @@
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_TITLE,
   } from "../../../../../shared/src/shared.js";
+  import type { SurveyImpact } from "../../../../../shared/src/surveyChoice.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import EmailUpdateSettingsSection from "./email-update-settings-section.svelte";
@@ -103,6 +103,7 @@
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
+  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let {
     projectSlugId,
@@ -669,7 +670,9 @@
           next: review.draft.survey,
         });
         if (
-          impact &&
+          (impact.required.length ||
+            impact.removed.length ||
+            (current.survey && impact.optional.length)) &&
           !(await confirmImpact({
             impact,
             owner: surveyEdit ? "survey-editor" : "project",
@@ -788,7 +791,7 @@
     if (!dirty) discard();
   }
   interface ImpactReview {
-    impact: "retirement" | "review";
+    impact: SurveyImpact;
     owner: "survey-editor" | "project";
     resolve: (approved: boolean) => void;
   }
@@ -817,6 +820,10 @@
         !!leaving ||
         (dirty && !openingSettings && (!settingsOpen || open)),
       requestClose(resume) {
+        if (impactReview) {
+          impactReview.resolve(false);
+          return;
+        }
         if (!resume || busy || leaving) return;
         if (dirty) leaving = { resume };
         else resume();
@@ -927,41 +934,12 @@
 </script>
 
 {#snippet impactConfirmation(owner: ImpactReview["owner"])}
-  <Dialog
-    internal="decision"
-    headingRole="confirmation"
-    dir={getTextDirection()}
-    bind:open={
-      () => impactReview?.owner === owner,
-      (next) => {
-        if (!next) impactReview?.resolve(false);
-      }
-    }
-    title={impactReview?.impact === "retirement"
-      ? m.project_survey_retirement_confirm_title()
-      : m.project_survey_review_confirm_title()}
-    description={impactReview?.impact === "retirement"
-      ? m.project_survey_retirement_confirm_description()
-      : m.project_survey_review_confirm_description()}
-    closeLabel={m.workspace_dialog_close()}
-  >
-    {#snippet footer()}
-      <Button
-        variant="neutral"
-        size="control"
-        onclick={() => impactReview?.resolve(false)}
-        >{m.project_survey_back()}</Button
-      >
-      <Button
-        variant="solid"
-        size="control"
-        onclick={() => impactReview?.resolve(true)}
-        >{impactReview?.impact === "retirement"
-          ? m.project_survey_outer_save()
-          : m.project_survey_review_confirm_save()}</Button
-      >
-    {/snippet}
-  </Dialog>
+  <SurveyImpactDialog
+    scope="project"
+    impact={impactReview?.owner === owner ? impactReview.impact : undefined}
+    oncancel={() => impactReview?.resolve(false)}
+    onconfirm={() => impactReview?.resolve(true)}
+  />
 {/snippet}
 
 {#snippet projectImpactConfirmation()}
@@ -1038,7 +1016,7 @@
     scope="project"
     saveId={saveButtonId}
     saving={operation === "save" && !impactReview}
-    saveDisabled={saveDisabled || !dirty}
+    saveDisabled={!impactReview && (saveDisabled || !dirty)}
     discardDisabled={fieldsDisabled}
     onsave={() => void save({ exit: false })}
     ondiscard={() => {

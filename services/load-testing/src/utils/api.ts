@@ -20,10 +20,14 @@ import {
 } from "../crypto/ucan/operation.js";
 
 // API base URL from environment or default to local dev server
-const API_BASE_URL = localOrigin.default("http://127.0.0.1:8084").parse(__ENV.API_BASE_URL);
+const API_BASE_URL = localOrigin
+    .default("http://127.0.0.1:8084")
+    .parse(__ENV.API_BASE_URL);
 
 // Frontend base URL for simulating full page loads
-const FRONTEND_BASE_URL = localOrigin.default("http://localhost:5173").parse(__ENV.FRONTEND_BASE_URL);
+const FRONTEND_BASE_URL = localOrigin
+    .default("http://localhost:5173")
+    .parse(__ENV.FRONTEND_BASE_URL);
 
 export interface CreateOpinionParams {
     conversationSlugId: string;
@@ -199,7 +203,11 @@ export interface FetchSurveyFormParams {
 export type FetchSurveyFormResponse = { responseTime: number } & (
     | (Pick<
           Extract<SurveyFormFetchResponse, { success: true }>,
-          "success" | "surveyGate" | "currentRevision" | "questions"
+          | "success"
+          | "surveyGate"
+          | "currentRevision"
+          | "questions"
+          | "reviewToken"
       > & { error?: undefined })
     | {
           success: false;
@@ -215,6 +223,7 @@ export type SaveSurveyAnswerParams = Pick<
     | "questionSlugId"
     | "expectedQuestionSemanticVersion"
     | "knownSurveyRevision"
+    | "reviewToken"
     | "answer"
 > & {
     did: string;
@@ -225,7 +234,7 @@ export type SaveSurveyAnswerParams = Pick<
 export type SaveSurveyAnswerResponse = { responseTime: number } & (
     | (Pick<
           Extract<SurveyAnswerSaveResponse, { success: true }>,
-          "success" | "surveyGate" | "justCompleted"
+          "success" | "surveyGate" | "justCompleted" | "reviewToken"
       > & { error?: undefined })
     | {
           success: false;
@@ -241,7 +250,7 @@ export async function fetchSurveyForm(
     const { conversationSlugId, did, prefixedKey, backendDid } = params;
     const url = `${API_BASE_URL}/api/v1/survey/form/fetch`;
     const pathname = "/api/v1/survey/form/fetch";
-    const requestBody = { conversationSlugId };
+    const requestBody = { conversationSlugId, scopedRevision: true };
 
     try {
         const encodedUcan = await buildUcan({
@@ -288,6 +297,7 @@ export async function fetchSurveyForm(
             success: true,
             responseTime,
             currentRevision: responseData.currentRevision,
+            reviewToken: responseData.reviewToken,
             surveyGate: responseData.surveyGate,
             questions: responseData.questions,
         };
@@ -309,6 +319,7 @@ export async function saveSurveyAnswer(
         questionSlugId,
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
+        reviewToken,
         answer,
         did,
         prefixedKey,
@@ -321,6 +332,7 @@ export async function saveSurveyAnswer(
         questionSlugId,
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
+        reviewToken,
         answer,
     };
 
@@ -370,6 +382,7 @@ export async function saveSurveyAnswer(
             responseTime,
             surveyGate: responseData.surveyGate,
             justCompleted: responseData.justCompleted,
+            reviewToken: responseData.reviewToken,
         };
     } catch (error) {
         return {

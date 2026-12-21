@@ -24,6 +24,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
@@ -43,6 +44,7 @@ from scoring_worker.db import (
 )
 from scoring_worker.generated_diagnostics import configure_logging, error_summary
 from scoring_worker.observations import build_participant_counts
+from scoring_worker.pipeline_config import COMPARISON_RECIPE
 from scoring_worker.postgres_engine import create_scoring_engine
 from scoring_worker.scoring import (
     ConversationScoringOutput,
@@ -62,6 +64,7 @@ if TYPE_CHECKING:
     import valkey as valkey_lib
     from sqlalchemy import Engine
 
+    from scoring_worker.observations import ComparisonObservation
     from scoring_worker.prepared_inputs import PreparedConversationInputs
 
 logging.basicConfig(
@@ -80,6 +83,16 @@ def _handle_signal(signum: int, frame: object) -> None:
     _running = False
 
 
+@lru_cache(maxsize=4)
+def _score_local_observations(
+    entity_ids: tuple[str, ...],
+    observations: tuple[ComparisonObservation, ...],
+) -> ConversationScoringOutput | None:
+    return score_comparison_observations(
+        entity_ids=entity_ids, observations=observations, recipe=COMPARISON_RECIPE
+    )
+
+
 def _score_one(
     *,
     inputs: PreparedConversationInputs,
@@ -91,9 +104,27 @@ def _score_one(
     started = time.perf_counter()
     outcome = "failure"
     try:
-        result = score_comparison_observations(
-            entity_ids=inputs.entity_ids, observations=inputs.observations, recipe=inputs.recipe
-        )
+        # Only local indices enter the cache. Map personal scores to this revision's
+        # response IDs after scoring, including on a cache hit.
+        observations = inputs.observations
+        if (
+            inputs.recipe != COMPARISON_RECIPE
+            or len(observations) > 50_000
+            or len(inputs.entity_ids) * len(inputs.participants) > 50_000
+        ):
+            result = score_comparison_observations(
+                entity_ids=inputs.entity_ids, observations=observations, recipe=inputs.recipe
+            )
+        else:
+            cached = _score_local_observations(inputs.entity_ids, observations)
+            result = (
+                ConversationScoringOutput(
+                    global_scores=cached.global_scores.copy(),
+                    user_scores={i: rows.copy() for i, rows in cached.user_scores.items()},
+                )
+                if cached is not None
+                else None
+            )
         outcome = "success" if result is not None else "skip"
         return result
     finally:

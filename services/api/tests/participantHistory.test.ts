@@ -4,6 +4,7 @@ import {
 } from "../src/shared-backend/participantVisits.js";
 import { GlideClient } from "@valkey/valkey-glide";
 import { randomUUID } from "node:crypto";
+import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
 import { pushSchema } from "drizzle-kit/api-postgres";
 import { eq } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
@@ -330,16 +331,9 @@ it("keeps project survey answers and invitation links scoped to a real overview 
         { valkey, slugId: "park123" },
     );
     const questionId = randomUUID();
-    await db
-        .insert(schema.projectSurveyQuestionIdentityTable)
-        .values({ projectId, questionId });
-    await db.insert(schema.projectSurveyAnswerTable).values({
-        projectId,
-        userId,
-        questionId,
-        semanticVersion: 1,
-        selectedOptionIds: [],
-    });
+    const choice=randomUUID();
+    const respond=await seedProjectSurvey({db,projectId,questions:[{id:questionId,options:[{id:choice,label:"A"},{id:randomUUID(),label:"B"}]}]});
+    const previous=await respond({userId,questionId});
     const invitation = `p_${parent.slugId}`;
     const openOverview = async () =>
         await saveAccountVisit({
@@ -365,10 +359,7 @@ it("keeps project survey answers and invitation links scoped to a real overview 
         visitKey({ userId, destination: `invitation:${String(projectId)}` }),
         0,
     );
-    await db
-        .update(schema.projectSurveyAnswerTable)
-        .set({ selectedOptionIds: [randomUUID()] })
-        .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+    await respond({userId,questionId,choice,previous});
     expect(await read()).toMatchObject([
         { kind: "activity", participated: false, projectAddress: undefined },
     ]);

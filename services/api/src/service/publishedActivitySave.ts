@@ -45,6 +45,7 @@ import {
 import { normalizeQvItemUpdate } from "./qvItems.js";
 import {
     buildSurveyAnalysisRefreshContext,
+    prepareActivitySurveyLanguage,
     scheduleConversationAnalysisForSurveyChange,
     wakeScheduledConversationAnalysisForSurveyChange,
 } from "./survey.js";
@@ -239,6 +240,20 @@ export async function savePublishedActivity({
     scheduleTranslations: (ids: number[]) => Promise<void>;
 }) {
     const { conversationSlugId, saveId, participation, survey } = request;
+    const changesContent =
+        request.method === "polis"
+            ? request.setup?.conversationTitle !== undefined ||
+              request.setup?.description !== undefined
+            : request.setup?.content !== undefined;
+    const preparedLanguage =
+        survey && !changesContent
+            ? await prepareActivitySurveyLanguage({
+                  db,
+                  userId,
+                  conversationSlugId,
+                  surveyConfig: survey.surveyConfig,
+              })
+            : undefined;
     const result = await withSeedOpinionChangeRollback({
         operation: () =>
             getPrimaryDatabase(db).transaction(async (tx) => {
@@ -282,14 +297,21 @@ export async function savePublishedActivity({
                     voteBuffer,
                 });
                 workIds.push(...setup.workIds);
-                if (request.method === "gathering" && !activity.closed &&
-                    (request.setup?.seeds?.length || request.setup?.admission))
-                    await requireUsableActivity({ tx, conversationId: activity.conversationId });
+                if (
+                    request.method === "gathering" &&
+                    !activity.closed &&
+                    (request.setup?.seeds?.length || request.setup?.admission)
+                )
+                    await requireUsableActivity({
+                        tx,
+                        conversationId: activity.conversationId,
+                    });
                 let refresh = setup.refresh;
                 if (survey) {
                     const applied = await applyPublishedActivitySurvey({
                         ...scope,
                         survey,
+                        preparedLanguage,
                         now: new Date(),
                     });
                     workIds.push(...applied.workIds);

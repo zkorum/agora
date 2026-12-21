@@ -1,8 +1,9 @@
 import {
     and,
     count,
-    desc,
+    getColumns,
     eq,
+    exists,
     gt,
     inArray,
     isNotNull,
@@ -21,6 +22,7 @@ import {
 } from "@/shared-backend/db.js";
 import {
     conversationTable,
+    gatheringResponseTable,
     conversationViewSnapshotCheckpointReasonTable,
     conversationViewSnapshotTable,
     analysisSnapshotResultTable,
@@ -50,6 +52,10 @@ import {
 } from "./realtimeSSE.js";
 import { authStateChangedPayload } from "./authSession.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import {
+    latestConversationDisplaySnapshot,
+    snapshotCountFields,
+} from "./conversationDisplayCounts.js";
 import { getCommunityResultsRestriction } from "./communityResultsRestriction.js";
 import { readWithinRealtimeReplayWindow } from "./realtimeReplayWindow.js";
 import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
@@ -619,21 +625,87 @@ export async function queueOpinionVoteCountsUpdatedEvent({
     });
 }
 
-export async function queueConversationSurveyUpdatedEvent({
-    db,
+function surveyUpdatedEvent({
     conversationSlugId,
     configChanged,
-}: QueueConversationSurveyUpdatedEventProps): Promise<void> {
+}: Omit<QueueConversationSurveyUpdatedEventProps, "db">) {
     const payload: SSEEventDataByType["conversation_survey_updated"] = {
         conversationSlugId,
         configChanged,
         timestamp: Date.now(),
     };
+    return { eventType: "conversation_survey_updated", payload };
+}
 
-    await db.insert(realtimeEventOutboxTable).values({
-        eventType: "conversation_survey_updated",
-        payload,
-    });
+export async function queueConversationSurveyUpdatedEvent({
+    db,
+    ...change
+}: QueueConversationSurveyUpdatedEventProps): Promise<void> {
+    await db
+        .insert(realtimeEventOutboxTable)
+        .values(surveyUpdatedEvent(change));
+}
+
+export async function queueProjectSurveyUpdatedEvents({
+    db,
+    projectId,
+    userId,
+}: {
+    db: PostgresTransaction;
+    projectId: number;
+    userId?: string;
+}): Promise<void> {
+    const activities = await db
+        .select({ conversationSlugId: conversationTable.slugId })
+        .from(conversationTable)
+        .where(
+            and(
+                eq(conversationTable.projectId, projectId),
+                userId === undefined
+                    ? undefined
+                    : and(
+                          eq(conversationTable.conversationType, "gathering"),
+                          exists(
+                              db
+                                  .select({ id: gatheringResponseTable.id })
+                                  .from(gatheringResponseTable)
+                                  .where(
+                                      and(
+                                          eq(
+                                              gatheringResponseTable.conversationId,
+                                              conversationTable.id,
+                                          ),
+                                          eq(
+                                              gatheringResponseTable.authorId,
+                                              userId,
+                                          ),
+                                          eq(
+                                              gatheringResponseTable.isSeed,
+                                              false,
+                                          ),
+                                          isNull(
+                                              gatheringResponseTable.moderation,
+                                          ),
+                                      ),
+                                  ),
+                          ),
+                      ),
+                isNotNull(conversationTable.currentContentId),
+                isNull(conversationTable.deletedAt),
+                eq(conversationTable.isImporting, false),
+            ),
+        );
+    if (activities.length === 0) return;
+    await db
+        .insert(realtimeEventOutboxTable)
+        .values(
+            activities.map(({ conversationSlugId }) =>
+                surveyUpdatedEvent({
+                    conversationSlugId,
+                    configChanged: userId === undefined,
+                }),
+            ),
+        );
 }
 
 export async function queueOpinionRedactedEvent({
@@ -702,16 +774,8 @@ export async function queueSourceInvalidationEvent(
 // These selections double as the public fields of the corresponding SSE payloads.
 const snapshotStatsFields = {
     conversationSlugId: conversationTable.slugId,
-    conversationViewSnapshotId: conversationViewSnapshotTable.id,
-    opinionCount: conversationViewSnapshotTable.opinionCount,
-    voteCount: conversationViewSnapshotTable.voteCount,
-    participantCount: conversationViewSnapshotTable.participantCount,
-    totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-    totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-    totalParticipantCount: conversationViewSnapshotTable.totalParticipantCount,
-    moderatedOpinionCount: conversationViewSnapshotTable.moderatedOpinionCount,
-    hiddenOpinionCount: conversationViewSnapshotTable.hiddenOpinionCount,
-    isClosed: conversationViewSnapshotTable.isClosed,
+    ...snapshotCountFields,
+    isClosed: conversationTable.isClosed,
 };
 
 const analysisSnapshotFields = {
@@ -818,9 +882,12 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
             ),
         )
         .where(
-            inArray(
-                conversationViewSnapshotTable.id,
-                conversationViewSnapshotIds,
+            and(
+                isNotNull(conversationViewSnapshotTable.activatedAt),
+                inArray(
+                    conversationViewSnapshotTable.id,
+                    conversationViewSnapshotIds,
+                ),
             ),
         );
 
@@ -866,32 +933,20 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
     conversationSlugId: string;
 }): Promise<SSEEventDataByType["conversation_analysis_updated"] | undefined> {
     const primaryDb = getPrimaryDatabase(db);
+    const served = latestConversationDisplaySnapshot(primaryDb);
     const rows = await primaryDb
-        .selectDistinctOn(
-            [conversationViewSnapshotTable.conversationId],
-            analysisSnapshotFields,
-        )
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTable.id,
-                conversationViewSnapshotTable.conversationId,
-            ),
-        )
+        .select({
+            ...getColumns(served),
+            conversationSlugId: conversationTable.slugId,
+            isClosed: conversationTable.isClosed,
+        })
+        .from(conversationTable)
+        .innerJoinLateral(served, sql`true`)
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
+                readableAnalysisConversationCondition(primaryDb),
             ),
-        )
-        .orderBy(
-            conversationViewSnapshotTable.conversationId,
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
         )
         .limit(1);
 

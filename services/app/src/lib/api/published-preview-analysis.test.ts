@@ -96,6 +96,9 @@ it("reads only the selected checkpoint from an admitted timeline and retires it 
     )
     .mockResolvedValueOnce(Response.json(timeline))
     .mockResolvedValueOnce(
+      Response.json({ kind: "unavailable", reason: "no_capture" }),
+    )
+    .mockResolvedValueOnce(
       Response.json({ kind: "restricted", reason: "while_closed" }),
     );
   const { read, close } = comparisonPreview(fetch);
@@ -108,8 +111,9 @@ it("reads only the selected checkpoint from an admitted timeline and retires it 
     expect(await read("1")).toMatchObject({
       kind: "checkpoint",
       comparison: timeline,
+      survey: { kind: "unavailable", reason: "no_capture" },
     });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(4);
     const request = fetch.mock.calls[2]?.[0];
     if (!(request instanceof Request))
       throw new Error("Missing historical request");
@@ -118,12 +122,62 @@ it("reads only the selected checkpoint from an admitted timeline and retires it 
       conversationSlugId: "garden",
       checkpointSlugId: "ijklmnop",
     });
+    const survey = fetch.mock.calls[3]?.[0];
+    if (!(survey instanceof Request)) throw new Error("Missing survey request");
+    expect(survey.headers.has("Authorization")).toBe(false);
+    expect(await survey.json()).toEqual({
+      conversationSlugId: "garden",
+      comparison: { checkpointSlugId: "ijklmnop" },
+    });
     expect(await read("0")).toEqual({
       kind: "restricted",
       reason: "while_closed",
     });
     await read("1");
-    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch).toHaveBeenCalledTimes(5);
+  } finally {
+    close();
+  }
+});
+
+it("re-reads a split publication before copying a comparison survey into Preview", async () => {
+  const ranking = (surveyFrame: string) =>
+    Response.json({
+      ...timeline,
+      frame: {
+        surveyFrame,
+        ranking: [],
+        counts: {
+          itemCount: 0,
+          comparisonCount: 0,
+          participantCount: 0,
+          totalComparisonCount: 0,
+          totalParticipantCount: 0,
+        },
+      },
+    });
+  const survey = () =>
+    Response.json({
+      kind: "report",
+      basis: "captured",
+      hasSurvey: true,
+      surveyFrame: "ijklmnop",
+      rows: [],
+      suppressionThreshold: 5,
+    });
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(ranking("abcdefgh"))
+    .mockResolvedValueOnce(survey())
+    .mockResolvedValueOnce(ranking("ijklmnop"))
+    .mockResolvedValueOnce(survey());
+  const { read, close } = comparisonPreview(fetch);
+  try {
+    expect(await read()).toMatchObject({
+      kind: "comparisons",
+      current: { frame: { surveyFrame: "ijklmnop" } },
+      survey: { surveyFrame: "ijklmnop" },
+    });
   } finally {
     close();
   }

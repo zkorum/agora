@@ -3,8 +3,10 @@
 Run `make dev-export-worker` with the writer `CONNECTION_STRING`, a private writable
 `TMPDIR`, and the [API’s export bucket and region](../api/STORAGE.md#conversation-exports).
 Optionally set `CONNECTION_STRING_READ` to a physical replica of the writer.
-The generation pins a report checkpoint. Capture uses the writer if the replica
-cannot see the checkpoint, the active request, or the current disclosure revision.
+The generation pins a report checkpoint. Survey checkpoints and Closing replacements
+use the writer to check current disclosure, including project withdrawals. Other
+captures use the writer if the replica cannot see the checkpoint, the active
+request, or the current disclosure revision.
 A revoked or missing pin fails that generation; retries never switch to a newer
 checkpoint. Each worker processes one export at a time.
 
@@ -12,6 +14,12 @@ For a finalized activity, the pin follows the report's served input mode and
 revision. That can be the original Closing result, a published Closing
 replacement, or a published Live result. A pending change of mode does not
 change the export until the report serves the new result.
+
+The XLSX **Overview** and Parquet package manifest (`agora`) report **Total
+participants** (`totalParticipantCount`), **Used for analysis** (`countedVoters`)
+and **Excluded** (`excludedParticipantCount`). The total counts distinct source
+voters before moderation and survey exclusions. Only counted voters have roster
+rows. A voter excluded for several reasons contributes once to the difference.
 
 Open conversations without a complete checkpoint schedule analysis on demand.
 Closing requests wait for finalization without holding a worker lease. A finalized
@@ -22,17 +30,23 @@ The matrix supplies the counted choices; source revisions supply timestamps whil
 linked. If a linked vote is withdrawn or its source revision erased, an individual-vote
 export of that input fails instead of publishing a partial matrix. Aggregate-only
 exports still use the frozen totals. Survey rows are saved with their aggregate.
-Account unlinking, cleared answers and withdrawals are checked before publication. The worker scrubs
+The worker checks survey answers when reading its database snapshot. It scrubs
 superseded export-only links and answers once no active pin needs them.
 
-Export format version 3 adds **Write-in** to the owner-only **Survey answers**
-sheet and `write_in` to `data/survey-answers.parquet`. The `answer` field
-remains the selected option label. Project surveys contribute only write-ins
-from completed, counted respondents. Activity surveys retain their existing
-choice, skip and completion rows. The worker resolves each write-in against
-its pinned version, so an edit cannot disclose newer text in an older report.
-Public breakdowns and scoring use only choices. Already generated files do
-not change after an edit or withdrawal.
+Format 4 adds `totalVoteCount`, `totalStatementCount` and `moderatedStatementCount`
+(including hidden statements) to the manifest. Excel also calculates vote shares
+over all counted participants in each population, including **No vote**.
+**Ungrouped** requires observations for every group in that variant.
+
+Survey rows include **Survey scope** (`survey_scope`: `project` or `activity`).
+Owner files include choices, skips, completion and optional write-ins for counted
+participants. Project responses require recorded completion. `projectSurveyAnswers`
+distinguishes `selections`, `no_project_survey` at the checkpoint, `unavailable`
+evidence and `not_authorized` for public downloads.
+Removing a choice excludes just that selection from fresh exports of the older
+checkpoint. A text-only edit revokes the old write-in independently. A project
+survey withdrawal excludes the response from subsequent reads. An export that
+already read the response can finish. Downloads expire within 30 days of generation.
 
 The XLSX **Opinion groups** sheet and `data/groups.parquet` contain one row per
 exported opinion group. They include the original English AI label and summary,
@@ -57,6 +71,9 @@ probability. The probability refers to the selected stance (agreement or
 disagreement), and is distinct from the observed vote share.
 
 ## Production rollout
+
+Follow the [project survey migration](../api/database/flyway/README.md#project-survey-migration)
+before deploying the math updater and export worker.
 
 For the initial checkpoint rollout (`V0118` and `V0118.1`), stop old export workers
 before migrating. Deploy the API, math-updater and export worker together so new

@@ -1,4 +1,9 @@
 import { httpErrors } from "@fastify/sensible";
+import {
+    wakeProjectSurveyAnalysis,
+    type ProjectSurveyRefreshes,
+} from "../projectSurveyAnalysis.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { eligibleOwners, projectManagementMembership } from "../draftManagementAccess.js";
@@ -115,9 +120,10 @@ import {
     type ProjectOwnershipDatabase,
 } from "../projectOwnership.js";
 import {
-    readManagedProjectSurvey,
     saveProjectSurveyInTransaction,
+    withProjectSettingsWrite,
 } from "../projectSurvey.js";
+import { readProjectSurveyConfig } from "../survey/questions.js";
 
 type ProjectOrganizationAttributionRole =
     CreateProjectAttributionRequest["role"];
@@ -2082,6 +2088,7 @@ type ProjectDefaultsSaveResult = z.infer<
     typeof Dto.saveManagedProjectDefaultsResponse
 >;
 interface ProjectSettingsWrite {
+    valkey?: Valkey;
     db: ProjectOwnershipDatabase;
     userId: string;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
@@ -2162,7 +2169,7 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
                     isNull(projectContactTable.deletedAt),
                 ),
             ),
-        readManagedProjectSurvey({ db, projectId: project.id }),
+        readProjectSurveyConfig({ db, projectId: project.id }),
     ]);
     const contact = contacts.at(0);
     const contactRemovalBlocked =
@@ -2501,6 +2508,7 @@ export async function saveProjectManagementSettings(
 
 async function saveProjectSettingsBatch({
     db,
+    valkey,
     userId,
     request,
     googleCloudCredentials,
@@ -2528,13 +2536,18 @@ async function saveProjectSettingsBatch({
                   },
               })
             : undefined;
-    const { result, workIds } = await withProjectOwnershipTransaction({
+    const saved = await withProjectSettingsWrite({
         db,
+        userId,
+        surveyOwner: request.surveyEdit
+            ? { projectSlugId: request.projectSlugId }
+            : undefined,
         operation: async (
             tx,
         ): Promise<{
             result: ProjectDefaultsSaveResult;
             workIds: number[];
+            refreshes?: ProjectSurveyRefreshes;
         }> => {
             const scope = {
                 db: tx,
@@ -2662,6 +2675,7 @@ async function saveProjectSettingsBatch({
                 if (await hasActiveDelivery({db: tx, projectId: row.project_id}))
                     throw httpErrors.locked("An email update is being delivered");
             }
+            let refreshes: ProjectSurveyRefreshes | undefined;
             if (request.surveyEdit !== undefined) {
                 const savedSurvey = await saveProjectSurveyInTransaction({
                     db: tx,
@@ -2673,6 +2687,7 @@ async function saveProjectSettingsBatch({
                     request: request.surveyEdit,
                 });
                 workIds.push(...savedSurvey.workIds);
+                refreshes = savedSurvey.refreshes;
             }
             return {
                 result: {
@@ -2680,9 +2695,12 @@ async function saveProjectSettingsBatch({
                     settings: (await readProjectSettings(scope)).settings,
                 },
                 workIds,
+                refreshes,
             };
         },
     });
+    const { result, workIds, refreshes } = saved;
+    await wakeProjectSurveyAnalysis({ valkey, refreshes });
     await wakeTranslationWorker({ workIds, enqueueTranslationWork });
     return result;
 }

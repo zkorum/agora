@@ -249,6 +249,7 @@ export async function applyPublishedMappingSetup({
     const seedChanged =
         additions.opinions.length > 0 || prepared.changes.length > 0;
     let source = current;
+    let contentChanged = false;
     // Title and body share a single immutable content revision.
     if (request.conversationTitle !== undefined && !request.description)
         throw httpErrors.badRequest("Missing activity content version");
@@ -263,6 +264,7 @@ export async function applyPublishedMappingSetup({
             snapshotWithSeedChanges: seedChanged,
         });
         if (content.kind !== "saved") throw httpErrors.forbidden();
+        contentChanged = content.changedConversationId !== undefined;
         workIds.push(...content.workIds);
         if (seedChanged) {
             const updated = await readPublishedMappingTitleTarget(scope);
@@ -381,9 +383,10 @@ export async function applyPublishedMappingSetup({
     if (!current.isClosed && (seedChanged || allowParticipantStatements))
         await requireUsableActivity({ tx, conversationId });
     const refresh =
+        contentChanged ||
         seedChanged ||
-        preferredOpinionGroupCount !== undefined ||
-        aiLabelingEnabled !== undefined;
+        preferredOpinionGroupCount?.value !== preferredOpinionGroupCount?.expected ||
+        aiLabelingEnabled?.value !== aiLabelingEnabled?.expected;
     await tx
         .update(conversationTable)
         .set({ updatedAt: now })

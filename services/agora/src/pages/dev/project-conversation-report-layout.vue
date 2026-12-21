@@ -12,6 +12,7 @@
       <div ref="actionBarRef">
         <PostActionBar
           v-model="currentTab"
+          :counts-unavailable="false"
           :compact-mode="false"
           :opinion-count="conversation.stats.opinionCount"
           :participant-count="conversation.stats.participantCount"

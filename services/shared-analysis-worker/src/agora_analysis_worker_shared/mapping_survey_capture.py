@@ -1,38 +1,35 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from itertools import batched
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Nullable, insert, literal, select
+from sqlalchemy import Nullable, column, func, insert, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from agora_analysis_worker_shared.generated_models import (
     AnalysisInputBaseline,
     AnalysisSnapshot,
     AnalysisSurveyChoiceCapture,
-    ProjectSurveyAnswer,
-    SurveyAggregateResult,
     SurveyAggregateSnapshot,
     SurveyChoiceCapture,
     SurveyExportAnswer,
 )
 from agora_analysis_worker_shared.survey_aggregates import (
     PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-    SurveyChoiceAnswer,
-    build_suppressed_survey_choice_results,
-    prepare_survey_choice_answers,
 )
 from agora_analysis_worker_shared.survey_choice_capture import (
-    CatalogueQuestion,
-    activity_catalogue,
-    completed_project_answers,
-    mapping_project_surveys,
-    persist_selections,
-    persist_source,
-    project_catalogue,
+    project_surveys_by_conversation,
 )
+from agora_analysis_worker_shared.survey_publication import (
+    SurveySource,
+    publish_survey_source,
+    survey_source,
+)
+from agora_analysis_worker_shared.survey_responses import population_responses
 
 if TYPE_CHECKING:
-    from uuid import UUID
+    from collections.abc import Iterator
 
     from sqlalchemy.orm import Session
 
@@ -43,17 +40,90 @@ if TYPE_CHECKING:
     )
 
 
-def persist_mapping_surveys(
+@dataclass(frozen=True)
+class MappingSurvey:
+    activity: SurveyConfigSnapshot | None
+    sources: list[SurveySource]
+    exports: list[dict[str, object]]
+
+
+def prepare_mapping_surveys(
     session: Session,
     *,
     configs: dict[int, SurveyConfigSnapshot],
     responses: dict[int, list[SurveyResponseSnapshot]],
+    populations: dict[int, SurveyAggregatePopulation],
+) -> dict[int, MappingSurvey]:
+    projects = project_surveys_by_conversation(session, populations.keys())
+    prepared: dict[int, MappingSurvey] = {}
+    for cid, population in populations.items():
+        scopes: list[tuple[int | None, SurveyConfigSnapshot, list[SurveyResponseSnapshot]]] = []
+        if project := projects.get(cid):
+            scopes.append(
+                (
+                    project.project_id,
+                    project.config,
+                    population_responses(
+                        session,
+                        owner_id=project.project_id,
+                        project=True,
+                        users=population.local_index_by_user_id.keys(),
+                    ),
+                )
+            )
+        if activity := configs.get(cid):
+            scopes.append((None, activity, responses.get(cid, [])))
+        if not scopes:
+            continue
+        survey = MappingSurvey(configs.get(cid), [], [])
+        for project_id, config, answers in scopes:
+            survey.sources.append(survey_source(config, answers, project_id=project_id))
+            survey.exports.extend(
+                _export_answers(
+                    config=config,
+                    responses=answers,
+                    population=population,
+                    project=project_id is not None,
+                )
+            )
+        prepared[cid] = survey
+    return prepared
+
+
+def _insert_exports(session: Session, aggregate_id: int, rows: list[dict[str, object]]) -> None:
+    for chunk in batched(rows, 10000, strict=False):
+        if session.get_bind().dialect.name != "postgresql":
+            session.execute(
+                insert(SurveyExportAnswer).values(
+                    [{"snapshot_id": aggregate_id, **row} for row in chunk]
+                )
+            )
+            continue
+        names = list(chunk[0])
+        columns = [column(name, SurveyExportAnswer.__table__.c[name].type) for name in names]
+        records = (
+            func.unnest(
+                *(literal([row[c.name] for row in chunk], type_=ARRAY(c.type)) for c in columns)
+            )
+            .table_valued(*columns)
+            .render_derived()
+        )
+        session.execute(
+            insert(SurveyExportAnswer).from_select(
+                ["snapshot_id", *names], select(literal(aggregate_id), records)
+            )
+        )
+
+
+def persist_mapping_surveys(
+    session: Session,
+    *,
+    surveys: dict[int, MappingSurvey],
     snapshots: dict[int, int],
     populations: dict[int, SurveyAggregatePopulation],
     closing: frozenset[int],
 ) -> dict[int, int]:
-    projects = mapping_project_surveys(session, populations.keys())
-    captures = {cid: snapshots[cid] for cid in populations if cid in projects or cid in configs}
+    captures = {cid: snapshots[cid] for cid in populations if cid in surveys}
     if not captures:
         return {}
     baseline = AnalysisInputBaseline
@@ -72,6 +142,8 @@ def persist_mapping_surveys(
     }
     aggregate_ids: dict[int, int] = {}
     for cid, snapshot_id in captures.items():
+        survey = surveys[cid]
+        activity = survey.activity
         actual, complete, indices = inputs[cid]
         if cid in closing and (complete is None or indices is None):
             raise ValueError("Closing survey is missing its numerical baseline")
@@ -89,8 +161,8 @@ def persist_mapping_surveys(
                 conversation_id=cid,
                 analysis_snapshot_id=snapshot_id,
                 survey_choice_capture_id=capture_id,
-                survey_config_id=configs[cid].id if cid in configs else None,
-                survey_config_revision=configs[cid].current_revision if cid in configs else None,
+                survey_config_id=activity.id if activity else None,
+                survey_config_revision=activity.current_revision if activity else None,
                 suppression_threshold=PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
                 export_answers_captured=True,
             )
@@ -98,7 +170,6 @@ def persist_mapping_surveys(
         ).scalar_one()
         aggregate_ids[cid] = aggregate_id
         if cid in closing:
-            # Retain the publication guard's certificate, but no legacy selection rows.
             session.execute(
                 insert(AnalysisSurveyChoiceCapture).values(
                     survey_aggregate_snapshot_id=aggregate_id,
@@ -106,124 +177,65 @@ def persist_mapping_surveys(
                 )
             )
         population = populations[cid]
-        sources: list[
-            tuple[bool, int, int, list[CatalogueQuestion], list[SurveyChoiceAnswer[UUID]]]
-        ] = []
-        if project := projects.get(cid):
-            completed = completed_project_answers(
-                session, project, population.local_index_by_user_id.keys()
-            )
-            write_in_questions = [
-                q.id for q in project.questions.values() if any(o.allows_text for o in q.options)
-            ]
-            if write_in_questions:
-                # Only pin the opaque version for completed, counted project respondents.
-                # Neither text nor participant IDs enter the numerical capture.
-                answer = ProjectSurveyAnswer
-                for users in batched(completed, 2000, strict=False):
-                    session.execute(
-                        insert(SurveyExportAnswer).from_select(
-                            ["snapshot_id", "completed", "write_in_version"],
-                            select(
-                                literal(aggregate_id), literal(True), answer.write_in_version
-                            ).where(
-                                answer.project_id == project.project_id,
-                                answer.user_id.in_(users),
-                                answer.question_id.in_(write_in_questions),
-                                answer.deleted_at.is_(None),
-                                answer.write_in_version.is_not(None),
-                            ),
-                        )
-                    )
-            sources.append(
-                (
-                    True,
-                    project.project_id,
-                    project.revision,
-                    project_catalogue(project),
-                    [
-                        SurveyChoiceAnswer(user, str(question), tuple(options))
-                        for user, answers in completed.items()
-                        for question, options in answers.items()
-                        if options
-                    ],
-                )
-            )
-        if config := configs.get(cid):
-            activity_choices = prepare_survey_choice_answers(
-                config=config,
-                responses=(
-                    response
-                    for response in responses.get(cid, [])
-                    if response.participant_id in population.local_index_by_user_id
-                ),
-                participant_key_for=lambda user: user,
-            )
-            sources.append(
-                (
-                    False,
-                    config.id,
-                    config.current_revision,
-                    activity_catalogue(config.questions),
-                    activity_choices,
-                )
-            )
-        for project_source, owner, revision, catalogue, answers in sources:
-            ids = persist_source(
+        _insert_exports(session, aggregate_id, survey.exports)
+        for source in survey.sources:
+            publish_survey_source(
                 session,
+                source=source,
                 capture_id=capture_id,
-                project=project_source,
-                owner_id=owner,
-                revision=revision,
-                catalogue=catalogue,
+                aggregate_id=aggregate_id,
+                participants=population.local_index_by_user_id,
+                closing_indices=indices if cid in closing else None,
+                memberships=population.group_memberships,
             )
-            results = build_suppressed_survey_choice_results(
-                option_slugs_by_question=option_keys(catalogue),
-                answers=answers,
-                group_memberships=population.group_memberships,
-                suppression_threshold=PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-                include_overall=True,
-            )
-            for chunk in batched(results, 1000, strict=False):
-                session.execute(
-                    insert(SurveyAggregateResult),
-                    [
-                        dict(
-                            survey_aggregate_snapshot_id=aggregate_id,
-                            candidate_id=r.candidate_id,
-                            group_id=r.group_id,
-                            scope=r.scope,
-                            survey_aggregate_question_id=ids.questions[r.question_key],
-                            survey_aggregate_option_id=ids.options[
-                                r.question_key, r.option_key.split(":", 1)[1]
-                            ],
-                            suppressed_count=r.suppressed_count,
-                            suppressed_percentage=r.suppressed_percentage,
-                            full_count=r.full_count,
-                            full_percentage=r.full_percentage,
-                            respondent_count=r.respondent_count,
-                            is_suppressed=r.is_suppressed,
-                            suppression_reason=r.suppression_reason,
-                        )
-                        for r in chunk
-                    ],
-                )
-            if cid in closing and indices is not None:
-                persist_selections(
-                    session,
-                    capture_id=capture_id,
-                    ids=ids,
-                    choices=(
-                        SurveyChoiceAnswer(
-                            indices[population.local_index_by_user_id[a.participant_key]],
-                            a.question_slug_id,
-                            a.option_slug_ids,
-                        )
-                        for a in answers
-                    ),
-                )
     return aggregate_ids
 
 
-def option_keys(catalogue: list[CatalogueQuestion]) -> dict[str, list[str]]:
-    return {q.key: [o.key for o in q.options] for q in catalogue}
+def _export_answers(
+    *,
+    config: SurveyConfigSnapshot,
+    responses: list[SurveyResponseSnapshot],
+    population: SurveyAggregatePopulation,
+    project: bool,
+) -> Iterator[dict[str, object]]:
+    for response in responses:
+        if (
+            response.participant_id not in population.local_index_by_user_id
+            or response.withdrawn
+            or (project and not response.completed)
+        ):
+            continue
+        base: dict[str, object] = {
+            "response_id": response.response_id,
+            "completed": response.completed,
+            "answer_id": None,
+            "question_content_id": None,
+            "option_content_id": None,
+            "option_selection_id": None,
+            "write_in_version": None,
+        }
+        for question in config.questions:
+            answer = response.answers_by_question_id.get(question.id)
+            if answer is None or question.evaluate(answer) not in {"answered", "skipped"}:
+                continue
+            fields = {
+                **base,
+                "answer_id": answer.answer_id,
+                "question_content_id": question.content_id,
+            }
+            if answer.option_slug_ids:
+                for option in question.options:
+                    selection = answer.selections.get(option.slug_id)
+                    if selection is not None:
+                        yield (
+                            {
+                                **fields,
+                                "option_content_id": option.content_id,
+                                "option_selection_id": selection,
+                                "write_in_version": answer.write_in_versions.get(option.slug_id),
+                            }
+                        )
+            elif not question.is_required:
+                yield fields
+        if response.completed:
+            yield base

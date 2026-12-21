@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { isSingleChoice } from "@/shared/surveyChoice.js";
 import {
     and,
     desc,
@@ -600,7 +601,7 @@ async function readMappingPracticePreview({
                             label: optionText,
                             allowsText,
                         })),
-                    ...(maxSelections === 1
+                    ...(isSingleChoice(question.constraints)
                         ? { multiple: false as const }
                         : {
                               multiple: true as const,

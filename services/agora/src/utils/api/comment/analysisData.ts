@@ -126,8 +126,9 @@ export function buildEmptyAnalysisDataFromManifest({
     controversial: [],
     polisClusters: {},
     manifest,
-    conversationViewSnapshotId: manifest.frameKey?.conversationViewSnapshotId,
-    analysisSnapshotId: manifest.frameKey?.analysisSnapshotId,
+    conversationViewSnapshotId:
+      manifest.conversationViewSnapshot?.conversationViewSnapshotId,
+    analysisSnapshotId: manifest.conversationViewSnapshot?.analysisSnapshotId,
     conversationViewSnapshot: manifest.conversationViewSnapshot,
     analysisViewState: manifest.analysisViewResolution,
     displayableGroupCounts: manifest.analysisViewResolution.options

@@ -175,6 +175,7 @@ export const moderationRoutes: FastifyPluginCallbackZod<ModerationOptions> = (
             const { deviceStatus } =
                 await auth.requireRegisteredDevice(request);
             await moderateByCommentSlugId({
+                valkey: queueValkeyRef.current,
                 db,
                 commentSlugId: request.body.opinionSlugId,
                 moderationReason: request.body.moderationReason,
@@ -213,6 +214,7 @@ export const moderationRoutes: FastifyPluginCallbackZod<ModerationOptions> = (
             const { deviceStatus } =
                 await auth.requireRegisteredDevice(request);
             await withdrawModerationReportByCommentSlugId({
+                valkey: queueValkeyRef.current,
                 db,
                 commentSlugId: request.body.opinionSlugId,
                 userId: deviceStatus.userId,
@@ -375,6 +377,7 @@ export const moderationRoutes: FastifyPluginCallbackZod<ModerationOptions> = (
         async (request, reply) => {
             reply.header("Cache-Control", "private, no-store");
             await changeManagedMappingOpinion({
+                valkey: queueValkeyRef.current,
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 request: request.body,

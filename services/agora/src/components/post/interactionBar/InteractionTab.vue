@@ -55,7 +55,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    opinionCount: number;
+    opinionCount: number | undefined;
     compactMode: boolean;
     isLoading?: boolean;
     conversationSlugId: string;

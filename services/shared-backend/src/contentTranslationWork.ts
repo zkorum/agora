@@ -14,17 +14,6 @@ export function translationWorkConflictTarget(
     kind: typeof contentTranslationWorkTable.$inferInsert.sourceKind,
 ) {
     const work = contentTranslationWorkTable;
-    if (kind === "project_survey_question") {
-        return {
-            target: [
-                work.projectId,
-                work.projectSurveyRevision,
-                work.projectSurveyQuestionId,
-                work.displayLanguageCode,
-            ],
-            targetWhere: isNotNull(work.projectSurveyQuestionId),
-        };
-    }
     const sourceColumns = {
         conversation: [work.conversationContentId],
         opinion: [work.opinionContentId],

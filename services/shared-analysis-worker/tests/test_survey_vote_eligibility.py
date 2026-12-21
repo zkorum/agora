@@ -296,6 +296,11 @@ def test_complete_baseline_is_before_moderation_but_after_survey_and_deletion_el
         inputs = fetch_analysis_input_sources_batch(session, conversation_ids=[1])[1]
         assert inputs.effective.votes == []
         assert [row.user_id for row in inputs.complete.votes] == [UUID(int=1)]
+        assert inputs.counters.total_vote_count == 6
+        assert inputs.counters.hidden_opinion_count == int(action == OpinionModerationAction.hide)
+        assert inputs.counters.moderated_opinion_count == int(
+            action == OpinionModerationAction.move
+        )
     with Session(engine) as session, session.begin():
         session.execute(update(User).where(User.id == UUID(int=1)).values(is_deleted=True))
     with Session(engine) as session:
@@ -411,5 +416,5 @@ def test_only_absent_surveys_keep_all_voters_eligible(engine: Engine, mode: str)
             session.execute(update(SurveyConfig).values(deleted_at=NOW))
         session.commit()
     rows = fetch_vote_input_rows_batch(engine, conversation_ids=[1])
-    expected = {"optional": [1], "no_required_questions": [1, 4], "no_survey": range(1, 7)}
+    expected = {"optional": [1], "no_required_questions": [1, 3, 4, 5, 6], "no_survey": range(1, 7)}
     assert {row.user_id for row in rows[1]} == {UUID(int=value) for value in expected[mode]}

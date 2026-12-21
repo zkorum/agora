@@ -356,7 +356,7 @@ export function createVoteBuffer({
                         db: tx,
                         conversationId: conversation.id,
                         log,
-                        advanceGeneration: false,
+                        change: "drain",
                     });
                 }
             });
@@ -1145,6 +1145,11 @@ export function createVoteBuffer({
                         db: tx,
                         conversationId,
                         log,
+                        change:
+                            voteProcessingData.length === newVotes.size &&
+                            cancelledIds.length === 0
+                                ? "append"
+                                : "invalidate",
                     });
                     log.info(
                         {

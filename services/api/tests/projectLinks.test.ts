@@ -262,7 +262,11 @@ describe("project and conversation links", () => {
                 new URL(`../database/flyway/${name}.sql`, import.meta.url),
                 "utf8",
             );
-            await client.begin(async (tx) => await tx.unsafe(sql));
+            await client.begin(async (tx) => {
+                if (name === "V0125.6__retire_empty_imported_workspaces")
+                    await tx`CREATE TEMP TABLE project_survey_revision (project_id integer) ON COMMIT DROP`;
+                await tx.unsafe(sql);
+            });
         }
         await migrate("V0100.1__record_conversation_project_assignments");
         await migrate("V0125.6__retire_empty_imported_workspaces");

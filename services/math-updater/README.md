@@ -17,6 +17,8 @@ The math-updater consumes queued conversation IDs from Valkey, claims work in Po
 - Recover expired running work leases.
 - Optionally generate AWS Bedrock labels/summaries and Google Cloud translations.
 
+See [Mapping rollout, diagnostics and rollback](mapping-rollout.md).
+
 ## Insufficient-data traceability
 
 Insufficient data is a completed analysis outcome, not a retryable error. For

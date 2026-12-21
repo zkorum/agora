@@ -9,6 +9,14 @@ import type {
 export function createPreviewAnalysisReads(read: ReadPreviewAnalysis) {
   const results = new SvelteMap<string | undefined, PreviewAnalysisInput>();
   const pending = new SvelteSet<string | undefined>();
+  let revision = 0;
+
+  function invalidate() {
+    revision++;
+    pending.clear();
+    results.clear();
+    void load();
+  }
 
   async function load(id?: string) {
     const previous = results.get(id);
@@ -17,8 +25,9 @@ export function createPreviewAnalysisReads(read: ReadPreviewAnalysis) {
     if (current?.kind === "restricted" || current?.kind === "unavailable")
       return;
     pending.add(id);
-    const input = await read(id);
-    if (!pending.delete(id)) return;
+    const started = revision;
+    const input = await read(id, invalidate);
+    if (started !== revision || !pending.delete(id)) return;
     if (input.kind === "restricted" || input.kind === "unavailable") {
       // A checkpoint can revoke the whole report, including in-flight history.
       pending.clear();
@@ -32,6 +41,8 @@ export function createPreviewAnalysisReads(read: ReadPreviewAnalysis) {
   return {
     get voting() {
       const input = results.get(undefined);
+      if (revision && (!input || input.kind === "retry"))
+        return { kind: "refreshing" } as const;
       if (
         input?.kind === "gathering" ||
         input?.kind === "checkpoint" ||

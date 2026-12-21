@@ -48,7 +48,6 @@ class ContentTranslationSourceKind(StrEnum):
     conversation = "conversation"
     opinion = "opinion"
     survey_question = "survey_question"
-    project_survey_question = "project_survey_question"
     project = "project"
     ranking_item = "ranking_item"
     gathering_field = "gathering_field"
@@ -395,9 +394,6 @@ class ContentTranslationWork(Base):
             native_enum=True,
         ),
     )
-    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    project_survey_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    project_survey_question_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     project_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     conversation_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     opinion_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -916,6 +912,7 @@ class PolisConversationConfig(Base):
     ai_labeling_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     allow_participant_statements: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     analysis_data_generation: Mapped[int] = mapped_column(Integer, server_default="0")
+    analysis_invalidation_generation: Mapped[int | None] = mapped_column(Integer, nullable=True)
     preferred_opinion_group_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     facilitator_preference_revision: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime)

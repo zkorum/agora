@@ -1,9 +1,15 @@
 -- WARNING: GENERATED FROM services/shared-backend/src/schema.ts. DO NOT EDIT.
 -- Regenerate with: make sync-api-test-db-fixtures
 
+CREATE TYPE "analysis_family_enum" AS ENUM('opinion_groups');
+
 CREATE TYPE "analysis_input_mode" AS ENUM('closing', 'live');
 
-CREATE TYPE "content_translation_source_kind" AS ENUM('conversation', 'opinion', 'survey_question', 'project_survey_question', 'project', 'ranking_item', 'gathering_field', 'gathering_response');
+CREATE TYPE "analysis_insufficient_data_reason_enum" AS ENUM('empty_vote_matrix', 'not_enough_clusterable_participants', 'not_enough_unique_points', 'not_enough_samples_for_group_count', 'other');
+
+CREATE TYPE "analysis_result_outcome_enum" AS ENUM('success', 'insufficient_data');
+
+CREATE TYPE "content_translation_source_kind" AS ENUM('conversation', 'opinion', 'survey_question', 'project', 'ranking_item', 'gathering_field', 'gathering_response');
 
 CREATE TYPE "content_translation_work_status" AS ENUM('pending', 'running', 'completed', 'failed');
 
@@ -27,6 +33,12 @@ CREATE TYPE "language_detection_provider" AS ENUM('lingua', 'google_translate');
 
 CREATE TYPE "moderation_reason_enum" AS ENUM('misleading', 'antisocial', 'illegal', 'doxing', 'sexual', 'spam', 'off_topic', 'other');
 
+CREATE TYPE "opinion_group_clusterer_enum" AS ENUM('kmeans');
+
+CREATE TYPE "opinion_group_reducer_enum" AS ENUM('pca');
+
+CREATE TYPE "opinion_group_selection_policy_enum" AS ENUM('silhouette_size_balance');
+
 CREATE TYPE "organization_membership_all_project_capability_enum" AS ENUM('project_update', 'project_delete', 'project_manage_owner_organizations', 'conversation_create', 'conversation_edit', 'conversation_delete', 'conversation_view_private_results', 'conversation_export_owner_data', 'conversation_moderate', 'conversation_manage_integrations', 'conversation_email_update');
 
 CREATE TYPE "organization_role" AS ENUM('admin', 'manager', 'moderator');
@@ -42,6 +54,36 @@ CREATE TYPE "project_content_translation_source_kind" AS ENUM('manual', 'machine
 CREATE TYPE "ranking_mode" AS ENUM('bws', 'pairwise');
 
 CREATE TYPE "spoken_language_code" AS ENUM('af', 'ak', 'am', 'ar', 'as', 'ay', 'az', 'be', 'bg', 'bho', 'bm', 'bn', 'bs', 'ca', 'ceb', 'ckb', 'co', 'cs', 'cy', 'da', 'de', 'doi', 'dv', 'ee', 'el', 'en', 'eo', 'es', 'et', 'eu', 'fa', 'fi', 'fil', 'fr', 'fy', 'ga', 'gd', 'gl', 'gn', 'gom', 'gu', 'ha', 'haw', 'he', 'hi', 'hmn', 'hr', 'ht', 'hu', 'hy', 'id', 'ig', 'ilo', 'is', 'it', 'ja', 'jv', 'ka', 'kk', 'km', 'kn', 'ko', 'kri', 'ku', 'ky', 'la', 'lb', 'lg', 'ln', 'lo', 'lt', 'lus', 'lv', 'mai', 'mg', 'mi', 'mk', 'ml', 'mn', 'mni-Mtei', 'mr', 'ms', 'mt', 'my', 'nb', 'ne', 'nl', 'nn', 'no', 'nso', 'ny', 'om', 'or', 'pa', 'pl', 'ps', 'pt', 'qu', 'ro', 'ru', 'rw', 'sa', 'sd', 'si', 'sk', 'sl', 'sm', 'sn', 'so', 'sq', 'sr', 'st', 'su', 'sv', 'sw', 'ta', 'te', 'tg', 'th', 'ti', 'tk', 'tn', 'tr', 'ts', 'tt', 'ug', 'uk', 'ur', 'uz', 'vi', 'xh', 'yi', 'yo', 'zh-Hans', 'zh-Hant', 'zu');
+
+CREATE TABLE "analysis_snapshot_result" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analysis_snapshot_result_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"conversation_id" integer NOT NULL,
+	"analysis_snapshot_id" integer NOT NULL,
+	"opinion_group_spec_id" integer NOT NULL,
+	"outcome" "analysis_result_outcome_enum" NOT NULL,
+	"outcome_reason" "analysis_insufficient_data_reason_enum",
+	"variants_enabled" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "analysis_snapshot_result_spec_unique" UNIQUE("analysis_snapshot_id","opinion_group_spec_id"),
+	CONSTRAINT "analysis_snapshot_result_reason_check" CHECK (("outcome" = 'insufficient_data' AND "outcome_reason" IS NOT NULL) OR ("outcome" = 'success' AND "outcome_reason" IS NULL))
+);
+
+CREATE TABLE "analysis_snapshot" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analysis_snapshot_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"conversation_id" integer NOT NULL,
+	"conversation_content_id" integer,
+	"input_snapshot_id" integer NOT NULL,
+	"data_generation" integer NOT NULL,
+	"export_inputs_captured" boolean DEFAULT false NOT NULL,
+	"computed_at" timestamp(0) NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL
+);
+
+CREATE TABLE "analysis_spec" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analysis_spec_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"analysis_family" "analysis_family_enum" NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL
+);
 
 CREATE TABLE "comparison_analysis_close" (
 	"close_id" integer PRIMARY KEY,
@@ -59,9 +101,6 @@ CREATE TABLE "content_translation_work" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "content_translation_work_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"conversation_id" integer,
 	"source_kind" "content_translation_source_kind" NOT NULL,
-	"project_id" integer,
-	"project_survey_revision" integer,
-	"project_survey_question_id" uuid,
 	"project_content_id" integer,
 	"conversation_content_id" integer,
 	"opinion_content_id" integer,
@@ -85,8 +124,7 @@ CREATE TABLE "content_translation_work" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "content_translation_work_gathering_source_check" CHECK ((((("source_kind" = 'gathering_field') and (("gathering_field_id" is not null)) and (("gathering_response_content_id" is null)))) or ((("source_kind" = 'gathering_response') and (("gathering_field_id" is null)) and (("gathering_response_content_id" is not null)))) or ((("source_kind" not in ('gathering_field', 'gathering_response')) and (("gathering_field_id" is null)) and (("gathering_response_content_id" is null)))))),
-	CONSTRAINT "content_translation_work_project_survey_check" CHECK (((("project_id" is not null) = ("source_kind"::text = 'project_survey_question')) and (("project_id" is null) = ("project_survey_revision" is null)) and (("project_id" is null) = ("project_survey_question_id" is null)))),
-	CONSTRAINT "content_translation_work_source_check" CHECK (((((("project_id" is not null)) and (("conversation_id" is null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'conversation') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is not null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'project') and (("conversation_id" is null)) and (("project_content_id" is not null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'opinion') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is not null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'survey_question') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'ranking_item') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is not null)))) or ((("source_kind" in ('gathering_field', 'gathering_response')) and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))))),
+	CONSTRAINT "content_translation_work_source_check" CHECK ((((("source_kind" = 'conversation') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is not null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'project') and (("conversation_id" is null)) and (("project_content_id" is not null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'opinion') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is not null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'survey_question') and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'ranking_item') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is not null)))) or ((("source_kind" in ('gathering_field', 'gathering_response')) and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))))),
 	CONSTRAINT "content_translation_work_running_lease_check" CHECK ((((("status" <> 'running') and (("lease_owner" is null)) and (("lease_token" is null)) and (("lease_expires_at" is null)))) or ((("status" = 'running') and (("lease_owner" is not null)) and (("lease_token" is not null)) and (("lease_expires_at" is not null)))))),
 	CONSTRAINT "content_translation_work_priority_rank_check" CHECK ("priority_rank" >= 0 AND "priority_rank" <= 2)
 );
@@ -283,6 +321,21 @@ CREATE TABLE "conversation_view_snapshot" (
 	CONSTRAINT "conversation_view_snapshot_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR ("preferred_opinion_group_count" >= 2 AND "preferred_opinion_group_count" <= 6))
 );
 
+CREATE TABLE "opinion_group_spec" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_spec_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"analysis_spec_id" integer NOT NULL,
+	"key" varchar(100) NOT NULL,
+	"version" integer NOT NULL,
+	"reducer" "opinion_group_reducer_enum" NOT NULL,
+	"clusterer" "opinion_group_clusterer_enum" NOT NULL,
+	"selection_policy" "opinion_group_selection_policy_enum" NOT NULL,
+	"min_clusterable_participants" integer NOT NULL,
+	"min_votes_per_participant" integer NOT NULL,
+	"max_group_count" integer NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_spec_key_version_unique" UNIQUE("key","version")
+);
+
 CREATE TABLE "organization_membership_all_project_capability" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "organization_membership_all_project_capability_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"organization_membership_id" integer NOT NULL,
@@ -329,16 +382,37 @@ CREATE TABLE "organization" (
 	CONSTRAINT "organization_provisioning_origin_check" CHECK ((("auto_provisioned_user_purged" = false) or (("auto_provisioned_for_user_id" is null))))
 );
 
+CREATE TABLE "polis_analysis_close_generation" (
+	"conversation_id" integer,
+	"data_generation" integer,
+	"close_id" integer NOT NULL,
+	"input_snapshot_id" integer,
+	"published_at" timestamp,
+	CONSTRAINT "polis_analysis_close_generation_pkey" PRIMARY KEY("conversation_id","data_generation"),
+	CONSTRAINT "polis_analysis_close_generation_published_capture" CHECK (((("published_at" is null)) or (("input_snapshot_id" is not null)))),
+	CONSTRAINT "polis_analysis_close_generation_positive" CHECK ("data_generation" >= 1)
+);
+
+CREATE TABLE "polis_analysis_close" (
+	"close_id" integer,
+	"conversation_id" integer NOT NULL,
+	"opinion_group_spec_id" integer,
+	"original_view_snapshot_id" integer NOT NULL,
+	CONSTRAINT "polis_analysis_close_pkey" PRIMARY KEY("close_id","opinion_group_spec_id")
+);
+
 CREATE TABLE "polis_conversation_config" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "polis_conversation_config_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"voting_presentation" "polis_voting_presentation" DEFAULT 'list'::"polis_voting_presentation" NOT NULL,
 	"ai_labeling_enabled" boolean DEFAULT true NOT NULL,
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
+	"analysis_invalidation_generation" integer,
 	"preferred_opinion_group_count" integer,
 	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "polis_analysis_invalidation_generation_check" CHECK ((("analysis_invalidation_generation" >= 0) and ("analysis_invalidation_generation" <= "analysis_data_generation"))),
 	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2),
 	CONSTRAINT "polis_preferred_opinion_group_count_max_check" CHECK ("preferred_opinion_group_count" <= 6)
 );
@@ -501,6 +575,7 @@ CREATE TABLE "ranking_conversation_stats_snapshot" (
 	"ranking_score_id" integer,
 	"reused_input_snapshot_id" uuid,
 	"derived_from_close_id" integer,
+	"survey_captured" boolean DEFAULT false NOT NULL,
 	"item_count" integer NOT NULL,
 	"total_item_count" integer NOT NULL,
 	"vote_count" integer NOT NULL,
@@ -543,7 +618,7 @@ CREATE TABLE "user" (
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
 );
 
-CREATE UNIQUE INDEX "content_translation_work_project_survey_unique" ON "content_translation_work" ("project_id","project_survey_revision","project_survey_question_id","display_language_code") WHERE ("project_survey_question_id" is not null);
+CREATE INDEX "analysis_snapshot_latest_idx" ON "analysis_snapshot" ("conversation_id","data_generation","created_at");
 
 CREATE UNIQUE INDEX "content_translation_work_conversation_unique" ON "content_translation_work" ("conversation_content_id","display_language_code") WHERE (("source_kind" = 'conversation') and (("conversation_content_id" is not null)));
 
@@ -608,6 +683,12 @@ CREATE UNIQUE INDEX "organization_active_slug_unique" ON "organization" ("slug")
 CREATE INDEX "organization_logo_media_asset_idx" ON "organization" ("logo_media_asset_id") WHERE ("logo_media_asset_id" is not null);
 
 CREATE INDEX "organization_cover_media_asset_idx" ON "organization" ("cover_media_asset_id") WHERE ("cover_media_asset_id" is not null);
+
+CREATE INDEX "polis_analysis_close_generation_close_idx" ON "polis_analysis_close_generation" ("close_id");
+
+CREATE INDEX "polis_analysis_close_generation_published_idx" ON "polis_analysis_close_generation" ("close_id","data_generation" DESC NULLS LAST) WHERE ("published_at" is not null);
+
+CREATE INDEX "polis_analysis_close_original_view_idx" ON "polis_analysis_close" ("original_view_snapshot_id");
 
 CREATE INDEX "project_content_banner_media_asset_idx" ON "project_content" ("banner_media_asset_id") WHERE ("banner_media_asset_id" is not null);
 

@@ -156,8 +156,8 @@ retained, `4` more pages, `1` error. A retry rechecks all references.
 Mapping keeps its catalogue while an aggregate refers to it. Its close
 certificate protects the difference between unavailable evidence and a captured
 question with zero answers. QV releases obsolete captures independently of raw
-ballots and published scores. A current close, retained Mapping checkpoint or
-active calculation protects its evidence. Explicit deletion of an activity
+ballots and published scores. Current closes, retained Mapping and comparison
+checkpoints, and active calculations protect their evidence. Explicit deletion of an activity
 or project makes its owned capture data eligible; deletion of an external
 source owner releases that source alone. If parent aggregates still reference
 an emptied capture, parent purge must release those references before removing

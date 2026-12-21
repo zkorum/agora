@@ -251,7 +251,7 @@ export async function scheduleConversationAnalysisRefresh({
     doUpdateLastReactedAt?: boolean;
     queueStrategy?: AnalysisQueueStrategy;
     moderationChanged?: boolean;
-}): Promise<void> {
+}) {
     // Ranking counters are owned by ranking/scoring workers, not the Pol.is math updater.
     const convType = await db
         .select({ conversationType: conversationTable.conversationType })
@@ -286,4 +286,5 @@ export async function scheduleConversationAnalysisRefresh({
         },
         "[ConversationCounters] Scheduled math work",
     );
+    return schedule;
 }

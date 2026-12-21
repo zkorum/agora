@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 from uuid import uuid4
 
+from agora_analysis_worker_shared.survey_responses import survey_population
 from sqlalchemy import insert, literal, select, update
 from sqlalchemy.orm import Session
 
@@ -32,7 +33,6 @@ from credit_voting_worker.inputs import (
     eligible_response_query,
     load_participation_surveys,
     project_live_ballot,
-    survey_eligible_accounts,
 )
 from credit_voting_worker.survey_report import new_survey_report
 from credit_voting_worker.work import Claim, lock_claim, renew_claim
@@ -169,11 +169,7 @@ def capture_inputs(
         surveys = load_participation_surveys(
             session=session, conversation_id=claim.conversation_id, project_id=project_id
         )
-        survey_report = new_survey_report(
-            session,
-            conversation_id=claim.conversation_id,
-            project=surveys.project if surveys is not None else None,
-        )
+        survey_report = new_survey_report(surveys)
         candidates = session.execute(
             eligible_response_query(conversation_id=claim.conversation_id)
             .order_by(User.id)
@@ -184,20 +180,17 @@ def capture_inputs(
         for batch in candidates.partitions(500):
             if should_stop():
                 raise InterruptedError("QV capture stopped")
-            eligible_accounts = (
-                None
-                if surveys is None
-                else survey_eligible_accounts(
-                    session=session,
-                    conversation_id=claim.conversation_id,
-                    surveys=surveys,
-                    account_ids=[account_id for _, account_id in batch],
-                )
+            eligible_accounts, answers = survey_population(
+                session,
+                conversation_id=claim.conversation_id,
+                project=surveys.project,
+                activity=surveys.activity,
+                users=[account_id for _, account_id in batch],
             )
             account_by_version = {
                 version_id: account_id
                 for version_id, account_id in batch
-                if eligible_accounts is None or account_id in eligible_accounts
+                if account_id in eligible_accounts
             }
             if not account_by_version:
                 continue
@@ -245,9 +238,7 @@ def capture_inputs(
                 session.execute(insert(QvInputBallot).values(ballots))
                 session.execute(insert(QvInputBallotEligibility).values(eligibility))
                 survey_report.add_ballots(
-                    session,
-                    conversation_id=claim.conversation_id,
-                    account_ids=[row["user_id"] for row in eligibility],
+                    answers, account_ids={row["user_id"] for row in eligibility}
                 )
             for offset in range(0, len(copied_allocations), 1000):
                 session.execute(

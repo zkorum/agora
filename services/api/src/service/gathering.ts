@@ -84,7 +84,7 @@ import {
     type ContentDisplayRequest,
 } from "./displayContent.js";
 import { resolveConversationTranslationDisplayPreferences } from "./conversationTranslationDisplay.js";
-import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
+import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { gatheringSourceVisibility } from "./communityResultsVisibility.js";
 import { GATHERING_RESPONSE_PAGE_SIZE } from "@/shared/gatheringLimits.js";
 import { publicGatheringPageVersion } from "./gatheringWindow.js";
@@ -386,17 +386,14 @@ async function readGatheringFormatReport({
                 throw httpErrors.internalServerError(
                     "Gathering counts unavailable",
                 );
-            const survey = await loadSurveyDefinitions({
-                db: tx,
-                conversationId: conversation.id,
-            });
             return {
                 ...format,
                 ...totals,
                 collectionRestriction,
-                hasConfiguredSurvey:
-                    (survey.project?.definition?.questions.length ?? 0) > 0 ||
-                    survey.activity?.deletedAt === null,
+                hasConfiguredSurvey: await hasConfiguredSurvey({
+                    db: tx,
+                    conversationId: conversation.id,
+                }),
             };
         },
     });
@@ -1138,13 +1135,6 @@ export async function listManagedGatheringResponses({
             .orderBy(desc(gatheringResponseTable.id))
             .limit(metadataOnly ? 0 : pageSize + 1);
         const page = rows.slice(0, pageSize);
-        const survey =
-            request.view === "analysis"
-                ? await loadSurveyDefinitions({
-                      db: tx,
-                      conversationId: conversation.id,
-                  })
-                : undefined;
         return {
             conversationTitle: title.title,
             responseFormat: await readGatheringFormat({
@@ -1155,8 +1145,11 @@ export async function listManagedGatheringResponses({
             allowNewResponses: conversation.config.allowNewResponses,
             isClosed: conversation.isClosed,
             hasConfiguredSurvey:
-                (survey?.project?.definition?.questions.length ?? 0) > 0 ||
-                survey?.activity?.deletedAt === null,
+                request.view === "analysis" &&
+                (await hasConfiguredSurvey({
+                    db: tx,
+                    conversationId: conversation.id,
+                })),
             responseCount:
                 counts?.responseCount ??
                 (totals ? totals.visible + totals.moderated : 0),

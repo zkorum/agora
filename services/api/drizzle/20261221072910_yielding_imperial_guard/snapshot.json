@@ -1,0 +1,490 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "fcab9493-a6ae-49f3-a309-d6742ec10690",
+  "prevIds": [
+    "bc1411d3-12eb-4748-8a31-dc633c4d851b"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "content_translation_source_kind"
+      ],
+      "writes": [
+        "s|enum|public.content_translation_source_kind",
+        "n|enum|public.content_translation_source_kind",
+        "e|enum|public.content_translation_source_kind",
+        "n|type|public.content_translation_source_kind",
+        "s|colprop|public.content_translation_work.source_kind.type",
+        "s|colprop|public.content_translation_work.source_kind.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.source_kind"
+      ],
+      "sqlHash": "6de98293081ef187"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_conversation_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_conversation_unique",
+        "n|idx|public.content_translation_work_conversation_unique",
+        "e|idx|public.content_translation_work_conversation_unique",
+        "n|rel|public.content_translation_work_conversation_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.conversation_content_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_project_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_project_unique",
+        "n|idx|public.content_translation_work_project_unique",
+        "e|idx|public.content_translation_work_project_unique",
+        "n|rel|public.content_translation_work_project_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.project_content_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_opinion_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_opinion_unique",
+        "n|idx|public.content_translation_work_opinion_unique",
+        "e|idx|public.content_translation_work_opinion_unique",
+        "n|rel|public.content_translation_work_opinion_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.opinion_content_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_survey_question_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_survey_question_unique",
+        "n|idx|public.content_translation_work_survey_question_unique",
+        "e|idx|public.content_translation_work_survey_question_unique",
+        "n|rel|public.content_translation_work_survey_question_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.survey_question_content_id",
+        "n|col|public.content_translation_work.survey_question_option_content_ids",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_ranking_item_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_ranking_item_unique",
+        "n|idx|public.content_translation_work_ranking_item_unique",
+        "e|idx|public.content_translation_work_ranking_item_unique",
+        "n|rel|public.content_translation_work_ranking_item_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.ranking_item_content_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_gathering_field_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_gathering_field_unique",
+        "n|idx|public.content_translation_work_gathering_field_unique",
+        "e|idx|public.content_translation_work_gathering_field_unique",
+        "n|rel|public.content_translation_work_gathering_field_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.gathering_field_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_gathering_response_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_gathering_response_unique",
+        "n|idx|public.content_translation_work_gathering_response_unique",
+        "e|idx|public.content_translation_work_gathering_response_unique",
+        "n|rel|public.content_translation_work_gathering_response_unique"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.gathering_response_content_id",
+        "n|col|public.content_translation_work.display_language_code"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|ck|public.content_translation_work.content_translation_work_gathering_source_check",
+        "n|ck|public.content_translation_work.content_translation_work_gathering_source_check",
+        "e|ck|public.content_translation_work.content_translation_work_gathering_source_check",
+        "n|con|public.content_translation_work.content_translation_work_gathering_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.source_kind",
+        "n|col|public.content_translation_work.gathering_field_id",
+        "n|col|public.content_translation_work.gathering_response_content_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|ck|public.content_translation_work.content_translation_work_source_check",
+        "n|ck|public.content_translation_work.content_translation_work_source_check",
+        "e|ck|public.content_translation_work.content_translation_work_source_check",
+        "n|con|public.content_translation_work.content_translation_work_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.source_kind",
+        "n|col|public.content_translation_work.conversation_id",
+        "n|col|public.content_translation_work.project_content_id",
+        "n|col|public.content_translation_work.conversation_content_id",
+        "n|col|public.content_translation_work.opinion_content_id",
+        "n|col|public.content_translation_work.survey_question_content_id",
+        "n|col|public.content_translation_work.survey_question_option_content_ids",
+        "n|col|public.content_translation_work.ranking_item_content_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_conversation_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "((\"source_kind\" = 'conversation') and ((\"conversation_content_id\" is not null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_project_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "((\"source_kind\" = 'project') and ((\"project_content_id\" is not null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_opinion_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "opinion_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "((\"source_kind\" = 'opinion') and ((\"opinion_content_id\" is not null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_survey_question_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "survey_question_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "survey_question_option_content_ids",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "((\"source_kind\" = 'survey_question') and ((\"survey_question_content_id\" is not null)) and ((\"survey_question_option_content_ids\" is not null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_ranking_item_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ranking_item_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "((\"source_kind\" = 'ranking_item') and ((\"ranking_item_content_id\" is not null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_gathering_field_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "gathering_field_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"source_kind\" = 'gathering_field'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_gathering_response_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "gathering_response_content_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "display_language_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"source_kind\" = 'gathering_response'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_gathering_source_check",
+        "value": "((((\"source_kind\" = 'gathering_field') and ((\"gathering_field_id\" is not null)) and ((\"gathering_response_content_id\" is null)))) or (((\"source_kind\" = 'gathering_response') and ((\"gathering_field_id\" is null)) and ((\"gathering_response_content_id\" is not null)))) or (((\"source_kind\" not in ('gathering_field', 'gathering_response')) and ((\"gathering_field_id\" is null)) and ((\"gathering_response_content_id\" is null)))))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_translation_work",
+        "name": "content_translation_work_source_check",
+        "value": "((((\"source_kind\" = 'conversation') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is not null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'project') and ((\"conversation_id\" is null)) and ((\"project_content_id\" is not null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'opinion') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is not null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'survey_question') and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is not null)) and ((\"survey_question_option_content_ids\" is not null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'ranking_item') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is not null)))) or (((\"source_kind\" in ('gathering_field', 'gathering_response')) and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"content_translation_source_kind\"]",
+      "set": {
+        "values": [
+          "conversation",
+          "opinion",
+          "survey_question",
+          "project",
+          "ranking_item",
+          "gathering_field",
+          "gathering_response"
+        ]
+      }
+    }
+  ]
+}

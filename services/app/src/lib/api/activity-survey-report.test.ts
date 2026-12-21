@@ -4,6 +4,52 @@ import { expect, it, vi } from "vitest";
 import { activitySurveyReportOptions } from "./activity-survey-report.js";
 import { createApiClient } from "./create-api-client.js";
 
+it("keeps the live survey when an older comparison checkpoint has no capture", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        kind: "report",
+        basis: "captured",
+        hasSurvey: true,
+        surveyFrame: "live1234",
+        rows: [],
+        suppressionThreshold: 5,
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ kind: "unavailable", reason: "no_capture" }),
+    );
+  const cache = new QueryClient();
+  const scope = {
+    client: createApiClient({
+      apiOrigin: new URL("https://api.example"),
+      fetch,
+    }),
+    conversationSlugId: "activity",
+    audience: "participant",
+    locale: "en",
+  } as const;
+  const live = activitySurveyReportOptions(scope);
+  const previous = activitySurveyReportOptions({
+    ...scope,
+    comparison: { checkpointSlugId: "checkpt1" },
+  });
+  try {
+    await cache.query(live);
+    expect(await cache.query(previous)).toEqual({
+      kind: "unavailable",
+      reason: "no_capture",
+    });
+    expect(cache.getQueryData(live.queryKey)).toMatchObject({
+      kind: "report",
+      surveyFrame: "live1234",
+    });
+  } finally {
+    cache.clear();
+  }
+});
+
 it("stops polling on denial and resumes for a pending tally after reconnect", async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()

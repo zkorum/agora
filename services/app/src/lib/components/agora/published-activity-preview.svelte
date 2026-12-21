@@ -27,10 +27,12 @@
 
   import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
+  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import { activitySurveyFromConfig } from "./activity-survey-config.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import { practiceProject } from "./practice-project.js";
   import {
     previewReportInput,
@@ -67,6 +69,7 @@
     disabled?: boolean;
   } = $props();
   const session = getProjectManagementSession();
+  const liveRefresh = getLiveRefresh();
   const visit = getActivityPreviewVisit();
   const kept = getPublishedPreviewSettings();
   const publicClient = createPublicConversationPageClient(globalThis.fetch);
@@ -75,11 +78,17 @@
     count: number;
   }>();
   function connectAnalysis(signal: AbortSignal): ReadPreviewAnalysis {
+    const owner = userId;
+    const slug = conversationSlugId;
     const active = () =>
-      !signal.aborted && !!input && session.userId === userId;
+      !signal.aborted &&
+      !!input &&
+      session.userId === owner &&
+      conversationSlugId === slug;
     if (!publicClient || !input) throw new Error("Preview unavailable");
     const collection = input.activity.collection;
     gatheringSnapshot = undefined;
+    let retire: (() => void) | undefined;
     const read = createPublishedPreviewAnalysis({
       signal,
       client: publicClient,
@@ -89,9 +98,34 @@
       visibility: kept.visibility.current?.value,
       preferredGroupCount,
       closed,
+      registerInvalidation(reset) {
+        if (!liveRefresh || (method !== "comparisons" && method !== "mapping"))
+          return;
+        function invalidate() {
+          if (!active() || !retire) return;
+          reset();
+          retire();
+        }
+        const unsubscribe = liveRefresh.subscribe({
+          conversationSlugId: slug,
+          topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
+          onReconnect: invalidate,
+          onComparisonItems: invalidate,
+          onSourceInvalidation(change) {
+            // A replay gap also calls onReconnect.
+            if (change) invalidate();
+          },
+          onReport(kind, configChanged) {
+            if (kind === "visibility" || (kind === "survey" && configChanged))
+              invalidate();
+          },
+        });
+        signal.addEventListener("abort", unsubscribe, { once: true });
+      },
     });
-    return async (checkpointId) => {
+    return async (checkpointId, invalidate) => {
       if (!active()) return { kind: "unavailable" };
+      retire = invalidate;
       const report = await read(checkpointId);
       if (!active()) return { kind: "unavailable" };
       const projectedReport =

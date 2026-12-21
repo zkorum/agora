@@ -1,13 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-    and,
-    eq,
-    inArray,
-    isNotNull,
-    isNull,
-    notExists,
-    sql,
-} from "drizzle-orm";
+import { and, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { scheduleQvStatsRefresh } from "@/shared-backend/qvStatsRefresh.js";
@@ -18,13 +9,11 @@ import {
     comparisonUserEntityScoreTable as score,
     conversationParticipantTable as participant,
     conversationTable as activity,
-    projectSurveyAnswerTable as project,
-    surveyAnswerTable as selection,
+    surveyAnswerTable as surveyAnswer,
+    surveyExportAnswerTable as exportLink,
     surveyResponseTable as survey,
 } from "@/shared-backend/schema.js";
 
-// Withdrawals leave unique roots in place. Fill only empty slots, preserving
-// old deleted children and never combining two partially completed sessions.
 export async function reconcilePrivateResponses({
     db,
     guestUserId,
@@ -36,110 +25,77 @@ export async function reconcilePrivateResponses({
     verifiedUserId: string;
     now: Date;
 }) {
-    const destination = alias(project, "destination_answer");
-    const projects = await db
-        .select({
-            projectId: project.projectId,
-            questionId: project.questionId,
-            semanticVersion: project.semanticVersion,
-            selectedOptionIds: project.selectedOptionIds,
-            optionTextValues: project.optionTextValues,
-        })
-        .from(project)
-        .where(
-            and(
-                eq(project.userId, guestUserId),
-                isNull(project.deletedAt),
-                notExists(
-                    db
-                        .select({ id: destination.questionId })
-                        .from(destination)
-                        .where(
-                            and(
-                                eq(destination.projectId, project.projectId),
-                                eq(destination.userId, verifiedUserId),
-                                isNull(destination.deletedAt),
-                            ),
-                        ),
-                ),
-            ),
-        );
-    for (let offset = 0; offset < projects.length; offset += 500) {
-        await db
-            .insert(project)
-            .values(
-                projects.slice(offset, offset + 500).map((row) => ({
-                    ...row,
-                    userId: verifiedUserId,
-                    // A guest checkpoint must never resolve to the new account.
-                    writeInVersion: row.optionTextValues ? randomUUID() : null,
-                })),
-            )
-            .onConflictDoUpdate({
-                target: [project.projectId, project.userId, project.questionId],
-                set: {
-                    semanticVersion: sql`excluded.semantic_version`,
-                    selectedOptionIds: sql`excluded.selected_option_ids`,
-                    optionTextValues: sql`excluded.option_text_values`,
-                    writeInVersion: sql`excluded.write_in_version`,
-                    deletedAt: null,
-                },
-                setWhere: isNotNull(project.deletedAt),
-            });
-    }
-    const projectIds = [...new Set(projects.map((row) => row.projectId))];
-    if (projectIds.length) {
-        await db
-            .update(project)
-            .set({
-                deletedAt: now,
-                selectedOptionIds: [],
-                optionTextValues: null,
-                writeInVersion: null,
-            })
-            .where(
-                and(
-                    eq(project.userId, guestUserId),
-                    inArray(project.projectId, projectIds),
-                    isNull(project.deletedAt),
-                ),
-            );
-    }
     const targetSurvey = alias(survey, "target_survey");
     const surveys = await db
         .select({
             id: survey.id,
+            projectId: survey.projectId,
             to: targetSurvey.id,
+            targetWithdrawnAt: targetSurvey.withdrawnAt,
             completedAt: survey.completedAt,
         })
         .from(survey)
-        .innerJoin(
+        .leftJoin(
             targetSurvey,
             and(
-                eq(targetSurvey.conversationId, survey.conversationId),
+                or(
+                    eq(targetSurvey.conversationId, survey.conversationId),
+                    eq(targetSurvey.projectId, survey.projectId),
+                ),
                 eq(targetSurvey.participantId, verifiedUserId),
-                isNotNull(targetSurvey.withdrawnAt),
             ),
         )
         .where(
             and(
                 eq(survey.participantId, guestUserId),
-                isNull(survey.withdrawnAt),
+                or(isNull(survey.withdrawnAt), isNull(targetSurvey.id)),
             ),
         );
-    for (const row of surveys) {
+    const transferable = surveys.filter(
+        (row) => row.to === null || row.targetWithdrawnAt !== null,
+    );
+    if (transferable.length) {
+        await db
+            .update(exportLink)
+            .set({
+                responseId: null,
+                answerId: null,
+                optionSelectionId: null,
+                writeInVersion: null,
+            })
+            .where(
+                inArray(
+                    exportLink.responseId,
+                    transferable.map((row) => row.id),
+                ),
+            );
+    }
+    const moved = transferable.filter((row) => row.to === null);
+    if (moved.length) {
+        await db
+            .update(survey)
+            .set({ participantId: verifiedUserId, updatedAt: now })
+            .where(
+                inArray(
+                    survey.id,
+                    moved.map((row) => row.id),
+                ),
+            );
+    }
+    for (const row of transferable) {
+        if (row.to === null) continue;
         await softDeleteSurveyResponseAnswers({
             db,
             surveyResponseId: row.to,
             now,
         });
         await db
-            .update(selection)
+            .update(surveyAnswer)
             .set({ surveyResponseId: row.to })
             .where(
                 and(
-                    eq(selection.surveyResponseId, row.id),
-                    isNull(selection.deletedAt),
+                    eq(surveyAnswer.surveyResponseId, row.id),
+                    isNull(surveyAnswer.deletedAt),
                 ),
             );
         await db
@@ -261,6 +217,9 @@ export async function reconcilePrivateResponses({
             })
             .where(inArray(comparison.id, ids));
     }
+    const projectIds = transferable.flatMap((row) =>
+        row.projectId === null ? [] : [row.projectId],
+    );
     if (!projectIds.length) return [];
     const qv = await db
         .select({ id: activity.id })

@@ -19,9 +19,12 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check --upgrade \
     "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70" && \
     python -m pip install --no-cache-dir --upgrade "setuptools>=78.1.1" "wheel>=0.46.2"
 
-COPY pyproject.toml uv.lock COPYING ./
-COPY src/ src/
-RUN pip install --no-cache-dir "$PIP_INSTALL_TARGET"
+COPY services/shared-language /app/shared-language
+COPY services/shared-analysis-worker/pyproject.toml /app/shared-analysis-worker/
+COPY services/shared-analysis-worker/src /app/shared-analysis-worker/src
+COPY services/scoring-worker/pyproject.toml services/scoring-worker/uv.lock services/scoring-worker/COPYING ./
+COPY services/scoring-worker/src/ src/
+RUN pip install --no-cache-dir ./shared-language ./shared-analysis-worker "$PIP_INSTALL_TARGET"
 
 # ---- Production ----
 FROM python:3.13-slim-bookworm
@@ -40,7 +43,7 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check --upgrade \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY scripts/backfill_display_scores.py /app/scripts/backfill_display_scores.py
+COPY services/scoring-worker/scripts/backfill_display_scores.py /app/scripts/backfill_display_scores.py
 ENV PATH="/opt/venv/bin:$PATH"
 
 RUN groupadd --system --gid 1000 appuser && \

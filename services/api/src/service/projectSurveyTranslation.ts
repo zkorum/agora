@@ -1,19 +1,21 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { z } from "zod";
+
 import {
     conversationTable,
-    projectSurveyQuestionTranslationTable as translation,
-    projectSurveyRevisionTable as revision,
+    surveyQuestionTable as question,
+    surveyQuestionOptionTable as option,
+    surveyConfigTable as config,
+    surveyQuestionContentTable as prompt,
+    surveyQuestionOptionContentTable as label,
+    surveyQuestionContentTranslationTable as translated,
+    surveyQuestionOptionContentTranslationTable as translatedLabel,
+    surveyAggregateQuestionTable as capturedQuestion,
+    surveyAggregateOptionTable as capturedOption,
     surveyChoiceCaptureSourceTable as source,
     surveyChoiceCaptureTable as capture,
 } from "@/shared-backend/schema.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import type { ProjectSurveyQuestion } from "@/shared/projectSurvey.js";
-import {
-    MAX_LENGTH_SURVEY_OPTION,
-    MAX_LENGTH_SURVEY_QUESTION,
-} from "@/shared/shared.js";
 import type {
     SurveyAggregateRow,
     SurveyQuestionResultDisplayContent,
@@ -65,80 +67,112 @@ async function allowedTarget({
         : undefined;
 }
 
-const label = z.string().trim().min(1);
-const translatedOptions = z.record(z.uuid(), label);
-type Bundle = Pick<
-    typeof translation.$inferSelect,
-    "translatedPrompt" | "translatedOptions" | "sourceKind"
->;
+interface Bundle {
+    sourceVersion: string;
+    translatedPrompt: string;
+    translatedOptions: Record<string, string>;
+}
 
-/** Call with the authorized definition and its primary reader. */
+interface CapturedWording {
+    questionContentIds: number[];
+    optionContentIds: number[];
+}
+
 export async function readProjectSurveyTranslations({
     db,
     projectId,
     revision,
     questions,
     scope,
+    captured,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
     revision: number;
-    questions: readonly ProjectSurveyQuestion[];
+    questions: readonly { id: string; options: readonly { id: string }[] }[];
     scope: DisplayScope;
+    captured?: CapturedWording;
 }) {
     const bundles = new Map<string, Bundle>();
     if (!questions.length) return bundles;
     const target = await allowedTarget({ db, projectId, scope });
     if (!target) return bundles;
-    const byId = new Map(questions.map((question) => [question.id, question]));
-    const rows = await db
+    const ids = questions.map((q) => q.id);
+    const versions = captured
+        ? and(
+              inArray(prompt.id, captured.questionContentIds),
+              inArray(label.id, captured.optionContentIds),
+          )
+        : and(
+              eq(config.currentRevision, revision),
+              isNull(config.deletedAt),
+              eq(prompt.id, question.currentContentId),
+              eq(label.id, option.currentContentId),
+          );
+    const readings = await db
         .select({
-            questionId: translation.questionId,
-            translatedPrompt: translation.translatedPrompt,
-            translatedOptions: translation.translatedOptions,
-            sourceKind: translation.sourceKind,
+            questionId: question.projectQuestionId,
+            optionId: option.projectOptionId,
+            sourceVersion: prompt.publicId,
+            translatedPrompt: translated.translatedQuestionText,
+            translatedOption: translatedLabel.translatedOptionText,
         })
-        .from(translation)
+        .from(config)
+        .innerJoin(question, eq(question.surveyConfigId, config.id))
+        .innerJoin(prompt, eq(prompt.surveyQuestionId, question.id))
+        .innerJoin(option, eq(option.surveyQuestionId, question.id))
+        .innerJoin(label, eq(label.surveyQuestionOptionId, option.id))
+        .innerJoin(
+            translated,
+            and(
+                eq(translated.surveyQuestionContentId, prompt.id),
+                eq(translated.displayLanguageCode, target),
+            ),
+        )
+        .innerJoin(
+            translatedLabel,
+            and(
+                eq(translatedLabel.surveyQuestionOptionContentId, label.id),
+                eq(translatedLabel.displayLanguageCode, target),
+            ),
+        )
         .where(
             and(
-                eq(translation.projectId, projectId),
-                eq(translation.revision, revision),
-                inArray(translation.questionId, [...byId.keys()]),
-                eq(translation.displayLanguageCode, target),
-                isNull(translation.deletedAt),
+                eq(config.projectId, projectId),
+                inArray(question.projectQuestionId, ids),
+                versions,
             ),
         );
-    for (const row of rows) {
-        const question = byId.get(row.questionId);
-        const prompt = row.translatedPrompt.trim();
-        const options = translatedOptions.safeParse(row.translatedOptions);
+    for (const {
+        questionId,
+        optionId,
+        sourceVersion,
+        translatedPrompt,
+        translatedOption,
+    } of readings) {
         if (
-            !question ||
-            !prompt ||
-            !options.success ||
-            Object.keys(options.data).length !== question.options.length ||
-            !question.options.every(({ id }) => Object.hasOwn(options.data, id))
+            !questionId ||
+            !optionId ||
+            !translatedPrompt.trim() ||
+            !translatedOption.trim()
         )
             continue;
-        // Manual localizations are authored variants and use original-mode limits.
-        if (
-            row.sourceKind === "manual" &&
-            (prompt.length > MAX_LENGTH_SURVEY_QUESTION ||
-                Object.values(options.data).some(
-                    (value) => value.length > MAX_LENGTH_SURVEY_OPTION,
-                ))
-        )
-            continue;
-        bundles.set(row.questionId, {
-            translatedPrompt: prompt,
-            translatedOptions: options.data,
-            sourceKind: row.sourceKind,
-        });
+        const bundle: Bundle = bundles.get(questionId) ?? {
+            sourceVersion,
+            translatedPrompt,
+            translatedOptions: {},
+        };
+        bundle.translatedOptions[optionId] = translatedOption;
+        bundles.set(questionId, bundle);
+    }
+    for (const q of questions) {
+        const bundle = bundles.get(q.id);
+        if (bundle && !q.options.every((o) => bundle.translatedOptions[o.id]))
+            bundles.delete(q.id);
     }
     return bundles;
 }
 
-/** Only a retained capture can identify the revision behind a historical row. */
 export async function readCapturedProjectSurveyWording({
     db,
     conversationId,
@@ -151,91 +185,97 @@ export async function readCapturedProjectSurveyWording({
     conversationId: number;
     conversationSlugId: string;
     displayLanguage: SupportedDisplayLanguageCodes;
-    reference: { sourceId: number } | { qvInputSnapshotId: string };
+    reference:
+        | { sourceId: number }
+        | ({ id: number; revision: number } & CapturedWording);
     rows: readonly SurveyAggregateRow[];
 }) {
-    const sources = await db
-        .select({
-            projectId: revision.projectId,
-            revision: revision.revision,
-            sourceVersion: revision.sourceVersion,
-            definition: revision.definition,
-        })
-        .from(capture)
-        .innerJoin(source, eq(source.captureId, capture.id))
-        .innerJoin(
-            conversationTable,
-            eq(conversationTable.id, capture.conversationId),
-        )
-        .innerJoin(
-            revision,
-            and(
-                eq(revision.projectId, source.projectId),
-                eq(revision.revision, source.projectSurveyRevision),
-                eq(revision.projectId, conversationTable.projectId),
-            ),
-        )
-        .where(
-            and(
-                eq(capture.conversationId, conversationId),
-                "sourceId" in reference
-                    ? eq(source.id, reference.sourceId)
-                    : eq(
-                          capture.qvInputSnapshotId,
-                          reference.qvInputSnapshotId,
-                      ),
-            ),
-        );
-    const pinned = sources.at(0);
-    if (!pinned?.definition) return undefined;
-    const captured = new Map(
-        pinned.definition.questions.map((question) => [
-            question.id,
-            {
-                question,
-                labels: new Map(question.options.map((o) => [o.id, o.label])),
-            },
-        ]),
-    );
-    const included = new Set<string>();
+    let pinned;
+    if ("sourceId" in reference) {
+        const versions = await db
+            .select({
+                projectId: source.projectId,
+                revision: source.projectSurveyRevision,
+                questionContentId: prompt.id,
+                optionContentId: capturedOption.optionContentId,
+            })
+            .from(capture)
+            .innerJoin(source, eq(source.captureId, capture.id))
+            .innerJoin(
+                conversationTable,
+                and(
+                    eq(conversationTable.id, capture.conversationId),
+                    eq(conversationTable.projectId, source.projectId),
+                ),
+            )
+            .innerJoin(
+                capturedQuestion,
+                eq(capturedQuestion.sourceId, source.id),
+            )
+            .innerJoin(
+                capturedOption,
+                eq(
+                    capturedOption.surveyAggregateQuestionId,
+                    capturedQuestion.id,
+                ),
+            )
+            .innerJoin(
+                prompt,
+                eq(prompt.publicId, capturedQuestion.activityContentPublicId),
+            )
+            .where(
+                and(
+                    eq(capture.conversationId, conversationId),
+                    eq(source.id, reference.sourceId),
+                ),
+            );
+        const first = versions.at(0);
+        if (!first?.projectId || !first.revision) return undefined;
+        const optionContentIds: number[] = [];
+        for (const version of versions) {
+            if (version.optionContentId === null) return undefined;
+            optionContentIds.push(version.optionContentId);
+        }
+        pinned = {
+            id: first.projectId,
+            revision: first.revision,
+            questionContentIds: [
+                ...new Set(versions.map((v) => v.questionContentId)),
+            ],
+            optionContentIds,
+        };
+    } else pinned = reference;
+    const questions = new Map<
+        string,
+        { id: string; options: { id: string }[] }
+    >();
     for (const row of rows) {
-        if (row.surveyScope !== "project") continue;
-        const entry = captured.get(row.questionId);
-        if (!entry) continue;
-        if (
-            entry.question.prompt !== row.question ||
-            entry.labels.get(row.optionId) !== row.option
-        )
-            captured.delete(row.questionId);
-        else included.add(row.questionId);
+        if (row.surveyScope !== "project" || row.scope !== "overall") continue;
+        const q = questions.get(row.questionId) ?? {
+            id: row.questionId,
+            options: [],
+        };
+        q.options.push({ id: row.optionId });
+        questions.set(row.questionId, q);
     }
     const bundles = await readProjectSurveyTranslations({
         db,
-        projectId: pinned.projectId,
+        projectId: pinned.id,
         revision: pinned.revision,
-        questions: pinned.definition.questions.filter(
-            ({ id }) => included.has(id) && captured.has(id),
-        ),
+        captured: pinned,
+        questions: [...questions.values()],
         scope: { kind: "activity", conversationSlugId, displayLanguage },
     });
-    return projectSurveyWording({
-        bundles,
-        sourceVersion: pinned.sourceVersion,
-        rows,
-    });
+    return projectSurveyWording({ bundles, rows });
 }
 
 export function projectSurveyWording({
     bundles,
-    sourceVersion,
     rows,
 }: {
     bundles: ReadonlyMap<string, Bundle>;
-    sourceVersion: string;
     rows: readonly SurveyAggregateRow[];
 }) {
-    // Project questions have no reader queue. Return the two already authorized
-    // variants once per question, using only options present in the report.
     const originals = new Map<
         string,
         SurveyQuestionResultDisplayContent["sourceContent"]
@@ -244,7 +284,7 @@ export function projectSurveyWording({
         if (
             row.surveyScope !== "project" ||
             row.scope !== "overall" ||
-            bundles.get(row.questionId)?.sourceKind !== "machine"
+            !bundles.has(row.questionId)
         )
             continue;
         const question = originals.get(row.questionId) ?? {
@@ -265,7 +305,7 @@ export function projectSurveyWording({
             questionSlugId,
             sourceContent,
             displayContent: {
-                sourceVersion,
+                sourceVersion: bundle.sourceVersion,
                 status: "available",
                 mode: "translated",
                 translationControl: null,

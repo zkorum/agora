@@ -12,7 +12,6 @@ import {
     prioritizationItemSubmissionTable,
     opinionTable,
     rankingItemTable,
-    projectSurveyAnswerTable as project,
     qvResponseTable as ballot,
     surveyResponseTable as survey,
     surveyAnswerTable as answer,
@@ -225,7 +224,7 @@ export async function guestReview({
         await db
             .select({
                 owner: survey.participantId,
-                slot: survey.conversationId,
+                slot: sql<string>`coalesce('activity:' || ${survey.conversationId}, 'project:' || ${survey.projectId})`,
                 id: survey.id,
                 updated: survey.updatedAt,
                 answer: answer.id,
@@ -255,23 +254,6 @@ export async function guestReview({
                 ),
             )
             .orderBy(survey.id, answer.id, option.id),
-    );
-    count(
-        "surveys",
-        await db
-            .select({
-                owner: project.userId,
-                slot: project.projectId,
-                question: project.questionId,
-                version: project.semanticVersion,
-                options: project.selectedOptionIds,
-                writeInVersion: project.writeInVersion,
-            })
-            .from(project)
-            .where(
-                and(inArray(project.userId, users), isNull(project.deletedAt)),
-            )
-            .orderBy(project.projectId, project.questionId, project.userId),
     );
     const totals = new Map<Category, Review["counts"][number]>();
     for (const row of counts) {

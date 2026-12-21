@@ -5781,10 +5781,15 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
 async function openSavedSurvey({
   page,
   projectApi,
+  answerState = "saved",
 }: {
   page: Page;
   projectApi: ProjectApi;
+  answerState?: "saved" | "superseded" | "confirm_choice" | "confirm_skip";
 }) {
+  const superseded = answerState === "superseded";
+  const needsConfirmation =
+    answerState === "confirm_choice" || answerState === "confirm_skip";
   projectApi.allowSignedRead = true;
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 3;
@@ -5793,6 +5798,11 @@ async function openSavedSurvey({
   const north = "f3490ea1-7b9d-42ad-9873-f5a672008591";
   const south = "93bad13d-9988-4219-a784-d75864a1dd3f";
   const saved = { text: "Near the station" };
+  const currentRevision = {
+    assignmentRevision: 3,
+    projectRevision: 4,
+    activityRevision: 0,
+  };
   const sourceContent = {
     questionText: "Quartier",
     options: [
@@ -5819,12 +5829,12 @@ async function openSavedSurvey({
         success: true,
         canEdit: true,
         isClosed: false,
-        currentRevision: 1,
+        currentRevision,
         reviewToken: "a".repeat(64),
         surveyGate: {
           hasSurvey: true,
-          canParticipate: true,
-          status: "complete_valid",
+          canParticipate: !needsConfirmation,
+          status: needsConfirmation ? "needs_update" : "complete_valid",
         },
         questions: [
           {
@@ -5835,19 +5845,22 @@ async function openSavedSurvey({
             questionType: "choice",
             choiceDisplay: "list",
             constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
-            isRequired: true,
+            isRequired: answerState === "saved",
             isPublicAggregateSuppressionEnabled: false,
             isPassed: false,
             isMissingRequired: false,
-            isStale: false,
-            currentSemanticVersion: 1,
-            isCurrentAnswerValid: true,
+            isStale: needsConfirmation,
+            currentSemanticVersion: superseded ? 2 : 1,
+            isCurrentAnswerValid: answerState === "saved",
             answeredQuestionSemanticVersion: 1,
-            currentAnswer: {
-              questionType: "choice",
-              optionSlugIds: [north],
-              optionTextValues: { [north]: saved.text },
-            },
+            currentAnswer:
+              superseded || answerState === "confirm_skip"
+                ? undefined
+                : {
+                    questionType: "choice",
+                    optionSlugIds: [north],
+                    optionTextValues: { [north]: saved.text },
+                  },
             options: sourceContent.options.map((o, displayOrder) => ({
               ...o,
               allowsText: o.optionSlugId === north,
@@ -5909,7 +5922,96 @@ async function openSavedSurvey({
   const edit = dialog.getByRole("button", {
     name: en.participant_survey_manage_edit_answer,
   });
-  return { results, review, dialog, edit, saved, north };
+  return { results, review, dialog, edit, saved, north, currentRevision };
+}
+
+test("a superseded optional survey answer can be revisited or withdrawn without showing a skip", async ({
+  page,
+  projectApi,
+}) => {
+  const { review, dialog, saved } = await openSavedSurvey({
+    page,
+    projectApi,
+    answerState: "superseded",
+  });
+  await review.click();
+  await expect(dialog).not.toContainText(saved.text);
+  await expect(dialog).not.toContainText(en.participant_survey_manage_skipped);
+  await dialog
+    .getByRole("button", {
+      name: en.participant_survey_manage_withdraw_project,
+    })
+    .click();
+  await expect(dialog).toContainText(
+    en.participant_survey_withdraw_project_help,
+  );
+  await expect(dialog).toContainText(en.participant_survey_withdraw_exports);
+  await dialog.getByRole("button", { name: en.project_create_cancel }).click();
+  await dialog
+    .getByRole("button", { name: en.participant_survey_manage_answer_question })
+    .click();
+  await expect(dialog.getByRole("radio", { name: "North" })).not.toBeChecked();
+  await expect(dialog).toContainText(en.participant_survey_export_notice);
+  await expect(
+    dialog.getByRole("link", { name: en.settings_privacy_policy }),
+  ).toHaveAttribute("href", /\/legal\/privacy\//);
+  await dialog.getByRole("radio", { name: "South" }).check();
+  await expect(
+    dialog.getByRole("button", {
+      name: en.project_survey_outer_save,
+      exact: true,
+    }),
+  ).toBeEnabled();
+});
+
+for (const skipped of [false, true]) {
+  test(`reconfirming after withdrawal preserves the ${skipped ? "skip" : "choice and write-in"} through a lost save reply`, async ({
+    page,
+    projectApi,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const { review, dialog, saved, north } = await openSavedSurvey({
+      page,
+      projectApi,
+      answerState: skipped ? "confirm_skip" : "confirm_choice",
+    });
+    const writes: unknown[] = [];
+    await page.route("**/participant/onboarding/survey/save", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.abort("connectionreset");
+    });
+    await review.click();
+    await expect(dialog).toContainText(en.participant_survey_reconfirm);
+    await expect(dialog).toContainText(
+      skipped ? en.participant_survey_manage_skipped : saved.text,
+    );
+    await dialog
+      .getByRole("button", { name: en.participant_survey_review, exact: true })
+      .click();
+    await expect(dialog.getByRole("radio", { name: "North" })).toBeChecked({
+      checked: !skipped,
+    });
+    if (!skipped)
+      await expect(dialog.getByRole("textbox")).toHaveValue(saved.text);
+    expect(writes).toHaveLength(0);
+    await dialog
+      .getByRole("button", { name: en.project_survey_outer_save, exact: true })
+      .click();
+    await expect(
+      dialog.getByRole("button", { name: en.org_check_again }),
+    ).toBeEnabled();
+    expect(writes).toMatchObject([
+      {
+        reviewToken: "a".repeat(64),
+        answer: skipped
+          ? null
+          : {
+              optionSlugIds: [north],
+              optionTextValues: { [north]: saved.text },
+            },
+      },
+    ]);
+  });
 }
 
 test("Survey results and saved answers switch project wording locally without changing the selected option", async ({
@@ -5967,9 +6069,8 @@ test("a lost survey save checks the exact write-in and retries only reads", asyn
   page,
   projectApi,
 }) => {
-  const { results, review, dialog, edit, saved, north } = await openSavedSurvey(
-    { page, projectApi },
-  );
+  const { results, review, dialog, edit, saved, north, currentRevision } =
+    await openSavedSurvey({ page, projectApi });
   await review.click();
   await edit.click();
   const detail = dialog.getByRole("textbox");
@@ -5980,6 +6081,7 @@ test("a lost survey save checks the exact write-in and retries only reads", asyn
   await page.route("**/participant/onboarding/survey/save", async (route) => {
     saves++;
     expect(route.request().postDataJSON()).toMatchObject({
+      knownSurveyRevision: currentRevision,
       answer: {
         optionSlugIds: [north],
         optionTextValues: { [north]: "Near the park" },
@@ -5989,7 +6091,8 @@ test("a lost survey save checks the exact write-in and retries only reads", asyn
     await route.abort("connectionreset");
   });
   const save = dialog.getByRole("button", {
-    name: en.conversation_settings_save,
+    name: en.project_survey_outer_save,
+    exact: true,
   });
   try {
     await save.click();
@@ -6034,7 +6137,8 @@ test("a rejected survey edit keeps the draft until an explicit resubmission", as
     return route.fulfill({ status: saves === 1 ? 429 : 409 });
   });
   const save = dialog.getByRole("button", {
-    name: en.conversation_settings_save,
+    name: en.project_survey_outer_save,
+    exact: true,
   });
   await save.click();
   const error = dialog.getByText(en.participant_survey_save_error);
@@ -6077,7 +6181,7 @@ test("a failed refresh after saving a survey offers a read-only retry inside My 
     });
   });
   await dialog
-    .getByRole("button", { name: en.conversation_settings_save })
+    .getByRole("button", { name: en.project_survey_outer_save, exact: true })
     .click();
   const retry = dialog.getByRole("button", { name: en.auth_retry });
   await expect(retry).toBeEnabled();
@@ -6115,7 +6219,7 @@ test("Back during a survey save keeps a later edit independent of the first visi
   try {
     const sending = page.waitForRequest(save);
     await dialog
-      .getByRole("button", { name: en.conversation_settings_save })
+      .getByRole("button", { name: en.project_survey_outer_save, exact: true })
       .click();
     await sending;
     await page.goBack();

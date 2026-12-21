@@ -42,6 +42,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
   import ProjectSurveyProgress from "./project-survey-progress.svelte";
+  import { needsSurveyAnswerConfirmation } from "./survey-answer-confirmation.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
   type Resolution = Extract<
@@ -53,6 +54,7 @@
     conversationSlugId,
     locale,
     viewerId,
+    isGathering,
     disabled,
     reviewing = false,
     resolution,
@@ -66,6 +68,7 @@
     conversationSlugId: string;
     locale: Locale;
     viewerId: string | undefined;
+    isGathering: boolean;
     disabled: boolean;
     reviewing?: boolean;
     resolution: Resolution;
@@ -167,10 +170,10 @@
       state.draft?.version === question.currentSemanticVersion
         ? state.draft.answer
         : undefined;
-    const saved =
-      question.isCurrentAnswerValid && !question.isStale
-        ? question.currentAnswer
-        : undefined;
+    const canPrefill = question.isStale
+      ? needsSurveyAnswerConfirmation(question)
+      : question.isCurrentAnswerValid;
+    const saved = canPrefill ? question.currentAnswer : undefined;
     return surveyAnswerDraft({
       question: field,
       selected: current?.selected ?? saved?.optionSlugIds ?? [],
@@ -346,7 +349,6 @@
       return;
     const intended = answer.selected.length ? savedSurveyAnswer(answer) : null;
     if (!reviewing && matches({ expected: intended, saved: question })) {
-      // Follow the actual visit, including previously answered questions.
       if (!forwardToQuestion?.(form.questions.map((q) => q.questionSlugId))) {
         const current = state;
         current.operation = "save";
@@ -399,6 +401,36 @@
     });
   }
 </script>
+
+{#snippet disclosure()}
+  <p
+    class="
+      rounded-xl bg-sky-lightest px-3 py-2 text-sm/5 wrap-anywhere text-ink-dark
+    "
+  >
+    {#if question?.scope === "project"}
+      <span class="font-medium"
+        >{m.participant_survey_manage_project_help()}</span
+      >
+    {/if}
+    {#if !isGathering || question?.scope === "project"}
+      {m.participant_survey_export_notice()}
+    {/if}
+    <a
+      class="font-medium text-primary-dark underline underline-offset-2"
+      href="https://www.agoracitizen.app/legal/privacy/"
+      target="_blank"
+      rel="noopener noreferrer"
+      >{m.settings_privacy_policy()}<span
+        aria-hidden="true"
+        class="
+          ms-1 icon-[lucide--external-link] inline-block size-3.5
+          align-text-bottom
+        "
+      ></span></a
+    >
+  </p>
+{/snippet}
 
 {#snippet progress()}
   {#if form}
@@ -473,6 +505,7 @@
                 })),
               }}
               translation={control}
+              {disclosure}
               displays={{ [field.id]: question.choiceDisplay }}
               {page}
               {response}

@@ -13,9 +13,12 @@ export interface ConversationSurveySummaryTranslations {
   questionStatusRequiredMissing: string;
   questionStatusNotAnswered: string;
   editAnswerLabel: string;
-  withdrawResponseLabel: string;
+  withdrawProject: string;
+  withdrawActivity: string;
   withdrawDialogCancelLabel: string;
-  confirmRequiredWithdrawMessage: string;
+  confirmProject: string;
+  confirmActivity: string;
+  withdrawalExports: string;
   failedToWithdrawMessage: string;
 }
 
@@ -38,15 +41,18 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Required",
     questionStatusNotAnswered: "Not answered",
     editAnswerLabel: "Edit",
-    withdrawResponseLabel: "Withdraw response",
+    withdrawProject: "Withdraw project answers",
+    withdrawActivity: "Withdraw activity answers",
     withdrawDialogCancelLabel: "Cancel",
-    confirmRequiredWithdrawMessage:
-      "Withdraw your answers to this required survey? Your votes will be excluded from new calculations that use currently eligible votes. This does not erase saved results.",
+    confirmProject:
+      "Withdraw your project answers? Your votes across this project will stop counting in live results. Your activity answers and saved results will stay.",
+    confirmActivity:
+      "Withdraw your answers for this activity? Your votes here will stop counting in live results. Your project answers and saved results will stay.",
+    withdrawalExports:
+      "Exports that captured your answers before withdrawal may still include them. Downloaded copies can’t be recalled.",
     failedToWithdrawMessage: "Failed to withdraw your survey response.",
   },
   de: {
-    confirmRequiredWithdrawMessage:
-      "Antworten auf diese Pflichtumfrage zurückziehen? Ihre Stimmen werden bei neuen Berechnungen auf Grundlage aktuell gültiger Stimmen ausgeschlossen. Gespeicherte Ergebnisse werden nicht gelöscht.",
     failedToLoadSurveyTitle: "Umfrage konnte nicht geladen werden",
     tryAgainLabel: "Erneut versuchen",
     reviewAnswersTitle: "Ihre Antworten überprüfen",
@@ -61,14 +67,19 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Erforderlich",
     questionStatusNotAnswered: "Nicht beantwortet",
     editAnswerLabel: "Bearbeiten",
-    withdrawResponseLabel: "Antwort zurückziehen",
+    withdrawProject: "Projektantworten zurückziehen",
+    withdrawActivity: "Antworten zur Aktivität zurückziehen",
     withdrawDialogCancelLabel: "Abbrechen",
+    confirmProject:
+      "Projektantworten zurückziehen? Ihre Stimmen zählen dann im gesamten Projekt nicht mehr für die Live-Ergebnisse. Ihre Antworten zu einzelnen Aktivitäten und gespeicherte Ergebnisse bleiben erhalten.",
+    confirmActivity:
+      "Antworten zu dieser Aktivität zurückziehen? Ihre Stimmen zählen dann hier nicht mehr für die Live-Ergebnisse. Ihre Projektantworten und gespeicherte Ergebnisse bleiben erhalten.",
+    withdrawalExports:
+      "Exporte können bereits ausgelesene Antworten weiterhin enthalten. Heruntergeladene Kopien lassen sich nicht zurückholen.",
     failedToWithdrawMessage:
       "Es ist fehlgeschlagen, Ihre Umfrageantwort zurückzuziehen.",
   },
   hi: {
-    confirmRequiredWithdrawMessage:
-      "इस अनिवार्य सर्वेक्षण के अपने उत्तर वापस लें? अभी पात्र वोटों पर आधारित नई गणनाओं में आपके वोट शामिल नहीं होंगे। सहेजे गए परिणाम नहीं मिटेंगे।",
     failedToLoadSurveyTitle: "सर्वेक्षण लोड करने में विफल",
     tryAgainLabel: "फिर से प्रयास करें",
     reviewAnswersTitle: "अपने उत्तरों की समीक्षा करें",
@@ -83,8 +94,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "आवश्यक",
     questionStatusNotAnswered: "उत्तर नहीं दिया गया",
     editAnswerLabel: "संपादित करें",
-    withdrawResponseLabel: "उत्तर वापस लें",
+    withdrawProject: "परियोजना के अपने उत्तर वापस लें",
+    withdrawActivity: "गतिविधि के अपने उत्तर वापस लें",
     withdrawDialogCancelLabel: "रद्द करें",
+    confirmProject:
+      "परियोजना के अपने उत्तर वापस लें? पूरी परियोजना के लाइव नतीजों में आपके वोट अब नहीं गिने जाएँगे। गतिविधियों के आपके उत्तर और सहेजे गए नतीजे बने रहेंगे।",
+    confirmActivity:
+      "इस गतिविधि के अपने उत्तर वापस लें? यहाँ के लाइव नतीजों में आपके वोट अब नहीं गिने जाएँगे। परियोजना के आपके उत्तर और सहेजे गए नतीजे बने रहेंगे।",
+    withdrawalExports:
+      "अगर निर्यात के लिए आपके उत्तर पहले ही पढ़ लिए गए हैं, तो वे फ़ाइल में शामिल हो सकते हैं। डाउनलोड की गई प्रतियाँ वापस नहीं ली जा सकतीं।",
     failedToWithdrawMessage: "आपके सर्वेक्षण उत्तर को वापस लेने में विफल रहा।",
   },
   ar: {
@@ -101,10 +119,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "مطلوب",
     questionStatusNotAnswered: "غير مُجاب عليه",
     editAnswerLabel: "تعديل",
-    withdrawResponseLabel: "سحب الرد",
+    withdrawProject: "سحب إجاباتي عن أسئلة المشروع",
+    withdrawActivity: "سحب إجاباتي عن أسئلة النشاط",
     withdrawDialogCancelLabel: "إلغاء",
-    confirmRequiredWithdrawMessage:
-      "هل تريد سحب إجاباتك من هذا الاستبيان الإلزامي؟ ستُستبعد أصواتك من الحسابات الجديدة القائمة على الأصوات المؤهلة حاليًا. لن تُمحى النتائج المحفوظة.",
+    confirmProject:
+      "هل تريد سحب إجاباتك عن أسئلة المشروع؟ لن تُحتسب أصواتك بعد الآن في النتائج المباشرة لجميع أنشطة المشروع. ستبقى إجاباتك الخاصة بكل نشاط والنتائج المحفوظة.",
+    confirmActivity:
+      "هل تريد سحب إجاباتك عن أسئلة هذا النشاط؟ لن تُحتسب أصواتك بعد الآن في النتائج المباشرة لهذا النشاط. ستبقى إجاباتك عن أسئلة المشروع والنتائج المحفوظة.",
+    withdrawalExports:
+      "قد تتضمن الملفات المصدّرة إجاباتك إذا قُرئت قبل السحب. ولا يمكن استرجاع النسخ التي نُزّلت.",
     failedToWithdrawMessage: "فشل سحب رد الاستبيان الخاص بك.",
   },
   es: {
@@ -122,10 +145,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Obligatoria",
     questionStatusNotAnswered: "Sin responder",
     editAnswerLabel: "Editar",
-    withdrawResponseLabel: "Retirar respuesta",
+    withdrawProject: "Retirar mis respuestas del proyecto",
+    withdrawActivity: "Retirar mis respuestas de la actividad",
     withdrawDialogCancelLabel: "Cancelar",
-    confirmRequiredWithdrawMessage:
-      "¿Retirar tus respuestas a esta encuesta obligatoria? Tus votos quedarán fuera de los nuevos cálculos que usen votos actualmente válidos. Los resultados guardados no se borrarán.",
+    confirmProject:
+      "¿Retirar sus respuestas del proyecto? Sus votos dejarán de contar en los resultados en directo de todo el proyecto. Se conservarán sus respuestas de cada actividad y los resultados guardados.",
+    confirmActivity:
+      "¿Retirar sus respuestas de esta actividad? Sus votos dejarán de contar en los resultados en directo de esta actividad. Se conservarán sus respuestas del proyecto y los resultados guardados.",
+    withdrawalExports:
+      "Las exportaciones que ya hayan leído sus respuestas aún pueden incluirlas. No se pueden recuperar las copias descargadas.",
     failedToWithdrawMessage: "No se pudo retirar su respuesta de la encuesta.",
   },
   fa: {
@@ -143,10 +171,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "الزامی",
     questionStatusNotAnswered: "پاسخ داده نشده",
     editAnswerLabel: "ویرایش",
-    withdrawResponseLabel: "پس گرفتن پاسخ",
+    withdrawProject: "پس گرفتن پاسخ‌های نظرسنجی پروژه",
+    withdrawActivity: "پس گرفتن پاسخ‌های نظرسنجی فعالیت",
     withdrawDialogCancelLabel: "لغو",
-    confirmRequiredWithdrawMessage:
-      "پاسخ‌هایتان را از این نظرسنجی اجباری پس می‌گیرید؟ رأی‌هایتان از محاسبات جدید مبتنی بر رأی‌های واجد شرایط فعلی کنار گذاشته می‌شوند. نتایج ذخیره‌شده پاک نمی‌شوند.",
+    confirmProject:
+      "پاسخ‌هایتان به نظرسنجی پروژه را پس می‌گیرید؟ رأی‌هایتان دیگر در نتایج زندهٔ هیچ‌یک از فعالیت‌های این پروژه شمرده نمی‌شوند. پاسخ‌هایتان به نظرسنجی‌های فعالیت‌ها و نتایج ذخیره‌شده باقی می‌مانند.",
+    confirmActivity:
+      "پاسخ‌هایتان به نظرسنجی این فعالیت را پس می‌گیرید؟ رأی‌هایتان دیگر در نتایج زندهٔ این فعالیت شمرده نمی‌شوند. پاسخ‌هایتان به نظرسنجی پروژه و نتایج ذخیره‌شده باقی می‌مانند.",
+    withdrawalExports:
+      "اگر هنگام تهیهٔ خروجی، پاسخ‌هایتان پیش‌تر خوانده شده باشند، ممکن است همچنان در فایل بیایند. نسخه‌های دانلودشده را نمی‌توان پس گرفت.",
     failedToWithdrawMessage: "پس گرفتن پاسخ نظرسنجی شما انجام نشد.",
   },
   fr: {
@@ -164,10 +197,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Requis",
     questionStatusNotAnswered: "Sans réponse",
     editAnswerLabel: "Modifier",
-    withdrawResponseLabel: "Retirer la réponse",
+    withdrawProject: "Retirer mes réponses au questionnaire du projet",
+    withdrawActivity: "Retirer mes réponses au questionnaire de l’activité",
     withdrawDialogCancelLabel: "Annuler",
-    confirmRequiredWithdrawMessage:
-      "Retirer vos réponses à ce questionnaire obligatoire ? Vos votes seront exclus des nouveaux calculs fondés sur les votes actuellement admissibles. Les résultats enregistrés ne seront pas effacés.",
+    confirmProject:
+      "Retirer vos réponses au questionnaire du projet ? Dans tout le projet, vos votes ne compteront plus dans les résultats en direct. Vos réponses aux questionnaires des activités et les résultats enregistrés seront conservés.",
+    confirmActivity:
+      "Retirer vos réponses pour cette activité ? Vos votes ne compteront plus dans les résultats en direct de cette activité. Vos réponses au questionnaire du projet et les résultats enregistrés seront conservés.",
+    withdrawalExports:
+      "Les exports ayant déjà lu vos réponses peuvent encore les inclure. Nous ne pouvons pas récupérer les copies téléchargées.",
     failedToWithdrawMessage:
       "Impossible de retirer votre réponse au questionnaire.",
   },
@@ -185,10 +223,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "נדרש",
     questionStatusNotAnswered: "לא נענה",
     editAnswerLabel: "עריכה",
-    withdrawResponseLabel: "משיכת התגובה",
+    withdrawProject: "משיכת התשובות לסקר הפרויקט",
+    withdrawActivity: "משיכת התשובות לסקר הפעילות",
     withdrawDialogCancelLabel: "ביטול",
-    confirmRequiredWithdrawMessage:
-      "למשוך את התשובות שלך לסקר החובה? ההצבעות שלך לא ייכללו בחישובים חדשים המבוססים על ההצבעות הכשירות כעת. תוצאות שמורות לא יימחקו.",
+    confirmProject:
+      "למשוך את התשובות שלכם לסקר הפרויקט? הקולות שלכם בכל פעילויות הפרויקט יפסיקו להיספר בתוצאות בזמן אמת. התשובות לסקרי הפעילויות והתוצאות השמורות יישארו.",
+    confirmActivity:
+      "למשוך את התשובות שלכם לסקר הפעילות הזו? הקולות שלכם כאן יפסיקו להיספר בתוצאות בזמן אמת. התשובות לסקר הפרויקט והתוצאות השמורות יישארו.",
+    withdrawalExports:
+      "אם התשובות שלכם כבר נקראו לצורך ייצוא, הן עדיין עשויות להיכלל בקובץ. אין באפשרותנו לקחת בחזרה עותקים שכבר הורדו.",
     failedToWithdrawMessage: "משיכת תגובת הסקר נכשלה.",
   },
   ja: {
@@ -205,10 +248,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "必須",
     questionStatusNotAnswered: "未回答",
     editAnswerLabel: "編集",
-    withdrawResponseLabel: "回答を取り下げる",
+    withdrawProject: "プロジェクト共通の回答を取り下げる",
+    withdrawActivity: "このアクティビティの回答を取り下げる",
     withdrawDialogCancelLabel: "キャンセル",
-    confirmRequiredWithdrawMessage:
-      "この必須アンケートへの回答を取り下げますか？ 現在有効な票を使う今後の集計から、あなたの投票が除外されます。保存済みの結果は消去されません。",
+    confirmProject:
+      "プロジェクト共通の回答を取り下げますか？ このプロジェクト全体で、あなたの票がライブ結果に反映されなくなります。各アクティビティの回答と保存済みの結果は残ります。",
+    confirmActivity:
+      "このアクティビティの回答を取り下げますか？ ここでのあなたの票がライブ結果に反映されなくなります。プロジェクト共通の回答と保存済みの結果は残ります。",
+    withdrawalExports:
+      "エクスポート処理ですでに読み込まれた回答は、ファイルに含まれる場合があります。ダウンロード済みのコピーは回収できません。",
     failedToWithdrawMessage: "アンケート回答を取り下げられませんでした。",
   },
   ky: {
@@ -226,10 +274,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Милдеттүү",
     questionStatusNotAnswered: "Жооп берилген эмес",
     editAnswerLabel: "Түзөтүү",
-    withdrawResponseLabel: "Жоопту кайтарып алуу",
+    withdrawProject: "Долбоор боюнча жоопторумду кайтарып алуу",
+    withdrawActivity: "Иш-чара боюнча жоопторумду кайтарып алуу",
     withdrawDialogCancelLabel: "Жокко чыгаруу",
-    confirmRequiredWithdrawMessage:
-      "Бул милдеттүү сурамжылоодогу жоопторуңузду кайтарып аласызбы? Добуштарыңыз учурда жарактуу добуштар боюнча жаңы эсептөөлөргө кирбей калат. Сакталган жыйынтыктар өчүрүлбөйт.",
+    confirmProject:
+      "Долбоор боюнча жоопторуңузду кайтарып аласызбы? Долбоордун бардык иш-чараларында добуштарыңыз учурдагы жыйынтыктарда эске алынбай калат. Иш-чаралар боюнча жоопторуңуз жана сакталган жыйынтыктар өзгөрбөйт.",
+    confirmActivity:
+      "Бул иш-чара боюнча жоопторуңузду кайтарып аласызбы? Бул жердеги добуштарыңыз учурдагы жыйынтыктарда эске алынбай калат. Долбоор боюнча жоопторуңуз жана сакталган жыйынтыктар өзгөрбөйт.",
+    withdrawalExports:
+      "Экспорт учурунда жоопторуңуз окулуп калган болсо, алар файлга кириши мүмкүн. Жүктөлүп алынган көчүрмөлөрдү кайтарып алуу мүмкүн эмес.",
     failedToWithdrawMessage:
       "Сурамжылоо жообуңузду кайтарып алуу ишке ашкан жок.",
   },
@@ -248,10 +301,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "Обязательно",
     questionStatusNotAnswered: "Без ответа",
     editAnswerLabel: "Изменить",
-    withdrawResponseLabel: "Отозвать ответ",
+    withdrawProject: "Отозвать ответы на опрос проекта",
+    withdrawActivity: "Отозвать ответы на опрос активности",
     withdrawDialogCancelLabel: "Отмена",
-    confirmRequiredWithdrawMessage:
-      "Отозвать ответы на этот обязательный опрос? Ваши голоса будут исключены из новых расчётов по голосам, действительным на момент расчёта. Сохранённые результаты не удалятся.",
+    confirmProject:
+      "Отозвать ответы на опрос проекта? Ваши голоса перестанут учитываться в текущих результатах по всему проекту. Ответы на опросы отдельных активностей и сохранённые результаты останутся без изменений.",
+    confirmActivity:
+      "Отозвать ответы на опрос этой активности? Ваши голоса перестанут учитываться в её текущих результатах. Ответы на опрос проекта и сохранённые результаты останутся без изменений.",
+    withdrawalExports:
+      "Если при экспорте ваши ответы уже были считаны, они могут попасть в файл. Скачанные копии отозвать нельзя.",
     failedToWithdrawMessage: "Не удалось отозвать ваш ответ на опрос.",
   },
   "zh-Hans": {
@@ -267,10 +325,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "必答",
     questionStatusNotAnswered: "未回答",
     editAnswerLabel: "编辑",
-    withdrawResponseLabel: "撤回回答",
+    withdrawProject: "撤回项目问卷回答",
+    withdrawActivity: "撤回活动问卷回答",
     withdrawDialogCancelLabel: "取消",
-    confirmRequiredWithdrawMessage:
-      "要撤回这份必填问卷的回答吗？以当前有效票数为依据的新计算将不再计入您的投票。已保存的结果不会被删除。",
+    confirmProject:
+      "要撤回项目问卷回答吗？你在本项目所有活动中的投票将不再计入实时结果。活动问卷回答和已保存的结果会保留。",
+    confirmActivity:
+      "要撤回本次活动的问卷回答吗？你在本次活动中的投票将不再计入实时结果。项目问卷回答和已保存的结果会保留。",
+    withdrawalExports:
+      "如果导出时已读取你的回答，文件中仍可能包含这些回答。已下载的副本无法收回。",
     failedToWithdrawMessage: "无法撤回你的问卷回答。",
   },
   "zh-Hant": {
@@ -286,10 +349,15 @@ export const conversationSurveySummaryTranslations: Record<
     questionStatusRequiredMissing: "必答",
     questionStatusNotAnswered: "未回答",
     editAnswerLabel: "編輯",
-    withdrawResponseLabel: "撤回回答",
+    withdrawProject: "撤回專案問卷回答",
+    withdrawActivity: "撤回活動問卷回答",
     withdrawDialogCancelLabel: "取消",
-    confirmRequiredWithdrawMessage:
-      "要撤回這份必填問卷的回答嗎？以目前有效票數為依據的新計算將不再計入您的投票。已儲存的結果不會被刪除。",
+    confirmProject:
+      "要撤回專案問卷回答嗎？本專案所有活動的即時結果將不再計入你的投票。活動問卷回答和已儲存的結果會保留。",
+    confirmActivity:
+      "要撤回這項活動的問卷回答嗎？這項活動的即時結果將不再計入你的投票。專案問卷回答和已儲存的結果會保留。",
+    withdrawalExports:
+      "若匯出時已讀取你的回答，檔案仍可能包含這些回答。已下載的副本無法收回。",
     failedToWithdrawMessage: "無法撤回你的問卷回答。",
   },
 };

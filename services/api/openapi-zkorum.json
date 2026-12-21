@@ -62938,6 +62938,11 @@
                                                 ]
                                             }
                                         },
+                                        "rankingStatsSnapshotId": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": true,
+                                            "maximum": 9007199254740991
+                                        },
                                         "closedAnalysisSelection": {
                                             "oneOf": [
                                                 {
@@ -63506,6 +63511,11 @@
                                                 ]
                                             }
                                         },
+                                        "rankingStatsSnapshotId": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": true,
+                                            "maximum": 9007199254740991
+                                        },
                                         "closedAnalysisSelection": {
                                             "oneOf": [
                                                 {
@@ -63712,6 +63722,9 @@
                                                 "exclusiveMinimum": true,
                                                 "maximum": 9007199254740991
                                             },
+                                            "hasSurvey": {
+                                                "type": "boolean"
+                                            },
                                             "createdAt": {
                                                 "type": "string",
                                                 "format": "date-time"
@@ -63889,6 +63902,9 @@
                                                 "type": "integer",
                                                 "exclusiveMinimum": true,
                                                 "maximum": 9007199254740991
+                                            },
+                                            "hasSurvey": {
+                                                "type": "boolean"
                                             },
                                             "createdAt": {
                                                 "type": "string",
@@ -64556,6 +64572,9 @@
                                                                 ]
                                                             }
                                                         },
+                                                        "surveyFrame": {
+                                                            "type": "string"
+                                                        },
                                                         "counts": {
                                                             "type": "object",
                                                             "properties": {
@@ -65155,6 +65174,9 @@
                                                                     }
                                                                 ]
                                                             }
+                                                        },
+                                                        "surveyFrame": {
+                                                            "type": "string"
                                                         },
                                                         "counts": {
                                                             "type": "object",
@@ -72341,6 +72363,9 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "scopedRevision": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -72372,6 +72397,10 @@
                                                     "minimum": 0,
                                                     "maximum": 9007199254740991
                                                 },
+                                                "reviewToken": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-f0-9]{64}$"
+                                                },
                                                 "projectSurvey": {
                                                     "type": "object",
                                                     "properties": {
@@ -72393,9 +72422,39 @@
                                                     "additionalProperties": false
                                                 },
                                                 "currentRevision": {
-                                                    "type": "integer",
-                                                    "exclusiveMinimum": true,
-                                                    "maximum": 9007199254740991
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "assignmentRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "projectRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "activityRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "assignmentRevision",
+                                                                "projectRevision",
+                                                                "activityRevision"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "integer",
+                                                            "exclusiveMinimum": true,
+                                                            "maximum": 9007199254740991
+                                                        }
+                                                    ]
                                                 },
                                                 "questions": {
                                                     "type": "array",
@@ -72443,6 +72502,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                             "choice"
+                                                                        ]
+                                                                    },
+                                                                    "multiple": {
+                                                                        "type": "boolean",
+                                                                        "enum": [
+                                                                            true
                                                                         ]
                                                                     },
                                                                     "minSelections": {
@@ -72972,6 +73037,9 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "scopedRevision": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -73005,9 +73073,39 @@
                                                     ]
                                                 },
                                                 "currentRevision": {
-                                                    "type": "integer",
-                                                    "exclusiveMinimum": true,
-                                                    "maximum": 9007199254740991
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "assignmentRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "projectRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "activityRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "assignmentRevision",
+                                                                "projectRevision",
+                                                                "activityRevision"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "integer",
+                                                            "exclusiveMinimum": true,
+                                                            "maximum": 9007199254740991
+                                                        }
+                                                    ]
                                                 },
                                                 "surveyGate": {
                                                     "type": "object",
@@ -73093,6 +73191,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                             "choice"
+                                                                        ]
+                                                                    },
+                                                                    "multiple": {
+                                                                        "type": "boolean",
+                                                                        "enum": [
+                                                                            true
                                                                         ]
                                                                     },
                                                                     "minSelections": {
@@ -74738,9 +74842,43 @@
                                         "maximum": 9007199254740991
                                     },
                                     "knownSurveyRevision": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": true,
-                                        "maximum": 9007199254740991
+                                        "anyOf": [
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "assignmentRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    },
+                                                    "projectRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    },
+                                                    "activityRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    }
+                                                },
+                                                "required": [
+                                                    "assignmentRevision",
+                                                    "projectRevision",
+                                                    "activityRevision"
+                                                ],
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": "integer",
+                                                "exclusiveMinimum": true,
+                                                "maximum": 9007199254740991
+                                            }
+                                        ]
+                                    },
+                                    "reviewToken": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{64}$"
                                     },
                                     "answer": {
                                         "nullable": true,
@@ -74845,15 +74983,49 @@
                                                 "justCompleted": {
                                                     "type": "boolean"
                                                 },
+                                                "reviewToken": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-f0-9]{64}$"
+                                                },
                                                 "surveyConfigId": {
                                                     "type": "integer",
                                                     "minimum": 0,
                                                     "maximum": 9007199254740991
                                                 },
                                                 "currentRevision": {
-                                                    "type": "integer",
-                                                    "exclusiveMinimum": true,
-                                                    "maximum": 9007199254740991
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "assignmentRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "projectRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                },
+                                                                "activityRevision": {
+                                                                    "type": "integer",
+                                                                    "minimum": 0,
+                                                                    "maximum": 9007199254740991
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "assignmentRevision",
+                                                                "projectRevision",
+                                                                "activityRevision"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "integer",
+                                                            "exclusiveMinimum": true,
+                                                            "maximum": 9007199254740991
+                                                        }
+                                                    ]
                                                 },
                                                 "savedQuestion": {
                                                     "type": "object",
@@ -74899,6 +75071,12 @@
                                                                     "type": "string",
                                                                     "enum": [
                                                                         "choice"
+                                                                    ]
+                                                                },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
                                                                     ]
                                                                 },
                                                                 "minSelections": {
@@ -75148,6 +75326,10 @@
                                                                             "minimum": 0,
                                                                             "maximum": 9007199254740991
                                                                         },
+                                                                        "reviewToken": {
+                                                                            "type": "string",
+                                                                            "pattern": "^[a-f0-9]{64}$"
+                                                                        },
                                                                         "projectSurvey": {
                                                                             "type": "object",
                                                                             "properties": {
@@ -75169,9 +75351,39 @@
                                                                             "additionalProperties": false
                                                                         },
                                                                         "currentRevision": {
-                                                                            "type": "integer",
-                                                                            "exclusiveMinimum": true,
-                                                                            "maximum": 9007199254740991
+                                                                            "anyOf": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "assignmentRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        },
+                                                                                        "projectRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        },
+                                                                                        "activityRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "assignmentRevision",
+                                                                                        "projectRevision",
+                                                                                        "activityRevision"
+                                                                                    ],
+                                                                                    "additionalProperties": false
+                                                                                },
+                                                                                {
+                                                                                    "type": "integer",
+                                                                                    "exclusiveMinimum": true,
+                                                                                    "maximum": 9007199254740991
+                                                                                }
+                                                                            ]
                                                                         },
                                                                         "questions": {
                                                                             "type": "array",
@@ -75219,6 +75431,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -76622,6 +76840,10 @@
                                                                                     "minimum": 0,
                                                                                     "maximum": 9007199254740991
                                                                                 },
+                                                                                "reviewToken": {
+                                                                                    "type": "string",
+                                                                                    "pattern": "^[a-f0-9]{64}$"
+                                                                                },
                                                                                 "projectSurvey": {
                                                                                     "type": "object",
                                                                                     "properties": {
@@ -76643,9 +76865,39 @@
                                                                                     "additionalProperties": false
                                                                                 },
                                                                                 "currentRevision": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                    "anyOf": [
+                                                                                        {
+                                                                                            "type": "object",
+                                                                                            "properties": {
+                                                                                                "assignmentRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                },
+                                                                                                "projectRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                },
+                                                                                                "activityRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                }
+                                                                                            },
+                                                                                            "required": [
+                                                                                                "assignmentRevision",
+                                                                                                "projectRevision",
+                                                                                                "activityRevision"
+                                                                                            ],
+                                                                                            "additionalProperties": false
+                                                                                        },
+                                                                                        {
+                                                                                            "type": "integer",
+                                                                                            "exclusiveMinimum": true,
+                                                                                            "maximum": 9007199254740991
+                                                                                        }
+                                                                                    ]
                                                                                 },
                                                                                 "questions": {
                                                                                     "type": "array",
@@ -76693,6 +76945,12 @@
                                                                                                         "type": "string",
                                                                                                         "enum": [
                                                                                                             "choice"
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    "multiple": {
+                                                                                                        "type": "boolean",
+                                                                                                        "enum": [
+                                                                                                            true
                                                                                                         ]
                                                                                                     },
                                                                                                     "minSelections": {
@@ -77361,9 +77619,43 @@
                                         "maximum": 9007199254740991
                                     },
                                     "knownSurveyRevision": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": true,
-                                        "maximum": 9007199254740991
+                                        "anyOf": [
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "assignmentRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    },
+                                                    "projectRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    },
+                                                    "activityRevision": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                    }
+                                                },
+                                                "required": [
+                                                    "assignmentRevision",
+                                                    "projectRevision",
+                                                    "activityRevision"
+                                                ],
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": "integer",
+                                                "exclusiveMinimum": true,
+                                                "maximum": 9007199254740991
+                                            }
+                                        ]
+                                    },
+                                    "reviewToken": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{64}$"
                                     },
                                     "answer": {
                                         "nullable": true,
@@ -77404,10 +77696,6 @@
                                             "optionSlugIds"
                                         ],
                                         "additionalProperties": false
-                                    },
-                                    "reviewToken": {
-                                        "type": "string",
-                                        "pattern": "^[a-f0-9]{64}$"
                                     }
                                 },
                                 "required": [
@@ -77437,6 +77725,10 @@
                                     "properties": {
                                         "saved": {
                                             "type": "boolean"
+                                        },
+                                        "reviewToken": {
+                                            "type": "string",
+                                            "pattern": "^[a-f0-9]{64}$"
                                         },
                                         "participationStatus": {
                                             "oneOf": [
@@ -77670,9 +77962,43 @@
                                                         "maximum": 9007199254740991
                                                     },
                                                     "currentRevision": {
-                                                        "type": "integer",
-                                                        "exclusiveMinimum": true,
-                                                        "maximum": 9007199254740991
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "assignmentRevision": {
+                                                                        "type": "integer",
+                                                                        "minimum": 0,
+                                                                        "maximum": 9007199254740991
+                                                                    },
+                                                                    "projectRevision": {
+                                                                        "type": "integer",
+                                                                        "minimum": 0,
+                                                                        "maximum": 9007199254740991
+                                                                    },
+                                                                    "activityRevision": {
+                                                                        "type": "integer",
+                                                                        "minimum": 0,
+                                                                        "maximum": 9007199254740991
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "assignmentRevision",
+                                                                    "projectRevision",
+                                                                    "activityRevision"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            },
+                                                            {
+                                                                "type": "integer",
+                                                                "exclusiveMinimum": true,
+                                                                "maximum": 9007199254740991
+                                                            }
+                                                        ]
+                                                    },
+                                                    "reviewToken": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-f0-9]{64}$"
                                                     }
                                                 },
                                                 "required": [
@@ -77982,6 +78308,10 @@
                                                                                     "minimum": 0,
                                                                                     "maximum": 9007199254740991
                                                                                 },
+                                                                                "reviewToken": {
+                                                                                    "type": "string",
+                                                                                    "pattern": "^[a-f0-9]{64}$"
+                                                                                },
                                                                                 "projectSurvey": {
                                                                                     "type": "object",
                                                                                     "properties": {
@@ -78003,9 +78333,39 @@
                                                                                     "additionalProperties": false
                                                                                 },
                                                                                 "currentRevision": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                    "anyOf": [
+                                                                                        {
+                                                                                            "type": "object",
+                                                                                            "properties": {
+                                                                                                "assignmentRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                },
+                                                                                                "projectRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                },
+                                                                                                "activityRevision": {
+                                                                                                    "type": "integer",
+                                                                                                    "minimum": 0,
+                                                                                                    "maximum": 9007199254740991
+                                                                                                }
+                                                                                            },
+                                                                                            "required": [
+                                                                                                "assignmentRevision",
+                                                                                                "projectRevision",
+                                                                                                "activityRevision"
+                                                                                            ],
+                                                                                            "additionalProperties": false
+                                                                                        },
+                                                                                        {
+                                                                                            "type": "integer",
+                                                                                            "exclusiveMinimum": true,
+                                                                                            "maximum": 9007199254740991
+                                                                                        }
+                                                                                    ]
                                                                                 },
                                                                                 "questions": {
                                                                                     "type": "array",
@@ -78053,6 +78413,12 @@
                                                                                                         "type": "string",
                                                                                                         "enum": [
                                                                                                             "choice"
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    "multiple": {
+                                                                                                        "type": "boolean",
+                                                                                                        "enum": [
+                                                                                                            true
                                                                                                         ]
                                                                                                     },
                                                                                                     "minSelections": {
@@ -78978,9 +79344,43 @@
                                                 "maximum": 9007199254740991
                                             },
                                             "currentRevision": {
-                                                "type": "integer",
-                                                "exclusiveMinimum": true,
-                                                "maximum": 9007199254740991
+                                                "anyOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "assignmentRevision": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "maximum": 9007199254740991
+                                                            },
+                                                            "projectRevision": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "maximum": 9007199254740991
+                                                            },
+                                                            "activityRevision": {
+                                                                "type": "integer",
+                                                                "minimum": 0,
+                                                                "maximum": 9007199254740991
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "assignmentRevision",
+                                                            "projectRevision",
+                                                            "activityRevision"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "integer",
+                                                        "exclusiveMinimum": true,
+                                                        "maximum": 9007199254740991
+                                                    }
+                                                ]
+                                            },
+                                            "reviewToken": {
+                                                "type": "string",
+                                                "pattern": "^[a-f0-9]{64}$"
                                             }
                                         },
                                         "required": [
@@ -79282,6 +79682,10 @@
                                                                             "minimum": 0,
                                                                             "maximum": 9007199254740991
                                                                         },
+                                                                        "reviewToken": {
+                                                                            "type": "string",
+                                                                            "pattern": "^[a-f0-9]{64}$"
+                                                                        },
                                                                         "projectSurvey": {
                                                                             "type": "object",
                                                                             "properties": {
@@ -79303,9 +79707,39 @@
                                                                             "additionalProperties": false
                                                                         },
                                                                         "currentRevision": {
-                                                                            "type": "integer",
-                                                                            "exclusiveMinimum": true,
-                                                                            "maximum": 9007199254740991
+                                                                            "anyOf": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "assignmentRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        },
+                                                                                        "projectRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        },
+                                                                                        "activityRevision": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0,
+                                                                                            "maximum": 9007199254740991
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "assignmentRevision",
+                                                                                        "projectRevision",
+                                                                                        "activityRevision"
+                                                                                    ],
+                                                                                    "additionalProperties": false
+                                                                                },
+                                                                                {
+                                                                                    "type": "integer",
+                                                                                    "exclusiveMinimum": true,
+                                                                                    "maximum": 9007199254740991
+                                                                                }
+                                                                            ]
                                                                         },
                                                                         "questions": {
                                                                             "type": "array",
@@ -79353,6 +79787,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -80252,6 +80692,10 @@
                                         "type": "string",
                                         "maxLength": 10
                                     },
+                                    "expectedVersion": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                    },
                                     "surveyConfig": {
                                         "type": "object",
                                         "properties": {
@@ -80293,6 +80737,12 @@
                                                                     "type": "string",
                                                                     "enum": [
                                                                         "choice"
+                                                                    ]
+                                                                },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
                                                                     ]
                                                                 },
                                                                 "minSelections": {
@@ -80379,6 +80829,7 @@
                                 },
                                 "required": [
                                     "conversationSlugId",
+                                    "expectedVersion",
                                     "surveyConfig"
                                 ],
                                 "additionalProperties": false
@@ -80451,10 +80902,15 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "expectedVersion": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
                                     }
                                 },
                                 "required": [
-                                    "conversationSlugId"
+                                    "conversationSlugId",
+                                    "expectedVersion"
                                 ],
                                 "additionalProperties": false
                             }
@@ -80527,6 +80983,16 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "comparison": {
+                                        "type": "object",
+                                        "properties": {
+                                            "checkpointSlugId": {
+                                                "type": "string",
+                                                "pattern": "^[A-Za-z0-9_-]{8}$"
+                                            }
+                                        },
+                                        "additionalProperties": false
                                     },
                                     "mapping": {
                                         "type": "object",
@@ -81135,6 +81601,16 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "comparison": {
+                                        "type": "object",
+                                        "properties": {
+                                            "checkpointSlugId": {
+                                                "type": "string",
+                                                "pattern": "^[A-Za-z0-9_-]{8}$"
+                                            }
+                                        },
+                                        "additionalProperties": false
                                     },
                                     "mapping": {
                                         "type": "object",
@@ -81780,6 +82256,81 @@
                                     "properties": {
                                         "hasSurvey": {
                                             "type": "boolean"
+                                        },
+                                        "comparisonFrame": {
+                                            "type": "object",
+                                            "properties": {
+                                                "rankingStatsSnapshotId": {
+                                                    "type": "integer",
+                                                    "exclusiveMinimum": true,
+                                                    "maximum": 9007199254740991
+                                                },
+                                                "counters": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "opinionCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "voteCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "participantCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "totalOpinionCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "totalVoteCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "totalParticipantCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "moderatedOpinionCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "hiddenOpinionCount": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 9007199254740991
+                                                        },
+                                                        "isClosed": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "opinionCount",
+                                                        "voteCount",
+                                                        "participantCount",
+                                                        "totalOpinionCount",
+                                                        "totalVoteCount",
+                                                        "totalParticipantCount",
+                                                        "moderatedOpinionCount",
+                                                        "hiddenOpinionCount",
+                                                        "isClosed"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            },
+                                            "required": [
+                                                "rankingStatsSnapshotId",
+                                                "counters"
+                                            ],
+                                            "additionalProperties": false
                                         },
                                         "accessLevel": {
                                             "type": "string",
@@ -82595,10 +83146,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -82626,10 +83175,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -82688,10 +83235,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -82719,10 +83264,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -82812,6 +83355,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                             "choice"
+                                                                        ]
+                                                                    },
+                                                                    "multiple": {
+                                                                        "type": "boolean",
+                                                                        "enum": [
+                                                                            true
                                                                         ]
                                                                     },
                                                                     "minSelections": {
@@ -83030,6 +83579,12 @@
                                                                         "choice"
                                                                     ]
                                                                 },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
+                                                                    ]
+                                                                },
                                                                 "minSelections": {
                                                                     "type": "integer",
                                                                     "minimum": 1,
@@ -83206,6 +83761,12 @@
                                                                         "choice"
                                                                     ]
                                                                 },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
+                                                                    ]
+                                                                },
                                                                 "minSelections": {
                                                                     "type": "integer",
                                                                     "minimum": 1,
@@ -83329,6 +83890,12 @@
                                                                     "type": "string",
                                                                     "enum": [
                                                                         "choice"
+                                                                    ]
+                                                                },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
                                                                     ]
                                                                 },
                                                                 "minSelections": {
@@ -83519,10 +84086,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -83550,10 +84115,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -83612,10 +84175,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -83643,10 +84204,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -83761,10 +84320,8 @@
                                                                     "exclusiveMinimum": true,
                                                                     "maximum": 9007199254740991
                                                                 },
-                                                                "promptSemanticVersion": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
+                                                                "textChangeIsSemantic": {
+                                                                    "type": "boolean"
                                                                 },
                                                                 "required": {
                                                                     "type": "boolean"
@@ -83792,10 +84349,8 @@
                                                                             "allowsText": {
                                                                                 "type": "boolean"
                                                                             },
-                                                                            "semanticVersion": {
-                                                                                "type": "integer",
-                                                                                "exclusiveMinimum": true,
-                                                                                "maximum": 9007199254740991
+                                                                            "textChangeIsSemantic": {
+                                                                                "type": "boolean"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -83852,10 +84407,8 @@
                                                                     "exclusiveMinimum": true,
                                                                     "maximum": 9007199254740991
                                                                 },
-                                                                "promptSemanticVersion": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
+                                                                "textChangeIsSemantic": {
+                                                                    "type": "boolean"
                                                                 },
                                                                 "required": {
                                                                     "type": "boolean"
@@ -83883,10 +84436,8 @@
                                                                             "allowsText": {
                                                                                 "type": "boolean"
                                                                             },
-                                                                            "semanticVersion": {
-                                                                                "type": "integer",
-                                                                                "exclusiveMinimum": true,
-                                                                                "maximum": 9007199254740991
+                                                                            "textChangeIsSemantic": {
+                                                                                "type": "boolean"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -83988,10 +84539,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -84019,10 +84568,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -84081,10 +84628,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -84112,10 +84657,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -86169,6 +86712,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -87168,6 +87717,12 @@
                                                                                 "choice"
                                                                             ]
                                                                         },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
+                                                                            ]
+                                                                        },
                                                                         "minSelections": {
                                                                             "type": "integer",
                                                                             "minimum": 1,
@@ -87482,6 +88037,12 @@
                                                                             "type": "string",
                                                                             "enum": [
                                                                                 "choice"
+                                                                            ]
+                                                                        },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
                                                                             ]
                                                                         },
                                                                         "minSelections": {
@@ -87799,6 +88360,12 @@
                                                                             "type": "string",
                                                                             "enum": [
                                                                                 "choice"
+                                                                            ]
+                                                                        },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
                                                                             ]
                                                                         },
                                                                         "minSelections": {
@@ -88494,6 +89061,12 @@
                                                                                         "type": "string",
                                                                                         "enum": [
                                                                                             "choice"
+                                                                                        ]
+                                                                                    },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
                                                                                         ]
                                                                                     },
                                                                                     "minSelections": {
@@ -89425,6 +89998,12 @@
                                                                                 "choice"
                                                                             ]
                                                                         },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
+                                                                            ]
+                                                                        },
                                                                         "minSelections": {
                                                                             "type": "integer",
                                                                             "minimum": 1,
@@ -90338,6 +90917,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -90930,6 +91515,12 @@
                                                                             "type": "string",
                                                                             "enum": [
                                                                                 "choice"
+                                                                            ]
+                                                                        },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
                                                                             ]
                                                                         },
                                                                         "minSelections": {
@@ -92487,6 +93078,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -93502,6 +94099,12 @@
                                                                                 "choice"
                                                                             ]
                                                                         },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
+                                                                            ]
+                                                                        },
                                                                         "minSelections": {
                                                                             "type": "integer",
                                                                             "minimum": 1,
@@ -94074,6 +94677,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -94469,6 +95078,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -94712,6 +95327,12 @@
                                                                                                     "choice"
                                                                                                 ]
                                                                                             },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
+                                                                                                ]
+                                                                                            },
                                                                                             "minSelections": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 1,
@@ -94942,6 +95563,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -95206,6 +95833,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -95783,6 +96416,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -96178,6 +96817,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -96421,6 +97066,12 @@
                                                                                                     "choice"
                                                                                                 ]
                                                                                             },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
+                                                                                                ]
+                                                                                            },
                                                                                             "minSelections": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 1,
@@ -96651,6 +97302,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -96915,6 +97572,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -98239,6 +98902,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -98634,6 +99303,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -98877,6 +99552,12 @@
                                                                                                     "choice"
                                                                                                 ]
                                                                                             },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
+                                                                                                ]
+                                                                                            },
                                                                                             "minSelections": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 1,
@@ -99107,6 +99788,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -99371,6 +100058,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -99918,6 +100611,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -100313,6 +101012,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -100556,6 +101261,12 @@
                                                                                                     "choice"
                                                                                                 ]
                                                                                             },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
+                                                                                                ]
+                                                                                            },
                                                                                             "minSelections": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 1,
@@ -100786,6 +101497,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -101050,6 +101767,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -101549,6 +102272,12 @@
                                                                                         "choice"
                                                                                     ]
                                                                                 },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
+                                                                                    ]
+                                                                                },
                                                                                 "minSelections": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1,
@@ -101942,6 +102671,12 @@
                                                                                         "choice"
                                                                                     ]
                                                                                 },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
+                                                                                    ]
+                                                                                },
                                                                                 "minSelections": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1,
@@ -102183,6 +102918,12 @@
                                                                                                 "choice"
                                                                                             ]
                                                                                         },
+                                                                                        "multiple": {
+                                                                                            "type": "boolean",
+                                                                                            "enum": [
+                                                                                                true
+                                                                                            ]
+                                                                                        },
                                                                                         "minSelections": {
                                                                                             "type": "integer",
                                                                                             "minimum": 1,
@@ -102411,6 +103152,12 @@
                                                                                             "type": "string",
                                                                                             "enum": [
                                                                                                 "choice"
+                                                                                            ]
+                                                                                        },
+                                                                                        "multiple": {
+                                                                                            "type": "boolean",
+                                                                                            "enum": [
+                                                                                                true
                                                                                             ]
                                                                                         },
                                                                                         "minSelections": {
@@ -102672,6 +103419,12 @@
                                                                                             "type": "string",
                                                                                             "enum": [
                                                                                                 "choice"
+                                                                                            ]
+                                                                                        },
+                                                                                        "multiple": {
+                                                                                            "type": "boolean",
+                                                                                            "enum": [
+                                                                                                true
                                                                                             ]
                                                                                         },
                                                                                         "minSelections": {
@@ -103142,6 +103895,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -103537,6 +104296,12 @@
                                                                                             "choice"
                                                                                         ]
                                                                                     },
+                                                                                    "multiple": {
+                                                                                        "type": "boolean",
+                                                                                        "enum": [
+                                                                                            true
+                                                                                        ]
+                                                                                    },
                                                                                     "minSelections": {
                                                                                         "type": "integer",
                                                                                         "minimum": 1,
@@ -103780,6 +104545,12 @@
                                                                                                     "choice"
                                                                                                 ]
                                                                                             },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
+                                                                                                ]
+                                                                                            },
                                                                                             "minSelections": {
                                                                                                 "type": "integer",
                                                                                                 "minimum": 1,
@@ -104010,6 +104781,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -104274,6 +105051,12 @@
                                                                                                 "type": "string",
                                                                                                 "enum": [
                                                                                                     "choice"
+                                                                                                ]
+                                                                                            },
+                                                                                            "multiple": {
+                                                                                                "type": "boolean",
+                                                                                                "enum": [
+                                                                                                    true
                                                                                                 ]
                                                                                             },
                                                                                             "minSelections": {
@@ -105179,6 +105962,12 @@
                                                                                 "choice"
                                                                             ]
                                                                         },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
+                                                                            ]
+                                                                        },
                                                                         "minSelections": {
                                                                             "type": "integer",
                                                                             "minimum": 1,
@@ -105594,6 +106383,12 @@
                                                                                 "choice"
                                                                             ]
                                                                         },
+                                                                        "multiple": {
+                                                                            "type": "boolean",
+                                                                            "enum": [
+                                                                                true
+                                                                            ]
+                                                                        },
                                                                         "minSelections": {
                                                                             "type": "integer",
                                                                             "minimum": 1,
@@ -105852,6 +106647,12 @@
                                                                                     "type": "string",
                                                                                     "enum": [
                                                                                         "choice"
+                                                                                    ]
+                                                                                },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
                                                                                     ]
                                                                                 },
                                                                                 "minSelections": {
@@ -106135,6 +106936,12 @@
                                                                                     "type": "string",
                                                                                     "enum": [
                                                                                         "choice"
+                                                                                    ]
+                                                                                },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
                                                                                     ]
                                                                                 },
                                                                                 "minSelections": {
@@ -107526,6 +108333,12 @@
                                                                                     "choice"
                                                                                 ]
                                                                             },
+                                                                            "multiple": {
+                                                                                "type": "boolean",
+                                                                                "enum": [
+                                                                                    true
+                                                                                ]
+                                                                            },
                                                                             "minSelections": {
                                                                                 "type": "integer",
                                                                                 "minimum": 1,
@@ -107608,6 +108421,10 @@
                                                         "questions"
                                                     ],
                                                     "additionalProperties": false
+                                                },
+                                                "surveyVersion": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9a-f]{64}$"
                                                 },
                                                 "createdAt": {
                                                     "type": "string",
@@ -108377,6 +109194,12 @@
                                                                         "choice"
                                                                     ]
                                                                 },
+                                                                "multiple": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
+                                                                    ]
+                                                                },
                                                                 "minSelections": {
                                                                     "type": "integer",
                                                                     "minimum": 1,
@@ -108457,6 +109280,10 @@
                                         "required": [
                                             "questions"
                                         ]
+                                    },
+                                    "expectedSurveyVersion": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
                                     },
                                     "newSeedOpinionList": {
                                         "type": "array",
@@ -111220,6 +112047,12 @@
                                                                                         "choice"
                                                                                     ]
                                                                                 },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
+                                                                                    ]
+                                                                                },
                                                                                 "minSelections": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1,
@@ -111944,6 +112777,12 @@
                                                                                         "choice"
                                                                                     ]
                                                                                 },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
+                                                                                    ]
+                                                                                },
                                                                                 "minSelections": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1,
@@ -112574,6 +113413,12 @@
                                                                                     "type": "string",
                                                                                     "enum": [
                                                                                         "choice"
+                                                                                    ]
+                                                                                },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
                                                                                     ]
                                                                                 },
                                                                                 "minSelections": {
@@ -113236,6 +114081,12 @@
                                                                                         "choice"
                                                                                     ]
                                                                                 },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
+                                                                                    ]
+                                                                                },
                                                                                 "minSelections": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1,
@@ -113359,6 +114210,12 @@
                                                                                     "type": "string",
                                                                                     "enum": [
                                                                                         "choice"
+                                                                                    ]
+                                                                                },
+                                                                                "multiple": {
+                                                                                    "type": "boolean",
+                                                                                    "enum": [
+                                                                                        true
                                                                                     ]
                                                                                 },
                                                                                 "minSelections": {
@@ -120335,10 +121192,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -120366,10 +121221,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -120428,10 +121281,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -120459,10 +121310,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -120708,10 +121557,8 @@
                                                                             "exclusiveMinimum": true,
                                                                             "maximum": 9007199254740991
                                                                         },
-                                                                        "promptSemanticVersion": {
-                                                                            "type": "integer",
-                                                                            "exclusiveMinimum": true,
-                                                                            "maximum": 9007199254740991
+                                                                        "textChangeIsSemantic": {
+                                                                            "type": "boolean"
                                                                         },
                                                                         "required": {
                                                                             "type": "boolean"
@@ -120739,10 +121586,8 @@
                                                                                     "allowsText": {
                                                                                         "type": "boolean"
                                                                                     },
-                                                                                    "semanticVersion": {
-                                                                                        "type": "integer",
-                                                                                        "exclusiveMinimum": true,
-                                                                                        "maximum": 9007199254740991
+                                                                                    "textChangeIsSemantic": {
+                                                                                        "type": "boolean"
                                                                                     }
                                                                                 },
                                                                                 "required": [
@@ -120799,10 +121644,8 @@
                                                                             "exclusiveMinimum": true,
                                                                             "maximum": 9007199254740991
                                                                         },
-                                                                        "promptSemanticVersion": {
-                                                                            "type": "integer",
-                                                                            "exclusiveMinimum": true,
-                                                                            "maximum": 9007199254740991
+                                                                        "textChangeIsSemantic": {
+                                                                            "type": "boolean"
                                                                         },
                                                                         "required": {
                                                                             "type": "boolean"
@@ -120830,10 +121673,8 @@
                                                                                     "allowsText": {
                                                                                         "type": "boolean"
                                                                                     },
-                                                                                    "semanticVersion": {
-                                                                                        "type": "integer",
-                                                                                        "exclusiveMinimum": true,
-                                                                                        "maximum": 9007199254740991
+                                                                                    "textChangeIsSemantic": {
+                                                                                        "type": "boolean"
                                                                                     }
                                                                                 },
                                                                                 "required": [
@@ -121038,10 +121879,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -121069,10 +121908,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -121131,10 +121968,8 @@
                                                                         "exclusiveMinimum": true,
                                                                         "maximum": 9007199254740991
                                                                     },
-                                                                    "promptSemanticVersion": {
-                                                                        "type": "integer",
-                                                                        "exclusiveMinimum": true,
-                                                                        "maximum": 9007199254740991
+                                                                    "textChangeIsSemantic": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "required": {
                                                                         "type": "boolean"
@@ -121162,10 +121997,8 @@
                                                                                 "allowsText": {
                                                                                     "type": "boolean"
                                                                                 },
-                                                                                "semanticVersion": {
-                                                                                    "type": "integer",
-                                                                                    "exclusiveMinimum": true,
-                                                                                    "maximum": 9007199254740991
+                                                                                "textChangeIsSemantic": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             },
                                                                             "required": [
@@ -121478,10 +122311,8 @@
                                                                                         "exclusiveMinimum": true,
                                                                                         "maximum": 9007199254740991
                                                                                     },
-                                                                                    "promptSemanticVersion": {
-                                                                                        "type": "integer",
-                                                                                        "exclusiveMinimum": true,
-                                                                                        "maximum": 9007199254740991
+                                                                                    "textChangeIsSemantic": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "required": {
                                                                                         "type": "boolean"
@@ -121509,10 +122340,8 @@
                                                                                                 "allowsText": {
                                                                                                     "type": "boolean"
                                                                                                 },
-                                                                                                "semanticVersion": {
-                                                                                                    "type": "integer",
-                                                                                                    "exclusiveMinimum": true,
-                                                                                                    "maximum": 9007199254740991
+                                                                                                "textChangeIsSemantic": {
+                                                                                                    "type": "boolean"
                                                                                                 }
                                                                                             },
                                                                                             "required": [
@@ -121571,10 +122400,8 @@
                                                                                         "exclusiveMinimum": true,
                                                                                         "maximum": 9007199254740991
                                                                                     },
-                                                                                    "promptSemanticVersion": {
-                                                                                        "type": "integer",
-                                                                                        "exclusiveMinimum": true,
-                                                                                        "maximum": 9007199254740991
+                                                                                    "textChangeIsSemantic": {
+                                                                                        "type": "boolean"
                                                                                     },
                                                                                     "required": {
                                                                                         "type": "boolean"
@@ -121602,10 +122429,8 @@
                                                                                                 "allowsText": {
                                                                                                     "type": "boolean"
                                                                                                 },
-                                                                                                "semanticVersion": {
-                                                                                                    "type": "integer",
-                                                                                                    "exclusiveMinimum": true,
-                                                                                                    "maximum": 9007199254740991
+                                                                                                "textChangeIsSemantic": {
+                                                                                                    "type": "boolean"
                                                                                                 }
                                                                                             },
                                                                                             "required": [
@@ -124400,6 +125225,12 @@
                                                                                 "type": "string",
                                                                                 "enum": [
                                                                                     "choice"
+                                                                                ]
+                                                                            },
+                                                                            "multiple": {
+                                                                                "type": "boolean",
+                                                                                "enum": [
+                                                                                    true
                                                                                 ]
                                                                             },
                                                                             "minSelections": {

@@ -95,10 +95,12 @@ export function connectActivityPreviewFrame({
       mount({
         input,
         readAnalysis: read
-          ? async (checkpointId) => {
+          ? async (checkpointId, invalidate) => {
               if (!current()) return { kind: "unavailable" };
               try {
-                const report = await read(checkpointId);
+                const report = await read(checkpointId, () => {
+                  if (current()) invalidate?.();
+                });
                 return current() ? report : { kind: "unavailable" };
               } catch {
                 // Never pass an SDK error or request across the frame boundary.

@@ -269,6 +269,7 @@ export function createConversationWriteService({
     }) {
         const result = await savePublishedMappingTitle({
             db,
+            valkey: valkeyRef.current,
             userId,
             conversationSlugId,
             conversationTitle,

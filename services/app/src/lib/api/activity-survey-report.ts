@@ -29,9 +29,27 @@ export type ActivitySurveyReport = Extract<
   { kind: "report" }
 >;
 
-export type ActivitySurveyReportScope = ActivityReportScope & {
-  mapping?: PostApiV1ConversationParticipantSurveyReportData["body"]["mapping"];
-};
+type SurveyRequest = PostApiV1ConversationParticipantSurveyReportData["body"];
+export type ActivitySurveyReportScope = ActivityReportScope &
+  (
+    | { mapping?: SurveyRequest["mapping"]; comparison?: never }
+    | { comparison?: SurveyRequest["comparison"]; mapping?: never }
+  );
+
+export function surveyFrameMismatch({
+  method,
+  expected,
+  survey,
+}: {
+  method: "mapping" | "comparisons";
+  expected: string | undefined;
+  survey: ActivitySurveyReport;
+}) {
+  // Mapping can serve overall-only answers from the original close without
+  // an associated map. A comparison report belongs to one publication.
+  if (method === "mapping" && !survey.surveyFrame) return false;
+  return expected !== survey.surveyFrame;
+}
 
 export const activitySurveyReportKey = "activity-survey-report";
 
@@ -66,6 +84,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
     scope.mapping?.analysisView === "facilitator_preference"
       ? undefined
       : scope.mapping;
+  const comparison = scope.comparison;
   const userId = scope.getUserId?.();
   const resource = [
     activitySurveyReportKey,
@@ -90,6 +109,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
       language,
       mapping?.analysisView,
       mapping?.checkpointSlugId,
+      comparison?.checkpointSlugId,
     ],
     queryFn:
       client && (!scope.getUserId || userId)
@@ -103,7 +123,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                 client,
                 signal,
                 headers,
-                body: { conversationSlugId, mapping },
+                body: { conversationSlugId, mapping, comparison },
                 throwOnError: true,
               });
               throwIfAborted(signal);
@@ -113,7 +133,8 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
               if (signal.aborted || sessionChanged()) throw error;
               // A missing checkpoint says nothing about the other frames.
               if (
-                mapping?.checkpointSlugId !== undefined &&
+                (mapping?.checkpointSlugId !== undefined ||
+                  comparison?.checkpointSlugId !== undefined) &&
                 hasHttpStatus(error, [400, 404])
               )
                 return { kind: "unavailable" } as const;
@@ -121,6 +142,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               data = { kind: "unavailable" };
             }
+            if (data.kind === "unavailable" && "reason" in data) return data;
             if (data.kind !== "report") {
               // Survey and the method share participant results visibility.
               // Either read can be the first to observe a missed revocation.

@@ -7,7 +7,11 @@ import {
 } from "@/shared-backend/schema.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import type { SurveyQuestionResultDisplayContent } from "@/shared/types/zod.js";
+import type {
+    SurveyAggregateRow,
+    SurveyQuestionContentVariant,
+    SurveyQuestionResultDisplayContent,
+} from "@/shared/types/zod.js";
 import { toSurveyQuestionDisplayContent } from "./conversationContent.js";
 import type { ContentDisplayPreferences } from "./displayContent.js";
 import {
@@ -17,6 +21,43 @@ import {
     type SurveyQuestionLocalizedContentSource,
     toMissingContentTranslationStatus,
 } from "./contentTranslationContent.js";
+
+export function capturedActivityQuestions(rows: readonly SurveyAggregateRow[]) {
+    const questions = new Map<string, SurveyQuestionContentVariant>();
+    for (const row of rows) {
+        if (row.surveyScope === "project" || row.scope !== "overall") continue;
+        const question: SurveyQuestionContentVariant = questions.get(
+            row.questionId,
+        ) ?? {
+            questionText: row.question,
+            options: [],
+        };
+        question.options.push({
+            optionSlugId: row.optionId,
+            optionText: row.option,
+        });
+        questions.set(row.questionId, question);
+    }
+    return questions;
+}
+
+export function matchesCapturedQuestion({
+    source,
+    question,
+}: {
+    source: SurveyQuestionContentVariant;
+    question: SurveyQuestionContentVariant | undefined;
+}): boolean {
+    return (
+        source.questionText === question?.questionText &&
+        source.options.length === question.options.length &&
+        source.options.every(
+            (option, index) =>
+                option.optionSlugId === question.options[index]?.optionSlugId &&
+                option.optionText === question.options[index]?.optionText,
+        )
+    );
+}
 
 interface SurveyTranslationRead {
     db: ReplicaDatabase;

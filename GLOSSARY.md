@@ -310,11 +310,10 @@ not necessarily complete and is not contributed content.
 
 ### surveyResponse
 
-A participant’s record of going through a survey. A configured survey is a
-required participation step: answer each required question and
-either answer or explicitly skip each optional question, even if all are optional.
+A participant’s progress through one project or activity survey. A project
+response is shared across its activities; each activity response is independent.
 
-- Code: `survey_response` (activity survey).
+- Code: `survey_response`.
 
 ### surveyAnswer
 
@@ -322,10 +321,17 @@ The recorded response to one question: an answer or, for an optional question,
 an explicit skip. A skip is a response without a selected option or written
 answer; no response has been recorded for a question the participant never reached.
 
-- Code: `survey_answer` (activity survey); `project_survey_answer` (project
-  survey).
+- Code: `survey_answer`; `project_survey_answer` (historical).
 - UI: answer (EN, as in “Review your answers”). Use “skipped” only for a
   recorded skip; [pass](#pass) is a vote on a Mapping statement.
+
+### survey selection
+
+One option chosen in a [survey answer](#surveyanswer), with any text the
+participant added to that choice. Selecting a removed choice again creates a
+new selection.
+
+- Code: `survey_answer_option`.
 
 ### qvResponse
 

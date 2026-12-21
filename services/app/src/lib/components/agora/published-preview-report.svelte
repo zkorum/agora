@@ -22,6 +22,7 @@
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
   import RankingList from "$ui/agora/ranking-list.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
+  import Button from "$ui/shared/button.svelte";
   import Select from "$ui/shared/select.svelte";
 
   import AnalysisList from "./analysis-list.svelte";
@@ -52,7 +53,7 @@
     surveyActions,
     exportAction,
   }: {
-    analysis: PreviewVotingReportInput;
+    analysis: PreviewVotingReportInput | { kind: "refreshing" };
     reads: PreviewAnalysisReads | undefined;
     method: "mapping" | "comparisons" | "qv";
     closed: boolean;
@@ -64,9 +65,6 @@
   const mapping = $derived(method === "mapping");
   const uid = $props.id();
   const navigationId = `${uid}-nav`;
-  const survey = $derived("survey" in analysis ? analysis.survey : analysis);
-  const hasSurvey = $derived("hasSurvey" in analysis && analysis.hasSurvey);
-  const showSurvey = $derived(hasSurvey || !!surveyActions);
   type Tab = MappingReportSection | "personal" | "community";
   let requestedTab = $derived<Tab>(
     !mapping && showPersonal ? "personal" : "summary",
@@ -74,21 +72,43 @@
   const checkpoints = $derived(
     analysis.kind === "mapping" || analysis.kind === "comparisons"
       ? analysis.checkpoints
-      : [],
+      : undefined,
   );
   let selectedId = $state<string>();
+  // A refreshed timeline may drop a marker. Only an explicit selection returns to live.
+  const checkpointId = $derived(checkpoints && selectedId);
   const selectedCheckpoint = $derived(
-    checkpoints.find(({ id }) => id === selectedId),
+    checkpoints?.find(({ id }) => id === checkpointId),
   );
-  const checkpointId = $derived(selectedCheckpoint?.id);
   const checkpoint = $derived(
-    checkpointId === undefined ? undefined : reads?.checkpoint(checkpointId),
+    selectedCheckpoint && reads?.checkpoint(selectedCheckpoint.id),
   );
+  const missingCheckpoint = $derived(
+    checkpointId !== undefined &&
+      (!selectedCheckpoint ||
+        (checkpoint !== undefined &&
+          !checkpoint.mapping &&
+          !checkpoint.comparison &&
+          !checkpoint.survey)),
+  );
+  const survey = $derived(
+    checkpointId !== undefined
+      ? checkpoint?.survey
+      : "survey" in analysis
+        ? analysis.survey
+        : analysis.kind === "refreshing"
+          ? undefined
+          : analysis,
+  );
+  const hasSurvey = $derived(
+    ("hasSurvey" in analysis && analysis.hasSurvey) ||
+      (survey?.kind === "report" && survey.hasSurvey),
+  );
+  const showSurvey = $derived(hasSurvey || !!surveyActions);
   const frame = $derived(
     previewReportFrame({
       analysis,
-      checkpointId:
-        requestedTab === "survey" && showSurvey ? undefined : checkpointId,
+      checkpointId,
       frame: checkpoint,
     }),
   );
@@ -257,7 +277,7 @@
   actions={analysis.kind === "mapping" ? exportAction : undefined}
 >
   {#snippet controls()}
-    {#if (analysis.kind === "mapping" || analysis.kind === "comparisons") && tab !== "personal" && tab !== "survey"}
+    {#if checkpoints && !missingCheckpoint && tab !== "personal"}
       <CheckpointTimeline
         {checkpoints}
         {selectedCheckpoint}
@@ -329,8 +349,29 @@
   {/if}
   {#if tab === "survey"}
     {@render surveyActions?.(`${uid}-own`)}
-    {#if survey.kind !== "report" || survey.hasSurvey}
-      <PreviewSurveyReport headingId={`${uid}-survey`} result={survey} />
+  {/if}
+  {#if reads && analysis.kind === "refreshing"}
+    <PreviewAnalysisRead {reads} />
+  {:else if missingCheckpoint}
+    <p role="status">{m.polis_analysis_no_observations()}</p>
+    <Button
+      variant="neutral"
+      onclick={() => {
+        selectedId = undefined;
+        void selectSection(tab);
+      }}
+    >
+      {m.polis_controls_live()}
+    </Button>
+  {:else if reads && checkpointId !== undefined && !checkpoint}
+    {#key checkpointId}
+      <PreviewAnalysisRead {reads} {checkpointId} />
+    {/key}
+  {:else if tab === "survey"}
+    {#if survey && (survey.kind !== "report" || survey.hasSurvey)}
+      {#key checkpointId}
+        <PreviewSurveyReport headingId={`${uid}-survey`} result={survey} />
+      {/key}
     {:else if hasSurvey}
       <AnalysisReportSection
         headingId={`${uid}-survey`}
@@ -339,10 +380,6 @@
         {@render noObservations()}
       </AnalysisReportSection>
     {/if}
-  {:else if reads && checkpointId !== undefined && !checkpoint}
-    {#key checkpointId}
-      <PreviewAnalysisRead {reads} {checkpointId} />
-    {/key}
   {:else if analysis.kind === "mapping" && mappingResults && tab !== "personal" && tab !== "community"}
     {#if !checkpointId && analysis.stagedInputMode}
       <p class="text-sm text-ink-light">
@@ -536,7 +573,7 @@
       {/if}
     </AnalysisReportSection>
   {/if}
-  {#if compact && checkpointId === undefined && hasSurvey}
+  {#if compact && survey && hasSurvey}
     <AnalysisReportSection
       headingId={`${uid}-survey`}
       title={m.polis_analysis_survey_results()}

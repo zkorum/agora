@@ -13,18 +13,24 @@ from content_translation_worker.db import prepare_claimed_work, publish_translat
 from content_translation_worker.generated_models import (
     Base,
     ContentTranslationWork,
+    Conversation,
     DisplayLanguageCode,
     Project,
     ProjectContent,
-    ProjectSurveyQuestionTranslation,
-    ProjectSurveyRevision,
     ProjectTranslationTargetLanguage,
+    SurveyConfig,
+    SurveyQuestion,
+    SurveyQuestionContent,
+    SurveyQuestionContentTranslation,
+    SurveyQuestionOption,
+    SurveyQuestionOptionContent,
+    SurveyQuestionOptionContentTranslation,
 )
 from content_translation_worker.generation import generate_translation_bundle
 from content_translation_worker.models import (
     ClaimedContentTranslationWork,
     PreparedContentTranslation,
-    ProjectSurveyQuestionRevision,
+    SurveyRevision,
 )
 from content_translation_worker.translation import (
     ContentTranslationResult,
@@ -41,13 +47,19 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         Project,
         ProjectContent,
         ProjectTranslationTargetLanguage,
-        ProjectSurveyRevision,
+        SurveyConfig,
+        SurveyQuestion,
+        SurveyQuestionOption,
+        SurveyQuestionContent,
+        SurveyQuestionOptionContent,
+        SurveyQuestionContentTranslation,
+        SurveyQuestionOptionContentTranslation,
+        Conversation,
         ContentTranslationWork,
-        ProjectSurveyQuestionTranslation,
     )
     Base.metadata.create_all(engine, tables=[Base.metadata.tables[m.__tablename__] for m in tables])
     now = datetime.now(UTC)
-    key = ProjectSurveyQuestionRevision(project_id=1, revision=2, question_id=uuid4())
+    key = SurveyRevision(content_id=1, option_content_ids=(1, 2))
     claim = ClaimedContentTranslationWork(
         source_revision=key,
         conversation_slug_id=None,
@@ -55,14 +67,12 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         lease_token=uuid4(),
         work_ids=(1,),
     )
-    sun, moon = str(uuid4()), str(uuid4())
-    question = {
-        "id": str(key.question_id),
-        "prompt": "Which?",
-        "options": [{"id": sun, "label": "Sun"}, {"id": moon, "label": "Moon"}],
-    }
-    other = {**question, "id": str(uuid4()), "prompt": "Unrequested"}
     with Session(engine) as session:
+        for source in ("survey_question_content", "survey_question_option_content"):
+            session.connection().exec_driver_sql(
+                f"CREATE UNIQUE INDEX {source}_translation_key "
+                f"ON {source}_translation ({source}_id,display_language_code)"
+            )
         driver = session.connection().connection.driver_connection
         assert isinstance(driver, sqlite3.Connection)
         driver.create_function(
@@ -86,24 +96,52 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
                 id=1, project_id=1, title="Project", source_language_code="fr", created_at=now
             )
         )
-        session.add(
-            ProjectSurveyRevision(
-                project_id=1,
-                revision=2,
-                definition={"questions": [other, question]},
-                created_at=now,
+        dates = {"created_at": now, "updated_at": now}
+        session.add(SurveyConfig(id=1, project_id=1, **dates))
+        for i, text in enumerate(["Which?", "Unrequested"], 1):
+            session.add(
+                SurveyQuestion(
+                    id=i,
+                    project_id=1,
+                    project_question_id=uuid4(),
+                    survey_config_id=1,
+                    slug_id=uuid4().hex[:8],
+                    current_content_id=i,
+                    question_type="choice",
+                    choice_display="auto",
+                    display_order=i,
+                    is_required=False,
+                    **dates,
+                )
             )
-        )
-        session.add(
-            ProjectSurveyRevision(project_id=1, revision=3, definition=None, created_at=now)
-        )
+            session.add(
+                SurveyQuestionContent(
+                    id=i, survey_question_id=i, question_text=text, constraints={}, created_at=now
+                )
+            )
+        for i, text in enumerate(["Sun", "Moon"], 1):
+            session.add(
+                SurveyQuestionOption(
+                    id=i,
+                    project_option_id=uuid4(),
+                    slug_id=uuid4().hex[:8],
+                    survey_question_id=1,
+                    current_content_id=i,
+                    display_order=i,
+                    **dates,
+                )
+            )
+            session.add(
+                SurveyQuestionOptionContent(
+                    id=i, survey_question_option_id=i, option_text=text, created_at=now
+                )
+            )
         session.add(
             ContentTranslationWork(
                 id=claim.id,
                 source_kind=claim.source_kind,
-                project_id=key.project_id,
-                project_survey_revision=key.revision,
-                project_survey_question_id=key.question_id,
+                survey_question_content_id=1,
+                survey_question_option_content_ids=[1, 2],
                 display_language_code=claim.display_language_code,
                 status="running",
                 lease_token=claim.lease_token,
@@ -131,15 +169,19 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         if removed_during_generation:
             session.execute(update(Project).values(deleted_at=now))
         result = publish_translation_bundle(session, claim=claim, bundle=bundle)
-        output = session.scalars(select(ProjectSurveyQuestionTranslation)).one_or_none()
+        output = session.scalars(select(SurveyQuestionContentTranslation)).one_or_none()
         if removed_during_generation:
             assert result.status == "missing_source"
             assert output is None
         else:
             assert result.status == "completed"
             assert output is not None
-            assert output.project_id == 1
-            assert output.revision == 2
-            assert output.question_id == key.question_id
-            assert output.translated_prompt == "Lequel ?"
-            assert output.translated_options == {sun: "Soleil", moon: "Lune"}
+            assert output.survey_question_content_id == 1
+            assert output.translated_question_text == "Lequel ?"
+            assert list(
+                session.scalars(
+                    select(SurveyQuestionOptionContentTranslation.translated_option_text).order_by(
+                        SurveyQuestionOptionContentTranslation.survey_question_option_content_id
+                    )
+                )
+            ) == ["Soleil", "Lune"]

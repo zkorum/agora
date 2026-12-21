@@ -1,11 +1,18 @@
 {
     "project-survey": [
+        "survey_response",
+        "survey_export_answer",
+        "survey_config",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "realtime_event_outbox",
         "conversation",
         "conversation_content",
         "conversation_translation_target_language",
         "project_translation_target_language",
         "content_translation_work",
-        "project_survey_question_translation",
         "user",
         "organization",
         "organization_membership",
@@ -13,10 +20,13 @@
         "project_content",
         "project_organization_ownership",
         "premium_feature_entitlement",
-        "project_survey_revision",
-        "project_survey_question_identity"
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "conversation-finalization": [
+        "conversation_export_disclosure",
+        "survey_export_answer",
         "participant_moderation",
         "account_purge_task",
         "conversation_export_request",
@@ -29,8 +39,6 @@
         "opinion_submission",
         "prioritization_item_submission",
         "gathering_response_submission",
-        "project_survey_answer",
-        "project_survey_revision",
         "conversation_analysis_close",
         "comparison_analysis_close",
         "polis_analysis_close",
@@ -111,11 +119,16 @@
         "ranking_conversation_stats_item",
         "ranking_conversation_stats_checkpoint",
         "ranking_item",
-        "ranking_item_content"
+        "ranking_item_content",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation"
     ],
     "analysis-frame-reads": [
         "vote",
-        "project_survey_revision",
         "survey_config",
         "opinion_content_translation",
         "content_translation_work",
@@ -153,9 +166,22 @@
         "opinion_group_candidate_description_locale_request",
         "opinion_group_lineage_description_work",
         "conversation_view_snapshot",
-        "conversation_view_snapshot_checkpoint_reason"
+        "conversation_view_snapshot_checkpoint_reason",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "feed-pagination": [
+        "polis_analysis_close",
+        "polis_analysis_close_generation",
+        "analysis_spec",
+        "opinion_group_spec",
+        "analysis_snapshot",
+        "analysis_snapshot_result",
         "conversation_draft",
         "conversation_link",
         "conversation_analysis_close",
@@ -188,7 +214,6 @@
     "conversation-project-edit": [
         "opinion_group_spec",
         "conversation_draft",
-        "project_survey_revision",
         "conversation_link",
         "qv_calculation_state",
         "qv_calculation",
@@ -227,16 +252,23 @@
         "conversation_email_update",
         "conversation_email_update_conversation",
         "conversation_email_update_delivery",
-        "conversation_email_update_scope_safety_block"
+        "conversation_email_update_scope_safety_block",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "conversation-seed-opinions": [
+        "conversation_analysis_close",
+        "polis_analysis_close",
+        "polis_analysis_close_generation",
+        "analysis_spec",
+        "analysis_snapshot",
         "participant_moderation",
         "activity_save_receipt",
         "mapping_setup_save",
         "conversation_draft",
         "notification",
         "notification_opinion_vote",
-        "project_survey_revision",
         "conversation_link",
         "qv_calculation_state",
         "qv_calculation",
@@ -295,18 +327,20 @@
         "conversation_email_update_delivery",
         "realtime_event_outbox",
         "realtime_event_outbox_topic",
-        "content_translation_work"
+        "content_translation_work",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "survey-participation": [
+        "gathering_response",
+        "conversation_export_disclosure",
+        "survey_export_answer",
         "participant_moderation",
-        "project_survey_question_translation",
         "conversation_participant",
         "content_translation_work",
         "survey_question_content_translation",
         "survey_question_option_content_translation",
-        "project_survey_revision",
-        "project_survey_question_identity",
-        "project_survey_answer",
         "qv_calculation_state",
         "qv_calculation",
         "qv_live_stats",
@@ -347,6 +381,13 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "conversation_link",
+        "polis_analysis_close",
+        "polis_analysis_close_generation",
+        "analysis_spec",
+        "opinion_group_spec",
+        "analysis_snapshot",
+        "analysis_snapshot_result",
         "user",
         "gathering_config",
         "gathering_response",
@@ -459,8 +500,14 @@
         "conversation_export_generation",
         "conversation_export_request"
     ],
-    "security-add-email-backfill": ["user", "email", "phone", "zk_passport"],
+    "security-add-email-backfill": [
+        "user",
+        "email",
+        "phone",
+        "zk_passport"
+    ],
     "auth-otp": [
+        "survey_export_answer",
         "participant_moderation",
         "survey_answer_option",
         "guest_sign_in",
@@ -472,7 +519,6 @@
         "opinion_submission",
         "prioritization_item_submission",
         "gathering_response_submission",
-        "project_survey_answer",
         "analysis_input_snapshot",
         "analysis_input_participant_eligibility",
         "ranking_input_snapshot",
@@ -518,7 +564,6 @@
         "comparison_response"
     ],
     "content-translation": [
-        "project_survey_revision",
         "user",
         "conversation",
         "credit_voting_config",
@@ -531,10 +576,23 @@
         "content_translation_work",
         "opinion_moderation",
         "analysis_snapshot_opinion",
-        "conversation_view_snapshot"
+        "conversation_view_snapshot",
+        "survey_config",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "opinion-paging": [
-        "project_survey_revision",
+        "conversation_analysis_close",
+        "polis_analysis_close",
+        "polis_analysis_close_generation",
+        "analysis_spec",
+        "opinion_group_spec",
+        "analysis_snapshot_result",
         "organization",
         "organization_membership",
         "project",
@@ -556,7 +614,14 @@
         "conversation_view_snapshot",
         "analysis_snapshot",
         "analysis_snapshot_opinion",
-        "content_translation_work"
+        "content_translation_work",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "conversation-email-update-creation-authorization": [
         "gathering_response",
@@ -571,7 +636,6 @@
         "project_contact"
     ],
     "project-deletion": [
-        "project_survey_revision",
         "user",
         "organization",
         "premium_feature_entitlement",
@@ -599,7 +663,15 @@
         "conversation_translation_target_language",
         "content_translation_work",
         "realtime_event_outbox",
-        "realtime_event_outbox_topic"
+        "realtime_event_outbox_topic",
+        "survey_config",
+        "survey_question",
+        "survey_question_content",
+        "survey_question_option",
+        "survey_question_option_content",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
+        "conversation_export_disclosure"
     ],
     "default-project-provisioning": [
         "organization",

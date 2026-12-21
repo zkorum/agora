@@ -25,6 +25,9 @@ import { createTranslationRecovery } from "./translation-recovery.js";
 const streamPath = "/api/v1/realtime/stream";
 const maxTopics = 32;
 const conversationParam = "conversationSlugId";
+const mappingWakeup = zodSSEEventDataByType.conversation_comment_stats_updated
+  .pick({ conversationSlugId: true })
+  .strip();
 const reportEvents = {
   conversation_ranking_stats_updated: "comparisons",
   comparison_items_updated: "comparisons",
@@ -243,6 +246,18 @@ export function createLiveRefresh({
   }
 
   function listenForActivity({ listen }: Connection) {
+    // An older or incomplete payload can wake an authoritative read, but
+    // must never supply counters, vote counts or a selection directly.
+    function incompleteMappingUpdate(input: unknown) {
+      const target = mappingWakeup.safeParse(input);
+      if (!target.success) return;
+      for (const subscription of subscriptions)
+        if (
+          subscription.conversationSlugId === target.data.conversationSlugId &&
+          (subscription.onOpinionStats || subscription.onAnalysis)
+        )
+          subscription.onReconnect();
+    }
     listen("new_opinion", (input) => {
       const result = zodSSEEventDataByType.new_opinion.safeParse(input);
       if (!result.success) return;
@@ -255,7 +270,10 @@ export function createLiveRefresh({
         zodSSEEventDataByType.conversation_comment_stats_updated.safeParse(
           input,
         );
-      if (!result.success) return;
+      if (!result.success) {
+        incompleteMappingUpdate(input);
+        return;
+      }
       for (const subscription of subscriptions) {
         if (subscription.conversationSlugId !== result.data.conversationSlugId)
           continue;
@@ -280,7 +298,10 @@ export function createLiveRefresh({
     });
     listen("conversation_analysis_updated", (data) => {
       const result = zodSSEConversationAnalysisUpdatedData.safeParse(data);
-      if (!result.success) return;
+      if (!result.success) {
+        incompleteMappingUpdate(data);
+        return;
+      }
       const topic = buildRealtimeConversationTopic(result.data);
       for (const subscription of subscriptions) {
         if (subscription.topic === topic)

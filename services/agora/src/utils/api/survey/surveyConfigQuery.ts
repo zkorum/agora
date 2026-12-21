@@ -55,21 +55,19 @@ export async function refreshSurveyConfigQueries({
   queryClient: QueryClient;
   conversationSlugId: string;
 }): Promise<void> {
-  const queryKeys = [
+  const allSurveyResults = ["survey-results-aggregated", conversationSlugId];
+  const participationQueries = [
     "conversation",
     "participation-status",
     "survey-form",
     "survey-status",
   ].map((resource) => [resource, conversationSlugId]);
 
-  // Invalidation alone reuses a running first fetch. Cancel pre-edit prefetches
-  // too, so their late responses cannot make obsolete questionnaire data fresh.
-  await Promise.all(
-    queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
-  );
-  await Promise.all(
-    queryKeys.map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey, refetchType: "active" })
-    )
-  );
+  await Promise.all([
+    queryClient.resetQueries({ queryKey: allSurveyResults }),
+    ...participationQueries.map(async (queryKey) => {
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey });
+    }),
+  ]);
 }

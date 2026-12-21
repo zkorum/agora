@@ -1,3 +1,4 @@
+import type { SurveyImpact } from "../../../../../shared/src/surveyChoice.js";
 import type { Dto } from "../../../../../shared/src/types/dto.js";
 import type { EditChoice, EditValues } from "../shared/compare-edit.js";
 
@@ -26,6 +27,7 @@ export type PublishedReview =
   | {
       kind: "ready";
       change: PublishedChange;
+      surveyImpact?: SurveyImpact & { affectsVotes: boolean };
       summary: readonly PublishedSummary[];
     }
   | {
@@ -58,6 +60,7 @@ export function combinePublishedReviews(
   const conflicts: PublishedConflict[] = [];
   const summary: PublishedSummary[] = [];
   const change: PublishedChange = {};
+  let surveyImpact: Extract<PublishedReview, { kind: "ready" }>["surveyImpact"];
   for (const { section, review } of sections) {
     if (review.kind === "blocked") return review;
     if (review.kind === "satisfied") continue;
@@ -87,11 +90,14 @@ export function combinePublishedReviews(
       throw new Error("Overlapping published activity edits");
     if (setup) change.setup = { ...change.setup, ...setup };
     if (participation) change.participation = participation;
-    if (survey) change.survey = survey;
+    if (survey) {
+      change.survey = survey;
+      surveyImpact = review.surveyImpact;
+    }
   }
   if (!conflicts.length)
     return summary.length
-      ? { kind: "ready", change, summary }
+      ? { kind: "ready", change, summary, surveyImpact }
       : { kind: "satisfied" };
   return {
     kind: "conflict",

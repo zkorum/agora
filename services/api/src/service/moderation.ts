@@ -7,6 +7,8 @@ import {
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
+import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
 import { toModerationProperties } from "./moderationProperties.js";
@@ -89,6 +91,7 @@ export async function moderateByPostSlugId({
 }
 
 interface ModerateByCommentSlugIdProps {
+    valkey?: Valkey;
     commentSlugId: string;
     db: PostgresJsDatabase;
     moderationAction: OpinionModerationAction;
@@ -199,6 +202,7 @@ async function requireOpinionModerationAccess({
 }
 
 export async function moderateByCommentSlugId({
+    valkey,
     commentSlugId,
     db,
     moderationReason,
@@ -207,7 +211,7 @@ export async function moderateByCommentSlugId({
     moderationAction,
     managementConversationSlugId,
 }: ModerateByCommentSlugIdProps) {
-    await getPrimaryDatabase(db).transaction(async (tx) => {
+    const schedule = await getPrimaryDatabase(db).transaction(async (tx) => {
         const {
             opinionId,
             conversationId,
@@ -288,6 +292,13 @@ export async function moderateByCommentSlugId({
                 userId,
                 action: moderationAction,
             });
+        if (moderationAction === "hide") {
+            await cancelPendingOpinionTranslationWorkForOpinion({
+                db: tx,
+                opinionId,
+                now,
+            });
+        }
         if (existingModeration?.moderationAction !== moderationAction) {
             if (
                 moderationAction === "move" &&
@@ -306,22 +317,16 @@ export async function moderateByCommentSlugId({
             // A cached statement or moderation-history entry can change
             // visibility before either Closing or Live finishes recalculating.
             await queueSourceInvalidationEvent(tx);
-            await scheduleConversationAnalysisRefresh({
+            return await scheduleConversationAnalysisRefresh({
                 db: tx,
                 conversationId,
                 log,
                 moderationChanged: true,
-            });
-        }
-
-        if (moderationAction === "hide") {
-            await cancelPendingOpinionTranslationWorkForOpinion({
-                db: tx,
-                opinionId,
-                now,
+                queueStrategy: "caller_will_enqueue",
             });
         }
     });
+    if (schedule) enqueueConversationForMathWork({ valkey, schedule, log });
 }
 
 interface FetchModerationReportByPostSlugIdProps {
@@ -462,6 +467,7 @@ export async function withdrawModerationReportByPostSlugId({
 }
 
 interface WithdrawModerationReportByCommentSlugIdProps {
+    valkey?: Valkey;
     commentSlugId: string;
     db: PostgresJsDatabase;
     userId: string;
@@ -469,12 +475,13 @@ interface WithdrawModerationReportByCommentSlugIdProps {
 }
 
 export async function withdrawModerationReportByCommentSlugId({
+    valkey,
     db,
     commentSlugId,
     userId,
     managementConversationSlugId,
 }: WithdrawModerationReportByCommentSlugIdProps) {
-    await getPrimaryDatabase(db).transaction(async (tx) => {
+    const schedule = await getPrimaryDatabase(db).transaction(async (tx) => {
         const {
             opinionId,
             conversationId,
@@ -562,13 +569,13 @@ export async function withdrawModerationReportByCommentSlugId({
                 decision: "restored",
             });
         await queueSourceInvalidationEvent(tx);
-        // Reconcile counters (automatically enqueues math update)
-        // Removing moderation affects opinionCount, voteCount, and participantCount
-        await scheduleConversationAnalysisRefresh({
+        return await scheduleConversationAnalysisRefresh({
             db: tx,
             conversationId,
             log,
             moderationChanged: true,
+            queueStrategy: "caller_will_enqueue",
         });
     });
+    if (schedule) enqueueConversationForMathWork({ valkey, schedule, log });
 }

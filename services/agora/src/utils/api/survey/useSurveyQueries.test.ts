@@ -222,7 +222,9 @@ function mountWithdrawal({
   const activeViewerScope = ref<ViewerQueryScope>(viewerScope);
   viewerScopeMock.mockReturnValue(computed(() => activeViewerScope.value));
   let withdraw:
-    | (() => Promise<SurveyResponseWithdrawResponse | undefined>)
+    | ((
+        projectId?: number
+      ) => Promise<SurveyResponseWithdrawResponse | undefined>)
     | undefined;
   let save:
     | ReturnType<typeof useSurveyAnswerSaveMutation>["mutateAsync"]
@@ -233,10 +235,13 @@ function mountWithdrawal({
         const mutation = useSurveyWithdrawMutation({
           conversationSlugId: activeConversationSlugId,
         });
-        withdraw = () =>
+        withdraw = (projectId) =>
           mutation.mutateAsync({
-            surveyConfigId: completedForm.surveyConfigId,
-            currentRevision: completedForm.currentRevision,
+            projectId,
+            expectedForm: {
+              surveyConfigId: completedForm.surveyConfigId,
+              currentRevision: completedForm.currentRevision,
+            },
           });
         save = useSurveyAnswerSaveMutation({
           conversationSlugId: activeConversationSlugId,
@@ -632,6 +637,30 @@ describe("survey lookahead and writer recovery", () => {
     expect(api.checkSurveyStatus).toHaveBeenCalledOnce();
   });
 
+  it("drops live and historical results when a survey edit can restrict disclosure", async () => {
+    const queryClient = new QueryClient();
+    const live = [
+      "survey-results-aggregated",
+      conversationSlugId,
+      "auto",
+      undefined,
+    ];
+    const checkpoint = [
+      "survey-results-aggregated",
+      conversationSlugId,
+      "auto",
+      42,
+    ];
+    const other = ["survey-results-aggregated", "other", "auto", 42];
+    for (const key of [live, checkpoint, other])
+      queryClient.setQueryData(key, { count: 1 });
+    await refreshSurveyConfigQueries({ queryClient, conversationSlugId });
+    expect(queryClient.getQueryData(live)).toBeUndefined();
+    expect(queryClient.getQueryData(checkpoint)).toBeUndefined();
+    expect(queryClient.getQueryData(other)).toEqual({ count: 1 });
+    queryClient.clear();
+  });
+
   it("cancels a first prefetch on a config edit so a late old response cannot revive it", async () => {
     const oldForm =
       Promise.withResolvers<Awaited<ReturnType<typeof api.fetchSurveyForm>>>();
@@ -842,6 +871,45 @@ describe("survey lookahead and writer recovery", () => {
     expect(
       queryClient.getQueryData<SurveyFormData>(formKey)?.questions[0]?.isPassed
     ).toBe(true);
+  });
+
+  it.each([
+    { assignmentRevision: 10, projectRevision: 1 },
+    { projectRevision: 10 },
+    { activityRevision: 7 },
+  ])("ignores a delayed save after a form change: %o", async (edit) => {
+    const { queryClient, save } = mountWithdrawal();
+    const revision = {
+      assignmentRevision: 0,
+      projectRevision: 9,
+      activityRevision: 6,
+    };
+    queryClient.setQueryData(formKey, {
+      ...completedForm,
+      currentRevision: revision,
+    });
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.saveSurveyAnswer>>>();
+    api.saveSurveyAnswer.mockReturnValue(pending.promise);
+    const saving = save({
+      questionSlugId: "question-one",
+      expectedQuestionSemanticVersion: 1,
+      knownSurveyRevision: revision,
+      answer: null,
+    });
+    await vi.waitFor(() => expect(api.saveSurveyAnswer).toHaveBeenCalledOnce());
+    const currentRevision = { ...revision, ...edit };
+    const newer = {
+      ...completedForm,
+      currentRevision,
+    };
+    queryClient.setQueryData(formKey, newer);
+    pending.resolve({
+      status: "success",
+      data: { ...savedSurveyFixture, currentRevision: revision },
+    });
+    await expect(saving).resolves.toBeUndefined();
+    expect(queryClient.getQueryData(formKey)).toEqual(newer);
   });
 
   it("does not replace a newer cached questionnaire with a late older save acknowledgement", async () => {
@@ -1188,10 +1256,14 @@ describe("survey withdrawal cache", () => {
     const projectForm: SurveyFormData = {
       ...completedForm,
       projectSurvey: { projectId: 23, revision: 1 },
-      questions: completedForm.questions.map((q) => ({
-        ...q,
-        scope: "project",
-      })),
+      questions: [
+        ...completedForm.questions,
+        {
+          ...completedForm.questions[0],
+          questionSlugId: "23:00000000-0000-4000-8000-000000000001",
+          scope: "project",
+        },
+      ],
     };
     queryClient.setQueryData(formKey, projectForm);
     const otherStatus = getSurveyStatusQueryKey({
@@ -1209,7 +1281,7 @@ describe("survey withdrawal cache", () => {
       data: SurveyResponseWithdrawResponse;
     }>();
     api.withdrawSurveyResponse.mockReturnValue(pending.promise);
-    const result = withdraw();
+    const result = withdraw(23);
     await vi.waitFor(() =>
       expect(api.withdrawSurveyResponse).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: 23 })

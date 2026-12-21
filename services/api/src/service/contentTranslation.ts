@@ -8,7 +8,6 @@ import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.j
 import {
     and,
     asc,
-    desc,
     eq,
     exists,
     gt,
@@ -36,8 +35,6 @@ import {
     opinionTable,
     projectContentTable,
     projectContentTranslationTable,
-    projectSurveyQuestionTranslationTable,
-    projectSurveyRevisionTable,
     projectTable,
     rankingItemContentTable,
     rankingItemContentTranslationTable,
@@ -103,7 +100,6 @@ import {
     type TranslationTargetLanguagePolicy,
 } from "./translationLanguageSetting.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
-import type { ProjectSurvey } from "@/shared/projectSurvey.js";
 import { projectTranslationRevision } from "./readingTranslation.js";
 import { gatheringTranslationBatches } from "./gatheringTranslationSources.js";
 import {
@@ -308,14 +304,6 @@ export interface ProjectContentSource {
 
 export type TranslationWorkInput =
     | {
-          conversationId: null;
-          sourceKind: "project_survey_question";
-          projectId: number;
-          projectSurveyRevision: number;
-          projectSurveyQuestionId: string;
-          targetLanguageCode: SupportedDisplayLanguageCodes;
-      }
-    | {
           conversationId: number;
           sourceKind: "gathering_field";
           gatheringFieldId: string;
@@ -346,7 +334,7 @@ export type TranslationWorkInput =
           targetLanguageCode: SupportedDisplayLanguageCodes;
       }
     | {
-          conversationId: number;
+          conversationId: number | null;
           sourceKind: "survey_question";
           surveyQuestionContentId: number;
           surveyQuestionOptionContentIds: number[];
@@ -374,7 +362,6 @@ function getContentTranslationQueueMode(
 
 function getTranslationWorkLogFields(input: TranslationWorkInput) {
     if (
-        input.sourceKind === "project_survey_question" ||
         input.sourceKind === "gathering_field" ||
         input.sourceKind === "gathering_response"
     ) {
@@ -419,19 +406,6 @@ function getTranslationWorkLogFields(input: TranslationWorkInput) {
 }
 
 function getTranslationWorkSourceWhere(input: TranslationWorkInput) {
-    if (input.sourceKind === "project_survey_question") {
-        return and(
-            eq(contentTranslationWorkTable.projectId, input.projectId),
-            eq(
-                contentTranslationWorkTable.projectSurveyRevision,
-                input.projectSurveyRevision,
-            ),
-            eq(
-                contentTranslationWorkTable.projectSurveyQuestionId,
-                input.projectSurveyQuestionId,
-            ),
-        );
-    }
     if (input.sourceKind === "gathering_field") {
         return eq(
             contentTranslationWorkTable.gatheringFieldId,
@@ -606,14 +580,9 @@ function translationWorkInsertValues({
     now: Date;
     priority: ContentTranslationQueuePriority;
 }) {
-    const shared =
-        input.sourceKind === "project_survey_question" ? input : undefined;
     return {
         conversationId: input.conversationId,
         sourceKind: input.sourceKind,
-        projectId: shared?.projectId,
-        projectSurveyRevision: shared?.projectSurveyRevision,
-        projectSurveyQuestionId: shared?.projectSurveyQuestionId,
         conversationContentId:
             input.sourceKind === "conversation" ? input.sourceContentId : null,
         projectContentId:
@@ -1659,69 +1628,37 @@ export async function projectSurveyTranslationTargets({
 export async function scheduleProjectSurveyTranslations({
     db,
     projectId,
-    current: saved,
     targetLanguageCodes,
     now,
 }: {
     db: PostgresDatabase;
     projectId: number;
-    current?: { revision: number; definition: ProjectSurvey };
     targetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
     now: Date;
 }) {
     if (!targetLanguageCodes.length) return [];
-    const revisions = projectSurveyRevisionTable;
-    const current =
-        saved ??
-        (
-            await db
-                .select({
-                    revision: revisions.revision,
-                    definition: revisions.definition,
-                })
-                .from(revisions)
-                .where(eq(revisions.projectId, projectId))
-                .orderBy(desc(revisions.revision))
-                .limit(1)
-        ).at(0);
-    if (!current?.definition) return [];
-    const output = projectSurveyQuestionTranslationTable;
-    const translations = await db
-        .select({
-            questionId: output.questionId,
-            language: output.displayLanguageCode,
-        })
-        .from(output)
-        .where(
-            and(
-                eq(output.projectId, projectId),
-                eq(output.revision, current.revision),
-                inArray(output.displayLanguageCode, targetLanguageCodes),
-                isNull(output.deletedAt),
-            ),
-        );
-    const available = new Set(
-        translations.map(
-            ({ questionId, language }) => `${questionId}:${language}`,
-        ),
-    );
+    const rows = await db.select({
+        question: surveyQuestionContentTable.id,
+        option: surveyQuestionOptionContentTable.id,
+    }).from(surveyConfigTable)
+        .innerJoin(surveyQuestionTable, eq(surveyQuestionTable.surveyConfigId, surveyConfigTable.id))
+        .innerJoin(surveyQuestionContentTable, eq(surveyQuestionContentTable.id, surveyQuestionTable.currentContentId))
+        .innerJoin(surveyQuestionOptionTable, eq(surveyQuestionOptionTable.surveyQuestionId, surveyQuestionTable.id))
+        .innerJoin(surveyQuestionOptionContentTable, eq(surveyQuestionOptionContentTable.id, surveyQuestionOptionTable.currentContentId))
+        .where(and(eq(surveyConfigTable.projectId, projectId),isNull(surveyConfigTable.deletedAt)))
+        .orderBy(surveyQuestionOptionContentTable.id);
+    const questions = new Map<number,number[]>();
+    for (const {question, option} of rows) {
+        const options = questions.get(question) ?? [];
+        options.push(option);
+        questions.set(question,options);
+    }
     return await createEagerTranslationWorkBatch({
-        db,
-        now,
-        inputs: current.definition.questions.flatMap(({ id }) =>
-            targetLanguageCodes
-                .filter((code) => !available.has(`${id}:${code}`))
-                .map(
-                    (targetLanguageCode): TranslationWorkInput => ({
-                        conversationId: null,
-                        sourceKind: "project_survey_question",
-                        projectId,
-                        projectSurveyRevision: current.revision,
-                        projectSurveyQuestionId: id,
-                        targetLanguageCode,
-                    }),
-                ),
-        ),
+        db, now,
+        inputs: [...questions].flatMap(([surveyQuestionContentId,surveyQuestionOptionContentIds]) =>
+            targetLanguageCodes.map((targetLanguageCode): TranslationWorkInput => ({
+                sourceKind:"survey_question", conversationId:null, surveyQuestionContentId, surveyQuestionOptionContentIds, targetLanguageCode,
+            }))),
     });
 }
 
@@ -1879,7 +1816,7 @@ export async function fetchCurrentSurveyQuestionSources(
     const { db } = params;
     const rows = await db
         .select({
-            conversationId: surveyQuestionTable.conversationId,
+            conversationId: conversationTable.id,
             conversationSlugId: conversationTable.slugId,
             questionSlugId: surveyQuestionTable.slugId,
             questionId: surveyQuestionTable.id,

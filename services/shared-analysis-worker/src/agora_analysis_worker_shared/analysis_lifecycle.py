@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from sqlalchemy import case, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import aliased
 
 from agora_analysis_worker_shared.generated_models import (
     AnalysisInputMode,
@@ -15,6 +16,7 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisWorkState,
     Conversation,
     ConversationAnalysisClose,
+    ConversationExportDisclosure,
     ConversationType,
     ConversationViewSnapshot,
     ConversationViewSnapshotCheckpointReason,
@@ -168,11 +170,25 @@ def current_polis_work_revision() -> ColumnElement[int]:
     )
 
 
+def minimum_live_generation() -> ColumnElement[int]:
+    current = PolisConversationConfig.analysis_data_generation
+    return case(
+        (Conversation.is_closed.is_(True), current),
+        else_=func.coalesce(PolisConversationConfig.analysis_invalidation_generation, current),
+    )
+
+
+type PublicationRejection = Literal["invalidated", "superseded", "blocked"]
+
+
 @dataclass(frozen=True)
 class AnalysisPublicationAdmission:
     claim_ids: frozenset[int]
     initial_close_conversation_ids: frozenset[int]
     closing_by_claim: Mapping[int, BoundPolisClose]
+    rejected: dict[int, PublicationRejection]
+    requeue_conversation_ids: tuple[int, ...]
+    disclosure_revisions: Mapping[int, int]
 
 
 def admit_analysis_publication(
@@ -184,6 +200,7 @@ def admit_analysis_publication(
             Conversation.id,
             Conversation.closed_finalized_at,
             PolisConversationConfig.analysis_data_generation,
+            minimum_live_generation().label("minimum_generation"),
             Conversation.is_closed,
             Conversation.closing_target_revision,
         )
@@ -191,6 +208,7 @@ def admit_analysis_publication(
         .where(
             Conversation.id.in_([claim.conversation_id for claim in claims]),
             Conversation.current_content_id.is_not(None),
+            Conversation.conversation_type == ConversationType.polis,
             Conversation.is_importing.is_(False),
             Conversation.deleted_at.is_(None),
             or_(
@@ -203,14 +221,22 @@ def admit_analysis_publication(
             ),
             vote_buffer_ready_for_analysis(),
         )
+        .with_for_update(read=True, of=PolisConversationConfig)
     ).all()
     state_by_conversation = {row.id: row for row in states}
     permitted: set[int] = set()
     initial_closes: set[int] = set()
+    rejected: dict[int, PublicationRejection] = {}
+    requeue: list[int] = []
     for claim in claims:
+        state = state_by_conversation.get(claim.conversation_id)
         if not claim.uses_closing_inputs:
-            state = state_by_conversation.get(claim.conversation_id)
-            allowed = state is not None and state.analysis_data_generation == claim.data_generation
+            allowed = (
+                state is not None
+                and state.minimum_generation
+                <= claim.data_generation
+                <= state.analysis_data_generation
+            )
             if (
                 state is not None
                 and allowed
@@ -224,13 +250,19 @@ def admit_analysis_publication(
         if allowed:
             permitted.add(claim.id)
             continue
-        # Superseded output is never published. Release its owned lease so the
-        # normal durable-generation reconciliation can pick up the latest work.
+        if claim.uses_closing_inputs:
+            rejected[claim.id] = "superseded"
+        elif state is not None and state.analysis_data_generation > claim.data_generation:
+            rejected[claim.id] = "invalidated"
+            requeue.append(claim.conversation_id)
+        else:
+            rejected[claim.id] = "blocked"
         session.execute(
             update(AnalysisWorkState)
             .where(
                 AnalysisWorkState.id == claim.id,
                 AnalysisWorkState.lease_token == claim.lease_token,
+                AnalysisWorkState.running_data_generation == claim.data_generation,
             )
             .values(
                 last_completed_data_generation=case(
@@ -248,7 +280,49 @@ def admit_analysis_publication(
                 updated_at=func.now(),
             )
         )
-    return AnalysisPublicationAdmission(frozenset(permitted), frozenset(initial_closes), closing)
+    revisions: dict[int, int] = {}
+    if permitted:
+        revisions = dict(
+            session.execute(
+                select(
+                    ConversationExportDisclosure.conversation_id,
+                    ConversationExportDisclosure.revision,
+                )
+                .where(
+                    ConversationExportDisclosure.conversation_id.in_(
+                        [claim.conversation_id for claim in claims if claim.id in permitted]
+                    )
+                )
+                .order_by(ConversationExportDisclosure.conversation_id)
+                .with_for_update(key_share=True)
+            )
+            .tuples()
+            .all()
+        )
+    return AnalysisPublicationAdmission(
+        frozenset(permitted),
+        frozenset(initial_closes),
+        closing,
+        rejected,
+        tuple(requeue),
+        revisions,
+    )
+
+
+def newer_live_view_exists() -> ColumnElement[bool]:
+    newer = aliased(ConversationViewSnapshot)
+    return (
+        select(newer.id)
+        .where(
+            newer.conversation_id == ConversationViewSnapshot.conversation_id,
+            newer.opinion_group_spec_id == ConversationViewSnapshot.opinion_group_spec_id,
+            newer.id > ConversationViewSnapshot.id,
+            newer.analysis_snapshot_id.is_not(None),
+            newer.close_replacement_generation.is_(None),
+            newer.activated_at.is_not(None),
+        )
+        .exists()
+    )
 
 
 def activatable_analysis_view_ids(
@@ -268,14 +342,19 @@ def activatable_analysis_view_ids(
             )
             .where(
                 ConversationViewSnapshot.id.in_(view_ids),
+                Conversation.id.in_(conversation_ids),
+                Conversation.conversation_type == ConversationType.polis,
+                AnalysisSnapshot.conversation_id == Conversation.id,
                 Conversation.current_content_id.is_not(None),
                 Conversation.is_importing.is_(False),
                 Conversation.deleted_at.is_(None),
                 Conversation.closed_finalized_at.is_(None),
                 ConversationViewSnapshot.close_replacement_generation.is_(None),
                 vote_buffer_ready_for_analysis(),
-                AnalysisSnapshot.data_generation
-                == PolisConversationConfig.analysis_data_generation,
+                AnalysisSnapshot.data_generation.between(
+                    minimum_live_generation(), PolisConversationConfig.analysis_data_generation
+                ),
+                ~newer_live_view_exists(),
             )
         )
     )

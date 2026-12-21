@@ -22,12 +22,15 @@ export function useCommentStatsQuery({
       computed(() => toValue(conversationSlugId)),
       viewerScope,
     ],
-    queryFn: () => fetchCommentStatsForPost(toValue(conversationSlugId)),
+    queryFn: ({ signal }) =>
+      fetchCommentStatsForPost({
+        conversationSlugId: toValue(conversationSlugId),
+        signal,
+      }),
     enabled: computed(
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
     ),
-    placeholderData: (previousData) => previousData,
-    staleTime: 30_000,
+    staleTime: 0,
     retry: false,
   });
 }

@@ -116,7 +116,7 @@ export async function readParticipationSurvey({
     request: (signal) =>
       postApiV1ConversationParticipantOnboardingSurveyRead({
         client,
-        body: { conversationSlugId },
+        body: { conversationSlugId, scopedRevision: true },
         headers: apiLanguageHeaders(locale),
         signal,
         throwOnError: true,

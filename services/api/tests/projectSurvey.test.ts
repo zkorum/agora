@@ -22,11 +22,17 @@ import {
     projectOrganizationOwnershipTable,
     projectTable,
     projectTranslationTargetLanguageTable,
+    realtimeEventOutboxTable,
+    surveyQuestionContentTable,
+    surveyQuestionTable,
+    surveyResponseTable,
     userTable,
 } from "../src/shared-backend/schema.js";
 import { projectSurveySchema } from "../src/shared/projectSurvey.js";
 import { Dto } from "../src/shared/types/dto.js";
+import { zodSSEConversationSurveyUpdatedData } from "../src/shared/types/sse.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -214,7 +220,7 @@ it("authorizes project edits, keeps exactly one winning revision, and records ex
                         questions: survey.questions.map((q) => ({
                             ...q,
                             prompt,
-                            promptSemanticVersion: 2,
+                            textChangeIsSemantic: true,
                         })),
                     },
                 },
@@ -277,6 +283,106 @@ it("authorizes project edits, keeps exactly one winning revision, and records ex
     expect(await fetchProjectSurvey({ db, userId, projectSlug })).toMatchObject(
         { revision: 3, survey: undefined },
     );
+});
+
+it("retires a first response committed while the editor waits for the project", async () => {
+    const slug = "concurrent-survey";
+    const projectId = await createProject({
+        slug,
+        dynamicTranslationEnabled: false,
+    });
+    const target = { projectId, projectSlug: slug };
+    await saveProjectSurvey({
+        db,
+        userId,
+        request: {
+            ...target,
+            expectedRevision: 0,
+            survey: projectSurveySchema.parse({
+                questions: [
+                    {
+                        id: randomUUID(),
+                        prompt: "Where?",
+                        required: false,
+                        multiple: false,
+                        options: ["Here", "Away"].map((label) => ({
+                            id: randomUUID(),
+                            label,
+                        })),
+                    },
+                ],
+            }),
+        },
+    });
+    const { retirement } = await db.transaction(async (tx) => {
+        await tx
+            .select({ id: projectTable.id })
+            .from(projectTable)
+            .where(eq(projectTable.id, projectId))
+            .for("key share");
+        const retirement = saveProjectSurvey({
+            db,
+            userId,
+            request: { ...target, expectedRevision: 1, survey: null },
+        });
+        await waitForBlockedQueries({ db, databaseName: "postgres" });
+        await tx.insert(surveyResponseTable).values({
+            projectId,
+            participantId: outsider,
+            completedAt: new Date(),
+        });
+        return { retirement };
+    });
+    await retirement;
+    expect(
+        await db
+            .select({ completedAt: surveyResponseTable.completedAt })
+            .from(surveyResponseTable)
+            .where(eq(surveyResponseTable.projectId, projectId)),
+    ).toEqual([{ completedAt: null }]);
+});
+
+it("rejects reusing a retired option identity without publishing a revision", async () => {
+    const slug = "option-identity";
+    const projectId = await createProject({
+        slug,
+        dynamicTranslationEnabled: false,
+    });
+    const id = randomUUID();
+    const options = ["Yes", "No", "Other"].map((label) => ({
+        id: randomUUID(),
+        label,
+    }));
+    const publish = (expectedRevision: number) =>
+        saveProjectSurvey({
+            db,
+            userId,
+            request: {
+                projectSlug: slug,
+                projectId,
+                expectedRevision,
+                survey: projectSurveySchema.parse({
+                    questions: [
+                        {
+                            id,
+                            prompt: "Which?",
+                            required: false,
+                            multiple: false,
+                            options:
+                                expectedRevision === 1
+                                    ? options.slice(0, 2)
+                                    : options,
+                        },
+                    ],
+                }),
+            },
+        });
+    await publish(0);
+    await publish(1);
+    await expect(publish(2)).rejects.toMatchObject({ statusCode: 400 });
+    expect(
+        (await fetchProjectSurvey({ db, userId, projectSlug: slug })).revision,
+    ).toBe(2);
 });
 
 it("uses current project permissions even when a replica still shows the old membership", async () => {
@@ -401,20 +507,49 @@ it("prepares each shared question once per eligible language and wording revisio
     await save(0);
     await save(0);
     await save(1);
+    const changes = await db
+        .select({ payload: realtimeEventOutboxTable.payload })
+        .from(realtimeEventOutboxTable)
+        .where(
+            eq(
+                realtimeEventOutboxTable.eventType,
+                "conversation_survey_updated",
+            ),
+        );
+    expect(
+        changes
+            .map(({ payload }) =>
+                zodSSEConversationSurveyUpdatedData.parse(payload),
+            )
+            .filter((event) => event.configChanged)
+            .map((event) => event.conversationSlugId)
+            .sort(),
+    ).toEqual(["lang0", "lang0", "lang1", "lang1", "lang2", "lang2"]);
     const work = contentTranslationWorkTable;
     const rows = await db
         .select({
-            revision: work.projectSurveyRevision,
+            prompt: surveyQuestionContentTable.questionText,
             language: work.displayLanguageCode,
             conversationId: work.conversationId,
         })
         .from(work)
-        .where(eq(work.projectSurveyQuestionId, id))
-        .orderBy(work.projectSurveyRevision, work.displayLanguageCode);
+        .innerJoin(
+            surveyQuestionContentTable,
+            eq(surveyQuestionContentTable.id, work.surveyQuestionContentId),
+        )
+        .innerJoin(
+            surveyQuestionTable,
+            eq(
+                surveyQuestionTable.id,
+                surveyQuestionContentTable.surveyQuestionId,
+            ),
+        )
+        .where(eq(surveyQuestionTable.projectQuestionId, id))
+        .orderBy(work.surveyQuestionContentId, work.displayLanguageCode);
     expect(rows).toEqual(
-        [1, 2].flatMap((revision) =>
+        ["Which?", "Which one?"].flatMap((prompt) =>
             ["en", "es", "fr"].map((language) => ({
-                revision,
+                prompt,
                 language,
                 conversationId: null,
             })),

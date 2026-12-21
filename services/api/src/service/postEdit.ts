@@ -25,10 +25,14 @@ import {
     qvConfigTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
-    projectSurveyRevisionTable,
     projectTable,
 } from "@/shared-backend/schema.js";
-import { and, desc, eq, isNull, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNull, isNotNull, sql } from "drizzle-orm";
+import {
+    activitySurveyVersion,
+    latestActivitySurvey,
+    nextSurveyAssignmentRevision,
+} from "./surveyParticipation.js";
 import {
     legacyPostingOwnerOrder,
     legacyPublicationOrganization,
@@ -40,19 +44,18 @@ import {
     buildSurveyAnalysisRefreshContext,
     getSurveyConfigForConversation,
     scheduleConversationAnalysisForSurveyChange,
+    needsSurveyPublication,
     setSurveyConfigForConversation,
     wakeScheduledConversationAnalysisForSurveyChange,
 } from "@/service/survey.js";
-import { shouldRecomputeAnalysisForSurveyConfigChange } from "@/shared-backend/surveyAnalysis.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
+import { invalidateProjectComparisonInputs } from "./projectSurveyAnalysis.js";
 import type {
     GetConversationForEditResponse,
     UpdateConversationRequest,
     UpdateConversationResponse,
 } from "@/shared/types/dto.js";
-import type {
-    ConversationProjectAssignment,
-} from "@/shared/types/zod.js";
+import type { ConversationProjectAssignment } from "@/shared/types/zod.js";
 import { zodExternalSourceConfig } from "@/shared/types/zod.js";
 import { getProjectLanguageSettings } from "@/service/projectAccess.js";
 import { createConversationViewSnapshotsFromCurrentState } from "@/service/conversationViewSnapshot.js";
@@ -298,10 +301,26 @@ export async function getConversationForEdit({
         .nullable()
         .parse(conversation.externalSourceConfig);
 
-    const surveyConfig = await getSurveyConfigForConversation({
-        db: primaryDb,
-        conversationId: conversation.conversationId,
-    });
+    const { surveyConfig, surveyVersion } = await primaryDb.transaction(
+        async (tx) => {
+            const scope = {
+                db: tx,
+                conversationId: conversation.conversationId,
+            };
+            const latest = await latestActivitySurvey(scope);
+            return {
+                surveyConfig: await getSurveyConfigForConversation({
+                    ...scope,
+                    latestActivity: latest,
+                }),
+                surveyVersion: activitySurveyVersion({
+                    conversationSlugId,
+                    latest,
+                }),
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
     const multilingualSetting = await getConversationMultilingualSetting({
         db: primaryDb,
         conversationId: conversation.conversationId,
@@ -372,8 +391,7 @@ export async function getConversationForEdit({
                   conversationId: conversation.conversationId,
                   configId: conversation.creditVotingConfigId,
                   isClosed: conversation.isClosed,
-                  canEdit:
-                      !isLocked,
+                  canEdit: !isLocked,
               });
 
     const canRemoveSeedOpinions =
@@ -417,6 +435,7 @@ export async function getConversationForEdit({
             conversation.preferredOpinionGroupCount ?? null,
         postAsOrganizationSlug,
         surveyConfig,
+        surveyVersion,
         createdAt: conversation.createdAt,
         updatedAt: conversation.updatedAt,
         isLocked,
@@ -800,6 +819,10 @@ export async function updateConversation({
 
         const conversationId = conversation.conversationId;
         if (surveyConfig !== undefined) {
+            if (!data.expectedSurveyVersion)
+                throw httpErrors.conflict(
+                    "Reload the activity survey before editing",
+                );
             await requireLockedSurveyEdit({
                 db: tx,
                 conversationSlugId,
@@ -815,16 +838,21 @@ export async function updateConversation({
         const currentTypeConfig = currentSettings.presentation;
         if (
             currentTypeConfig.conversationType === "gathering" &&
-            (normalizedSeedOpinions.length > 0 ||
-                seedOpinionChanges.length > 0)
+            (normalizedSeedOpinions.length > 0 || seedOpinionChanges.length > 0)
         ) {
             throw httpErrors.badRequest(
                 "Gathering does not support seed opinions",
             );
         }
-        if (conversation.isClosed && (normalizedSeedOpinions.length ||
-            seedOpinionChanges.some(change => change.action === "edit")))
-            return { success: false, reason: "seed_opinions_not_allowed" } satisfies UpdateConversationServiceResponse;
+        if (
+            conversation.isClosed &&
+            (normalizedSeedOpinions.length ||
+                seedOpinionChanges.some((change) => change.action === "edit"))
+        )
+            return {
+                success: false,
+                reason: "seed_opinions_not_allowed",
+            } satisfies UpdateConversationServiceResponse;
         const policyChange = data.participantStatementsChange;
         const currentPolicy = currentSettings.participantStatements;
         if (policyChange !== undefined && !currentPolicy.supported)
@@ -1056,9 +1084,12 @@ export async function updateConversation({
                 success: false,
                 reason: "invalid_access_settings",
             } satisfies UpdateConversationServiceResponse;
-        const translationWorkEnabled = requestedTranslation.source === "project_inherited"
-            ? requestedTranslation.projectLanguageSettings.dynamicTranslationEnabled
-            : requestedTranslation.multilingualSetting.dynamicTranslationEnabled;
+        const translationWorkEnabled =
+            requestedTranslation.source === "project_inherited"
+                ? requestedTranslation.projectLanguageSettings
+                      .dynamicTranslationEnabled
+                : requestedTranslation.multilingualSetting
+                      .dynamicTranslationEnabled;
         let blockSourceLanguageMetadataPromise:
             | Promise<ContentLanguageMetadata>
             | undefined;
@@ -1096,9 +1127,10 @@ export async function updateConversation({
             conversationTypeConfig.conversationType === "polis"
                 ? conversationTypeConfig.votingPresentation
                 : "list";
-        const isIndexed = data.editIntent?.isIndexed === false
-            ? conversation.isIndexed
-            : data.isIndexed;
+        const isIndexed =
+            data.editIntent?.isIndexed === false
+                ? conversation.isIndexed
+                : data.isIndexed;
         const preserveParticipation =
             data.editIntent?.participationMode === false;
         const participationMode = preserveParticipation
@@ -1123,7 +1155,8 @@ export async function updateConversation({
         );
         const participationChanged =
             effectiveParticipationMode !== conversation.participationMode ||
-            participationModeSettingsSource !== conversation.participationModeSettingsSource;
+            participationModeSettingsSource !==
+                conversation.participationModeSettingsSource;
         const conversationSettingsChanged =
             participantStatementsChanged ||
             configChanged ||
@@ -1199,33 +1232,25 @@ export async function updateConversation({
         }
 
         if (!projectChanged && participationChanged)
-            await recordEmailDependencyChange({ db: tx, projectId: conversation.projectId });
+            await recordEmailDependencyChange({
+                db: tx,
+                projectId: conversation.projectId,
+            });
         const emailOverrideUpdate =
             conversationEmailUpdateEnabledOverride !== undefined
                 ? conversationEmailUpdateFields({
-                      enabledOverride: conversationEmailUpdateEnabledOverride, now, userId,
+                      enabledOverride: conversationEmailUpdateEnabledOverride,
+                      now,
+                      userId,
                   })
                 : undefined;
-        // Both projects are locked. Even moving to an older or empty survey must
-        // advance the participant form version (including when moving back).
-        const formerSurveys = projectChanged
-            ? await tx
-                  .select({ revision: projectSurveyRevisionTable.revision })
-                  .from(projectSurveyRevisionTable)
-                  .where(
-                      eq(
-                          projectSurveyRevisionTable.projectId,
-                          conversation.projectId,
-                      ),
-                  )
-                  .orderBy(desc(projectSurveyRevisionTable.revision))
-                  .limit(1)
-            : [];
         const conversationUpdateValues = {
             surveyRevisionOffset: projectChanged
-                ? conversation.surveyRevisionOffset +
-                  (formerSurveys.at(0)?.revision ?? 0) +
-                  1
+                ? await nextSurveyAssignmentRevision({
+                      db: tx,
+                      previousProjectId: conversation.projectId,
+                      surveyRevisionOffset: conversation.surveyRevisionOffset,
+                  })
                 : undefined,
             projectId: projectChanged ? destinationProjectId : undefined,
             currentContentId: newContentId,
@@ -1285,7 +1310,8 @@ export async function updateConversation({
                 .set(conversationUpdateValues)
                 .where(eq(conversationTable.id, conversationId))
                 .returning({
-                    isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
+                    isIndexed:
+                        effectiveConversationIndexingWithProjectLookup(tx),
                 })
         ).at(0);
         if (updatedConversation === undefined) {
@@ -1357,11 +1383,29 @@ export async function updateConversation({
                 : [];
 
         let surveySources: SurveyQuestionContentSource[] = [];
-        let analysisRefreshScheduled = false;
+        let refreshAnalysis =
+            projectChanged ||
+            seedStatementsChanged ||
+            (conversation.conversationType === "polis" &&
+                (contentChanged ||
+                    preferredOpinionGroupCountChanged ||
+                    updatedAiLabelingEnabled !==
+                        (conversation.aiLabelingEnabled ?? true)));
+        if (
+            projectChanged &&
+            conversation.prioritizationType === "comparisons"
+        ) {
+            await invalidateProjectComparisonInputs({
+                db: tx,
+                projectId: destinationProjectId,
+                conversationId,
+            });
+        }
         if (surveyConfig !== undefined) {
             const sourceLanguageMetadata =
                 await getBlockSourceLanguageMetadata();
             const surveyUpdateEffect = await setSurveyConfigForConversation({
+                expectedVersion: data.expectedSurveyVersion,
                 db: tx,
                 conversationSlugId: data.conversationSlugId,
                 conversationId,
@@ -1371,15 +1415,10 @@ export async function updateConversation({
                 sourceLanguageMetadata,
             });
             surveySources = surveyUpdateEffect.currentQuestionSources;
-            if (
-                shouldRecomputeAnalysisForSurveyConfigChange(surveyUpdateEffect)
-            ) {
-                analysisRefreshScheduled =
-                    await scheduleConversationAnalysisForSurveyChange({
-                        db: tx,
-                        conversation: surveyAnalysisRefreshContext,
-                    });
-            }
+            refreshAnalysis ||= needsSurveyPublication({
+                conversation: surveyAnalysisRefreshContext,
+                effect: surveyUpdateEffect,
+            });
             await queueConversationSurveyUpdatedEvent({
                 db: tx,
                 conversationSlugId: data.conversationSlugId,
@@ -1455,7 +1494,8 @@ export async function updateConversation({
                       languageSettings:
                           requestedTranslation.projectLanguageSettings,
                   });
-        const refreshLanguages = !preserveLanguages ||
+        const refreshLanguages =
+            !preserveLanguages ||
             (languageSettingsSource === "project_inherited"
                 ? projectChanged
                 : previousDetectedLanguage !== detectedTargetLanguageCode);
@@ -1491,13 +1531,12 @@ export async function updateConversation({
                     conversation.conversationType === "polis",
             });
         }
-        if (seedStatementsChanged) {
-            analysisRefreshScheduled =
-                (await scheduleConversationAnalysisForSurveyChange({
-                    db: tx,
-                    conversation: surveyAnalysisRefreshContext,
-                })) || analysisRefreshScheduled;
-        }
+        const analysisRefreshScheduled =
+            refreshAnalysis &&
+            (await scheduleConversationAnalysisForSurveyChange({
+                db: tx,
+                conversation: surveyAnalysisRefreshContext,
+            }));
 
         if (
             translationWorkEnabled &&
@@ -1552,9 +1591,13 @@ export async function updateConversation({
                 surveySources,
                 seedOpinionSources,
                 rankingItemSources:
-                    refreshLanguages && conversation.conversationType === "prioritizing"
+                    refreshLanguages &&
+                    conversation.conversationType === "prioritizing"
                         ? "current_seeds"
-                        : addedRankingSources.concat(editedRankingSources, qvSources),
+                        : addedRankingSources.concat(
+                              editedRankingSources,
+                              qvSources,
+                          ),
                 now,
                 log,
             });
@@ -1573,8 +1616,15 @@ export async function updateConversation({
             );
         }
 
-        if (seedStatementsChanged || (!conversation.isClosed && participantStatementsChanged))
-            await requireUsableActivity({ tx, conversationId, closedSeedEdit: conversation.isClosed });
+        if (
+            seedStatementsChanged ||
+            (!conversation.isClosed && participantStatementsChanged)
+        )
+            await requireUsableActivity({
+                tx,
+                conversationId,
+                closedSeedEdit: conversation.isClosed,
+            });
         const projectAssignment: ConversationProjectAssignment | undefined =
             projectChanged &&
             lockedDestination !== undefined &&

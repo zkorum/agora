@@ -1,0 +1,1 @@
+CREATE INDEX "survey_config_project_history_idx" ON "survey_config" ("project_id","id") WHERE ("project_id" is not null);

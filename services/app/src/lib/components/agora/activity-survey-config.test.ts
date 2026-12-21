@@ -68,8 +68,11 @@ test.each([undefined, "place"])(
           {
             ...where,
             prompt: "Destination?",
-            promptSemanticVersion: 2,
-            options: [{ ...south, label: "East", semanticVersion: 2 }, north],
+            textChangeIsSemantic: true,
+            options: [
+              { ...south, label: "East", textChangeIsSemantic: true },
+              north,
+            ],
           },
         ],
       },
@@ -80,8 +83,8 @@ test.each([undefined, "place"])(
     expect(season.id).toBe(when.id);
     expect(destination).toMatchObject({
       id: where.id,
-      promptSemanticVersion: 2,
-      options: [{ id: south.id, semanticVersion: 2 }, { id: north.id }],
+      textChangeIsSemantic: true,
+      options: [{ id: south.id, textChangeIsSemantic: true }, { id: north.id }],
     });
     expect(() =>
       finalizeSurveyEdit({
@@ -94,8 +97,8 @@ test.each([undefined, "place"])(
         },
       }),
     ).toThrow(SurveyPrivacyProtectionError);
-    destination.promptSemanticVersion = undefined;
-    destination.options[0].semanticVersion = undefined;
+    destination.textChangeIsSemantic = undefined;
+    destination.options[0].textChangeIsSemantic = undefined;
     const survey = finalizeSurveyEdit({
       survey: reopened.survey,
       confirmedSurvey: reopened.confirmedSurvey,

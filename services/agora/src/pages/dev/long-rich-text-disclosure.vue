@@ -91,6 +91,7 @@
 
           <PostActionBar
             v-model="currentTab"
+            :counts-unavailable="false"
             :compact-mode="conversationMode === 'compact'"
             :opinion-count="conversationPreview.metadata.opinionCount"
             :participant-count="conversationPreview.metadata.participantCount"

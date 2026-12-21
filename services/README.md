@@ -115,7 +115,7 @@ their normal development targets, which may call external providers.
 | [shared](shared/README.md) | Common types, Zod schemas, constants and utilities. Svelte imports source directly. Vue, API, email updates and load testing receive copies; deletion receives a subset. |
 | [shared-app-api](shared-app-api/README.md) | Svelte imports selected UCAN and phone contracts directly. Vue and the API receive copies. |
 | [shared-backend](shared-backend/README.md) | The API receives the full Drizzle schema and backend utilities. Email updates, deletion and load testing receive selected files. |
-| [shared-analysis-worker](shared-analysis-worker/README.md) | Python models, analysis, provider and retry helpers used by math-updater and description workers. |
+| [shared-analysis-worker](shared-analysis-worker/README.md) | Python models, survey publication, analysis, provider and retry helpers shared by numerical and description workers. |
 | [shared-language](shared-language/README.md) | Local Python package for Lingua and Google language detection, used by import and analysis code. |
 
 ### Code generation

@@ -37,6 +37,7 @@
     response,
     displays,
     translation,
+    disclosure,
   }: {
     question: ProjectSurveyQuestion | undefined;
     page: number;
@@ -48,6 +49,7 @@
     response?: ReturnType<typeof surveyAnswerEditor>;
     displays?: ChoiceDisplays;
     translation?: Snippet;
+    disclosure?: Snippet;
   } = $props();
 
   const previewAnswers = new SvelteMap<string, ParticipantSurveyAnswer>();
@@ -230,6 +232,7 @@
     >
       <legend
         id={`${id}-page-${page}`}
+        aria-describedby={disclosure ? `${id}-disclosure` : undefined}
         tabindex="-1"
         class="mb-1 text-base font-semibold wrap-anywhere"
       >
@@ -246,6 +249,11 @@
           <SurveyPrivacyHint />
         {/if}
       </div>
+      {#if disclosure}
+        <div id={`${id}-disclosure`} class="mb-2 min-w-0">
+          {@render disclosure()}
+        </div>
+      {/if}
       {#if usesDropdown}
         {#key questionId}
           {@const inputProps = {

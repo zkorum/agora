@@ -125,7 +125,7 @@ export async function excludeAccountFromLiveInputs({
     const changesByConversation = new Map<number, ConversationSourceChanges>();
     const surveyScopes = await db
         .select({
-            conversationId: surveyResponseTable.conversationId,
+            conversationId: conversationTable.id,
             slugId: conversationTable.slugId,
         })
         .from(surveyResponseTable)

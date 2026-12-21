@@ -8,11 +8,10 @@ from uuid import UUID
 from agora_analysis_worker_shared.activity_survey_catalogue import fetch_active_survey_configs
 from agora_analysis_worker_shared.survey_aggregates import SurveyChoiceAnswer
 from agora_analysis_worker_shared.survey_choice_capture import (
-    activity_catalogue,
     load_project_surveys,
     persist_selections,
     persist_source,
-    project_catalogue,
+    survey_catalogue,
 )
 from sqlalchemy import Nullable, insert, select
 
@@ -20,7 +19,7 @@ from credit_voting_worker.generated_models import (
     Conversation,
     PrioritizationRankingChoice,
     PrioritizationRankingSource,
-    ProjectSurveyRevision,
+    SurveyAggregateOption,
     SurveyAggregateQuestion,
     SurveyChoiceCapture,
     SurveyChoiceCaptureSource,
@@ -84,14 +83,21 @@ def capture_closing_questions(
     catalogues: list[tuple[bool, int, int, list[CatalogueQuestion]]] = []
     if any(isinstance(key, ProjectQuestion) for key in matches):
         project = load_project_surveys(session, [project_id])[project_id]
-        catalogues.append((True, project_id, project.revision, project_catalogue(project)))
+        catalogues.append(
+            (
+                True,
+                project_id,
+                project.revision,
+                survey_catalogue(project.config.questions, project=True),
+            )
+        )
     owners = {
         v.version["conversationId"]
         for v in matches.values()
         if v.version["kind"] == "activity_question"
     }
-    for cfg in fetch_active_survey_configs(session, conversation_ids=sorted(owners)).values():
-        catalogues.append((False, cfg.id, cfg.current_revision, activity_catalogue(cfg.questions)))
+    for cfg in fetch_active_survey_configs(session, owner_ids=sorted(owners)).values():
+        catalogues.append((False, cfg.id, cfg.current_revision, survey_catalogue(cfg.questions)))
     for is_project, owner_id, revision, questions in catalogues:
         source_by_key = {
             q.key: (
@@ -137,7 +143,6 @@ def frozen_survey_matches(
     if not any(isinstance(s, (SelectedActivityQuestion, ProjectQuestion)) for s in selected):
         return {}
     capture, source, q = SurveyChoiceCapture, SurveyChoiceCaptureSource, SurveyAggregateQuestion
-    project_revision = ProjectSurveyRevision
     # Recheck source authorization. Never use a current answer or eligibility link here.
     activity = {s for s in selected if isinstance(s, SelectedActivityQuestion)}
     allowed: dict[int, bool] = (
@@ -160,28 +165,39 @@ def frozen_survey_matches(
         project_id=project_id,
         selected={s for s in selected if isinstance(s, ProjectQuestion)},
     )
-    headers = session.execute(
-        select(
-            q,
-            source.project_id,
-            project_revision.source_version,
-            source.project_survey_revision,
-            source.survey_config_revision,
-            Nullable(SurveyConfig.conversation_id),
+    headers = (
+        session.execute(
+            select(
+                q,
+                source.project_id,
+                q.activity_content_public_id,
+                source.project_survey_revision,
+                source.survey_config_revision,
+                Nullable(SurveyConfig.conversation_id),
+            )
+            .select_from(capture)
+            .join(source, source.capture_id == capture.id)
+            .join(q, q.source_id == source.id)
+            .outerjoin(SurveyConfig, SurveyConfig.id == source.survey_config_id)
+            .where(
+                capture.qv_input_snapshot_id == snapshot_id,
+                capture.conversation_id == conversation_id,
+            )
         )
-        .select_from(capture)
-        .join(source, source.capture_id == capture.id)
-        .join(q, q.source_id == source.id)
-        .outerjoin(
-            project_revision,
-            (project_revision.project_id == source.project_id)
-            & (project_revision.revision == source.project_survey_revision),
-        )
-        .outerjoin(SurveyConfig, SurveyConfig.id == source.survey_config_id)
-        .where(
-            capture.qv_input_snapshot_id == snapshot_id, capture.conversation_id == conversation_id
-        )
-    ).tuples()
+        .tuples()
+        .all()
+    )
+    option = SurveyAggregateOption
+    labels: dict[int, list[int]] = {}
+    project_questions = [q.id for q, *_ in headers if q.project_question_id is not None]
+    if project_questions:
+        for qid, content_id in session.execute(
+            select(option.survey_aggregate_question_id, option.option_content_id)
+            .where(option.survey_aggregate_question_id.in_(project_questions))
+            .order_by(option.option_order)
+        ).tuples():
+            if content_id is not None:
+                labels.setdefault(qid, []).append(content_id)
     by_id: dict[int, SourceMatches] = {}
     resolved: dict[RankingSource, SourceMatches] = {}
     for question, pid, version, revision, config_revision, owner in headers:
@@ -190,7 +206,7 @@ def frozen_survey_matches(
             key = ProjectQuestion(
                 project_id, question.project_question_id, question.question_semantic_version
             )
-            if key not in project_versions:
+            if key not in project_versions or version is None:
                 continue
             match = SourceMatches(
                 ProjectQuestionProvenance(
@@ -198,6 +214,7 @@ def frozen_survey_matches(
                     questionId=str(question.project_question_id),
                     semanticVersion=key.semantic_version,
                     sourceVersion=str(version),
+                    optionContentIds=labels.get(question.id, []),
                     revision=revision,
                     protected=question.is_public_aggregate_suppression_enabled
                     or project_versions[key].protected,

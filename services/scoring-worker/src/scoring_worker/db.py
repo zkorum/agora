@@ -10,12 +10,11 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from itertools import groupby
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict
 from uuid import uuid4
 
-from sqlalchemy import ARRAY, Uuid, and_, any_, case, func, literal, or_, select, text, update
+from sqlalchemy import and_, case, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -41,13 +40,6 @@ from scoring_worker.generated_models import (
     RankingScoreEntity,
     RankingStatsCheckpointReasonEnum,
     RealtimeEventOutbox,
-    SurveyAnswer,
-    SurveyAnswerOption,
-    SurveyConfig,
-    SurveyQuestion,
-    SurveyQuestionContent,
-    SurveyQuestionOption,
-    SurveyResponse,
     User,
 )
 from scoring_worker.pipeline_config import COMPARISON_RECIPE
@@ -56,12 +48,12 @@ from scoring_worker.prepared_inputs import (
     PreparedConversationInputs,
     prepare_tasks,
 )
-from scoring_worker.project_survey import project_survey_eligible_users
 from scoring_worker.retained_inputs import (
     certify_retained_baseline,
     find_reusable_retained_input,
     write_retained_inputs,
 )
+from scoring_worker.surveys import SurveyInputs, load_surveys, publish_survey
 
 log = logging.getLogger(__name__)
 PARTICIPANT_MILESTONE_SEEDS = (2,)
@@ -201,211 +193,6 @@ def acquire_conversation_locks(
     return frozenset(locked_conversation_ids), connection, release
 
 
-@dataclass(frozen=True)
-class SurveyQuestionAnalysisRecord:
-    question_id: int
-    question_type: str
-    current_semantic_version: int
-    is_required: bool
-    constraints: dict[str, Any]
-    option_slug_ids: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class SurveyStoredAnswerAnalysisRecord:
-    answered_question_semantic_version: int
-    option_slug_ids: tuple[str, ...]
-
-
-def _validate_survey_answer_for_analysis(
-    *,
-    question: SurveyQuestionAnalysisRecord,
-    answer: SurveyStoredAnswerAnalysisRecord,
-) -> bool:
-    if not question.is_required and not answer.option_slug_ids:
-        return True
-    if (
-        question.is_required
-        and answer.answered_question_semantic_version != question.current_semantic_version
-    ):
-        return False
-
-    unique_option_slug_ids = set(answer.option_slug_ids)
-    if len(unique_option_slug_ids) != len(answer.option_slug_ids):
-        return False
-    if not unique_option_slug_ids.issubset(set(question.option_slug_ids)):
-        return False
-
-    if question.question_type != "choice" or question.constraints["type"] != "choice":
-        return False
-    min_selections = int(question.constraints["minSelections"])
-    max_selections_raw = question.constraints.get("maxSelections")
-    max_selections = int(max_selections_raw) if max_selections_raw is not None else None
-    if len(answer.option_slug_ids) < min_selections:
-        return False
-    return max_selections is None or len(answer.option_slug_ids) <= max_selections
-
-
-def derive_survey_gate_status_for_analysis(
-    *,
-    has_survey: bool,
-    questions: list[SurveyQuestionAnalysisRecord],
-    answers_by_question_id: dict[int, SurveyStoredAnswerAnalysisRecord],
-    withdrawn_at: datetime | None,
-) -> str:
-    if not has_survey:
-        return "no_survey"
-
-    if withdrawn_at is not None:
-        return "withdrawn"
-
-    complete = True
-    for question in questions:
-        answer = answers_by_question_id.get(question.question_id)
-        if answer is None:
-            complete = False
-        elif not _validate_survey_answer_for_analysis(question=question, answer=answer):
-            if question.is_required:
-                return "needs_update"
-            complete = False
-    if complete:
-        return "complete_valid"
-    if answers_by_question_id:
-        return "in_progress"
-    return "not_started"
-
-
-def is_survey_gate_status_eligible_for_analysis(*, survey_gate_status: str) -> bool:
-    return survey_gate_status in {"no_survey", "complete_valid"}
-
-
-def _fetch_survey_eligible_participants_batch(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-    candidate_participant_ids_by_conv: dict[int, set[UUID]],
-) -> dict[int, set[UUID]]:
-    if not conversation_ids:
-        return {}
-
-    eligible = project_survey_eligible_users(session, candidates=candidate_participant_ids_by_conv)
-    question_rows = session.execute(
-        select(
-            SurveyQuestion.id,
-            SurveyQuestion.conversation_id,
-            SurveyQuestion.question_type,
-            SurveyQuestion.current_semantic_version,
-            SurveyQuestion.is_required,
-            SurveyQuestionContent.constraints,
-            func.array_agg(SurveyQuestionOption.slug_id)
-            .filter(SurveyQuestionOption.id.is_not(None))
-            .label("option_ids"),
-        )
-        .select_from(SurveyQuestion)
-        .join(SurveyConfig, SurveyConfig.id == SurveyQuestion.survey_config_id)
-        .join(
-            SurveyQuestionContent,
-            SurveyQuestion.current_content_id == SurveyQuestionContent.id,
-        )
-        .outerjoin(
-            SurveyQuestionOption,
-            and_(
-                SurveyQuestionOption.survey_question_id == SurveyQuestion.id,
-                SurveyQuestionOption.current_content_id.is_not(None),
-            ),
-        )
-        .where(
-            SurveyConfig.conversation_id.in_(conversation_ids),
-            SurveyConfig.deleted_at.is_(None),
-        )
-        .group_by(SurveyQuestion.id, SurveyQuestionContent.id)
-        .order_by(SurveyQuestion.display_order)
-    )
-    questions_by_conversation_id: dict[int, list[SurveyQuestionAnalysisRecord]] = {}
-    for question_row in question_rows:
-        questions_by_conversation_id.setdefault(question_row.conversation_id, []).append(
-            SurveyQuestionAnalysisRecord(
-                question_id=question_row.id,
-                question_type=str(question_row.question_type),
-                current_semantic_version=question_row.current_semantic_version,
-                is_required=question_row.is_required,
-                constraints=dict(question_row.constraints),
-                option_slug_ids=tuple(question_row.option_ids or ()),
-            )
-        )
-
-    candidate_filters: list[ColumnElement[bool]] = []
-    for cid in questions_by_conversation_id:
-        users = eligible[cid]
-        eligible[cid] = set()
-        if users:
-            user_ids = literal(list(users), type_=ARRAY(Uuid()))
-            candidate_filters.append(
-                and_(
-                    SurveyResponse.conversation_id == cid,
-                    SurveyResponse.participant_id == any_(user_ids),
-                )
-            )
-    if not candidate_filters:
-        return eligible
-
-    # Bind one UUID array per activity. Join choices rather than round-tripping
-    # every answer ID (7,000 voters x 10 questions exceeds PostgreSQL's bind limit).
-    rows = session.execute(
-        select(
-            SurveyResponse.conversation_id,
-            SurveyResponse.participant_id,
-            SurveyAnswer.survey_question_id,
-            SurveyAnswer.answered_question_semantic_version,
-            func.array_agg(SurveyQuestionOption.slug_id)
-            .filter(SurveyQuestionOption.id.is_not(None))
-            .label("choices"),
-        )
-        .select_from(SurveyResponse)
-        .join(SurveyAnswer, SurveyAnswer.survey_response_id == SurveyResponse.id)
-        .outerjoin(
-            SurveyAnswerOption,
-            and_(
-                SurveyAnswerOption.survey_answer_id == SurveyAnswer.id,
-                SurveyAnswerOption.deleted_at.is_(None),
-            ),
-        )
-        # A retired choice must invalidate the answer, not become an optional skip.
-        .outerjoin(
-            SurveyQuestionOption,
-            SurveyQuestionOption.id == SurveyAnswerOption.survey_question_option_id,
-        )
-        .where(
-            or_(*candidate_filters),
-            SurveyResponse.withdrawn_at.is_(None),
-            SurveyAnswer.deleted_at.is_(None),
-        )
-        .group_by(SurveyResponse.id, SurveyAnswer.id)
-        .order_by(SurveyResponse.id)
-        .execution_options(yield_per=2000)
-    )
-    for (cid, user_id), answers in groupby(
-        rows, key=lambda r: (r.conversation_id, r.participant_id)
-    ):
-        stored = {
-            row.survey_question_id: SurveyStoredAnswerAnalysisRecord(
-                answered_question_semantic_version=row.answered_question_semantic_version,
-                option_slug_ids=tuple(row.choices or ()),
-            )
-            for row in answers
-        }
-        survey_gate_status = derive_survey_gate_status_for_analysis(
-            has_survey=True,
-            questions=questions_by_conversation_id[cid],
-            answers_by_question_id=stored,
-            withdrawn_at=None,
-        )
-        if is_survey_gate_status_eligible_for_analysis(survey_gate_status=survey_gate_status):
-            eligible[cid].add(user_id)
-
-    return eligible
-
-
 # --- Batch READ queries (one query per data type for all conversations) ---
 
 
@@ -487,6 +274,7 @@ def fetch_scoring_input_revisions(
 
 @dataclass(frozen=True)
 class ComparisonsBatchResult:
+    surveys: dict[int, SurveyInputs]
     comparisons: dict[int, list[ComparisonRow]]
     # Keep private source identity tied to the same read snapshot as the choices.
     participants_by_conversation: dict[int, dict[int, ComparisonParticipant]]
@@ -508,6 +296,7 @@ def fetch_comparisons_batch(
     """
     if not conversation_ids:
         return ComparisonsBatchResult(
+            surveys={},
             comparisons={},
             participants_by_conversation={},
             total_vote_count_by_conversation={},
@@ -565,15 +354,11 @@ def fetch_comparisons_batch(
             total_vote_count_by_conversation[row.conversation_id] += 1
             candidate_participant_ids_by_conv[row.conversation_id].add(row.participant_id)
 
-        eligible_participant_ids_by_conv = _fetch_survey_eligible_participants_batch(
-            session,
-            conversation_ids=conversation_ids,
-            candidate_participant_ids_by_conv=candidate_participant_ids_by_conv,
-        )
+        surveys = load_surveys(session, candidate_participant_ids_by_conv)
 
         for row in raw_rows:
             cid = row.conversation_id
-            if row.participant_id not in eligible_participant_ids_by_conv[cid]:
+            if row.participant_id not in surveys[cid].eligible:
                 continue
             rid = row.comparison_response_id
             if cid not in user_idx_maps:
@@ -598,6 +383,7 @@ def fetch_comparisons_batch(
             )
 
     return ComparisonsBatchResult(
+        surveys=surveys,
         comparisons=comparisons,
         participants_by_conversation=reverse_maps,
         total_vote_count_by_conversation=total_vote_count_by_conversation,
@@ -746,7 +532,13 @@ def prepare_scoring_inputs(
                     baseline_input_snapshot_id=baseline.input_snapshot_id,
                 )
             session.commit()
-        prepared[conversation_id] = inputs
+        source_indices = {p.user_id: i for i, p in baseline_participants.items()}
+        prepared[conversation_id] = replace(
+            inputs,
+            survey_sources=comparisons.surveys[conversation_id].sources,
+            baseline_id=baseline.input_snapshot_id,
+            baseline_indices=tuple(source_indices[p.user_id] for p in participants.values()),
+        )
     return MappingProxyType(prepared)
 
 
@@ -1139,6 +931,7 @@ def _update_ranking_stats(
             .returning(has_previous_snapshot)
         ).scalar_one()
         snapshot = RankingConversationStatsSnapshot(
+            survey_captured=True,
             conversation_id=conversation_id,
             ranking_score_id=ranking_score_id,
             item_count=len(prepared.entity_ids),
@@ -1199,6 +992,18 @@ def _update_ranking_stats(
         checkpoint_values: list[RankingCheckpointInsert] = []
         is_finalized = conversation.closed_finalized_at is not None
         is_initial_close = conversation.is_closed and not is_finalized
+        if prepared.survey_sources:
+            if prepared.baseline_id is None:
+                raise ValueError("Missing comparison survey baseline")
+            publish_survey(
+                session,
+                conversation_id=conversation_id,
+                stats_id=snapshot.id,
+                input_id=prepared.baseline_id if is_initial_close else prepared.input_snapshot_id,
+                sources=prepared.survey_sources,
+                closing_indices=prepared.baseline_indices if is_initial_close else None,
+                participants={p.user_id: i for i, p in prepared.participants.items()},
+            )
         for milestone in (
             ()
             if is_finalized

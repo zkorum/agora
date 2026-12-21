@@ -26,6 +26,7 @@
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { publishedRepair } from "./published-contributions.js";
+  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let { conversationSlugId }: { conversationSlugId: string } = $props();
   const cache = useQueryClient();
@@ -66,6 +67,10 @@
     ].filter((group) => group.items.length);
   });
   let busy = $state(false);
+  let confirming = $state(false);
+  const impact = $derived(
+    result?.kind === "ready" ? result.surveyImpact : undefined,
+  );
   let receipt = $state.raw<PublishedReceipt>();
   let abandoning = $state(false);
   let pendingRefresh: readonly PublishedContributor[] = [];
@@ -73,7 +78,8 @@
 
   function close() {
     if (!active() || busy) return;
-    if (abandoning) abandoning = false;
+    if (confirming) confirming = false;
+    else if (abandoning) abandoning = false;
     else if (receipt) abandoning = true;
     else visit.closeReview();
   }
@@ -181,10 +187,23 @@
     }
   }
 
+  function requestSave(event: MouseEvent) {
+    if (!active() || busy || confirming) return;
+    if (!receipt && impact?.required.length) {
+      if (event.currentTarget instanceof HTMLButtonElement)
+        event.currentTarget.focus({ preventScroll: true });
+      confirming = true;
+    } else void submit();
+  }
+
   async function submit() {
     const client = session.client;
     if (!opening || !active() || !client || busy || result?.kind !== "ready")
       return;
+    const changes = receipt
+      ? undefined
+      : { method: opening.method, ...result.change };
+    let staleSurvey = false;
     busy = true;
     try {
       const target = receipt ?? {
@@ -196,9 +215,7 @@
         client,
         signal: lifetime.signal,
         receipt: target,
-        changes: receipt
-          ? undefined
-          : { method: opening.method, ...result.change },
+        changes,
         onReadError(error) {
           receiptError = error;
           if (active()) session.reportSessionError(error);
@@ -228,10 +245,13 @@
         return;
       }
       if (hasHttpStatus(error, [403, 404])) await recheckManagement();
+      staleSurvey = !!changes?.survey && hasHttpStatus(error, 409);
       fail(error);
     } finally {
+      confirming = false;
       busy = false;
     }
+    if (staleSurvey) await review();
   }
 </script>
 
@@ -283,6 +303,14 @@
     closeLabel={m.workspace_dialog_close()}
     footerInset="action"
   >
+    <SurveyImpactDialog
+      scope={impact?.affectsVotes ? "activity" : "gathering"}
+      impact={confirming ? impact : undefined}
+      pending={busy}
+      disabled={!session.client}
+      oncancel={() => (confirming = false)}
+      onconfirm={submit}
+    />
     {#if result?.kind === "ready"}
       {#if receipt}
         <p role="alert">{m.published_comparison_save_unconfirmed()}</p>
@@ -380,7 +408,7 @@
           size="control"
           loading={busy}
           disabled={!session.client}
-          onclick={submit}
+          onclick={requestSave}
           >{receipt
             ? m.org_check_again()
             : m.conversation_settings_save()}</Button

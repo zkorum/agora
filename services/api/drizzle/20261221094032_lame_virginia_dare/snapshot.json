@@ -1,0 +1,65 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0b38ae57-8c7b-4cea-832f-18d1d9d2b3f4",
+  "prevIds": [
+    "fcab9493-a6ae-49f3-a309-d6742ec10690"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_config",
+        "survey_config_project_history_idx"
+      ],
+      "writes": [
+        "s|idx|public.survey_config_project_history_idx",
+        "n|idx|public.survey_config_project_history_idx",
+        "e|idx|public.survey_config_project_history_idx",
+        "n|rel|public.survey_config_project_history_idx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.project_id",
+        "n|col|public.survey_config.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_project_history_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(\"project_id\" is not null)",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

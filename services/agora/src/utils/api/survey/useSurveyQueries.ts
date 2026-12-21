@@ -233,6 +233,7 @@ export function useSurveyResultsAggregatedQuery({
 }) {
   const { fetchSurveyResultsAggregated } = useBackendSurveyApi();
   const { displayLanguage, spokenLanguages } = storeToRefs(useLanguageStore());
+  const viewerScope = useViewerQueryScope();
   return useQuery({
     queryKey: [
       "survey-results-aggregated",
@@ -241,12 +242,14 @@ export function useSurveyResultsAggregatedQuery({
       computed(() => toValue(checkpointViewSnapshotId)),
       displayLanguage,
       computed(() => [...spokenLanguages.value].sort()),
+      viewerScope,
     ],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       fetchSurveyResultsAggregated({
         conversationSlugId: toValue(conversationSlugId),
         analysisView: toValue(analysisView),
         checkpointViewSnapshotId: toValue(checkpointViewSnapshotId),
+        signal,
       }),
     enabled: computed(
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
@@ -287,7 +290,10 @@ export function useSurveyCompletionCountsQuery({
 
 type SurveyAnswerSave = Pick<
   SurveyAnswerSaveRequest,
-  "questionSlugId" | "expectedQuestionSemanticVersion" | "knownSurveyRevision"
+  | "questionSlugId"
+  | "expectedQuestionSemanticVersion"
+  | "knownSurveyRevision"
+  | "reviewToken"
 > & { answer: SurveyAnswerDraft | null };
 
 export function useSurveyAnswerSaveMutation({
@@ -320,7 +326,7 @@ export function useSurveyAnswerSaveMutation({
     retry: false,
   });
   async function mutateAsync(answer: SurveyAnswerSave) {
-    const context = writes.capture();
+    const context = writes.capture({ reviewToken: answer.reviewToken });
     try {
       const response = await mutation.mutateAsync({ ...answer, context });
       return writes.present({ response, context });
@@ -354,7 +360,7 @@ export function useSurveyWithdrawMutation({
     }) => {
       if (!context.isViewerCurrent()) return undefined;
       const response = await withdrawSurveyResponse({
-        projectId: context.projectOnlyId,
+        projectId: context.withdrawalProjectId,
         conversationSlugId: context.conversationSlugId,
         expectedForm,
         isCurrent: context.isViewerCurrent,
@@ -368,10 +374,17 @@ export function useSurveyWithdrawMutation({
       writes.reconcile({ response, context }),
     retry: false,
   });
-  async function mutateAsync(
-    expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>
-  ) {
-    const context = writes.capture();
+  async function mutateAsync({
+    projectId,
+    expectedForm,
+  }: {
+    projectId: number | undefined;
+    expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>;
+  }) {
+    const context = writes.capture({
+      withdrawalProjectId: projectId,
+      reviewToken: expectedForm.reviewToken,
+    });
     try {
       const response = await mutation.mutateAsync({ context, expectedForm });
       return writes.present({ response, context });
@@ -395,10 +408,17 @@ export function useSurveyConfigUpdateMutation({
   const queryClient = useQueryClient();
   const viewerScope = useViewerQueryScope();
   return useMutation({
-    mutationFn: async ({ surveyConfig }: { surveyConfig: SurveyConfig }) => {
+    mutationFn: async ({
+      surveyConfig,
+      expectedVersion,
+    }: {
+      surveyConfig: SurveyConfig;
+      expectedVersion: string;
+    }) => {
       const response = await updateSurveyConfig({
         conversationSlugId: toValue(conversationSlugId),
         surveyConfig,
+        expectedVersion,
       });
       if (response.status !== "success")
         throw new Error("Failed to update survey config");
@@ -429,9 +449,10 @@ export function useSurveyConfigDeleteMutation({
   const queryClient = useQueryClient();
   const viewerScope = useViewerQueryScope();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (expectedVersion: string) => {
       const response = await deleteSurveyConfig({
         conversationSlugId: toValue(conversationSlugId),
+        expectedVersion,
       });
       if (response.status !== "success")
         throw new Error("Failed to delete survey config");

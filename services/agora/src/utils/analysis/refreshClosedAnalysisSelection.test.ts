@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/vue-query";
+import { QueryClient, QueryObserver } from "@tanstack/vue-query";
 import { expect, it } from "vitest";
 
 import { refreshClosedAnalysisSelection } from "./refreshClosedAnalysisSelection";
@@ -45,6 +45,8 @@ it("refreshes the updated closing link without invalidating earlier history or L
     ["survey-results-aggregated", conversationSlugId, "auto", 8],
     ["analysis", conversationSlugId, "auto", 6],
     ["analysis", conversationSlugId, "auto", undefined],
+    ["analysisCheckpoints", conversationSlugId],
+    ["analysisCheckpoints", "other001"],
   ];
   for (const key of keys) queryClient.setQueryData(key, { loaded: true });
   await refreshClosedAnalysisSelection({
@@ -55,6 +57,40 @@ it("refreshes the updated closing link without invalidating earlier history or L
   });
   expect(
     keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)
-  ).toEqual([true, true, true, false, false]);
+  ).toEqual([true, true, true, false, false, true, false]);
+  queryClient.clear();
+});
+
+it("recovers a missed replacement on reconnect despite a fresh cached manifest", async () => {
+  const queryClient = new QueryClient();
+  const conversationSlugId = "closed01";
+  const scope = [conversationSlugId, "auto", 8];
+  const manifest = ["analysisFrameManifest", ...scope];
+  const analysis = ["analysis", ...scope];
+  const survey = ["survey-results-aggregated", ...scope];
+  for (const key of [manifest, analysis, survey])
+    queryClient.setQueryData(key, 8);
+  const replacement = {
+    queryFn: () => Promise.resolve(12),
+    staleTime: Infinity,
+  };
+  const observe = (queryKey: unknown[]) =>
+    new QueryObserver(queryClient, {
+      ...replacement,
+      queryKey,
+      queryFn:
+        queryKey === analysis
+          ? () => queryClient.fetchQuery({ ...replacement, queryKey: manifest })
+          : replacement.queryFn,
+    }).subscribe(() => undefined);
+  const unsubscribe = [analysis, survey].map(observe);
+  await refreshClosedAnalysisSelection({
+    queryClient,
+    conversationSlugId,
+    closingCheckpointIds: "all",
+  });
+  expect(queryClient.getQueryData(analysis)).toBe(12);
+  expect(queryClient.getQueryData(survey)).toBe(12);
+  for (const stop of unsubscribe) stop();
   queryClient.clear();
 });

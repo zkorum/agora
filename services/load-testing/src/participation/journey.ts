@@ -45,7 +45,12 @@ async function submit<T>(write: Promise<T>) {
     }
 }
 
-async function enter({ post, conversationSlugId, preference }: Visit) {
+async function enter({
+    post,
+    conversationSlugId,
+    preference,
+    anonymous,
+}: Visit) {
     const target = { conversationSlugId };
     const readGate = async () =>
         await post(`${participant}/onboarding/status`, target, status);
@@ -64,27 +69,34 @@ async function enter({ post, conversationSlugId, preference }: Visit) {
             consentSave,
         );
         if (!saved.saved) throw new Error("Email preference rejected");
+        anonymous = false;
         gate = saved.participationStatus;
     }
-    if (gate.status === "ready") return;
+    if (gate.status === "ready") return anonymous;
     if (
         gate.status !== "onboarding_required" ||
         gate.nextStep.kind !== "survey"
     )
         throw new Error("Unexpected participation gate");
     const path = `${participant}/onboarding/survey`;
-    const data = await post(`${path}/read`, target, survey);
+    const data = await post(
+        `${path}/read`,
+        { ...target, scopedRevision: true },
+        survey,
+    );
     if (!data.success) throw new Error("Survey unavailable");
+    let reviewToken = anonymous ? undefined : data.reviewToken;
     for (const q of data.questions.filter(
         (q) => q.isMissingRequired || q.isStale,
     )) {
-        const saved = await post(
+        const saved: ReturnType<typeof answer.parse> = await post(
             `${path}/save`,
             {
                 ...target,
                 questionSlugId: q.questionSlugId,
                 expectedQuestionSemanticVersion: q.currentSemanticVersion,
                 knownSurveyRevision: data.currentRevision,
+                reviewToken,
                 answer: {
                     questionType: "choice",
                     optionSlugIds: [
@@ -95,9 +107,11 @@ async function enter({ post, conversationSlugId, preference }: Visit) {
             answer,
         );
         if (!saved.saved) throw new Error("Survey answer rejected");
+        reviewToken = saved.reviewToken;
     }
     if ((await readGate()).status !== "ready")
         throw new Error("Survey did not satisfy participation requirements");
+    return false;
 }
 
 async function mapping({
@@ -405,7 +419,7 @@ export async function journey(input: Journey) {
         );
         for (const activity of activities) {
             const visit = { ...input, ...activity, preference, anonymous };
-            await enter(visit);
+            visit.anonymous = await enter(visit);
             if (input.plan.pause) await input.wait(input.plan.pause);
             await participate[activity.method](visit);
             anonymous = false;

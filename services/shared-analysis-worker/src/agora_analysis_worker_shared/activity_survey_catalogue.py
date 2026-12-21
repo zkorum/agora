@@ -34,25 +34,25 @@ def _parse_string_object_dict(value: object) -> dict[str, object]:
 def fetch_active_survey_configs(
     session: Session,
     *,
-    conversation_ids: list[int],
+    owner_ids: list[int],
+    project: bool = False,
 ) -> dict[int, SurveyConfigSnapshot]:
-    if not conversation_ids:
+    if not owner_ids:
         return {}
+    owner = SurveyConfig.project_id if project else SurveyConfig.conversation_id
     config_query = select(
         SurveyConfig.id,
-        SurveyConfig.conversation_id,
+        owner.label("owner_id"),
         SurveyConfig.current_revision,
     ).where(
         and_(
-            SurveyConfig.conversation_id.in_(sorted(set(conversation_ids))),
+            owner.in_(sorted(set(owner_ids))),
             SurveyConfig.deleted_at.is_(None),
         )
     )
-    config_rows = session.execute(
-        config_query.order_by(SurveyConfig.conversation_id, SurveyConfig.id)
-    ).all()
-    config_by_conversation_id = {row.conversation_id: row for row in config_rows}
-    if not config_by_conversation_id:
+    config_rows = session.execute(config_query.order_by(owner, SurveyConfig.id)).all()
+    config_by_owner = {row.owner_id: row for row in config_rows}
+    if not config_by_owner:
         return {}
 
     question_query = (
@@ -60,6 +60,7 @@ def fetch_active_survey_configs(
             SurveyQuestion.id,
             SurveyQuestion.survey_config_id,
             SurveyQuestion.slug_id,
+            SurveyQuestion.project_question_id,
             SurveyQuestion.question_type,
             SurveyQuestion.current_semantic_version,
             SurveyQuestion.display_order,
@@ -76,9 +77,7 @@ def fetch_active_survey_configs(
         )
         .where(
             and_(
-                SurveyQuestion.survey_config_id.in_(
-                    [row.id for row in config_by_conversation_id.values()]
-                ),
+                SurveyQuestion.survey_config_id.in_([row.id for row in config_by_owner.values()]),
                 SurveyQuestion.current_content_id.is_not(None),
             )
         )
@@ -94,6 +93,7 @@ def fetch_active_survey_configs(
                 SurveyQuestionOption.id,
                 SurveyQuestionOption.survey_question_id,
                 SurveyQuestionOption.slug_id,
+                SurveyQuestionOption.project_option_id,
                 SurveyQuestionOptionContent.id.label("content_id"),
                 SurveyQuestionOption.display_order,
                 SurveyQuestionOptionContent.option_text,
@@ -118,7 +118,7 @@ def fetch_active_survey_configs(
             options_by_question_id.setdefault(row.survey_question_id, []).append(
                 SurveyOptionSnapshot(
                     id=row.id,
-                    slug_id=row.slug_id,
+                    slug_id=str(row.project_option_id) if row.project_option_id else row.slug_id,
                     display_order=row.display_order,
                     option_text=row.option_text,
                     content_id=row.content_id,
@@ -131,7 +131,7 @@ def fetch_active_survey_configs(
         questions_by_config_id.setdefault(row.survey_config_id, []).append(
             SurveyQuestionSnapshot(
                 id=row.id,
-                slug_id=row.slug_id,
+                slug_id=str(row.project_question_id) if row.project_question_id else row.slug_id,
                 display_order=row.display_order,
                 question_type=row.question_type,
                 question_text=row.question_text,
@@ -148,10 +148,10 @@ def fetch_active_survey_configs(
         )
 
     return {
-        conversation_id: SurveyConfigSnapshot(
+        owner_id: SurveyConfigSnapshot(
             id=row.id,
             current_revision=row.current_revision,
             questions=questions_by_config_id.get(row.id, []),
         )
-        for conversation_id, row in config_by_conversation_id.items()
+        for owner_id, row in config_by_owner.items()
     }

@@ -242,7 +242,11 @@ async function publish({
         draftSlugId,
         conversationTitle: titles[method],
     };
-    const publish = { draftSlugId, organizationSlugId };
+    const publish = (expectedRevision: number) => ({
+        draftSlugId,
+        organizationSlugId,
+        expectedRevision,
+    });
     const items = (method === "mapping" ? ideas : ideas.slice(0, 6)).map(
         (text) => ({
             kind: "save",
@@ -257,7 +261,7 @@ async function publish({
                 create,
                 api.zPostApiV1ConversationDraftMappingCreateResponse,
             );
-            await post(
+            const saved = await post(
                 `${path}/save`,
                 {
                     draftSlugId,
@@ -276,7 +280,7 @@ async function publish({
             );
             return await post(
                 `${path}/publish`,
-                publish,
+                publish(saved.revision),
                 api.zPostApiV1ConversationDraftMappingPublishResponse,
             );
         }
@@ -286,7 +290,7 @@ async function publish({
                 { ...create, responseFormat },
                 api.zPostApiV1ConversationDraftGatheringCreateResponse,
             );
-            await post(
+            const saved = await post(
                 `${path}/save`,
                 {
                     draftSlugId,
@@ -305,7 +309,7 @@ async function publish({
             );
             return await post(
                 `${path}/publish`,
-                publish,
+                publish(saved.revision),
                 api.zPostApiV1ConversationDraftGatheringPublishResponse,
             );
         }
@@ -346,7 +350,7 @@ async function publish({
                 );
                 return await post(
                     `${path}/publish`,
-                    publish,
+                    publish(0),
                     api.zPostApiV1ConversationDraftQvPublishResponse,
                 );
             }
@@ -355,7 +359,7 @@ async function publish({
                 create,
                 api.zPostApiV1ConversationDraftQvCreateResponse,
             );
-            await post(
+            const saved = await post(
                 `${path}/save`,
                 {
                     draftSlugId,
@@ -367,7 +371,7 @@ async function publish({
             );
             return await post(
                 `${path}/publish`,
-                publish,
+                publish(saved.revision),
                 api.zPostApiV1ConversationDraftQvPublishResponse,
             );
         }
@@ -376,7 +380,7 @@ async function publish({
             create,
             api.zPostApiV1ConversationDraftComparisonsCreateResponse,
         );
-        await post(
+        const saved = await post(
             `${path}/save`,
             {
                 draftSlugId,
@@ -388,7 +392,7 @@ async function publish({
         );
         return await post(
             `${path}/publish`,
-            publish,
+            publish(saved.revision),
             api.zPostApiV1ConversationDraftComparisonsPublishResponse,
         );
     }

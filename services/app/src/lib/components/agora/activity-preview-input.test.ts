@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
@@ -8,6 +8,7 @@ import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
 import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
 import {
   type PreviewAnalysisInput,
+  previewSurveyInput,
   previewVotingReportInput,
 } from "./preview-report-input.js";
 
@@ -208,6 +209,52 @@ test("checkpoint denial retires the timeline and a late frame cannot restore it"
     reason: "facilitators_only",
   });
   expect(reads.checkpoint(first.id)).toBeUndefined();
+});
+
+test("Preview ignores a pre-moderation checkpoint that arrives during its replacement", async () => {
+  const late = Promise.withResolvers<PreviewAnalysisInput>();
+  const refreshed = Promise.withResolvers<PreviewAnalysisInput>();
+  let invalidate: (() => void) | undefined;
+  let requested = false;
+  const reads = createPreviewAnalysisReads(async (id, retire) => {
+    invalidate = retire;
+    if (id === undefined)
+      return {
+        kind: "comparisons",
+        current: undefined,
+        hasSurvey: true,
+        survey: { kind: "unavailable", reason: "no_capture" },
+        checkpoints: [
+          { id: "0", day: "2026-12-11", name: "First", reason: "First" },
+        ],
+      };
+    if (requested) return refreshed.promise;
+    requested = true;
+    return late.promise;
+  });
+  await reads.load();
+  const previous = reads.load("0");
+  if (!invalidate) throw new Error("Missing invalidation callback");
+  invalidate();
+  await vi.waitFor(() => {
+    expect(reads.voting?.kind).toBe("comparisons");
+  });
+  const next = reads.load("0");
+  late.resolve({ kind: "checkpoint", frame: {} });
+  await previous;
+  expect(reads.checkpoint("0")).toBeUndefined();
+  expect(reads.loading("0")).toBe(true);
+  refreshed.resolve({
+    kind: "checkpoint",
+    frame: {
+      survey: previewSurveyInput({ kind: "unavailable", reason: "no_capture" }),
+    },
+  });
+  await next;
+  expect(reads.checkpoint("0")?.survey).toEqual({
+    kind: "unavailable",
+    reason: "no_capture",
+  });
 });
 
 test("voting previews receive report choices, not the editor's source pins", () => {

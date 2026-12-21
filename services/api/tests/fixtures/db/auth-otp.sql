@@ -602,20 +602,6 @@ CREATE TABLE "project_organization_ownership" (
 	"deleted_at" timestamp(0)
 );
 
-CREATE TABLE "project_survey_answer" (
-	"project_id" integer,
-	"user_id" uuid,
-	"question_id" uuid,
-	"semantic_version" integer NOT NULL,
-	"selected_option_ids" uuid[] NOT NULL,
-	"option_text_values" jsonb,
-	"write_in_version" uuid,
-	"deleted_at" timestamp(3),
-	CONSTRAINT "project_survey_answer_pkey" PRIMARY KEY("project_id","user_id","question_id"),
-	CONSTRAINT "project_survey_write_in_version" CHECK (("option_text_values" is null) = ("write_in_version" is null)),
-	CONSTRAINT "project_survey_answer_version_positive" CHECK ("semantic_version" > 0)
-);
-
 CREATE TABLE "qv_allocation" (
 	"version_id" uuid,
 	"conversation_id" integer NOT NULL,
@@ -822,25 +808,44 @@ CREATE TABLE "survey_answer_option" (
 CREATE TABLE "survey_answer" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_answer_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"survey_response_id" integer NOT NULL,
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
 	"survey_question_id" integer NOT NULL,
 	"answered_question_semantic_version" integer NOT NULL,
 	"deleted_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "survey_answer_id_question_unique" UNIQUE("id","survey_question_id")
+	CONSTRAINT "survey_answer_id_question_unique" UNIQUE("id","survey_question_id"),
+	CONSTRAINT "survey_answer_owner" CHECK (("project_id" is null) <> ("conversation_id" is null))
+);
+
+CREATE TABLE "survey_export_answer" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_export_answer_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"snapshot_id" integer NOT NULL,
+	"response_id" integer,
+	"answer_id" integer,
+	"question_content_id" integer,
+	"option_content_id" integer,
+	"option_selection_id" integer,
+	"write_in_version" uuid,
+	"completed" boolean NOT NULL,
+	CONSTRAINT "survey_export_answer_scrubbed_check" CHECK (((("response_id" is not null)) or (((("answer_id" is null)) and (("option_selection_id" is null))))))
 );
 
 CREATE TABLE "survey_response" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_response_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"participant_id" uuid NOT NULL,
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
 	"completed_at" timestamp(0),
 	"withdrawn_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "survey_response_project_participant_unique" UNIQUE("project_id","participant_id"),
+	CONSTRAINT "survey_response_id_project_unique" UNIQUE("id","project_id"),
 	CONSTRAINT "survey_response_conversation_participant_unique" UNIQUE("conversation_id","participant_id"),
-	CONSTRAINT "survey_response_id_conversation_unique" UNIQUE("id","conversation_id")
+	CONSTRAINT "survey_response_id_conversation_unique" UNIQUE("id","conversation_id"),
+	CONSTRAINT "survey_response_owner" CHECK (("project_id" is null) <> ("conversation_id" is null))
 );
 
 CREATE TABLE "user_display_language" (
@@ -1050,10 +1055,6 @@ CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_o
 
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
 
-CREATE INDEX "project_survey_answer_user_idx" ON "project_survey_answer" ("user_id");
-
-CREATE UNIQUE INDEX "project_survey_write_in_version_idx" ON "project_survey_answer" ("write_in_version") WHERE ("write_in_version" is not null);
-
 CREATE INDEX "qv_allocation_deleted_idx" ON "qv_allocation" ("deleted_at") WHERE ("deleted_at" is not null);
 
 CREATE INDEX "qv_calculation_claim_idx" ON "qv_calculation" ("next_attempt_at","created_at") WHERE "status" in ('queued', 'running');
@@ -1091,6 +1092,22 @@ CREATE INDEX "realtime_event_outbox_ranking_replay_idx" ON "realtime_event_outbo
 CREATE UNIQUE INDEX "survey_answer_option_answer_option_active_uidx" ON "survey_answer_option" ("survey_answer_id","survey_question_option_id") WHERE "deleted_at" IS NULL;
 
 CREATE UNIQUE INDEX "survey_answer_response_question_active_uidx" ON "survey_answer" ("survey_response_id","survey_question_id") WHERE "deleted_at" IS NULL;
+
+CREATE INDEX "survey_export_answer_snapshot_idx" ON "survey_export_answer" ("snapshot_id");
+
+CREATE INDEX "survey_export_write_in_idx" ON "survey_export_answer" ("write_in_version") WHERE ("write_in_version" is not null);
+
+CREATE INDEX "survey_export_linked_snapshot_idx" ON "survey_export_answer" ("snapshot_id") WHERE ("response_id" is not null);
+
+CREATE INDEX "survey_export_answer_response_idx" ON "survey_export_answer" ("response_id") WHERE ("response_id" is not null);
+
+CREATE INDEX "survey_export_answer_source_idx" ON "survey_export_answer" ("answer_id") WHERE ("answer_id" is not null);
+
+CREATE INDEX "survey_export_answer_selection_idx" ON "survey_export_answer" ("option_selection_id") WHERE ("option_selection_id" is not null);
+
+CREATE INDEX "survey_export_answer_question_idx" ON "survey_export_answer" ("question_content_id") WHERE ("question_content_id" is not null);
+
+CREATE INDEX "survey_export_answer_option_idx" ON "survey_export_answer" ("option_content_id") WHERE ("option_content_id" is not null);
 
 CREATE INDEX "survey_response_conversation_created_idx" ON "survey_response" ("conversation_id","created_at");
 

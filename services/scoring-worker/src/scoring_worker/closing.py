@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from agora_analysis_worker_shared.generated_models import SurveyAggregateSnapshot
+from agora_analysis_worker_shared.survey_publication import regroup_closing_survey
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session, aliased
 
@@ -64,7 +66,7 @@ class ClosingItem:
 class ClosingResult:
     items: dict[str, ClosingItem]
     vote_count: int
-    participant_count: int
+    participant_indices: tuple[int, ...]
 
 
 def _compute(inputs: Inputs) -> ClosingResult:
@@ -85,7 +87,7 @@ def _compute(inputs: Inputs) -> ClosingResult:
     for slug in inputs.slugs:
         rank, score = ranks.get(slug, (None, None))
         items[slug] = ClosingItem(rank, score, counts.get(slug, 0))
-    return ClosingResult(items, len(observations), len(inputs.tasks.source_participant_indices))
+    return ClosingResult(items, len(observations), inputs.tasks.source_participant_indices)
 
 
 def _inputs(*, session: Session, target: Target) -> Inputs:
@@ -207,7 +209,8 @@ def _finish(
                 is_closed=True,
                 item_count=len(computed.items),
                 total_item_count=original.total_item_count,
-                participant_count=computed.participant_count,
+                participant_count=len(computed.participant_indices),
+                survey_captured=original.survey_captured,
                 total_participant_count=original.total_participant_count,
                 vote_count=computed.vote_count,
                 total_vote_count=original.total_vote_count,
@@ -216,6 +219,18 @@ def _finish(
             )
             session.add(snapshot)
             session.flush()
+            survey = session.scalar(
+                select(SurveyAggregateSnapshot).where(
+                    SurveyAggregateSnapshot.ranking_stats_snapshot_id == original.id
+                )
+            )
+            if survey is not None:
+                regroup_closing_survey(
+                    session,
+                    original=survey,
+                    replacement_snapshot_id=snapshot.id,
+                    participant_indices=computed.participant_indices,
+                )
             for source, slug in session.execute(
                 select(RankingConversationStatsItem, RankingItem.slug_id)
                 .join(RankingItem, RankingItem.id == RankingConversationStatsItem.ranking_item_id)

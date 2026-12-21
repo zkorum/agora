@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { ValkeyRef } from "./valkeyRef.js";
 import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
@@ -27,10 +28,12 @@ interface ProjectWrite<T> {
 
 export function createProjectWriteService({
     db,
+    queueValkeyRef,
     googleCloudCredentials,
     enqueueTranslationWork,
 }: {
     db: ProjectOwnershipDatabase;
+    queueValkeyRef?: ValkeyRef;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     enqueueTranslationWork: (workIds: number[]) => Promise<void>;
 }) {
@@ -103,7 +106,12 @@ export function createProjectWriteService({
             input: ProjectWrite<
                 z.infer<typeof Dto.saveProjectManagementSettingsRequest>
             >,
-        ) => saveProjectManagementSettings({ ...settings, ...input }),
+        ) =>
+            saveProjectManagementSettings({
+                ...settings,
+                ...input,
+                valkey: queueValkeyRef?.current,
+            }),
         saveDefaults: (
             input: ProjectWrite<
                 z.infer<typeof Dto.saveManagedProjectDefaultsRequest>

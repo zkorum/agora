@@ -16,7 +16,7 @@ The worker polls that set and processes conversations in batches:
 3. **Prepare pending inputs** from one repeatable-read snapshot on PostgreSQL primary, skipping already-processed revisions before bulk reads/copies; commit complete sealed captures outside lifecycle/config write locks
 4. **Parallel Solidago** via `ThreadPoolExecutor` (no DB during scoring)
 5. **Recheck invalidations** under a brief configuration-row lock. New votes may follow the captured input revision; edits, removals, item changes, and eligibility changes invalidate older computations.
-6. **Publish each conversation atomically**: scores, immutable item/count snapshots, result-owned numerical inputs, checkpoints, processed revision, and SSE outbox event commit together. Invalidating one conversation does not reject the other conversations in the batch. Already-processed revisions are skipped.
+6. **Publish each conversation atomically**: scores, item and participant counts, survey aggregates, numerical input bindings, checkpoints, processed revision and SSE outbox event commit together. Other conversations can publish when one is invalidated.
 7. **Prune unpublished history** while retaining the baseline, latest snapshot, and every checkpoint
 
 Failed computations are re-added to the dirty set with the configured per-conversation retry delay. A periodic reconciliation pass (default 300s) catches any conversations missed after a crash.
@@ -73,10 +73,14 @@ unlink quarantine until reviewed cleanup/classification: an account with no resp
 must not bypass that safeguard. SQL NULL and JSON null are absent context. Old
 writers must be drained before enabling this purge-phase handoff.
 
-Canonical schema/model generation is prepared, but migration generation,
-populated-data validation, the staged comparison binding trigger and coordinated
-API/worker deployment still require approval. Do not start this source version
-against an older schema merely because the historical migrations above exist.
+Drain old scoring workers before `V0140.1` and follow the
+[coordinated release order](../math-updater/mapping-rollout.md#release-order)
+through `V0144`. Old workers cannot capture project and activity survey
+choices for Closing. Earlier snapshots without a capture remain unavailable for
+survey reads. Live publications store the catalogue and aggregates; Closing
+also keeps validated selections indexed against the original numerical input.
+See [survey-choice cleanup](../deletion-worker/README.md#survey-choice-cleanup).
+Populated-data validation and coordinated rollout still require approval.
 
 ## Architecture
 

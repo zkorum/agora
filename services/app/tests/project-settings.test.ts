@@ -218,21 +218,34 @@ test("long project descriptions can be read and followed without opening the edi
   await more.click();
   await expect(less).toBeInViewport({ ratio: 1 });
   const details = main.getByRole("link", { name: detailsUrl, exact: true });
-  // Put the next keyboard target directly behind the floating button.
-  const toggleTop = await less.evaluate((el) => el.getBoundingClientRect().top);
-  const linkTop = await details.evaluate(
-    (el) => el.getBoundingClientRect().top,
+  const toggle = await less.elementHandle();
+  const linkPosition = (edge: "top" | "bottom") =>
+    details.evaluate(
+      (link, { toggle, edge }) =>
+        link.getBoundingClientRect()[edge] - toggle.getBoundingClientRect().top,
+      { toggle, edge },
+    );
+  await main.evaluate((pane) => {
+    pane.scrollBy(0, 300);
+  });
+  await expect(page.locator("[data-scrolling-away]")).toBeAttached();
+  await main.evaluate(async (pane) => {
+    await Promise.all(
+      pane.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  await main.evaluate(
+    (pane, delta) => {
+      pane.scrollBy(0, delta);
+    },
+    await linkPosition("top"),
   );
-  await main.evaluate((pane, distance) => {
-    pane.scrollBy(0, distance);
-  }, linkTop - toggleTop);
+  expect(Math.abs(await linkPosition("top"))).toBeLessThan(1);
   await expect(link).not.toBeInViewport();
   await expect(less).toBeInViewport({ ratio: 1 });
   await less.press("Shift+Tab");
   await expect(details).toBeFocused();
-  expect(
-    await details.evaluate((el) => el.getBoundingClientRect().bottom),
-  ).toBeLessThanOrEqual(toggleTop);
+  await expect.poll(() => linkPosition("bottom")).toBeLessThanOrEqual(0);
   await page.keyboard.press("Tab");
   await expect(less).toBeFocused();
   await less.press("Enter");
@@ -978,6 +991,77 @@ test("Escape cancels survey confirmation during save on exit and keeps the edits
   expect(writes).toHaveLength(1);
 });
 
+test("a second project survey edit requires a fresh choice before overwriting a question", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const question = {
+    id: crypto.randomUUID(),
+    required: false,
+    multiple: false,
+    options: ["Yes", "No"].map((label) => ({ id: crypto.randomUUID(), label })),
+  };
+  function publish(prompt: string, surveyRevision: number) {
+    return update({
+      surveyRevision,
+      surveyQuestionSlugIds: { [question.id]: "projQues" },
+      survey: projectSurveySchema.parse({
+        questions: [{ ...question, prompt }],
+      }),
+    });
+  }
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: publish("Plant oaks?", 4) });
+  });
+  publish("Plant trees?", 1);
+  await page.goto(projectPath);
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  await page
+    .getByRole("textbox", {
+      name: m.project_survey_question({ number: "1" }),
+      exact: true,
+    })
+    .fill("Plant oaks?");
+  await page
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  const save = projectSave(page);
+  const dialog = page.getByRole("dialog", {
+    name: messages.editor_conflict_title,
+  });
+  const apply = dialog.getByRole("button", {
+    name: messages.editor_conflict_apply,
+  });
+  for (const [index, current] of ["Plant pines?", "Plant maples?"].entries()) {
+    publish(current, index + 2);
+    await save.click();
+    await expect(dialog).toContainText(index ? "Plant pines?" : "Plant trees?");
+    await expect(dialog).toContainText(current);
+    await expect(dialog).toContainText("Plant oaks?");
+    await expect(apply).toBeDisabled();
+    await dialog
+      .getByRole("radio", { name: messages.editor_conflict_mine })
+      .check();
+    await apply.click();
+    await expect(save).toBeFocused();
+    expect(writes).toHaveLength(0);
+  }
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(writes).toMatchObject([
+    {
+      surveyEdit: {
+        expectedRevision: 3,
+        survey: { questions: [{ prompt: "Plant oaks?" }] },
+      },
+    },
+  ]);
+});
+
 test("project survey wording corrections save directly; invalidated answers require confirmation", async ({
   page,
 }) => {
@@ -1060,7 +1144,7 @@ test("project survey wording corrections save directly; invalidated answers requ
     }),
   );
   expect(writes[2]).toMatchObject({
-    questions: [{ promptSemanticVersion: 2 }],
+    questions: [{ textChangeIsSemantic: true }],
   });
   await page.reload();
   await edit.click();
@@ -1073,7 +1157,7 @@ test("project survey wording corrections save directly; invalidated answers requ
 test("the project survey automatically switches from inline choices to search at nine options", async ({
   page,
 }) => {
-  const { commit, writes } = await openSurvey(page);
+  const { commit, writes, save } = await openSurvey(page);
   const dialog = page.getByRole("dialog");
   const customQuestion = dialog.getByRole("group", {
     name: m.project_survey_question({ number: "1" }),
@@ -1155,7 +1239,16 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("button", { name: messages.project_survey_apply })
     .click();
-  await commit();
+  await save.click();
+  const impact = page.getByRole("dialog", {
+    name: messages.survey_impact_title,
+  });
+  await expect(impact).toContainText(messages.survey_impact_project);
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1);
+  expect(writes).toHaveLength(0);
+  await commit(
+    impact.getByRole("button", { name: messages.survey_impact_save }),
+  );
   expect(writes[0].questions[0].options[8]).toMatchObject({
     label: option,
     allowsText: true,

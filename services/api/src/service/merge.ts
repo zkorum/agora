@@ -13,7 +13,6 @@ import {
     gatheringResponseSubmissionTable,
     organizationMembershipTable,
     phoneTable,
-    surveyResponseTable,
     comparisonResponseTable,
     userDisplayLanguageTable,
     userSpokenLanguagesTable,
@@ -219,7 +218,6 @@ export async function mergeGuestIntoVerifiedUser({
         userId: guestUserId,
         projectSurveyDestinationId: verifiedUserId,
     });
-    // Bind the complete locked scope as one array parameter.
     const lockedScope = sql`ANY(${sql.param(conversationIds)}::integer[])`;
     const lockedOpinionIds = db
         .select({ id: opinionTable.id })
@@ -453,36 +451,6 @@ export async function mergeGuestIntoVerifiedUser({
         verifiedUserId,
         now,
     });
-    const destinationResponse = alias(
-        surveyResponseTable,
-        "merge_destination_response",
-    );
-    await db
-        .update(surveyResponseTable)
-        .set({ participantId: verifiedUserId })
-        .where(
-            and(
-                eq(surveyResponseTable.participantId, guestUserId),
-                sql`${surveyResponseTable.conversationId} = ${lockedScope}`,
-                notExists(
-                    db
-                        .select({ id: destinationResponse.id })
-                        .from(destinationResponse)
-                        .where(
-                            and(
-                                eq(
-                                    destinationResponse.participantId,
-                                    verifiedUserId,
-                                ),
-                                eq(
-                                    destinationResponse.conversationId,
-                                    surveyResponseTable.conversationId,
-                                ),
-                            ),
-                        ),
-                ),
-            ),
-        );
     const destinationRanking = alias(
         comparisonResponseTable,
         "merge_destination_ranking",

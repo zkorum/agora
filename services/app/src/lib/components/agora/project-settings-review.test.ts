@@ -137,7 +137,7 @@ it("does not restore a retired question, weaken saved privacy or drop invalidati
     survey: { questions: [one] },
   });
   draft.survey = {
-    questions: [{ ...one, prompt: "Plant oaks?", promptSemanticVersion: 2 }],
+    questions: [{ ...one, prompt: "Plant oaks?", textChangeIsSemantic: true }],
   };
   for (const survey of [
     undefined,
@@ -177,7 +177,7 @@ it("preserves explicit answer invalidation against a newer wording version", () 
     survey: { questions: [one] },
   });
   draft.survey = {
-    questions: [{ ...one, prompt: "Plant oaks?", promptSemanticVersion: 2 }],
+    questions: [{ ...one, prompt: "Plant oaks?", textChangeIsSemantic: true }],
   };
   const current = {
     ...opening,
@@ -186,7 +186,6 @@ it("preserves explicit answer invalidation against a newer wording version", () 
         {
           ...one,
           prompt: "Plant maples?",
-          promptSemanticVersion: 2,
           semanticVersion: 2,
         },
       ],
@@ -202,7 +201,7 @@ it("preserves explicit answer invalidation against a newer wording version", () 
   if (review.kind !== "ready") throw new Error("Missing resolution");
   expect(review.draft.survey?.questions[0]).toMatchObject({
     prompt: "Plant oaks?",
-    promptSemanticVersion: 3,
+    textChangeIsSemantic: true,
     semanticVersion: 3,
   });
   expect(
@@ -210,5 +209,5 @@ it("preserves explicit answer invalidation against a newer wording version", () 
       previous: current.survey,
       next: review.draft.survey,
     }),
-  ).toBe("review");
+  ).toEqual({ required: [], optional: ["Plant oaks?"], removed: [] });
 });

@@ -783,7 +783,8 @@ export async function fetchPostBySlugId({
 }: FetchPostBySlugIdProps): Promise<ExtendedConversation> {
     const { fetchPostItems } = useCommonPost();
     const postItems = await fetchPostItems({
-        db: db,
+        db,
+        requireCurrentComparisonLifecycle: true,
         where: eq(conversationTable.slugId, conversationSlugId),
         enableCompactBody: false,
         personalizedUserId: personalizedUserId,

@@ -8,7 +8,7 @@
         <InteractionTab
           v-model="currentTab"
           :compact-mode="props.compactMode"
-          :opinion-count="opinionCount"
+          :opinion-count="countsUnavailable ? undefined : opinionCount"
           :is-loading="isLoading"
           :conversation-slug-id="conversationSlugId"
           :on-same-tab-click="props.onSameTabClick"
@@ -20,6 +20,7 @@
 
       <div class="rightSection">
         <ZKButton
+          v-if="!countsUnavailable"
           button-type="compactButton"
           :disable="isLoading"
           @click.stop.prevent="showVoteBreakdown = true"
@@ -32,6 +33,7 @@
         </ZKButton>
 
         <ZKButton
+          v-if="!countsUnavailable"
           button-type="compactButton"
           :disable="isLoading"
           @click.stop.prevent="showParticipantBreakdown = true"
@@ -66,6 +68,7 @@
     </div>
 
     <CountBreakdownDialog
+      v-if="!countsUnavailable"
       v-model="showVoteBreakdown"
       :total-count="totalVoteCount"
       :analysis-count="voteCount"
@@ -75,6 +78,7 @@
     />
 
     <CountBreakdownDialog
+      v-if="!countsUnavailable"
       v-model="showParticipantBreakdown"
       :total-count="totalParticipantCount"
       :analysis-count="participantCount"
@@ -115,6 +119,7 @@ import {
 const props = withDefaults(
   defineProps<{
     compactMode: boolean;
+    countsUnavailable: boolean;
     opinionCount: number;
     participantCount: number;
     voteCount: number;

@@ -38,7 +38,6 @@ import {
     polisConversationConfigTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
-    projectSurveyRevisionTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     conversationTranslationTargetLanguageTable,
@@ -49,6 +48,7 @@ import {
 import { getConversationProjectOptions } from "../src/service/conversationProject.js";
 import { fetchSurveyForm } from "../src/service/survey.js";
 import { projectSurveySchema } from "../src/shared/projectSurvey.js";
+import { publishProjectQuestions } from "../src/service/survey/definition.js";
 import { randomUUID } from "node:crypto";
 import { createContentTranslationAvailabilityService } from "../src/service/contentTranslationAvailability.js";
 import { createComparisonGitHubAccess } from "../src/service/comparisonGitHubAccess.js";
@@ -193,7 +193,7 @@ describe("conversation project editing", () => {
             createEagerContentTranslationWorkForKnownConversation,
         ).mockClear();
         await db.execute(
-            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, project_survey_revision, project_translation_target_language, project_organization_ownership, project_public_slug, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
+            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, survey_config, project_translation_target_language, project_organization_ownership, project_public_slug, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
         );
         await db
             .insert(userTable)
@@ -543,7 +543,7 @@ describe("conversation project editing", () => {
         ).toHaveLength(1);
     });
 
-    it("advances the participant form revision when moving to an older project survey or back", async () => {
+    it("refreshes the form and Mapping analysis when moving between project surveys", async () => {
         const survey = () =>
             projectSurveySchema.parse({
                 questions: [
@@ -559,27 +559,57 @@ describe("conversation project editing", () => {
                     },
                 ],
             });
-        await db.insert(projectSurveyRevisionTable).values([
+        const revisions = [
             { projectId: sourceProjectId, revision: 9, definition: survey() },
             {
                 projectId: destinationProjectId,
                 revision: 1,
                 definition: survey(),
             },
-        ]);
+        ];
+        for (const { projectId, revision, definition } of revisions)
+            await db.transaction((tx) =>
+                publishProjectQuestions({
+                    db: tx,
+                    projectId,
+                    revision,
+                    survey: definition,
+                    now: new Date(),
+                }),
+            );
         const form = () =>
             fetchSurveyForm({
                 db,
                 conversationSlugId: "conv1234",
                 participantId: undefined,
             });
+        const generation = async () => {
+            const config = polisConversationConfigTable;
+            const [row] = await db
+                .select({ generation: config.analysisDataGeneration })
+                .from(config)
+                .innerJoin(
+                    conversationTable,
+                    eq(conversationTable.polisConfigId, config.id),
+                )
+                .where(eq(conversationTable.id, conversationId));
+            return row.generation;
+        };
+        const initialGeneration = await generation();
         const before = await form();
         const data = request();
         expect(await update(data)).toMatchObject({
             success: true,
         });
         const after = await form();
-        expect(after.currentRevision).toBeGreaterThan(before.currentRevision);
+        const movedGeneration = await generation();
+        expect(movedGeneration).toBeGreaterThan(initialGeneration);
+        expect(before.currentRevision).toMatchObject({
+            assignmentRevision: 0,
+            projectRevision: 9,
+        });
+        expect(after.currentRevision).toMatchObject({ projectRevision: 1 });
+        expect(after.currentRevision).not.toEqual(before.currentRevision);
         expect(after.questions[0].questionSlugId).not.toEqual(
             before.questions[0].questionSlugId,
         );
@@ -591,7 +621,9 @@ describe("conversation project editing", () => {
             success: true,
         });
         const returned = await form();
-        expect(returned.currentRevision).toBeGreaterThan(after.currentRevision);
+        expect(await generation()).toBeGreaterThan(movedGeneration);
+        expect(returned.currentRevision).toMatchObject({ projectRevision: 9 });
+        expect(returned.currentRevision).not.toEqual(before.currentRevision);
         expect(returned.questions[0].questionSlugId).toBe(
             before.questions[0].questionSlugId,
         );

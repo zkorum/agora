@@ -15,7 +15,9 @@ import {
     projectTable as project,
     projectContentTable as overview,
     projectPublicSlugTable as address,
-    projectSurveyAnswerTable as survey,
+    surveyResponseTable as survey,
+    surveyAnswerTable as surveyAnswer,
+    surveyAnswerOptionTable as surveySelection,
     rankingConversationConfigTable as ranking,
     projectContentTranslationTable as pt,
     conversationContentTranslationTable as ct,
@@ -279,12 +281,21 @@ export async function resolveHistory({
                   ? primary
                         .selectDistinct({ id: survey.projectId })
                         .from(survey)
+                        .innerJoin(
+                            surveyAnswer,
+                            eq(surveyAnswer.surveyResponseId, survey.id),
+                        )
+                        .innerJoin(
+                            surveySelection,
+                            eq(surveySelection.surveyAnswerId, surveyAnswer.id),
+                        )
                         .where(
                             and(
-                                eq(survey.userId, userId),
+                                eq(survey.participantId, userId),
                                 inArray(survey.projectId, ids),
-                                isNull(survey.deletedAt),
-                                sql`cardinality(${survey.selectedOptionIds}) > 0`,
+                                isNull(survey.withdrawnAt),
+                                isNull(surveyAnswer.deletedAt),
+                                isNull(surveySelection.deletedAt),
                             ),
                         )
                   : [],

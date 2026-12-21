@@ -934,6 +934,7 @@ export const zodSurveyChoiceDisplay = z.enum(["auto", "list", "dropdown"]);
 export const zodSurveyQuestionConstraints = z
     .object({
         type: z.literal("choice"),
+        multiple: z.literal(true).optional(),
         minSelections: z.number().int().nonnegative().min(1),
         maxSelections: z.number().int().nonnegative().min(1).optional(),
     })

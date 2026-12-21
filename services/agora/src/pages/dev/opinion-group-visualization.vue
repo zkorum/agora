@@ -349,6 +349,7 @@
         >
           <PostActionBar
             v-model="conversationTab"
+            :counts-unavailable="false"
             :compact-mode="false"
             :opinion-count="mockOpinionCount"
             :participant-count="mockParticipantCount"

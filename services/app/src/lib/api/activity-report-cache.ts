@@ -234,11 +234,14 @@ export function resetActivityReports({
 }: ReportInvalidation & { cache: QueryClient }) {
   return cache.resetQueries({
     predicate: ({ meta, queryKey: [key, slug, audience] }) => {
+      if (key === activitySurveyReportKey)
+        return (
+          slug === conversationSlugId &&
+          (reason !== "visibility" || audience === "participant")
+        );
       if (reason === "visibility" || reason === "gap") {
         if (meta?.participantMethodReportSlugId === conversationSlugId)
           return true;
-        if (key === activitySurveyReportKey)
-          return slug === conversationSlugId && audience === "participant";
       }
       if (slug !== conversationSlugId) return false;
       if (key === mappingReportKey || key === mappingLabelsKey)

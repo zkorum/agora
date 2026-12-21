@@ -36,11 +36,22 @@ class ResourceAvailability(TypedDict):
     status: Literal["included", "not_requested", "not_authorized"]
 
 
+type ProjectAnswerCoverage = Literal[
+    "selections", "no_project_survey", "unavailable", "not_authorized"
+]
+
+
 class ExportMetadata(ActivityMetadata):
     inputMode: str
     computedAt: str
     countedVoters: int
+    totalParticipantCount: int
+    excludedParticipantCount: int
     countedVotes: int
+    totalVoteCount: int
+    totalStatementCount: int
+    moderatedStatementCount: int
+    projectSurveyAnswers: ProjectAnswerCoverage
     voteRows: str
     participantCount: int
     statementCount: int
@@ -82,7 +93,7 @@ REPORT_MIN_SCORE = 0.6
 
 SURVEY = (
     "question_id:string option_id:string question:string answer:string count:integer "
-    "respondents:integer percentage:number suppressed:boolean"
+    "respondents:integer percentage:number suppressed:boolean survey_scope:string"
 )
 RESOURCES = {
     "participants": resource(
@@ -129,21 +140,21 @@ RESOURCES = {
         key="variant_id group_id statement_id",
     ),
     "survey-answers": resource(
-        "Activity responses and completed project survey write-ins from counted participants.",
+        "Activity and project responses from counted participants, subject to current redactions.",
         columns="answer_id:integer participant_id:integer question_id:string "
         "option_id:string question:string answer:string write_in:string "
-        "skipped:boolean completion_recorded:boolean",
+        "skipped:boolean completion_recorded:boolean survey_scope:string",
         key="answer_id",
     ),
     "survey-aggregates": resource(
         "Overall option totals in the report's survey snapshot.",
         columns=SURVEY,
-        key="question_id option_id",
+        key="survey_scope question_id option_id",
     ),
     "group-survey-aggregates": resource(
         "Survey snapshot option totals by group.",
         columns=f"variant_id:string group_id:integer {SURVEY}",
-        key="variant_id group_id question_id option_id",
+        key="variant_id group_id survey_scope question_id option_id",
     ),
     "effective-votes": resource(
         "Individual choices from the checkpoint vote matrix.",
@@ -152,10 +163,11 @@ RESOURCES = {
     ),
 }
 DEFINITIONS = {
+    "survey_scope": "Project questions can span activities. Activity questions apply here only.",
     "write_in": "Optional text added to the selected choice. Only the choice counts in totals.",
     "skipped": "A blank answer was recorded for a question that could be skipped.",
-    "completion_recorded": "Survey completion was recorded. Repeated on answer rows; "
-    "a completion with no current answers has one row with no question or skip.",
+    "completion_recorded": "Completion at the checkpoint, repeated for each available answer. "
+    "Completion can remain after answers are cleared.",
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",
     "group_id": "Identifies a group in one variant only. Missing assignment means ungrouped.",
     "ai_label": "Original English AI-generated group label. Blank when labeling is disabled "
@@ -165,7 +177,8 @@ DEFINITIONS = {
     "choice": "Counted choice; pass means Unsure. No row in an included table means no vote.",
     "recorded_at": "UTC time of the counted revision, when its source is still linked.",
     "passes": "Explicit Unsure votes. Missing votes do not count as Unsure.",
-    "respondents": "People who answered in this scope. Blank if not retained or suppressed.",
+    "respondents": "People who selected an option for this question, excluding skips. "
+    "Blank if unavailable or suppressed.",
     "percentage": "Percent of respondents (0–100 in Parquet). Blank if undefined or suppressed.",
     "silhouette_score": "Raw silhouette (-1 to 1).",
     "clarity_score": "Clarity (0–1) = (silhouette + 1) / 2, bounded to 0–1.",

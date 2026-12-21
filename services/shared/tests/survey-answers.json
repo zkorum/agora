@@ -1,0 +1,23 @@
+[
+    {"required": false, "state": "missing", "eligible": true},
+    {"required": true, "state": "missing", "eligible": false},
+    {"required": false, "answer": {"version": 1, "choices": ["a"]}, "state": "needs_update", "eligible": true},
+    {"required": false, "answer": {"version": 1, "choices": ["retired"]}, "state": "needs_update", "eligible": true},
+    {"required": false, "answer": {"version": 1, "choices": []}, "state": "needs_update", "eligible": true},
+    {"required": true, "answer": {"version": 1, "choices": ["a"]}, "state": "needs_update", "eligible": false},
+    {"required": true, "answer": {"version": 1, "choices": []}, "state": "needs_update", "eligible": false},
+    {"required": true, "answer": {"version": 2, "choices": []}, "state": "needs_update", "eligible": false},
+    {"required": false, "answer": {"version": 2, "choices": []}, "state": "skipped", "eligible": true},
+    {"required": false, "answer": {"version": 2, "choices": ["a"]}, "state": "answered", "eligible": true},
+    {"required": true, "answer": {"version": 2, "choices": ["b"]}, "state": "answered", "eligible": true},
+    {"required": false, "answer": {"version": 2, "choices": ["retired"]}, "state": "needs_update", "eligible": true},
+    {"required": false, "answer": {"version": 2, "choices": ["a", "b"]}, "state": "needs_update", "eligible": true},
+    {"required": false, "answer": {"version": 3, "choices": ["a"]}, "state": "needs_update", "eligible": true},
+    {"required": true, "answer": {"version": 3, "choices": ["a"]}, "state": "needs_update", "eligible": false},
+    {"required": true, "min": 2, "max": 2, "answer": {"version": 2, "choices": ["a"]}, "state": "needs_update", "eligible": false},
+    {"required": false, "max": 2, "answer": {"version": 2, "choices": ["a", "a"]}, "state": "needs_update", "eligible": true},
+    {"required": false, "max": 2, "answer": {"version": 2, "choices": ["a", "retired"]}, "state": "needs_update", "eligible": true},
+    {"required": true, "max": 2, "answer": {"version": 2, "choices": ["a", "retired"]}, "state": "needs_update", "eligible": false},
+    {"required": true, "max": 2, "answer": {"version": 2, "choices": ["a", "a"]}, "state": "needs_update", "eligible": false},
+    {"required": true, "min": 2, "max": 2, "answer": {"version": 2, "choices": ["b", "a"]}, "state": "answered", "eligible": true}
+]

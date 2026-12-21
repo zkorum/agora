@@ -48,4 +48,5 @@ extraPaths = ["src", "../shared-analysis-worker/src", "../shared-language/src"]
 include = ["src"]
 
 [tool.pytest.ini_options]
+pythonpath = ["../shared-analysis-worker/tests"]
 testpaths = ["tests"]

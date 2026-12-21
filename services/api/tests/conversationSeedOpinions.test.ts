@@ -2937,6 +2937,17 @@ describe("conversation seed statements", () => {
         expect(result.success).toBe(true);
         expect(voteBuffer.add).toHaveBeenCalledOnce();
         expect(
+            firstRow(
+                await db
+                    .select()
+                    .from(polisConversationConfigTable)
+                    .where(eq(polisConversationConfigTable.id, original.config.id)),
+            ),
+        ).toMatchObject({
+            analysisDataGeneration: 1,
+            analysisInvalidationGeneration: 0,
+        });
+        expect(
             await db
                 .select()
                 .from(opinionTable)
@@ -3058,7 +3069,14 @@ describe("conversation seed statements", () => {
     );
 
     it("confirms only the original published save after another edit and rolls back a reused receipt", async () => {
-        const { conversation, content } = await createConversation();
+        const { conversation, content, config } = await createConversation();
+        const generation = async () =>
+            firstRow(
+                await db
+                    .select({ value: polisConversationConfigTable.analysisDataGeneration })
+                    .from(polisConversationConfigTable)
+                    .where(eq(polisConversationConfigTable.id, config.id)),
+            ).value;
         const scope = { db, userId: OWNER };
         const conversationSlugId = conversation.slugId;
         const first = randomUUID();
@@ -3102,7 +3120,10 @@ describe("conversation seed statements", () => {
         await expect(
             rename({ saveId: legacy, title: "Duplicate" }),
         ).rejects.toMatchObject({ statusCode: 409 });
+        const before = await generation();
         await rename({ saveId: first, title: "First edit" });
+        const edited = await generation();
+        expect(edited).toBeGreaterThan(before);
         const stale = randomUUID();
         await expect(
             rename({ saveId: stale, title: "Stale edit" }),
@@ -3123,6 +3144,8 @@ describe("conversation seed statements", () => {
         await expect(
             rename({ saveId: first, title: "Reused ID", version }),
         ).rejects.toMatchObject({ statusCode: 409 });
+        await rename({ saveId: randomUUID(), title: "First edit", version });
+        expect(await generation()).toBe(edited);
         await rename({ saveId: randomUUID(), title: "Later edit", version });
         expect(await confirm(stale)).toEqual({ saved: false });
         expect(await confirm(first)).toEqual({ saved: true });

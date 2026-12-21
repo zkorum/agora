@@ -850,6 +850,8 @@ test("published QV reviews Settings together and confirms a lost save only by re
   const writes: string[] = [];
   const checks: string[] = [];
   let current = { questionText: original, version };
+  const secondEdit = "Which district is your home in?";
+  let conflicts = 0;
   let receiptAvailable = false;
   let surveyRefresh: "available" | "offline" | "retrying" = "available";
   const release = Promise.withResolvers<undefined>();
@@ -857,6 +859,17 @@ test("published QV reviews Settings together and confirms a lost save only by re
     const request = route.request();
     expectBearerToken(request);
     const body: unknown = request.postDataJSON();
+    if (!conflicts) {
+      expect(body).toMatchObject({
+        survey: {
+          expectedSurveyConfig: { questions: [{ questionText: concurrent }] },
+          surveyConfig: { questions: [{ questionText: correction }] },
+        },
+      });
+      expect(current.questionText).toBe(secondEdit);
+      conflicts++;
+      return route.fulfill({ status: 409, json: {} });
+    }
     expect(body).toMatchObject({
       conversationSlugId,
       method: "qv",
@@ -866,7 +879,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
       },
       survey: {
         expectedSurveyConfig: {
-          questions: [{ questionSlugId: "area", questionText: concurrent }],
+          questions: [{ questionSlugId: "area", questionText: secondEdit }],
         },
         surveyConfig: {
           questions: [{ questionSlugId: "area", questionText: correction }],
@@ -967,6 +980,9 @@ test("published QV reviews Settings together and confirms a lost save only by re
   await expect(prompt).toHaveValue(original);
   await prompt.fill(correction);
   await page
+    .getByRole("checkbox", { name: messages.survey_invalidate_question })
+    .check();
+  await page
     .getByRole("dialog", { name: messages.activity_survey_title })
     .getByRole("button", { name: messages.authoring_done, exact: true })
     .click();
@@ -1052,6 +1068,8 @@ test("published QV reviews Settings together and confirms a lost save only by re
     name: messages.editor_conflict_title,
   });
   await expect(conflict).toContainText(concurrent);
+  await expect(conflict).toContainText(original);
+  await expect(conflict).toContainText(correction);
   const apply = conflict.getByRole("button", {
     name: messages.editor_conflict_apply,
   });
@@ -1066,8 +1084,41 @@ test("published QV reviews Settings together and confirms a lost save only by re
     messages.project_create_authentication,
   );
   expect(writes).toHaveLength(0);
+  current = { questionText: secondEdit, version: "e".repeat(64) };
+  const impact = page.getByRole("dialog", {
+    name: messages.survey_impact_title,
+  });
   await review
     .getByRole("button", { name: messages.conversation_settings_save })
+    .click();
+  await impact
+    .getByRole("button", { name: messages.survey_impact_save })
+    .click();
+  await expect(conflict).toContainText(secondEdit);
+  expect(conflicts).toBe(1);
+  await expect(conflict).toContainText(correction);
+  await expect(apply).toBeDisabled();
+  await conflict
+    .getByText(messages.editor_conflict_mine, { exact: true })
+    .click();
+  await apply.click();
+  await expect(review).toContainText(correction);
+  expect(writes).toHaveLength(0);
+  await review
+    .getByRole("button", { name: messages.conversation_settings_save })
+    .click();
+  await expect(impact).toContainText(messages.survey_impact_activity);
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1);
+  await expect(impact).toContainText(correction);
+  await page.goBack();
+  const reviewSave = review.getByRole("button", {
+    name: messages.conversation_settings_save,
+  });
+  await expect(reviewSave).toBeFocused();
+  await reviewSave.click();
+  expect(writes).toHaveLength(0);
+  await impact
+    .getByRole("button", { name: messages.survey_impact_save })
     .click();
   await expect(
     review.getByText(messages.published_comparison_save_unconfirmed),

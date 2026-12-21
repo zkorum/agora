@@ -1,11 +1,16 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createQuery,
+    type CreateQueryResult,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import type { Snippet } from "svelte";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
   import {
     activitySurveyReportOptions,
     type ActivitySurveyReportScope,
+    surveyFrameMismatch,
   } from "#lib/api/activity-survey-report.js";
   import {
     isTransientReadFailure,
@@ -36,26 +41,35 @@
     scope,
     headingId,
     configured = false,
+    isGathering = false,
     restriction,
     checkpointFallback,
-    mappingFrame,
+    publication,
     summary,
   }: {
     scope: ActivitySurveyReportScope;
     headingId: string;
     configured?: boolean;
+    isGathering?: boolean;
     restriction?: "while_closed" | "facilitators_only" | "unavailable";
     checkpointFallback?: Snippet;
-    mappingFrame?: {
+    publication?: {
       surveyFrame: string | undefined;
-      candidate: Pick<PolisGroupCandidate, "groups" | "myGroupId"> | undefined;
-      participantCount: number | undefined;
       paused: boolean;
-    };
+      query: Pick<CreateQueryResult, "isFetching" | "refetch">;
+    } & (
+      | { method: "comparisons" }
+      | {
+          method: "mapping";
+          candidate:
+            Pick<PolisGroupCandidate, "groups" | "myGroupId"> | undefined;
+          participantCount: number | undefined;
+        }
+    );
     summary?: () => void;
   } = $props();
 
-  // Only historical reads require an admitted Mapping checkpoint. A cached
+  // Only historical reads require an admitted checkpoint. A cached
   // survey cannot establish that the checkpoint is still available.
   const blocked = $derived(!!restriction || !!checkpointFallback);
   const options = $derived(
@@ -119,14 +133,50 @@
       ]),
     ),
   );
-  const sameFrame = $derived(
-    !!report?.surveyFrame && report.surveyFrame === mappingFrame?.surveyFrame,
+  const mismatch = $derived(
+    publication &&
+      report &&
+      surveyFrameMismatch({
+        method: publication.method,
+        expected: publication.surveyFrame,
+        survey: report,
+      }),
   );
+  const matching = $derived(
+    !!report?.surveyFrame && report.surveyFrame === publication?.surveyFrame,
+  );
+  const refreshing = $derived(
+    query.isFetching || publication?.query.isFetching,
+  );
+  function refreshPublication() {
+    void publication?.query.refetch({ cancelRefetch: false });
+    void query.refetch({ cancelRefetch: false });
+  }
+  // Independently admitted reads can straddle a publication. Wait for both
+  // reads, then make one fresh pair per selection before offering Retry.
+  let attempted: string | undefined;
+  function reconcilePublication() {
+    if (refreshing) return;
+    if (!mismatch || publication?.paused) {
+      attempted = undefined;
+      return;
+    }
+    const key = JSON.stringify(options.queryKey);
+    if (attempted === key || showRetry) return;
+    attempted = key;
+    refreshPublication();
+  }
+  $effect(reconcilePublication);
   const clusters = $derived(activitySurveyGroups(rows));
   const map = $derived.by(() => {
-    if (!sameFrame || !mappingFrame || summary || !clusters.length)
+    if (
+      !matching ||
+      publication?.method !== "mapping" ||
+      summary ||
+      !clusters.length
+    )
       return undefined;
-    const { candidate, participantCount } = mappingFrame;
+    const { candidate, participantCount } = publication;
     if (!candidate || participantCount === undefined) return undefined;
     // Cluster IDs are local to a solution. Never pair a partial breakdown
     // with an unrelated map, even if some of the IDs happen to overlap.
@@ -145,6 +195,8 @@
       scope.conversationSlugId,
       scope.mapping?.checkpointSlugId,
       scope.mapping?.analysisView,
+      scope.comparison?.checkpointSlugId,
+      scope.getUserId?.(),
       report?.surveyFrame,
     ]),
   );
@@ -215,6 +267,7 @@
   {#key `${scope.conversationSlugId}:${viewerId ?? ""}`}
     <ParticipantSurveyAnswers
       {viewerId}
+      {isGathering}
       resultsHeadingId={headingId}
       client={session.client}
       conversationSlugId={scope.conversationSlugId}
@@ -260,7 +313,19 @@
           : m.participant_conversation_not_found()}
       </p>
     {:else if report}
-      {#if (mappingFrame?.paused === true && !sameFrame) || (configured && !report.hasSurvey)}
+      {#if publication?.paused && !matching}
+        <p role="status">{m.polis_analysis_no_observations()}</p>
+      {:else if mismatch}
+        {#if refreshing}
+          <ActivitySkeleton view="analysis" />
+        {:else if !showRetry}
+          <ReadRetry
+            message={m.participant_conversation_load_error()}
+            loading={false}
+            retry={refreshPublication}
+          />
+        {/if}
+      {:else if configured && !report.hasSurvey}
         <p role="status">{m.polis_analysis_no_observations()}</p>
       {:else if report.hasSurvey}
         {#if report.basis === "captured"}

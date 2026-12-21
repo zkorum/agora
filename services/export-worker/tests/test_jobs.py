@@ -1,6 +1,7 @@
 """Use EXPORT_TEST_DATABASE_URL for PostgreSQL lease tests; isolate all rows in a new schema."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from unittest.mock import Mock
 from urllib.parse import unquote
@@ -133,13 +134,15 @@ def enqueue_export(conn: Connection, *, view_id: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "view_replayed, replica_revision, request_replayed, use_replica",
+    "view_replayed, replica_revision, request_replayed, survey, replacement, use_replica",
     [
-        (False, 1, True, False),
-        (True, None, True, False),
-        (True, 0, True, False),
-        (True, 1, False, False),
-        (True, 1, True, True),
+        (False, 1, True, None, None, False),
+        (True, None, True, None, None, False),
+        (True, 0, True, None, None, False),
+        (True, 1, False, None, None, False),
+        (True, 1, True, None, None, True),
+        (True, 1, True, 1, None, False),
+        (True, 1, True, None, 2, False),
     ],
 )
 def test_capture_uses_replica_after_snapshot_and_request_replay(
@@ -148,6 +151,8 @@ def test_capture_uses_replica_after_snapshot_and_request_replay(
     view_replayed: bool,
     replica_revision: int | None,
     request_replayed: bool,
+    survey: int | None,
+    replacement: int | None,
     use_replica: bool,
     monkeypatch,
 ) -> None:
@@ -158,6 +163,11 @@ def test_capture_uses_replica_after_snapshot_and_request_replay(
     m.Base.metadata.create_all(replica_db, tables=[view, request, disclosure])
     with engine.begin() as writer:
         writer.execute(update(m.ConversationExportDisclosure).values(revision=1))
+        writer.execute(
+            update(view).values(
+                survey_aggregate_snapshot_id=survey, close_replacement_generation=replacement
+            )
+        )
     if replica_revision is not None:
         with replica_db.begin() as reader:
             reader.execute(
@@ -351,6 +361,25 @@ def seed_owner_access(engine: Engine, job: Job, *, revoked: bool) -> None:
                 **timestamps,
             )
         )
+
+
+def test_public_capture_loses_access_when_the_activity_reopens(engine):
+    claimed = claim(engine)
+    assert isinstance(claimed, Job)
+    job = replace(claimed, owner=False, include_votes=False)
+    seed_owner_access(engine, job, revoked=True)
+    with engine.begin() as conn:
+        conn.execute(
+            update(m.Conversation).values(
+                community_results_visibility="while_closed", is_closed=True
+            )
+        )
+    with capture_session(engine, replica=None, job=job):
+        pass
+    with engine.begin() as conn:
+        conn.execute(update(m.Conversation).values(is_closed=False))
+    with pytest.raises(AccessRevoked), capture_session(engine, replica=None, job=job):
+        pass
 
 
 @pytest.mark.parametrize("revoked", [False, True])

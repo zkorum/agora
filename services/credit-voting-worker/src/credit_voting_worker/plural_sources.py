@@ -19,20 +19,24 @@ from agora_analysis_worker_shared.generated_models import (
     PolisAnalysisCloseGeneration,
     PolisConversationConfig,
 )
+from agora_analysis_worker_shared.survey_choice_capture import load_project_surveys
 from sqlalchemy import case, func, or_, select, tuple_
 
 from credit_voting_worker.generated_models import (
     Conversation,
     ConversationType,
-    ProjectSurveyAnswer,
     QvInputBallotEligibility,
+    SurveyAnswer,
+    SurveyAnswerOption,
+    SurveyQuestion,
+    SurveyQuestionOption,
+    SurveyResponse,
     User,
 )
 from credit_voting_worker.plural_activity_survey import (
     SelectedActivityQuestion,
     resolve_activity_survey_matches,
 )
-from credit_voting_worker.project_survey import load_project_survey
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -77,6 +81,7 @@ class ProjectQuestionProvenance(TypedDict):
     questionId: str
     semanticVersion: int
     sourceVersion: str
+    optionContentIds: list[int]
     revision: int
     protected: bool
 
@@ -107,6 +112,7 @@ class SourceMatches:
 @dataclass(frozen=True)
 class ProjectQuestionVersion:
     source_version: UUID
+    option_content_ids: list[int]
     revision: int
     protected: bool
     option_ids: frozenset[str]
@@ -117,18 +123,29 @@ def project_question_versions(
 ) -> dict[ProjectQuestion, ProjectQuestionVersion]:
     if not selected:
         return {}
-    survey = load_project_survey(session, project_id)
+    survey = load_project_surveys(session, [project_id]).get(project_id)
     if survey is None:
         return {}
     versions: dict[ProjectQuestion, ProjectQuestionVersion] = {}
-    for question_id, question in survey.questions.items():
-        source = ProjectQuestion(project_id, question_id, question.version)
-        if source in selected and not question.multiple:
+    for question in survey.config.questions:
+        source = ProjectQuestion(
+            project_id, UUID(question.slug_id), question.current_semantic_version
+        )
+        rules = question.rules
+        if (
+            source in selected
+            and rules
+            and rules.minimum == 1
+            and rules.maximum == 1
+            and question.constraints.get("multiple") is not True
+            and question.content_public_id
+        ):
             versions[source] = ProjectQuestionVersion(
-                survey.source_version,
+                question.content_public_id,
+                [o.content_id for o in question.options if o.content_id is not None],
                 survey.revision,
-                question.protected,
-                question.option_ids,
+                question.is_public_aggregate_suppression_enabled,
+                rules.option_ids,
             )
     return versions
 
@@ -257,31 +274,52 @@ def resolve_sources(
                 "questionId": str(source.question_id),
                 "semanticVersion": source.semantic_version,
                 "sourceVersion": str(version.source_version),
+                "optionContentIds": version.option_content_ids,
                 "revision": version.revision,
                 "protected": version.protected,
             },
             {},
         )
     if project_versions:
-        answer = ProjectSurveyAnswer
         rows = session.execute(
             _linked_ballots(snapshot_id)
-            .add_columns(answer.question_id, answer.semantic_version, answer.selected_option_ids[1])
-            .join(answer, answer.user_id == User.id)
+            .add_columns(
+                SurveyQuestion.project_question_id,
+                SurveyAnswer.answered_question_semantic_version,
+                SurveyQuestionOption.project_option_id,
+            )
+            .join(SurveyResponse, SurveyResponse.participant_id == User.id)
+            .join(SurveyAnswer, SurveyAnswer.survey_response_id == SurveyResponse.id)
+            .join(SurveyQuestion, SurveyQuestion.id == SurveyAnswer.survey_question_id)
+            .join(SurveyAnswerOption, SurveyAnswerOption.survey_answer_id == SurveyAnswer.id)
+            .join(
+                SurveyQuestionOption,
+                SurveyQuestionOption.id == SurveyAnswerOption.survey_question_option_id,
+            )
             .where(
-                answer.project_id == project_id,
-                tuple_(answer.question_id, answer.semantic_version).in_(
-                    [(q.question_id, q.semantic_version) for q in project_versions]
+                SurveyResponse.project_id == project_id,
+                SurveyResponse.withdrawn_at.is_(None),
+                tuple_(
+                    SurveyQuestion.project_question_id,
+                    SurveyAnswer.answered_question_semantic_version,
+                ).in_([(q.question_id, q.semantic_version) for q in project_versions]),
+                SurveyAnswer.deleted_at.is_(None),
+                SurveyAnswerOption.deleted_at.is_(None),
+                SurveyAnswer.id.in_(
+                    select(SurveyAnswerOption.survey_answer_id)
+                    .where(SurveyAnswerOption.deleted_at.is_(None))
+                    .group_by(SurveyAnswerOption.survey_answer_id)
+                    .having(func.count() == 1)
                 ),
-                answer.deleted_at.is_(None),
-                func.cardinality(answer.selected_option_ids) == 1,
             )
             .execution_options(yield_per=1000)
         ).tuples()
         for index, question_id, semantic_version, option_id in rows:
+            if question_id is None or option_id is None:
+                continue
             source = ProjectQuestion(project_id, question_id, semantic_version)
-            if option_id in project_versions[source].option_ids:
-                resolved[source].by_ballot[index] = UUID(option_id).int
+            if str(option_id) in project_versions[source].option_ids:
+                resolved[source].by_ballot[index] = option_id.int
     resolved.update(
         _resolve_mappings(
             session=session,

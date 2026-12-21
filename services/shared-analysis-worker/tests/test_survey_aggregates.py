@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import NotRequired, TypedDict
 from uuid import UUID
+
+import pytest
 
 from agora_analysis_worker_shared.generated_models import (
     SurveyAggregateScopeEnum,
@@ -17,6 +23,7 @@ from agora_analysis_worker_shared.survey_aggregates import (
     SurveyQuestionSnapshot,
     SurveyResponseSnapshot,
     build_suppressed_survey_choice_aggregates,
+    meets_survey_requirements,
     prepare_survey_choice_answers,
 )
 
@@ -93,6 +100,59 @@ def _response(
             )
         },
     )
+
+
+class SavedAnswer(TypedDict):
+    version: int
+    choices: list[str]
+
+
+class SurveyAnswerCase(TypedDict):
+    required: bool
+    min: NotRequired[int]
+    max: NotRequired[int]
+    answer: NotRequired[SavedAnswer]
+    state: str
+    eligible: bool
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads((Path(__file__).parents[2] / "shared/tests/survey-answers.json").read_text()),
+)
+def test_survey_answers(case: SurveyAnswerCase) -> None:
+    question = replace(
+        _question(),
+        is_required=case["required"],
+        constraints={
+            "type": "choice",
+            "minSelections": case.get("min", 1),
+            "maxSelections": case.get("max", 1),
+        },
+    )
+    config = replace(_config(), questions=[question])
+    saved = case.get("answer")
+    response = (
+        _response(
+            participant_id=USER_1,
+            option_slug_ids=saved["choices"],
+            semantic_version=saved["version"],
+        )
+        if saved
+        else SurveyResponseSnapshot(
+            participant_id=USER_1, withdrawn=False, answers_by_question_id={}
+        )
+    )
+    if saved:
+        assert question.evaluate(response.answers_by_question_id[question.id]) == case["state"]
+    assert meets_survey_requirements(config=config, response=response) == case["eligible"]
+    assert not meets_survey_requirements(config=config, response=replace(response, withdrawn=True))
+    result = build_suppressed_survey_aggregates(
+        config=config, responses=[response], group_memberships=[]
+    )
+    counted = saved["choices"] if saved and case["state"] == "answered" else []
+    assert [row.full_count for row in result.results] == [int("a" in counted), int("b" in counted)]
+    assert {row.respondent_count for row in result.results} == {int(bool(counted))}
 
 
 def test_build_suppressed_survey_aggregates_suppresses_small_overall_counts() -> None:

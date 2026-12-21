@@ -32,7 +32,7 @@
     variant="solid"
     size="control"
     loading={pending}
-    {disabled}>{m.conversation_settings_save()}</Button
+    {disabled}>{m.project_survey_outer_save()}</Button
   >
 {:else}
   <ProjectSurveyNavigation

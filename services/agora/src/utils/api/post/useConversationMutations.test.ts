@@ -408,6 +408,82 @@ describe("conversation lifecycle freshness", () => {
     }
   );
 
+  it.each([
+    { conversationType: "polis", votingPresentation: "list" },
+    {
+      conversationType: "prioritizing",
+      prioritizationType: "comparisons",
+      comparisonMethod: "pairwise",
+    },
+  ] satisfies ConversationTypeConfig[])(
+    "returns to an older ordinary $conversationType publication on reopen",
+    async (config) => {
+      const { lifecycle, queryClient } = mountMutation(config);
+      const closed = conversation(config);
+      const open = conversation(config);
+      for (const [value, id] of [
+        [closed, 40],
+        [open, 7],
+      ] as const) {
+        const metadata = value.conversationData.metadata;
+        metadata.isClosed = value === closed;
+        metadata.participantCount = value === closed ? 8 : 3;
+        if (metadata.conversationType === "polis")
+          metadata.conversationViewSnapshotId = id;
+        else if (
+          metadata.conversationType === "prioritizing" &&
+          metadata.prioritizationType === "comparisons"
+        ) {
+          metadata.rankingStatsSnapshotId = id;
+          if (metadata.isClosed)
+            metadata.comparisonCloseSelectionVersion = {
+              closeId: 5,
+              selectionRevision: 2,
+            };
+        }
+      }
+      queryClient.setQueryData(key, closed);
+      mocks.fetch.mockResolvedValue(open);
+      mocks.open.mockResolvedValueOnce({ success: true });
+      await lifecycle.open.mutateAsync({ conversationSlugId: slug });
+      await vi.waitFor(() =>
+        expect(queryClient.isFetching({ queryKey: key })).toBe(0)
+      );
+      expect(
+        queryClient.getQueryData<ConversationDetail>(key)?.conversationData
+          .metadata
+      ).toMatchObject({ isClosed: false, participantCount: 3 });
+    }
+  );
+
+  it("accepts a lower Mapping view after selecting Closing", async () => {
+    const config = {
+      conversationType: "polis",
+      votingPresentation: "list",
+    } as const;
+    const { queryClient } = mountMutation(config);
+    const live = conversation(config);
+    const closing = conversation(config);
+    for (const [value, id, count] of [
+      [live, 42, 3],
+      [closing, 7, 9],
+    ] as const) {
+      const metadata = value.conversationData.metadata;
+      if (metadata.conversationType !== "polis")
+        throw new Error("Expected Mapping");
+      metadata.isClosed = true;
+      metadata.conversationViewSnapshotId = id;
+      metadata.participantCount = count;
+    }
+    queryClient.setQueryData(key, live);
+    mocks.fetch.mockResolvedValue(closing);
+    await queryClient.refetchQueries({ queryKey: key, exact: true });
+    expect(
+      queryClient.getQueryData<ConversationDetail>(key)?.conversationData
+        .metadata
+    ).toMatchObject({ conversationViewSnapshotId: 7, participantCount: 9 });
+  });
+
   it("uses the close selection version rather than ranking snapshot order", async () => {
     const config = {
       conversationType: "prioritizing",
@@ -488,6 +564,53 @@ describe("conversation lifecycle freshness", () => {
         data: event,
       }).metadata
     ).toMatchObject({ rankingStatsSnapshotId: 7, voteCount: 9 });
+    const pending = conversation(config);
+    pending.conversationData.metadata.isClosed = true;
+    pending.conversationData.metadata.isFinalizing = true;
+    mocks.fetch.mockResolvedValue(pending);
+    await queryClient.refetchQueries({ queryKey: key, exact: true });
+    const reclosed = queryClient.getQueryData<ConversationDetail>(key);
+    if (!reclosed) throw new Error("Expected pending comparison");
+    expect(reclosed.conversationData.metadata).toMatchObject({
+      isClosed: true,
+      isFinalizing: true,
+    });
+    expect(
+      applyConversationRankingStatsUpdate({
+        conversation: reclosed.conversationData,
+        data: {
+          ...event,
+          closedSelectionChanged: undefined,
+          comparisonCloseSelectionVersion: undefined,
+          isClosed: false,
+          rankingStatsSnapshotId: 43,
+        },
+      }).metadata
+    ).toMatchObject({ isClosed: true, isFinalizing: true });
+    expect(
+      applyConversationRankingStatsUpdate({
+        conversation: reclosed.conversationData,
+        data: {
+          ...event,
+          comparisonCloseSelectionVersion: { closeId: 8, selectionRevision: 3 },
+        },
+      }).metadata.isFinalizing
+    ).toBe(true);
+    mocks.fetch.mockResolvedValue(closing);
+    await queryClient.refetchQueries({ queryKey: key, exact: true });
+    expect(
+      queryClient.getQueryData<ConversationDetail>(key)?.conversationData
+        .metadata.isFinalizing
+    ).toBe(true);
+    expect(
+      applyConversationRankingStatsUpdate({
+        conversation: reclosed.conversationData,
+        data: {
+          ...event,
+          comparisonCloseSelectionVersion: { closeId: 9, selectionRevision: 1 },
+        },
+      }).metadata.isFinalizing
+    ).toBe(false);
     const reopened = withResult({
       snapshotId: 7,
       selectionRevision: 2,

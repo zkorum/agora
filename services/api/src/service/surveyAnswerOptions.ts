@@ -1,65 +1,181 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     surveyAnswerOptionTable,
     surveyAnswerTable,
     surveyQuestionOptionTable,
+    surveyResponseTable,
 } from "@/shared-backend/schema.js";
+import type {
+    ActiveSurveyQuestionRecord,
+    StoredSurveyAnswer,
+} from "./surveyParticipation.js";
+import { surveyQuestionRules } from "./survey/form.js";
+import { markWithdrawalConfirmation } from "./survey/answerProgress.js";
+import type { SurveyOwner } from "./survey/definition.js";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
 
-interface SurveyAnswerOptionRow {
-    answerId: number;
-    optionSlugId: string;
-    writeIn?: string | null;
+interface SurveyAnswerRecord extends StoredSurveyAnswer {
+    surveyResponseId: number;
+    surveyQuestionId: number;
 }
 
-export async function loadSurveyAnswerOptionRows({
+type AnswerScope =
+    | { surveyResponseIds: number[]; admission?: boolean }
+    | { projectId: number; userIds: string[] };
+
+export async function loadStoredSurveyAnswers({
     db,
-    answerIds,
-    includeWriteIns = false,
+    scope,
+    participantQuestions,
 }: {
     db: PostgresJsDatabase;
-    answerIds: number[];
-    includeWriteIns?: boolean;
-}): Promise<SurveyAnswerOptionRow[]> {
-    if (answerIds.length === 0) return [];
-    return await db
+    scope: AnswerScope;
+    participantQuestions?: readonly ActiveSurveyQuestionRecord[];
+}) {
+    const filter =
+        "surveyResponseIds" in scope
+            ? inArray(surveyResponseTable.id, scope.surveyResponseIds)
+            : and(
+                  eq(surveyResponseTable.projectId, scope.projectId),
+                  inArray(surveyResponseTable.participantId, scope.userIds),
+              );
+    const rows = await db
         .select({
-            answerId: surveyAnswerOptionTable.surveyAnswerId,
+            surveyResponseId: surveyAnswerTable.surveyResponseId,
+            surveyQuestionId: surveyAnswerTable.surveyQuestionId,
+            answerId: surveyAnswerTable.id,
+            answeredQuestionSemanticVersion:
+                surveyAnswerTable.answeredQuestionSemanticVersion,
             optionSlugId: surveyQuestionOptionTable.slugId,
-            ...(includeWriteIns
-                ? { writeIn: surveyAnswerOptionTable.writeIn }
+            projectOptionId: surveyQuestionOptionTable.projectOptionId,
+            ...(participantQuestions
+                ? {
+                      writeIn: surveyAnswerOptionTable.writeIn,
+                      withdrawnAt: surveyResponseTable.withdrawnAt,
+                  }
                 : {}),
         })
-        .from(surveyAnswerOptionTable)
+        .from(surveyResponseTable)
         .innerJoin(
+            surveyAnswerTable,
+            eq(surveyResponseTable.id, surveyAnswerTable.surveyResponseId),
+        )
+        .leftJoin(
+            surveyAnswerOptionTable,
+            and(
+                eq(
+                    surveyAnswerOptionTable.surveyAnswerId,
+                    surveyAnswerTable.id,
+                ),
+                isNull(surveyAnswerOptionTable.deletedAt),
+            ),
+        )
+        .leftJoin(
             surveyQuestionOptionTable,
             eq(
-                surveyAnswerOptionTable.surveyQuestionOptionId,
                 surveyQuestionOptionTable.id,
+                surveyAnswerOptionTable.surveyQuestionOptionId,
             ),
         )
         .where(
             and(
-                inArray(surveyAnswerOptionTable.surveyAnswerId, answerIds),
-                isNull(surveyAnswerOptionTable.deletedAt),
+                filter,
+                participantQuestions ||
+                    ("admission" in scope && scope.admission)
+                    ? undefined
+                    : isNull(surveyResponseTable.withdrawnAt),
+                isNull(surveyAnswerTable.deletedAt),
             ),
         )
-        .orderBy(
-            asc(surveyAnswerOptionTable.surveyAnswerId),
-            asc(surveyQuestionOptionTable.displayOrder),
-        );
+        .orderBy(surveyAnswerTable.id, surveyQuestionOptionTable.displayOrder);
+    const answers = new Map<number, SurveyAnswerRecord>();
+    for (const row of rows) {
+        let answer = answers.get(row.answerId);
+        if (!answer) {
+            answer = {
+                surveyResponseId: row.surveyResponseId,
+                surveyQuestionId: row.surveyQuestionId,
+                answerId: row.answerId,
+                answeredQuestionSemanticVersion:
+                    row.answeredQuestionSemanticVersion,
+                optionSlugIds: [],
+            };
+            answers.set(row.answerId, answer);
+        }
+        const optionId = row.projectOptionId ?? row.optionSlugId;
+        if (!optionId) continue;
+        answer.optionSlugIds.push(optionId);
+        if (row.writeIn)
+            (answer.optionTextValues ??= {})[optionId] = row.writeIn;
+    }
+    const saved = [...answers.values()];
+    if (participantQuestions && rows[0]?.withdrawnAt) {
+        markWithdrawalConfirmation({
+            questions: participantQuestions.map(surveyQuestionRules),
+            answersByQuestionId: new Map(
+                saved.map((a) => [a.surveyQuestionId, a]),
+            ),
+        });
+    }
+    return saved;
 }
 
-export function groupSurveyAnswerOptionRows(
-    rows: readonly SurveyAnswerOptionRow[],
-): Map<number, string[]> {
-    const groups = new Map<number, string[]>();
-    for (const { answerId, optionSlugId } of rows) {
-        const options = groups.get(answerId);
-        if (options === undefined) groups.set(answerId, [optionSlugId]);
-        else options.push(optionSlugId);
-    }
-    return groups;
+export function hasActiveSurveyAnswers(db: PostgresJsDatabase) {
+    return exists(
+        db
+            .select({ id: surveyAnswerTable.id })
+            .from(surveyAnswerTable)
+            .where(
+                and(
+                    eq(
+                        surveyAnswerTable.surveyResponseId,
+                        surveyResponseTable.id,
+                    ),
+                    isNull(surveyAnswerTable.deletedAt),
+                ),
+            ),
+    );
+}
+
+export async function withdrawOwnedSurveyResponse({
+    db,
+    owner,
+    userId,
+    now,
+}: {
+    db: PostgresTransaction;
+    owner: SurveyOwner;
+    userId: string;
+    now: Date;
+}) {
+    const rows = await db
+        .update(surveyResponseTable)
+        .set({ withdrawnAt: now, completedAt: null, updatedAt: now })
+        .where(
+            and(
+                owner.projectId !== undefined
+                    ? eq(surveyResponseTable.projectId, owner.projectId)
+                    : eq(
+                          surveyResponseTable.conversationId,
+                          owner.conversationId,
+                      ),
+                eq(surveyResponseTable.participantId, userId),
+                or(
+                    isNull(surveyResponseTable.withdrawnAt),
+                    hasActiveSurveyAnswers(db),
+                ),
+            ),
+        )
+        .returning({ id: surveyResponseTable.id });
+    const withdrawn = rows.at(0);
+    if (!withdrawn) return false;
+    await softDeleteSurveyResponseAnswers({
+        db,
+        surveyResponseId: withdrawn.id,
+        now,
+    });
+    return true;
 }
 
 export async function softDeleteSurveyResponseAnswers({

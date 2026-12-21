@@ -1,19 +1,15 @@
 <script lang="ts">
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
 
-  import { nextSurveySemanticVersion } from "../../../../../shared/src/projectSurvey.js";
-
   let {
     label,
     hint,
-    version = $bindable(),
-    confirmedVersion,
+    textChangeIsSemantic = $bindable(),
     disabled,
   }: {
     label: string;
     hint: string;
-    version: number | undefined;
-    confirmedVersion: number | undefined;
+    textChangeIsSemantic: boolean | undefined;
     disabled: boolean;
   } = $props();
   const hintId = $props.id();
@@ -22,13 +18,11 @@
 <div class="border-s-2 border-sky-lighter ps-3 text-sm">
   <CheckboxField
     {label}
-    disabled={disabled || confirmedVersion === Number.MAX_SAFE_INTEGER}
+    {disabled}
     bind:checked={
-      () => (version ?? 1) > (confirmedVersion ?? 1),
+      () => textChangeIsSemantic ?? false,
       (checked: boolean) => {
-        version = checked
-          ? nextSurveySemanticVersion(confirmedVersion)
-          : confirmedVersion;
+        textChangeIsSemantic = checked || undefined;
       }
     }
     aria-describedby={hintId}

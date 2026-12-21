@@ -8,8 +8,9 @@ from uuid import UUID, uuid4
 
 import pytest
 from agora_analysis_worker_shared import generated_models as analysis
+from project_survey_fixture import publish_project_questions, save_project_answer
 from psycopg.errors import LockNotAvailable
-from sqlalchemy import Engine, MetaData, Table, func, insert, select, update
+from sqlalchemy import Engine, func, insert, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 from test_calculation import capture, claim, close, publish
@@ -25,8 +26,6 @@ from credit_voting_worker.generated_models import (
     PrioritizationRankingOption,
     PrioritizationRankingSource,
     Project,
-    ProjectSurveyAnswer,
-    ProjectSurveyRevision,
     QvPluralBatch,
     QvPluralResult,
     QvPluralResultItem,
@@ -82,12 +81,25 @@ def test_database_seals_source_sets_and_rejects_concurrent_duplicates(
         project_id = session.scalars(
             select(Conversation.project_id).where(Conversation.id == fixture.conversation_id)
         ).one()
-        identity = Table(
-            "project_survey_question_identity", MetaData(), autoload_with=session.connection()
-        )
         questions = [uuid4(), uuid4()]
-        session.execute(
-            insert(identity), [{"project_id": project_id, "question_id": q} for q in questions]
+        publish_project_questions(
+            session.connection(),
+            project_id=project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(q),
+                        "prompt": "District",
+                        "required": False,
+                        "multiple": False,
+                        "options": [
+                            {"id": str(uuid4()), "label": label} for label in ("East", "West")
+                        ],
+                    }
+                    for q in questions
+                ]
+            },
         )
         for i, option_id in enumerate(options):
             session.execute(
@@ -324,38 +336,31 @@ def ranking(engine: Engine) -> RankingClose:
         mapping, view, config, candidates = _mapping(
             session, project_id=project_id, user_id=fixture.user_id
         )
-        identity = Table(
-            "project_survey_question_identity", MetaData(), autoload_with=session.connection()
+        publish_project_questions(
+            session.connection(),
+            project_id=project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(question),
+                        "prompt": "District",
+                        "multiple": False,
+                        "required": True,
+                        "options": [
+                            {"id": str(answer), "label": "North"},
+                            {"id": str(uuid4()), "label": "South"},
+                        ],
+                    }
+                ]
+            },
         )
-        session.execute(insert(identity).values(project_id=project_id, question_id=question))
-        session.execute(
-            insert(ProjectSurveyRevision).values(
-                project_id=project_id,
-                revision=1,
-                definition={
-                    "questions": [
-                        {
-                            "id": str(question),
-                            "prompt": "District",
-                            "multiple": False,
-                            "required": True,
-                            "options": [
-                                {"id": str(answer), "label": "North"},
-                                {"id": str(uuid4()), "label": "South"},
-                            ],
-                        }
-                    ]
-                },
-            )
-        )
-        session.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=project_id,
-                user_id=fixture.user_id,
-                question_id=question,
-                semantic_version=1,
-                selected_option_ids=[str(answer)],
-            )
+        save_project_answer(
+            session.connection(),
+            project_id=project_id,
+            user_id=fixture.user_id,
+            question_id=question,
+            selected_option_ids=[str(answer)],
         )
         selected = (ProjectQuestion(project_id, question, 1), MappingSource(project_id, mapping))
         assert (
@@ -399,11 +404,10 @@ def test_closing_retry_preserves_original_answers_and_pinned_mapping(
 ) -> None:
     with Session(engine) as session, session.begin():
         request = uuid4()
-        # Withdrawal between ballot capture and the first Closing tally must not change its inputs.
         session.execute(
-            update(ProjectSurveyAnswer)
-            .where(ProjectSurveyAnswer.project_id == ranking.project_id)
-            .values(deleted_at=func.clock_timestamp())
+            update(analysis.SurveyResponse)
+            .where(analysis.SurveyResponse.project_id == ranking.project_id)
+            .values(withdrawn_at=func.clock_timestamp())
         )
         batch_id = ranking.enqueue(session, request=request)
         assert ranking.enqueue(session, request=request) == batch_id
@@ -581,12 +585,11 @@ def test_live_tally_omits_retired_question_but_keeps_mapping(
         ranking.serve_live(session)
         # A retired question is omitted, not reinterpreted from newer answers.
         # A later usable source must still be resolved for the same option.
-        session.execute(
-            insert(ProjectSurveyRevision).values(
-                project_id=ranking.project_id,
-                revision=2,
-                definition=None,
-            )
+        publish_project_questions(
+            session.connection(),
+            project_id=ranking.project_id,
+            revision=2,
+            definition=None,
         )
         refreshed = ranking.enqueue(session, mode=AnalysisInputMode.live)
     process(engine)

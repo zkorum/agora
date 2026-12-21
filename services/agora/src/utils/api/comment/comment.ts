@@ -157,20 +157,20 @@ export function useBackendCommentApi() {
     return Dto.fetchNextUnansweredOpinionResponse.parse(response.data);
   }
 
-  async function fetchCommentStatsForPost(
-    postSlugId: string
-  ): Promise<FetchCommentStatsResponse> {
-    const params = {
-      conversationSlugId: postSlugId,
-    };
-
+  async function fetchCommentStatsForPost({
+    conversationSlugId,
+    signal,
+  }: {
+    conversationSlugId: string;
+    signal: AbortSignal;
+  }): Promise<FetchCommentStatsResponse> {
     const response = await DefaultApiFactory(
       undefined,
       undefined,
       api
     ).apiV1OpinionFetchCommentStatsByConversationPost(
-      params,
-      createRawAxiosRequestConfig({ timeoutProfile: "extended" })
+      { conversationSlugId },
+      createRawAxiosRequestConfig({ timeoutProfile: "extended", signal })
     );
 
     return Dto.fetchCommentStatsResponse.parse(response.data);

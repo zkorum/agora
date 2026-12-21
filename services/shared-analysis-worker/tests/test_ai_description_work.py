@@ -3378,6 +3378,26 @@ def test_first_pass_finalization_without_ai_generator_bypasses_description_gate(
     assert view_snapshot.activated_at is not None
 
 
+@pytest.mark.parametrize("invalidation,expected", [(1, [20]), (2, []), (None, [])])
+def test_ready_first_pass_can_activate_across_appends_only(
+    invalidation: int | None, expected: list[int]
+) -> None:
+    engine = _create_engine()
+    with Session(engine) as session:
+        _insert_non_processable_ai_work_state(session)
+        config = session.scalars(select(PolisConversationConfig)).one()
+        config.analysis_data_generation = 5
+        config.analysis_invalidation_generation = invalidation
+        session.commit()
+    result = finalize_first_pass_ai_description_work_batch(
+        engine,
+        conversation_ids=[10],
+        conversation_view_snapshot_ids=[20],
+        translation_enabled=False,
+    )
+    assert result.activated_view_snapshot_ids == expected
+
+
 def test_first_pass_finalization_ignores_ready_english_work() -> None:
     engine = _create_engine()
     with Session(engine) as session:
@@ -4783,7 +4803,8 @@ def test_unactivated_recovery_does_not_claim_activated_retry_work() -> None:
     assert activated_recovered_ids == [10]
 
 
-def test_completion_releases_stale_unactivated_first_pass_after_new_votes() -> None:
+@pytest.mark.parametrize("superseded", [False, True], ids=["invalidation", "newer-visible-view"])
+def test_pending_first_pass_survives_appends_until_obsolete(*, superseded: bool) -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
@@ -4826,6 +4847,10 @@ def test_completion_releases_stale_unactivated_first_pass_after_new_votes() -> N
         persisted_analysis_snapshot_id=30,
     )
 
+    with Session(engine) as session, session.begin():
+        config = session.get_one(PolisConversationConfig, 10)
+        config.analysis_data_generation = 3
+        config.analysis_invalidation_generation = 1
     blocked_schedules = complete_computed_analysis_work_items_batch(
         engine,
         claims=[claim],
@@ -4837,9 +4862,52 @@ def test_completion_releases_stale_unactivated_first_pass_after_new_votes() -> N
         blocked_persisted_snapshot_id = blocked_state.persisted_analysis_snapshot_id
         blocked_lease_token = blocked_state.lease_token
         config = session.execute(select(PolisConversationConfig)).scalar_one()
-        config.analysis_data_generation = 2
+        config.analysis_data_generation = 5
+        if superseded:
+            session.add(
+                AnalysisSnapshot(
+                    id=31,
+                    conversation_id=10,
+                    conversation_content_id=40,
+                    input_snapshot_id=2,
+                    data_generation=4,
+                    computed_at=NOW,
+                    created_at=NOW,
+                )
+            )
+            session.add(
+                ConversationViewSnapshot(
+                    id=21,
+                    conversation_id=10,
+                    opinion_group_spec_id=1,
+                    analysis_snapshot_id=31,
+                    conversation_content_id=40,
+                    view_reason=ConversationViewSnapshotReasonEnum.analysis_completed,
+                    is_closed=False,
+                    opinion_count=2,
+                    vote_count=3,
+                    participant_count=2,
+                    total_opinion_count=2,
+                    total_vote_count=3,
+                    total_participant_count=2,
+                    moderated_opinion_count=0,
+                    hidden_opinion_count=0,
+                    activated_at=NOW + timedelta(seconds=1),
+                    created_at=NOW + timedelta(seconds=1),
+                )
+            )
+        else:
+            config.analysis_invalidation_generation = 4
         session.commit()
 
+    result = finalize_first_pass_ai_description_work_batch(
+        engine,
+        conversation_ids=[10],
+        conversation_view_snapshot_ids=[20],
+        translation_enabled=False,
+        require_ai_descriptions=False,
+    )
+    assert result.activated_view_snapshot_ids == []
     stale_schedules = complete_computed_analysis_work_items_batch(
         engine,
         claims=[claim],

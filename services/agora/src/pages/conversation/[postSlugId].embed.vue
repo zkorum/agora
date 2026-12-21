@@ -26,6 +26,7 @@
             "
             :total-vote-count="displayedActionBarStats.totalVoteCount"
             :is-loading="isActionBarLoading"
+            :counts-unavailable="checkpointStatsUnavailable"
             :conversation-slug-id="
               loadedConversationData.metadata.conversationSlugId
             "
@@ -54,6 +55,7 @@
                 :conversation-scroll-context="conversationScrollContext"
                 :conversation-route-context="conversationRouteContext"
                 :editing-opinion="undefined"
+                @analysis-live-pause-stats="setAnalysisStats"
               />
             </KeepAlive>
           </router-view>
@@ -142,6 +144,8 @@ const { displayedTitle: displayedConversationTitle } =
 
 const {
   actionBarStats,
+  setAnalysisStats,
+  checkpointStatsUnavailable,
   isLoadingCheckpointStats,
   isLoadingCommentStats,
   refetchCommentStats,

@@ -12,11 +12,15 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
+from agora_analysis_worker_shared.generated_models import (
+    SurveyAggregateResult,
+    SurveyAggregateSnapshot,
+    SurveyChoiceSelection,
+)
+from project_survey_fixture import publish_project_questions, save_project_answer
 from psycopg.errors import CheckViolation
 from sqlalchemy import (
-    MetaData,
     String,
-    Table,
     create_engine,
     delete,
     func,
@@ -55,8 +59,6 @@ from scoring_worker.generated_models import (
     ConversationType,
     DirectoryVisibility,
     Project,
-    ProjectSurveyAnswer,
-    ProjectSurveyRevision,
     RankingConversationConfig,
     RankingConversationStatsCheckpoint,
     RankingConversationStatsItem,
@@ -274,6 +276,11 @@ def ranking_db() -> Generator[Engine]:
                             execution_options={"no_parameters": True},
                         )
             with engine.begin() as connection:
+                for name in [
+                    "V0120.8__bind_survey_choices_to_captured_inputs.sql",
+                    "V0140.1__bind_comparison_surveys.sql",
+                ]:
+                    connection.exec_driver_sql((migrations / name).read_text())
                 connection.exec_driver_sql(
                     (api / "scripts/prepare-ranking-account-source-contract.sql").read_text(),
                     execution_options={"no_parameters": True},
@@ -509,52 +516,41 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
     required, optional = uuid4(), uuid4()
     options = [str(uuid4()), str(uuid4())]
     with ranking_db.begin() as connection:
-        identity = Table("project_survey_question_identity", MetaData(), autoload_with=connection)
-        connection.execute(
-            insert(identity),
-            [{"project_id": project_id, "question_id": q} for q in (required, optional)],
+        publish_project_questions(
+            connection,
+            project_id=project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(q),
+                        "prompt": "District",
+                        "required": q == required,
+                        "multiple": q == required,
+                        "minSelections": 2 if q == required else 1,
+                        "options": [{"id": o, "label": str(i)} for i, o in enumerate(options)],
+                    }
+                    for q in (required, optional)
+                ]
+            },
         )
-        connection.execute(
-            insert(ProjectSurveyRevision).values(
-                project_id=project_id,
-                revision=1,
-                definition={
-                    "questions": [
-                        {
-                            "id": str(q),
-                            "prompt": "District",
-                            "required": q == required,
-                            "multiple": q == required,
-                            "minSelections": 2 if q == required else 1,
-                            "options": [{"id": o, "label": str(i)} for i, o in enumerate(options)],
-                        }
-                        for q in (required, optional)
-                    ]
-                },
-            )
+        save_project_answer(
+            connection,
+            project_id=project_id,
+            user_id=fixture.user_id,
+            question_id=required,
+            selected_option_ids=options,
         )
-        connection.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=project_id,
-                user_id=fixture.user_id,
-                question_id=required,
-                semantic_version=1,
-                selected_option_ids=options,
-            )
-        )
-    # A missing optional answer is not an explicit skip.
     before = capture(engine=ranking_db, fixtures=[fixture])[cid]
-    assert before.tasks == ()
+    assert len(before.tasks) == 1
     assert before.total_vote_count == before.total_participant_count == 1
     with ranking_db.begin() as connection:
-        connection.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=project_id,
-                user_id=fixture.user_id,
-                question_id=optional,
-                semantic_version=1,
-                selected_option_ids=[],
-            )
+        save_project_answer(
+            connection,
+            project_id=project_id,
+            user_id=fixture.user_id,
+            question_id=optional,
+            selected_option_ids=[],
         )
         connection.execute(
             update(Conversation).where(Conversation.id == cid).values(is_closed=True)
@@ -566,9 +562,9 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
 
     with ranking_db.begin() as connection:
         connection.execute(
-            update(ProjectSurveyAnswer)
-            .where(ProjectSurveyAnswer.question_id == optional)
-            .values(deleted_at=datetime.now(UTC))
+            update(SurveyResponse)
+            .where(SurveyResponse.project_id == project_id)
+            .values(withdrawn_at=datetime.now(UTC))
         )
         # The API advances both revisions in the survey withdrawal transaction.
         config = RankingConversationConfig
@@ -602,9 +598,157 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
         current = session.get_one(RankingConversationStatsSnapshot, binding.live_stats_snapshot_id)
         assert current.vote_count == current.participant_count == 0
         assert current.total_vote_count == current.total_participant_count == 1
+        original_id = binding.original_stats_snapshot_id
+        live_id = current.id
+        close_id = binding.close_id
+        revision = current.scoring_input_revision
+
+    def survey_counts(snapshot_id: int) -> list[int]:
+        with Session(ranking_db) as session:
+            aggregate = session.scalars(
+                select(SurveyAggregateSnapshot).where(
+                    SurveyAggregateSnapshot.ranking_stats_snapshot_id == snapshot_id
+                )
+            ).one()
+            assert aggregate.survey_choice_capture_id is not None
+            retained = session.scalars(
+                select(SurveyChoiceSelection.participant_index).where(
+                    SurveyChoiceSelection.capture_id == aggregate.survey_choice_capture_id
+                )
+            ).all()
+            assert retained == ([] if snapshot_id == live_id else [0, 0])
+            return sorted(
+                session.scalars(
+                    select(SurveyAggregateResult.full_count).where(
+                        SurveyAggregateResult.survey_aggregate_snapshot_id == aggregate.id
+                    )
+                )
+            )
+
+    assert survey_counts(original_id) == [0, 0, 1, 1]
+    assert survey_counts(live_id) == [0, 0, 0, 0]
+    # Even an otherwise valid option cannot be added after the close is sealed.
+    with pytest.raises(IntegrityError) as error, ranking_db.begin() as connection:
+        saved = connection.execute(
+            select(SurveyChoiceSelection)
+            .join(
+                SurveyAggregateSnapshot,
+                SurveyAggregateSnapshot.survey_choice_capture_id
+                == SurveyChoiceSelection.capture_id,
+            )
+            .where(SurveyAggregateSnapshot.ranking_stats_snapshot_id == original_id)
+            .limit(1)
+        ).one()
+        connection.execute(
+            insert(SurveyChoiceSelection).values(
+                capture_id=saved.capture_id,
+                participant_index=1,
+                question_id=saved.question_id,
+                option_id=saved.option_id,
+            )
+        )
+    assert isinstance(error.value.orig, CheckViolation)
+    for offset, moderation in enumerate(("hide", None), 1):
+        with ranking_db.begin() as connection:
+            connection.execute(
+                update(RankingItem)
+                .where(RankingItem.id == fixture.item_ids[0])
+                .values(moderation=moderation)
+            )
+            connection.execute(
+                update(ConversationAnalysisClose)
+                .where(ConversationAnalysisClose.id == close_id)
+                .values(minimum_closing_result_revision=revision + offset)
+            )
+        with ranking_db.connect() as connection:
+            refresh_pending_closing_results(connection, conversation_ids=[cid])
+        with Session(ranking_db) as session:
+            latest = session.get_one(ComparisonAnalysisClose, close_id)
+            assert latest.processed_closing_revision == revision + offset
+            assert survey_counts(latest.closing_stats_snapshot_id) == (
+                [0, 0, 0, 0] if moderation else [0, 0, 1, 1]
+            )
+        assert survey_counts(original_id) == [0, 0, 1, 1]
 
 
-def test_current_project_and_activity_surveys_must_both_be_complete(ranking_db: Engine) -> None:
+def test_survey_edit_republishes_totals_without_an_extra_checkpoint(ranking_db: Engine) -> None:
+    fixture = seed_ranking(ranking_db)
+    cid = fixture.conversation_id
+    question_id = uuid4()
+    choices = [str(uuid4()), str(uuid4())]
+    with ranking_db.begin() as connection:
+        publish_project_questions(
+            connection,
+            project_id=fixture.project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(question_id),
+                        "prompt": "Region",
+                        "required": False,
+                        "multiple": False,
+                        "options": [{"id": o, "label": str(i)} for i, o in enumerate(choices)],
+                    }
+                ]
+            },
+        )
+        skipped = save_project_answer(
+            connection,
+            project_id=fixture.project_id,
+            user_id=fixture.user_id,
+            question_id=question_id,
+            selected_option_ids=[],
+        )
+    first = capture(engine=ranking_db, fixtures=[fixture])
+    assert publish(engine=ranking_db, inputs=first)[cid].status == "published"
+    with ranking_db.begin() as connection:
+        connection.execute(
+            update(SurveyAnswer)
+            .where(SurveyAnswer.id == skipped)
+            .values(deleted_at=datetime.now(UTC))
+        )
+        save_project_answer(
+            connection,
+            project_id=fixture.project_id,
+            user_id=fixture.user_id,
+            question_id=question_id,
+            selected_option_ids=choices[:1],
+        )
+        config = RankingConversationConfig
+        connection.execute(
+            update(config)
+            .where(config.id == fixture.config_id)
+            .values(
+                scoring_input_revision=config.scoring_input_revision + 1,
+                scoring_invalidation_revision=config.scoring_input_revision + 1,
+            )
+        )
+    second = capture(engine=ranking_db, fixtures=[fixture])
+    assert second[cid].observations == first[cid].observations
+    assert publish(engine=ranking_db, inputs=second)[cid].status == "published"
+    with Session(ranking_db) as session:
+        stats = RankingConversationStatsSnapshot
+        aggregate = SurveyAggregateSnapshot
+        result = SurveyAggregateResult
+        totals = session.execute(
+            select(stats.id, stats.participant_count, func.sum(result.full_count))
+            .join(aggregate, aggregate.ranking_stats_snapshot_id == stats.id)
+            .join(result, result.survey_aggregate_snapshot_id == aggregate.id)
+            .where(stats.conversation_id == cid)
+            .group_by(stats.id)
+            .order_by(stats.id)
+        ).all()
+        assert [(count, answers) for _, count, answers in totals] == [(1, 0), (1, 1)]
+        checkpoint = RankingConversationStatsCheckpoint
+        assert not session.scalar(
+            select(checkpoint.id).where(checkpoint.stats_snapshot_id == totals[1].id)
+        )
+
+
+def test_optional_project_and_activity_questions_allow_votes_unless_withdrawn(
+    ranking_db: Engine,
+) -> None:
     fixture = seed_ranking(ranking_db)
     other = seed_ranking(ranking_db)
     cid = fixture.conversation_id
@@ -661,43 +805,31 @@ def test_current_project_and_activity_surveys_must_both_be_complete(ranking_db: 
                 answered_question_semantic_version=1,
             )
         )
-        identity = Table("project_survey_question_identity", MetaData(), autoload_with=connection)
-        connection.execute(insert(identity).values(project_id=pid, question_id=question_id))
-        connection.execute(
-            insert(ProjectSurveyRevision).values(
-                project_id=pid,
-                revision=1,
-                definition={
-                    "questions": [
-                        {
-                            "id": str(question_id),
-                            "prompt": "Region",
-                            "required": False,
-                            "multiple": False,
-                            "semanticVersion": 2,
-                            "options": [{"id": str(uuid4()), "label": s} for s in ("A", "B")],
-                        }
-                    ]
-                },
-            )
+        publish_project_questions(
+            connection,
+            project_id=pid,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(question_id),
+                        "prompt": "Region",
+                        "required": False,
+                        "multiple": False,
+                        "semanticVersion": 2,
+                        "options": [{"id": str(uuid4()), "label": s} for s in ("A", "B")],
+                    }
+                ]
+            },
         )
-        connection.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=pid,
-                user_id=fixture.user_id,
-                question_id=question_id,
-                semantic_version=1,
-                selected_option_ids=[],
-            )
+        save_project_answer(
+            connection,
+            project_id=pid,
+            user_id=fixture.user_id,
+            question_id=question_id,
+            selected_option_ids=[],
         )
 
-    assert not eligible()  # The activity skip is current but the project skip is stale.
-    with ranking_db.begin() as connection:
-        connection.execute(
-            update(ProjectSurveyAnswer)
-            .where(ProjectSurveyAnswer.project_id == pid)
-            .values(semantic_version=2)
-        )
     assert eligible()
     with ranking_db.begin() as connection:
         connection.execute(
@@ -713,13 +845,11 @@ def test_current_project_and_activity_surveys_must_both_be_complete(ranking_db: 
             .values(withdrawn_at=None)
         )
         connection.execute(
-            update(ProjectSurveyAnswer)
-            .where(ProjectSurveyAnswer.project_id == pid)
+            update(SurveyAnswer)
+            .where(SurveyAnswer.project_id == pid)
             .values(deleted_at=datetime.now(UTC))
         )
-        connection.execute(
-            insert(ProjectSurveyRevision).values(project_id=pid, revision=2, definition=None)
-        )
+        publish_project_questions(connection, project_id=pid, revision=2, definition=None)
     assert eligible()  # Removing the project survey must not revive its last non-null revision.
 
 

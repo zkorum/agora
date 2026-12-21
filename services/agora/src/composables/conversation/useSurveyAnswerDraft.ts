@@ -17,14 +17,17 @@ import {
 export function useSurveyAnswerDraft({
   question,
   viewerUserId,
+  reviewVersion,
 }: {
   question: MaybeRefOrGetter<SurveyQuestionFormItem | undefined>;
   viewerUserId: MaybeRefOrGetter<string | undefined>;
+  reviewVersion: MaybeRefOrGetter<string | undefined>;
 }) {
   const selectedSingleOptionSlugId = ref<string | null>(null);
   const selectedMultiOptionSlugIds = ref<string[]>([]);
   const optionTextValues = ref<Record<string, string>>({});
   const hydratedQuestion = shallowRef<SurveyQuestionFormItem>();
+  const reviewedVersion = ref<string>();
 
   function clearDraft(): void {
     selectedSingleOptionSlugId.value = null;
@@ -61,6 +64,13 @@ export function useSurveyAnswerDraft({
     () =>
       hydratedQuestion.value !== undefined && toValue(question) !== undefined
   );
+  const needsReview = computed(
+    () => isDraftReady.value && reviewedVersion.value !== toValue(reviewVersion)
+  );
+
+  function acknowledgeReview() {
+    reviewedVersion.value = toValue(reviewVersion);
+  }
 
   function refreshWriteIns({
     previous,
@@ -97,6 +107,7 @@ export function useSurveyAnswerDraft({
     computed(() => ({
       question: toValue(question),
       viewerUserId: toValue(viewerUserId),
+      reviewVersion: toValue(reviewVersion),
     })),
     (current, previous) => {
       const currentQuestion = current.question;
@@ -105,12 +116,11 @@ export function useSurveyAnswerDraft({
         current.viewerUserId !== previous.viewerUserId
       ) {
         hydratedQuestion.value = undefined;
+        reviewedVersion.value = undefined;
         clearDraft();
-        // A viewer-scoped query can change identity before its new data arrives.
         if (currentQuestion === previous.question) return;
       }
       const previousQuestion = hydratedQuestion.value;
-      // A cache reset can temporarily remove the form while the same viewer edits it.
       if (currentQuestion === undefined) return;
       if (
         previousQuestion !== undefined &&
@@ -132,6 +142,7 @@ export function useSurveyAnswerDraft({
       }
 
       clearDraft();
+      reviewedVersion.value = current.reviewVersion;
       hydratedQuestion.value = currentQuestion;
       const savedAnswer = currentQuestion.currentAnswer;
       if (savedAnswer !== undefined) {
@@ -154,5 +165,7 @@ export function useSurveyAnswerDraft({
     draftAnswer,
     hasDraftChanged,
     isDraftReady,
+    needsReview,
+    acknowledgeReview,
   };
 }
