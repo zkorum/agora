@@ -862,26 +862,22 @@
                   {/key}
                 {/if}
               {/snippet}
-              {#snippet next()}
+              {#snippet pendingSubmissions()}
                 {#if conversation.status !== "draft" && method && method !== "qv" && conversation.pendingSubmissionCount}
-                  <Button
-                    variant="neutral"
-                    size="control"
+                  <p
                     class="
-                      max-w-full flex-wrap justify-self-start wrap-anywhere
-                      whitespace-normal
+                      flex min-w-0 flex-wrap items-center gap-2 text-sm
+                      wrap-anywhere text-ink-light
                     "
-                    href={managementConversationHref(
-                      conversation.conversationSlugId,
-                      "moderation",
-                    )}
                   >
                     {m.submission_pending()}
                     <ModerationCount
                       count={conversation.pendingSubmissionCount}
                     />
-                  </Button>
+                  </p>
                 {/if}
+              {/snippet}
+              {#snippet next()}
                 {#if session.userId && catalog}
                   <CreateActivityDraft
                     {projectSlugId}

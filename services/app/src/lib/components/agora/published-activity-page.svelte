@@ -3,11 +3,13 @@
   import { untrack } from "svelte";
 
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
+  import { projectManagementNavigationOptions } from "#lib/api/project-management-navigation.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import Button from "$ui/shared/button.svelte";
   import {
     adaptivePillLinkClass,
@@ -59,15 +61,6 @@
   const tab = $derived(managementConversationTab({ section, url: page.url }));
   const analysisActive = $derived(tab === "analysis");
   const enteredOnModeration = untrack(() => tab === "moderation");
-  function managesProject(projectSlugId: string) {
-    return (
-      projects.projects?.some(
-        (project) =>
-          project.projectSlugId === projectSlugId &&
-          project.access === "managing",
-      ) === true
-    );
-  }
   function resolveSection(value: typeof tab) {
     return createQuery(() => ({
       ...managementConversationMethodOptions({
@@ -86,16 +79,44 @@
   const moderation = resolveSection("moderation");
   const analysis = resolveSection("analysis");
   let previousAdmission = $state.raw<typeof moderation>();
-  // Only a Moderation bookmark needs separate Setup admission. Keep the same
-  // query enabled through Settings, unless Analysis already admits the editor.
+  const moderationProjectSlugId = $derived.by(() => {
+    if (tab !== "moderation") return;
+    const result = readSection(moderation);
+    if (!result || result === "unavailable") return;
+    return result.projectSlugId;
+  });
+  const navigation = createQuery(() => ({
+    ...projectManagementNavigationOptions({
+      ...scope,
+      projectSlugId: moderationProjectSlugId,
+    }),
+    enabled: false,
+  }));
+  const moderationAccess = $derived.by(() => {
+    if (!moderationProjectSlugId) return;
+    if (projects.denied || projects.rechecking || navigation.data === null)
+      return "unavailable";
+    const listed = projects.projects?.find(
+      (project) => project.projectSlugId === moderationProjectSlugId,
+    )?.access;
+    if (listed === "moderating" || navigation.data?.access === "moderating")
+      return "moderating";
+    if (listed) return listed;
+    if (
+      (navigation.isSuccess && !navigation.isFetching) ||
+      (previousAdmission &&
+        (!navigation.isError || isTransientReadFailure(navigation.error)))
+    )
+      return navigation.data?.access;
+  });
+  const moderatorOnly = $derived(moderationAccess === "moderating");
   const moderationSetup: boolean = $derived(
     enteredOnModeration &&
       tab === "moderation" &&
       previousAdmission !== analysis &&
       moderation.isFetchedAfterMount &&
       moderation.isSuccess &&
-      moderation.data !== "unavailable" &&
-      managesProject(moderation.data.projectSlugId),
+      moderationAccess === "managing",
   );
   const setup = resolveSection("setup");
   const query = $derived(
@@ -106,7 +127,24 @@
       ? result.data
       : undefined;
   }
-  const resolution = $derived(readSection(query));
+  const settingsUnavailable = $derived(
+    section === "settings" &&
+      (moderatorOnly ||
+        moderationAccess === "unavailable" ||
+        (moderationSetup &&
+          setup.isFetchedAfterMount &&
+          setup.data === "unavailable")),
+  );
+  const awaitingSettingsAccess = $derived(
+    section === "settings" && !!moderationProjectSlugId && !moderationAccess,
+  );
+  const resolution = $derived(
+    settingsUnavailable
+      ? "unavailable"
+      : awaitingSettingsAccess
+        ? undefined
+        : readSection(query),
+  );
   const settingsOpen = $derived(
     !!resolution &&
       resolution !== "unavailable" &&
@@ -152,8 +190,13 @@
   <nav aria-label={m.draft_preview_sections()} class={adaptivePillListClass}>
     <Button
       variant="unstyled"
-      href={managementConversationHref(conversationSlugId)}
-      class={adaptivePillLinkClass}
+      {...moderatorOnly
+        ? { disabled: true }
+        : { href: managementConversationHref(conversationSlugId) }}
+      class={`
+        ${adaptivePillLinkClass}
+        disabled:cursor-not-allowed disabled:opacity-60
+      `}
       aria-current={tab === "setup" ? "page" : undefined}
     >
       <span class="min-w-0">{m.draft_preview_setup()}</span>
@@ -161,7 +204,9 @@
     <ModerationLink {conversationSlugId} active={tab === "moderation"} />
     <Button
       variant="unstyled"
-      href={managementConversationHref(conversationSlugId, "analysis")}
+      href={moderatorOnly
+        ? `${participantConversationHref({ conversationSlugId })}?tab=analysis`
+        : managementConversationHref(conversationSlugId, "analysis")}
       class={adaptivePillLinkClass}
       aria-current={tab === "analysis" ? "page" : undefined}
     >
@@ -174,7 +219,10 @@
   class="contents"
   {@attach toolbar.register({
     projectSlugId: () => projectSlugId,
-    activityTabs: () => (canManage && projectSlugId ? activityTabs : undefined),
+    activityTabs: () =>
+      !settingsUnavailable && (canManage || moderatorOnly) && projectSlugId
+        ? activityTabs
+        : undefined,
   })}
 >
   <div
@@ -185,7 +233,7 @@
     "
   >
     <PublishedActivityReadState
-      {query}
+      query={awaitingSettingsAccess ? navigation : query}
       available={resolution && resolution !== "unavailable"}
     />
     {#if moderationSetup}
@@ -212,7 +260,7 @@
       <ManagedGatheringResponses {conversationSlugId} section="analysis" />
     {/if}
   {/if}
-  {#if method && session.userId}
+  {#if method && session.userId && !moderatorOnly && !settingsUnavailable}
     {@const Setup = setupByMethod[method]}
     {@const active = resolution && resolution !== "unavailable"}
     <!-- Gathering has its own response list on Analysis. -->

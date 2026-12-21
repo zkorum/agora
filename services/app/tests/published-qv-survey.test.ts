@@ -41,6 +41,20 @@ const publishedSetup = {
   surveyConfig: null,
 } satisfies PostApiV1ConversationManagementQvSetupResponse;
 
+const projectNavigation = {
+  access: "managing",
+  title: "Town planning",
+  conversations: [
+    {
+      conversationSlugId,
+      conversationType: "prioritizing",
+      prioritizationMethod: "qv",
+      status: "open",
+      title: publishedSetup.conversationTitle,
+    },
+  ],
+} satisfies PostApiV1ProjectManagementNavigationResponse;
+
 function participation(isIndexed: boolean) {
   return {
     defaults: {
@@ -114,21 +128,7 @@ if (process.env.PROFILE_READS === "1") {
         route.fulfill({ json: { count: 0, reported: 0, changed: false } }),
       );
       await page.route("**/api/v1/project/management/navigation", (route) =>
-        route.fulfill({
-          json: {
-            access: "managing",
-            title: "Town planning",
-            conversations: [
-              {
-                conversationSlugId,
-                conversationType: "prioritizing",
-                prioritizationMethod: "qv",
-                status: "open",
-                title: publishedSetup.conversationTitle,
-              },
-            ],
-          } satisfies PostApiV1ProjectManagementNavigationResponse,
-        }),
+        route.fulfill({ json: projectNavigation }),
       );
       await page.route("**/api/v1/conversation/draft/linked/sources", (route) =>
         route.fulfill({
@@ -592,6 +592,54 @@ test("a mobile activity link keeps Settings open until staged edits are discarde
     .getByRole("button", { name: messages.editor_discard_changes })
     .click();
   await expect(page).toHaveURL(standalone);
+});
+
+test("project navigation keeps manager controls available when the project list fails", async ({
+  page,
+}) => {
+  await page.route("**/project/management/list", (route) =>
+    route.fulfill({ status: 503, headers: { "Retry-After": "30" } }),
+  );
+  let offline = false;
+  await page.route("**/project/management/navigation", (route) =>
+    offline
+      ? route.fulfill({ status: 503, headers: { "Retry-After": "30" } })
+      : route.fulfill({ json: projectNavigation }),
+  );
+  await page.goto(`${setupPath}/moderation`);
+  await expect(
+    page.getByRole("link", { name: messages.draft_preview_setup }),
+  ).toHaveAttribute("href", setupPath);
+  await expect(
+    page.getByRole("link", { name: messages.conversation_settings_title }),
+  ).toHaveAttribute("href", `${setupPath}/settings?from=moderation`);
+  offline = true;
+  await page.goto(`${setupPath}/settings?from=moderation`);
+  const retry = page
+    .getByRole("main")
+    .getByRole("button", { name: messages.auth_retry, exact: true });
+  await expect(retry).toBeVisible();
+  offline = false;
+  await retry.click();
+  await expect(
+    page.getByRole("dialog", { name: messages.conversation_settings_title }),
+  ).toBeVisible();
+});
+
+test("a Setup denial overrides the manager listing on a Settings bookmark", async ({
+  page,
+}) => {
+  await page.route(resolvePath, (route) => {
+    const { section } = sectionRequest.parse(route.request().postDataJSON());
+    return section === "setup"
+      ? route.fulfill({ status: 403 })
+      : route.fallback();
+  });
+  await page.goto(`${setupPath}/settings?from=moderation`);
+  await expect(
+    page.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("a manager can retry both Settings reads without leaving Moderation", async ({

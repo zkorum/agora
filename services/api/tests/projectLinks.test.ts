@@ -1812,6 +1812,25 @@ describe("project and conversation links", () => {
             managementOrganizationSlugIds: [],
             moderationOrganizationSlugIds: [expect.any(String)],
         });
+        const owner = { db, userId, projectSlugId };
+        const settings = await getProjectManagementSettings(owner);
+        await expect(
+            getProjectManagementSettings({ ...owner, userId: moderator }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            saveProjectManagementSettings({
+                db,
+                userId: moderator,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
+                request: {
+                    projectSlugId,
+                    editToken: settings.editToken,
+                    contact: { email: "changed@example.org" },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(await getProjectManagementSettings(owner)).toEqual(settings);
         for (const path of [
             "overview",
             "conversation-order/read",

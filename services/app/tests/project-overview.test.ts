@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
+import type { PostApiV1ProjectManagementOverviewResponse } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
   provisionSignedInDevice,
@@ -591,6 +592,48 @@ test("a pending shortcut keeps keyboard focus and submits only once", async ({
   await expect(shortcut).toBeEnabled();
   await expect(shortcut).toBeFocused();
   expect(writes).toBe(1);
+});
+
+test("the pending count opens Setup while the moderation action stays available", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/**", (route) => route.abort());
+  await setup(page);
+  await page.route("**/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title,
+        publishedCount: 1,
+        draftCount: 0,
+        conversations: [
+          {
+            title: "Ideas",
+            conversationType: "gathering",
+            status: "open",
+            conversationSlugId: "ideas01",
+            pendingSubmissionCount: 2,
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementOverviewResponse,
+    }),
+  );
+  await page.goto(projectPath);
+  const card = page
+    .getByRole("article")
+    .filter({ hasText: messages.submission_pending });
+  await expect(card.getByRole("link", { name: "Ideas" })).toHaveAttribute(
+    "href",
+    "/manage/conversation/ideas01",
+  );
+  await card.getByRole("button", { name: /Actions/ }).click();
+  await expect(
+    page.getByText(messages.project_conversation_actions_moderate),
+  ).toHaveAttribute("href", "/manage/conversation/ideas01/moderation");
+  await page.keyboard.press("Escape");
+  const count = card.getByText(messages.submission_pending);
+  await expect(count).toBeVisible();
+  await count.click({ force: true });
+  await expect(page).toHaveURL("/manage/conversation/ideas01");
 });
 
 test("Back from a loaded activity restores the project and its cards", async ({

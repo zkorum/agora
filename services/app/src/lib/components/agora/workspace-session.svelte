@@ -1211,6 +1211,9 @@
         return undefined;
       return result?.projects;
     },
+    get denied() {
+      return projectManagementList.data === "denied";
+    },
     get rechecking() {
       return projectManagementList.data === "rechecking";
     },
