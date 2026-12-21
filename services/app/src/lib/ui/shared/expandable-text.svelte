@@ -54,6 +54,21 @@
   let toggleButton = $state.raw<HTMLElement | null>(null);
   let pinnedHeight = $state(0);
 
+  function revealFocusedLink({ target }: FocusEvent) {
+    if (
+      !pinnedHeight ||
+      !toggleButton ||
+      !(target instanceof HTMLAnchorElement) ||
+      !target.matches(":focus-visible")
+    )
+      return;
+    if (
+      target.getBoundingClientRect().bottom >
+      toggleButton.getBoundingClientRect().top
+    )
+      target.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+
   function observeOverflow(element: HTMLElement): () => void {
     function measure(): void {
       // Only a collapsed box can tell us whether it needs a disclosure. Keep
@@ -118,6 +133,7 @@
   <div
     id={contentId}
     tabindex="-1"
+    onfocusin={revealFocusedLink}
     {@attach reader?.label === undefined ? observeOverflow : undefined}
     class={[
       "m-0 wrap-anywhere whitespace-pre-wrap",
