@@ -387,6 +387,7 @@
   "notification_more_error": "Мурунку билдирмелерди жүктөө мүмкүн болгон жок.",
   "notification_mark_read_error": "Билдирмелер окулду деп белгиленгенин ырастоо мүмкүн болгон жок.",
   "notification_unread": "Окула элек",
+  "notification_follow_up_published": "Кийинки иш-чара жарыяланды",
   "notification_new_opinion": "{username} пикир кошту",
   "notification_contribution_approved": "Сиздин салымыңыз жактырылды",
   "notification_contribution_rejected": "Сиздин салымыңыз четке кагылды",

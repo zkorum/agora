@@ -18,6 +18,7 @@ import {
 import {
     createNewPost,
     normalizeCreateConversationRichText,
+    tryFlushVotes,
     type ClaimDraftPublication,
 } from "./post.js";
 import { updateConversation } from "./postEdit.js";
@@ -74,6 +75,7 @@ export function createConversationWriteService({
         draft?: {
             target: { projectId: number; organizationId: number };
             claim: ClaimDraftPublication;
+            linkedSourceType: "polis" | "gathering" | undefined;
             linkedItemCount: number;
             projectLanguageSettings:
                 | InheritableProjectLanguageSettingsInput
@@ -148,6 +150,7 @@ export function createConversationWriteService({
             }
         }
         await requireConfigurationAccess(getPrimaryDatabase(db));
+        if (draft?.linkedSourceType === "polis") await tryFlushVotes(voteBuffer);
 
         const result = await createNewPost({
             db,

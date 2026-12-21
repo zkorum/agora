@@ -369,6 +369,7 @@
   "notification_more_error": "Impossible de charger les notifications plus anciennes.",
   "notification_mark_read_error": "Impossible de confirmer que les notifications ont été marquées comme lues.",
   "notification_unread": "Non lue",
+  "notification_follow_up_published": "Une activité de suivi a été publiée",
   "notification_new_opinion": "{username} a ajouté une proposition",
   "notification_contribution_approved": "Votre contribution a été approuvée",
   "notification_contribution_rejected": "Votre contribution a été refusée",

@@ -698,6 +698,19 @@ export async function mergeGuestIntoVerifiedUser({
                 ),
             ),
         );
+    const existing = alias(notificationTable, "existing_notice");
+    const existingFollowUps = db
+        .select({ id: existing.followUpConversationId })
+        .from(existing)
+        .where(
+            and(
+                eq(existing.userId, verifiedUserId),
+                eq(
+                    existing.followUpConversationId,
+                    notificationTable.followUpConversationId,
+                ),
+            ),
+        );
     await db
         .update(notificationTable)
         .set({ userId: verifiedUserId })
@@ -706,6 +719,13 @@ export async function mergeGuestIntoVerifiedUser({
                 eq(notificationTable.userId, guestUserId),
                 or(
                     eq(notificationTable.notificationType, "opinion_vote"),
+                    and(
+                        eq(
+                            notificationTable.notificationType,
+                            "follow_up_published",
+                        ),
+                        notExists(existingFollowUps),
+                    ),
                     eq(
                         notificationTable.notificationType,
                         "participant_moderation",

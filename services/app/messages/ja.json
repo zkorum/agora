@@ -387,6 +387,7 @@
   "notification_more_error": "過去の通知を読み込めませんでした。",
   "notification_mark_read_error": "通知が既読になったことを確認できませんでした。",
   "notification_unread": "未読",
+  "notification_follow_up_published": "後続のアクティビティが公開されました",
   "notification_new_opinion": "{username}さんが意見を追加しました",
   "notification_contribution_approved": "あなたの投稿が承認されました",
   "notification_contribution_rejected": "あなたの投稿が却下されました",

@@ -66,6 +66,17 @@ export function presentNotification(
   "title" | "leading" | "detail" | "href" | "conversation"
 > {
   switch (item.type) {
+    case "follow_up_published":
+      return {
+        leading: "bell",
+        title: m.notification_follow_up_published(),
+        detail:
+          item.target?.conversationTitle ??
+          m.participant_conversation_not_found(),
+        href: item.target
+          ? participantConversationHref(item.target)
+          : undefined,
+      };
     case "participant_moderation":
       return {
         leading: item.restriction === "lifted" ? "circle-check" : "bell",

@@ -387,6 +387,7 @@
   "notification_more_error": "No se pudieron cargar las notificaciones anteriores.",
   "notification_mark_read_error": "No se pudo confirmar que las notificaciones se marcaron como leídas.",
   "notification_unread": "Sin leer",
+  "notification_follow_up_published": "Se publicó una actividad de seguimiento",
   "notification_new_opinion": "{username} añadió una afirmación",
   "notification_contribution_approved": "Se aprobó tu contribución",
   "notification_contribution_rejected": "Se rechazó tu contribución",

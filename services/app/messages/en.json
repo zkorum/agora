@@ -327,6 +327,7 @@
   "notification_more_error": "Couldn’t load older notifications.",
   "notification_mark_read_error": "Couldn’t confirm that your notifications were marked as read.",
   "notification_unread": "Unread",
+  "notification_follow_up_published": "A follow-up activity was published",
   "notification_new_opinion": "{username} added a statement",
   "notification_contribution_approved": "Your contribution was approved",
   "notification_contribution_rejected": "Your contribution was rejected",

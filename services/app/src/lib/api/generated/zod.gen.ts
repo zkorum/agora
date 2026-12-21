@@ -5298,6 +5298,16 @@ export const zPostApiV1NotificationInboxResponse = z.object({
             explanation: z.string()
         }),
         z.object({
+            type: z.enum(['follow_up_published']),
+            slugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            isRead: z.boolean(),
+            target: z.object({
+                conversationSlugId: z.string().max(10),
+                conversationTitle: z.string()
+            }).optional()
+        }),
+        z.object({
             type: z.enum(['contribution_decision']),
             slugId: z.string().max(10),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),

@@ -387,6 +387,7 @@
   "notification_more_error": "无法加载更早的通知。",
   "notification_mark_read_error": "无法确认通知是否已标为已读。",
   "notification_unread": "未读",
+  "notification_follow_up_published": "后续活动已发布",
   "notification_new_opinion": "{username} 添加了一条陈述",
   "notification_contribution_approved": "你提交的内容已获批准",
   "notification_contribution_rejected": "你提交的内容已被拒绝",

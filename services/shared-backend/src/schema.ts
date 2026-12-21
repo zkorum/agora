@@ -6947,6 +6947,7 @@ export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "security_add_email",
     "contribution_decision",
     "participant_moderation",
+    "follow_up_published",
 ]);
 
 // Submissions identify a single review. Move/restore may recur on the same
@@ -7109,6 +7110,10 @@ export const notificationTable = pgTable(
             .notNull(),
         isRead: boolean("is_read").notNull().default(false),
         notificationType: notificationTypeEnum("notification_type").notNull(),
+        followUpConversationId: integer("follow_up_conversation_id").references(
+            () => conversationTable.id,
+            { onDelete: "cascade" },
+        ),
         securityKey: varchar("security_key", { length: 64 }),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -7127,6 +7132,10 @@ export const notificationTable = pgTable(
         uniqueIndex("notification_user_security_key_unique").on(
             t.userId,
             t.securityKey,
+        ),
+        check(
+            "notification_follow_up_target",
+            sql`(${t.notificationType}::text = 'follow_up_published') = (${isNotNull(t.followUpConversationId)})`,
         ),
     ],
 );

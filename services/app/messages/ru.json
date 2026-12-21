@@ -387,6 +387,7 @@
   "notification_more_error": "Не удалось загрузить более ранние уведомления.",
   "notification_mark_read_error": "Не удалось подтвердить, что уведомления отмечены как прочитанные.",
   "notification_unread": "Не прочитано",
+  "notification_follow_up_published": "Опубликована следующая активность",
   "notification_new_opinion": "Новое высказывание от пользователя {username}",
   "notification_contribution_approved": "Ваша публикация одобрена",
   "notification_contribution_rejected": "Ваша публикация отклонена",

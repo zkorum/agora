@@ -2629,6 +2629,7 @@ export function createConversationDraftService({
             draft: {
                 target: owner,
                 projectLanguageSettings,
+                linkedSourceType: selection?.sourceType,
                 linkedItemCount: linkedItems?.length ?? 0,
                 async claim(tx) {
                     const lockedScope = await getDraftProjectScope({

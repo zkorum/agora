@@ -3,6 +3,7 @@ import { getEffectiveConversationParticipationModeWithProjectLookup } from "./co
 import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
+import { notifyLinkedConversationParticipants } from "./followUpNotification.js";
 import {
     opinionTable,
     conversationContentTable,
@@ -701,13 +702,23 @@ export async function createNewPost({
             });
         }
 
-        if (linkedSource !== undefined)
+        if (linkedSource !== undefined) {
             await tx.insert(conversationLinkTable).values({
                 targetConversationId: insertedConversationId,
                 sourceConversationId: linkedSource.conversationId,
                 sourceTitleAtPublish: linkedSource.title,
                 sourceTypeAtPublish: linkedSource.type,
             });
+        }
+        const sourceConversationId =
+            linkedSource?.conversationId ?? gathering?.sourceConversationId;
+        if (sourceConversationId !== undefined) {
+            await notifyLinkedConversationParticipants({
+                tx,
+                sourceConversationId,
+                targetConversationId: insertedConversationId,
+            });
+        }
         const sourceClose = linkedSource?.closeSourceOnPublish
             ? await closeConversationInTransaction({
                   tx,
@@ -993,7 +1004,7 @@ export async function closeConversationInTransaction({
     };
 }
 
-export async function flushVotesAfterPolisClose(voteBuffer: VoteBuffer) {
+export async function tryFlushVotes(voteBuffer: VoteBuffer) {
     try {
         await voteBuffer.flush();
     } catch (error) {
@@ -1019,7 +1030,7 @@ async function finishConversationClose({
     valkey: Valkey | undefined;
 }): Promise<void> {
     if (transitioned.presentation.conversationType === "polis")
-        return flushVotesAfterPolisClose(voteBuffer);
+        return tryFlushVotes(voteBuffer);
     if (
         transitioned.presentation.conversationType === "prioritizing" &&
         transitioned.presentation.prioritizationType === "comparisons" &&

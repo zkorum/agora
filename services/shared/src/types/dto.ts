@@ -4426,6 +4426,16 @@ export class Dto {
                     zodInboxNotificationItem,
                     participantModerationNotice,
                     z.strictObject({
+                        type: z.literal("follow_up_published"),
+                        slugId: zodSlugId,
+                        createdAt: z.iso.datetime(),
+                        isRead: z.boolean(),
+                        target: z.strictObject({
+                            conversationSlugId: zodSlugId,
+                            conversationTitle: z.string(),
+                        }).optional(),
+                    }),
+                    z.strictObject({
                         type: z.literal("contribution_decision"),
                         slugId: zodSlugId,
                         createdAt: z.iso.datetime(),

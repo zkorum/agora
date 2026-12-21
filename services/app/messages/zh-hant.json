@@ -387,6 +387,7 @@
   "notification_more_error": "無法載入較早的通知。",
   "notification_mark_read_error": "無法確認通知是否已標示為已讀。",
   "notification_unread": "未讀",
+  "notification_follow_up_published": "後續活動已發布",
   "notification_new_opinion": "{username} 新增了一則陳述",
   "notification_contribution_approved": "你提交的內容已獲批准",
   "notification_contribution_rejected": "你提交的內容已遭拒絕",

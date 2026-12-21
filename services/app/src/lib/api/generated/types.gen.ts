@@ -2081,6 +2081,15 @@ export type PostApiV1NotificationInboxResponses = {
             reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
             explanation: string;
         } | {
+            type: 'follow_up_published';
+            slugId: string;
+            createdAt: string;
+            isRead: boolean;
+            target?: {
+                conversationSlugId: string;
+                conversationTitle: string;
+            };
+        } | {
             type: 'contribution_decision';
             slugId: string;
             createdAt: string;

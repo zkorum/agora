@@ -5,7 +5,7 @@ CREATE TYPE "export_cancellation_reason_enum" AS ENUM('duplicate_in_batch', 'coo
 
 CREATE TYPE "export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart', 'snapshot_deleted', 'snapshot_incomplete');
 
-CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation');
+CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation', 'follow_up_published');
 
 CREATE TABLE "notification_export" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_export_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -52,8 +52,10 @@ CREATE TABLE "notification" (
 	"user_id" uuid NOT NULL,
 	"is_read" boolean DEFAULT false NOT NULL,
 	"notification_type" "notification_type_enum" NOT NULL,
+	"follow_up_conversation_id" integer,
 	"security_key" varchar(64),
-	"created_at" timestamp(0) DEFAULT now() NOT NULL
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "notification_follow_up_target" CHECK (("notification_type"::text = 'follow_up_published') = (("follow_up_conversation_id" is not null)))
 );
 
 CREATE INDEX "notification_user_created_id_idx" ON "notification" ("user_id","created_at" DESC,"id" DESC);

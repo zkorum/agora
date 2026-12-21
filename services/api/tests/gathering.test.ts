@@ -1953,6 +1953,14 @@ describe("Gathering backend", () => {
             change: { action: "submit", answers: source.answer("Excluded") },
         });
         const target = await amend({ source, response: selected });
+        const destination = await conversationRow(target);
+        const recipients = await db
+            .select({ userId: schema.notificationTable.userId })
+            .from(schema.notificationTable)
+            .where(eq(schema.notificationTable.followUpConversationId, destination.id));
+        expect(recipients.map(({ userId }) => userId).sort()).toEqual(
+            [selectedAuthor.userId, unselectedAuthor.userId].sort(),
+        );
         expect(target.config.allowNewResponses).toBe(false);
         const { responses } = await list({ f: target, actor: selectedAuthor });
         expect(responses).toHaveLength(1);

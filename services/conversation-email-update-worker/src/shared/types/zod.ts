@@ -739,6 +739,7 @@ export const zodNotificationType = z.enum([
     "security_add_email",
     "contribution_decision",
     "participant_moderation",
+    "follow_up_published",
 ]);
 
 // Base notification schema with common fields (no message - each type defines its own content)

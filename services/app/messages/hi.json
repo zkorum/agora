@@ -387,6 +387,7 @@
   "notification_more_error": "पुरानी सूचनाएँ लोड नहीं हो सकीं।",
   "notification_mark_read_error": "इसकी पुष्टि नहीं हो सकी कि सूचनाओं को पढ़ा हुआ चिह्नित किया गया है।",
   "notification_unread": "अपठित",
+  "notification_follow_up_published": "अगली गतिविधि प्रकाशित की गई",
   "notification_new_opinion": "{username} ने एक कथन जोड़ा",
   "notification_contribution_approved": "आपका योगदान स्वीकार कर लिया गया",
   "notification_contribution_rejected": "आपका योगदान अस्वीकार कर दिया गया",

@@ -52,6 +52,10 @@ import {
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
 import { readDecisionTargets } from "./notificationDecision.js";
+import {
+    activeProjectContent,
+    publishedConversation,
+} from "./participantConversationAccess.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
@@ -246,6 +250,41 @@ export async function getInbox({
                     .filter((row) => row.type === "contribution_decision")
                     .map((row) => row.slugId),
             });
+            const followUpIds = pageRows.flatMap((row) =>
+                row.followUpConversationId === null
+                    ? []
+                    : [row.followUpConversationId],
+            );
+            const followUps = followUpIds.length
+                ? await tx
+                      .select({
+                          id: conversationTable.id,
+                          conversationSlugId: conversationTable.slugId,
+                          conversationTitle: conversationContentTable.title,
+                      })
+                      .from(conversationTable)
+                      .innerJoin(
+                          conversationContentTable,
+                          eq(
+                              conversationContentTable.id,
+                              conversationTable.currentContentId,
+                          ),
+                      )
+                      .innerJoin(
+                          projectTable,
+                          eq(projectTable.id, conversationTable.projectId),
+                      )
+                      .innerJoin(projectContentTable, activeProjectContent)
+                      .where(
+                          and(
+                              inArray(conversationTable.id, followUpIds),
+                              publishedConversation,
+                          ),
+                      )
+                : [];
+            const targets = new Map(
+                followUps.map(({ id, ...target }) => [id, target]),
+            );
             const noticeIds = pageRows
                 .filter((row) => row.type === "participant_moderation")
                 .map((row) => row.id);
@@ -306,6 +345,19 @@ export async function getInbox({
                 : [];
             const byId = new Map(notices.map((row) => [row.id, row]));
             const notificationList = pageRows.flatMap((row): InboxRow[] => {
+                if (row.type === "follow_up_published")
+                    return [
+                        {
+                            type: row.type,
+                            slugId: row.slugId,
+                            createdAt: row.createdAt.toISOString(),
+                            isRead: row.isRead,
+                            target:
+                                row.followUpConversationId === null
+                                    ? undefined
+                                    : targets.get(row.followUpConversationId),
+                        },
+                    ];
                 if (row.type === "participant_moderation") {
                     const notice = byId.get(row.id);
                     if (!notice?.restriction) return [];
@@ -440,6 +492,7 @@ async function readNotificationPage({
             id: notificationTable.id,
             slugId: notificationTable.slugId,
             type: notificationTable.notificationType,
+            followUpConversationId: notificationTable.followUpConversationId,
             createdAt: notificationTable.createdAt,
             isRead: notificationTable.isRead,
         })
@@ -448,14 +501,15 @@ async function readNotificationPage({
             and(
                 eq(notificationTable.userId, userId),
                 ne(notificationTable.notificationType, "security_add_email"),
-                // Filter before LIMIT so Svelte-only events cannot crowd
-                // legacy notifications off a Vue page. Compare as text so the
-                // legacy reader also works before the enum migration.
                 requireReadableOpinion
                     ? undefined
                     : notInArray(
                           sql`${notificationTable.notificationType}::text`,
-                          ["contribution_decision", "participant_moderation"],
+                          [
+                              "contribution_decision",
+                              "participant_moderation",
+                              "follow_up_published",
+                          ],
                       ),
                 cursorFilter,
             ),

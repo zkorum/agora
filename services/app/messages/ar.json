@@ -387,6 +387,7 @@
   "notification_more_error": "تعذّر تحميل الإشعارات الأقدم.",
   "notification_mark_read_error": "تعذّر تأكيد تمييز الإشعارات كمقروءة.",
   "notification_unread": "غير مقروء",
+  "notification_follow_up_published": "نُشر نشاط متابعة",
   "notification_new_opinion": "أضاف {username} عبارة",
   "notification_contribution_approved": "تمت الموافقة على مساهمتك",
   "notification_contribution_rejected": "رُفضت مساهمتك",

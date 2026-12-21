@@ -67,6 +67,7 @@ describe("project conversation drafts", () => {
     const server = Fastify();
     let conversationWrite: ReturnType<typeof createConversationWriteService>;
     const realtime = new RealtimeSSEManager();
+    const publicationVoteBuffer = createVoteBufferMock();
     const broadcast = vi.spyOn(realtime, "broadcastToAllExcept");
 
     beforeAll(async () => {
@@ -88,7 +89,7 @@ describe("project conversation drafts", () => {
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: realtime,
-            voteBuffer: createVoteBufferMock(),
+            voteBuffer: publicationVoteBuffer,
             assertComparisonGitHubAllowed: () => undefined,
             enqueueTranslationWork: () => Promise.resolve(),
         });
@@ -3292,6 +3293,33 @@ describe("project conversation drafts", () => {
                 .from(schema.conversationTable)
                 .where(eq(schema.conversationTable.slugId, sourceSlug));
             const draft = await createDraft("prioritizing");
+            const expectedRecipients = [];
+            if (sourceType === "polis") {
+                const voter = await createUser();
+                const [seed] = await db
+                    .select()
+                    .from(schema.opinionTable)
+                    .where(eq(schema.opinionTable.conversationId, source.id));
+                if (!seed.currentContentId)
+                    throw new Error("Missing seed content");
+                const [vote] = await db
+                    .insert(schema.voteTable)
+                    .values({ authorId: voter, opinionId: seed.id })
+                    .returning();
+                const [content] = await db
+                    .insert(schema.voteContentTable)
+                    .values({
+                        voteId: vote.id,
+                        opinionContentId: seed.currentContentId,
+                        vote: "agree",
+                    })
+                    .returning();
+                await db
+                    .update(schema.voteTable)
+                    .set({ currentContentId: content.id })
+                    .where(eq(schema.voteTable.id, vote.id));
+                expectedRecipients.push({ userId: voter });
+            }
             const opinions =
                 sourceType === "polis"
                     ? Dto.listLinkedMappingOpinionsResponse.parse(
@@ -3476,6 +3504,10 @@ describe("project conversation drafts", () => {
                     await client`ALTER TABLE conversation_draft DROP CONSTRAINT test_publication_failure`;
                 }
             }
+            if (sourceType === "polis")
+                publicationVoteBuffer.flush.mockRejectedValueOnce(
+                    new Error("Vote buffer unavailable"),
+                );
             const [first, second] = await Promise.all([publish(), publish()]);
             const published = Dto.publishConversationDraftResponse.parse(
                 first.json(),
@@ -3559,6 +3591,13 @@ describe("project conversation drafts", () => {
                 });
             }
             expect((await publish()).json()).toEqual(published);
+            const notice = schema.notificationTable;
+            expect(
+                await db
+                    .select({ userId: notice.userId })
+                    .from(notice)
+                    .where(eq(notice.followUpConversationId, stored.targetConversationId)),
+            ).toEqual(expectedRecipients);
             expect((await sourceState()).closed).toBe(false);
             const fresh = Dto.conversationDraft.parse(
                 (

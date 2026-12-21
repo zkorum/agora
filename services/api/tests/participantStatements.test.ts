@@ -49,6 +49,7 @@ import { createConversationViewSnapshotsFromCurrentState } from "../src/service/
 import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import { readParticipantFeedback } from "../src/service/participantFeedback.js";
 import { getInbox } from "../src/service/notification.js";
+import { notifyLinkedConversationParticipants } from "../src/service/followUpNotification.js";
 import { readNotificationDecision } from "../src/service/notificationDecision.js";
 import {
     readReviews,
@@ -302,6 +303,59 @@ describe("participant statement policy", () => {
             );
         },
     );
+
+    it("notifies each linked activity participant once and hides a deleted destination", async () => {
+        const source = await fixture("polis");
+        const other = await fixture("polis");
+        const target = await fixture("bws");
+        const polisConfigId = source.conversation.polisConfigId;
+        if (polisConfigId === null)
+            throw new Error("Missing Mapping configuration");
+        await db.insert(schema.opinionSubmissionTable).values(
+            [source.userId, other.userId, other.userId].map((authorId) => ({
+                conversationId: source.conversation.id,
+                polisConfigId,
+                authorId,
+                slugId: randomUUID().replaceAll("-", "").slice(0, 22),
+                content: "<p>Suggestion</p>",
+            })),
+        );
+        await db.transaction(async (tx) => {
+            await notifyLinkedConversationParticipants({
+                tx,
+                sourceConversationId: source.conversation.id,
+                targetConversationId: target.conversation.id,
+            });
+        });
+        const inbox = async (userId: string) =>
+            Dto.fetchInboxResponse.parse(
+                await getInbox({ db, userId, lastSlugId: undefined }),
+            ).notificationList;
+        const expected = [
+            {
+                type: "follow_up_published",
+                isRead: false,
+                target: { conversationSlugId: target.conversation.slugId },
+            },
+        ];
+        expect(await inbox(source.userId)).toMatchObject(expected);
+        expect(await inbox(other.userId)).toMatchObject(expected);
+        expect(await inbox(target.userId)).toEqual([]);
+        await db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId: source.userId,
+                verifiedUserId: other.userId,
+                now: new Date(),
+            }),
+        );
+        expect(await inbox(other.userId)).toMatchObject(expected);
+        await db
+            .update(schema.conversationTable)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(schema.conversationTable.id, target.conversation.id));
+        expect(await inbox(other.userId)).toMatchObject([{ target: undefined }]);
+    });
 
     it("searches beyond the first review page and continues past a withdrawn anchor", async () => {
         const author = await fixture("polis");

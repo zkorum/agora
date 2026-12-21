@@ -387,6 +387,7 @@
   "notification_more_error": "بارگیری اعلان‌های قدیمی‌تر ممکن نشد.",
   "notification_mark_read_error": "مشخص نشد که اعلان‌ها به‌عنوان خوانده‌شده علامت خورده‌اند یا نه.",
   "notification_unread": "خوانده‌نشده",
+  "notification_follow_up_published": "فعالیت بعدی منتشر شد",
   "notification_new_opinion": "{username} یک گزاره افزود",
   "notification_contribution_approved": "مطلب ارسالی شما تأیید شد",
   "notification_contribution_rejected": "مطلب ارسالی شما رد شد",

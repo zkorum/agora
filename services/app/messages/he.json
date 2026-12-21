@@ -387,6 +387,7 @@
   "notification_more_error": "לא ניתן היה לטעון התראות קודמות.",
   "notification_mark_read_error": "לא ניתן היה לוודא שההתראות סומנו כנקראו.",
   "notification_unread": "לא נקראה",
+  "notification_follow_up_published": "פורסמה פעילות המשך",
   "notification_new_opinion": "נוסף היגד מאת {username}",
   "notification_contribution_approved": "התרומה שלך אושרה",
   "notification_contribution_rejected": "התרומה שלך נדחתה",

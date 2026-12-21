@@ -14436,12 +14436,13 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInner {
     'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum;
     'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum;
     'explanation': string;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Target;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum = {
     ImportFailed: 'import_failed',
     ParticipantModeration: 'participant_moderation',
+    FollowUpPublished: 'follow_up_published',
     ContributionDecision: 'contribution_decision',
     OpinionUnavailable: 'opinion_unavailable',
 } as const;
@@ -14538,38 +14539,56 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = {
-    ContributionDecision: 'contribution_decision',
+    FollowUpPublished: 'follow_up_published',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Target {
-    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TargetDecisionEnum;
+    'conversationSlugId': string;
+    'conversationTitle': string;
+}
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = {
+    ContributionDecision: 'contribution_decision',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target {
+    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum;
     'conversationSlugId': string;
     'conversationTitle': string;
 }
 
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TargetDecisionEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum = {
     Approved: 'approved',
     Rejected: 'rejected',
     Moved: 'moved',
     Restored: 'restored',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TargetDecisionEnum];
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum];
 
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3 {
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum;
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
 }
 
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum = {
     OpinionUnavailable: 'opinion_unavailable',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum];
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf {
     'slugId': string;

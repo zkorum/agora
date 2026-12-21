@@ -33,7 +33,7 @@ import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { recordPublishedActivitySave } from "./publishedMappingSetup.js";
 import {
     closeConversationInTransaction,
-    flushVotesAfterPolisClose,
+    tryFlushVotes,
 } from "./post.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
 import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
@@ -801,6 +801,6 @@ export async function manageQvPlural({
         } satisfies Configuration;
     });
     if (action.kind === "save" && action.request.closeMappingSlugIds.length)
-        await flushVotesAfterPolisClose(action.voteBuffer);
+        await tryFlushVotes(action.voteBuffer);
     return result;
 }

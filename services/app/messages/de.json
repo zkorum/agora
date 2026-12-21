@@ -387,6 +387,7 @@
   "notification_more_error": "Ältere Benachrichtigungen konnten nicht geladen werden.",
   "notification_mark_read_error": "Es konnte nicht bestätigt werden, dass Ihre Benachrichtigungen als gelesen markiert wurden.",
   "notification_unread": "Ungelesen",
+  "notification_follow_up_published": "Eine Folgeaktivität wurde veröffentlicht",
   "notification_new_opinion": "{username} hat eine Aussage hinzugefügt",
   "notification_contribution_approved": "Ihr Beitrag wurde freigegeben",
   "notification_contribution_rejected": "Ihr Beitrag wurde abgelehnt",

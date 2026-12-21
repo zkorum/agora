@@ -390,6 +390,7 @@ export async function prepareGatheringCreation({
     );
     return {
         configId: config.id,
+        sourceConversationId: source?.id,
         populate: async (conversationId: number) => {
             await populateCopies({ conversationId, configId: config.id });
             await insertInitialGatheringResponses({
