@@ -152,11 +152,9 @@ export function createBedrockProvider({
                             throw new GenerationError("invalid");
                         return block.text;
                     })
-                    .join("") ?? "";
-            const fenced =
-                role === "checker"
-                    ? /^```json\s*([\s\S]*?)```$/i.exec(text.trim())
-                    : undefined;
+                    .join("")
+                    .trim() ?? "";
+            const fenced = /^```(?:json)?([\s\S]*?)```$/i.exec(text);
             const result: unknown = JSON.parse(fenced?.[1] ?? text);
             return result;
         }

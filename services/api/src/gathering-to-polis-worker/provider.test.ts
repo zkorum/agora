@@ -26,6 +26,51 @@ const context: ModelTurn["context"] = {
     sourceBody: null,
 };
 
+it.each(["json", ""])(
+    "reads fenced extraction results with language tag '%s'",
+    async (tag) => {
+        const responses = ["Fund buses", "Add bike lanes", "Repair roads"].map(
+            (value, ref) => ({ ref, fields: [{ label: "Proposal", value }] }),
+        );
+        const extraction = responses.map(({ ref, fields }) => ({
+            ref,
+            findings: [
+                { field: 0, quote: fields[0].value, choice: fields[0].value },
+            ],
+        }));
+        const reply = (
+            body: string,
+        ): Pick<ConverseCommandOutput, "output" | "stopReason" | "usage"> => ({
+            stopReason: "end_turn",
+            usage: undefined,
+            output: {
+                message: {
+                    role: "assistant",
+                    content: [{ text: "```" + tag + "\n" + body + "\n```" }],
+                },
+            },
+        });
+        vi.spyOn(converseClient, "send")
+            .mockResolvedValueOnce(reply(JSON.stringify(extraction)))
+            .mockResolvedValueOnce(reply("[broken]"));
+        const provider = createBedrockProvider({ regions });
+        const turn: ModelTurn = {
+            context,
+            request: { stage: "extract", responses },
+            attempt: 1,
+            signal: new AbortController().signal,
+            read: vi.fn(),
+            reserve: vi.fn().mockResolvedValue(undefined),
+        };
+        try {
+            await expect(provider.generate(turn)).resolves.toEqual(extraction);
+            await expect(provider.generate(turn)).rejects.toThrow(SyntaxError);
+        } finally {
+            provider.close();
+        }
+    },
+);
+
 it("sends only checks to Ireland and reads the Qwen verdict, not reasoning", async () => {
     const verdict = [{ index: 0, support: "contradicted", judgments: "one" }];
     const send = vi
