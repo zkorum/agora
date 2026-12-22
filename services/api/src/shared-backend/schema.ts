@@ -995,7 +995,10 @@ export const userTable = pgTable(
                 ),
                 sqlAnd(
                     isNotNull(table.deletionReason),
-                    eq(table.deletionReason, "account_deletion"),
+                    inArray(table.deletionReason, [
+                        "account_deletion",
+                        "guest_merge",
+                    ]),
                     isNotNull(table.deletionRequestedAt),
                     sql`isfinite(${table.deletionRequestedAt})`,
                     sqlOr(

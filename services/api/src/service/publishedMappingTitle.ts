@@ -2,9 +2,6 @@ import { httpErrors } from "@fastify/sensible";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { log } from "@/app.js";
-import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
-import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -102,26 +99,6 @@ export async function readPublishedMappingTitleTarget(scope: Scope) {
     return { ...row, titleEditing };
 }
 
-export async function savePublishedMappingTitle(
-    params: Omit<Scope, "method"> & { conversationTitle: string; valkey?: Valkey },
-) {
-    const { valkey, ...scope } = params;
-    const { result, schedule } = await getPrimaryDatabase(scope.db).transaction(async (tx) => {
-        const result = await savePublishedActivityContent({ ...scope, db: tx, method: "polis" });
-        const schedule = result.kind === "saved" && result.changedConversationId !== undefined
-            ? await scheduleConversationAnalysisRefresh({
-                  db: tx,
-                  conversationId: result.changedConversationId,
-                  log,
-                  queueStrategy: "caller_will_enqueue",
-              })
-            : undefined;
-        return { result, schedule };
-    });
-    if (schedule) enqueueConversationForMathWork({ valkey, schedule, log });
-    return result;
-}
-
 export async function savePublishedActivityContent({
     db,
     userId,
@@ -131,7 +108,12 @@ export async function savePublishedActivityContent({
     body,
     expectedSourceVersion,
     snapshotWithSeedChanges = false,
-}: Scope & { conversationTitle: string; body?: string | null; expectedSourceVersion?: string; snapshotWithSeedChanges?: boolean }) {
+}: Required<Scope> & {
+    conversationTitle: string;
+    body: string | null;
+    expectedSourceVersion: string;
+    snapshotWithSeedChanges?: boolean;
+}) {
     const normalized = typeof body === "string"
         ? normalizeUserRichTextInput({ html: body, validationMode: "conversation" })
         : undefined;
@@ -150,22 +132,16 @@ export async function savePublishedActivityContent({
                 .for("update", { of: conversationTable })
         ).at(0);
         if (!locked) throw httpErrors.notFound();
-        // After a lock wait, use a fresh view of the current content and permissions.
         const current = await readPublishedMappingTitleTarget(scope);
         if (!current) throw httpErrors.notFound();
-        if (expectedSourceVersion !== undefined && current.sourceVersion !== expectedSourceVersion)
+        if (current.sourceVersion !== expectedSourceVersion)
             throw httpErrors.conflict("Activity details changed");
-        if (current.titleEditing !== "allowed")
-            return { kind: current.titleEditing } as const;
-        const conversationBody = body === undefined
-            ? current.conversationBody
-            : normalized?.content.html ?? null;
-        const bodyPlainText = body === undefined
-            ? current.bodyPlainText
-            : normalized?.content.plainText ?? null;
+        if (current.titleEditing !== "allowed") throw httpErrors.forbidden();
+        const conversationBody = normalized?.content.html ?? null;
+        const bodyPlainText = normalized?.content.plainText ?? null;
         if (current.conversationTitle === conversationTitle && current.conversationBody === conversationBody) {
             const workIds: number[] = [];
-            return { kind: "saved", conversationTitle, workIds, changedConversationId: undefined } as const;
+            return { changed: false, workIds };
         }
 
         const { conversationId } = current;
@@ -238,6 +214,6 @@ export async function savePublishedActivityContent({
                   now,
                   log,
               });
-        return { kind: "saved", conversationTitle, workIds, changedConversationId: conversationId } as const;
+        return { changed: true, workIds };
     });
 }

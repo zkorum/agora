@@ -10,13 +10,12 @@ import {
     sql,
 } from "drizzle-orm";
 import { log } from "@/app.js";
+import { activeComparisonConversationIds } from "@/shared-backend/accountContributions.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { scheduleQvStatsRefresh } from "@/shared-backend/qvStatsRefresh.js";
 import {
     comparisonAnalysisCloseTable,
-    comparisonAnswerTable,
-    comparisonResponseTable,
     conversationAnalysisCloseTable,
     conversationParticipantTable,
     conversationTable,
@@ -60,26 +59,24 @@ interface ProjectSurveyChange {
     writeInOnly?: boolean;
 }
 
-export async function invalidateProjectComparisonInputs({
-    db,
-    projectId,
-    userId,
-    conversationId,
-}: ProjectSurveyChange & { conversationId?: number }): Promise<
-    RankingRefreshTarget[]
-> {
+export async function invalidateProjectComparisonInputs(
+    change:
+        | (ProjectSurveyChange & { conversationId?: number })
+        | { db: PostgresTransaction; projectIds: number[]; userId: string },
+): Promise<RankingRefreshTarget[]> {
+    const { db, userId } = change;
+    const projectIds =
+        "projectIds" in change ? change.projectIds : [change.projectId];
+    const conversationId =
+        "conversationId" in change ? change.conversationId : undefined;
     const activity = conversationTable;
-    const response = comparisonResponseTable;
-    const answer = comparisonAnswerTable;
     const config = rankingConversationConfigTable;
-    // Comparison responses bind a global user directly, not through
-    // conversation_participant. Lock parents before configs, like publication.
     const comparisons = await db
         .select({ id: activity.id })
         .from(activity)
         .where(
             and(
-                eq(activity.projectId, projectId),
+                inArray(activity.projectId, projectIds),
                 conversationId === undefined
                     ? undefined
                     : eq(activity.id, conversationId),
@@ -89,22 +86,9 @@ export async function invalidateProjectComparisonInputs({
                 eq(activity.isImporting, false),
                 userId === undefined
                     ? undefined
-                    : exists(
-                          db
-                              .select({ id: response.id })
-                              .from(response)
-                              .innerJoin(
-                                  answer,
-                                  eq(answer.comparisonResponseId, response.id),
-                              )
-                              .where(
-                                  and(
-                                      eq(response.conversationId, activity.id),
-                                      eq(response.participantId, userId),
-                                      isNull(response.detachedAt),
-                                      isNull(answer.deletedAt),
-                                  ),
-                              ),
+                    : inArray(
+                          activity.id,
+                          activeComparisonConversationIds({ db, userId }),
                       ),
             ),
         )

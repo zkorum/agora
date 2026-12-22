@@ -234,13 +234,13 @@ export function weeklyContributors({
             ),
         );
     const contributions = opinions
-        .union(authorEdits)
-        .union(votes)
-        .union(gathering)
-        .union(rankingItems)
-        .union(comparisons)
-        .union(allocations)
-        .union(activitySurveyAnswers)
+        .unionAll(authorEdits)
+        .unionAll(votes)
+        .unionAll(gathering)
+        .unionAll(rankingItems)
+        .unionAll(comparisons)
+        .unionAll(allocations)
+        .unionAll(activitySurveyAnswers)
         .as("contributions");
     return db
         .select({

@@ -117,6 +117,7 @@
   const queryClient = useQueryClient();
   type GuestResult = NonNullable<Awaited<ReturnType<typeof decideGuestSignIn>>>;
   let guestResult = $state.raw<GuestResult>();
+  let dismissGuestLocally = $state(false);
   let restoreDrafts: ReturnType<typeof drafts.captureMerge>;
   let confirmDelete = $state(false);
   const categories = {
@@ -383,6 +384,7 @@
           const id = crypto.randomUUID();
           await goto((page.shallow?.url ?? page.url).href, {
             shallow: true,
+            persistState: true,
             state: { ...page.state, participationCode: id },
           });
           if (!canContinueSignIn() || page.state.participationCode !== id)
@@ -620,6 +622,7 @@
     const previous = guestResult;
     const id = attemptId;
     if (decision && busy) return;
+    if (decision) dismissGuestLocally = decision === "cancel";
     action = "verify";
     onverifyingchange(true);
     error = "";
@@ -643,8 +646,6 @@
           body: { attemptId: id, action: "cancel" },
         });
       } else if (decision && previous?.kind === "review") {
-        // A visibility refresh or another tab can observe the new identity
-        // before the decision reply. Keep the handoff local to this attempt.
         restoreDrafts =
           decision === "merge" ? drafts.captureMerge() : undefined;
         result = await decideGuestSignIn({
@@ -655,20 +656,31 @@
       result ??= await queryClient.query(
         guestOutcomeOptions({ client, attemptId: id }),
       );
-      if (result.kind === "merged" || result.kind === "deleted") {
+      if (result.kind === "unavailable") {
+        dismissGuestLocally = true;
+        restoreDrafts = undefined;
         const status = await refreshActiveSession({ client, queryClient });
         if (!mounted) return;
+        if (status.kind === "signed-in" && session.userId === status.userId) {
+          storePendingSignup(undefined);
+          onclose();
+          return;
+        }
+      }
+      if (result.kind === "merged" || result.kind === "deleted") {
+        const status = await refreshActiveSession({ client, queryClient });
         if (
           status.kind !== "signed-in" ||
           status.userId !== result.userId ||
-          activeUserId !== result.userId
+          session.userId !== result.userId
         ) {
-          guestResult = { kind: "unavailable" };
+          if (mounted) guestResult = { kind: "unavailable" };
           return;
         }
         if (result.kind === "merged") restoreDrafts?.(result);
-        storePendingSignup(undefined);
         showGuestSignInSuccess(result.kind);
+        if (!mounted) return;
+        storePendingSignup(undefined);
         onauthenticated({ userId: result.userId });
         onclose();
         return;
@@ -682,9 +694,13 @@
       if (result.kind === "review" || result.kind === "settling")
         rememberGuestReview(id);
       guestResult = result;
-      if (decision && result.kind === "review") error = m.auth_guest_changed();
+      if (decision === "cancel" && result.kind !== "unavailable") {
+        error = m.auth_request_error();
+      } else if (decision && result.kind === "review")
+        error = m.auth_guest_changed();
     } catch (cause) {
       onerror(cause);
+      if (!mounted) return;
       guestResult = undefined;
       error = m.auth_unconfirmed();
     } finally {
@@ -767,6 +783,7 @@
   }
 
   function showEntry() {
+    dismissGuestLocally = false;
     storePendingSignup(undefined);
     if (view.step === "check") {
       // A lost reply might have consumed the last code. Restart with a new
@@ -824,8 +841,18 @@
         : m.auth_change_email(),
   );
   const routedCode = $derived(!!participationVisit && step === "code");
-  // The dialog owns the draft handoff until the decision is reconciled.
   const reviewingGuest = $derived(step === "guest" && busy);
+
+  function setOpen(value: boolean) {
+    if (value || reviewingGuest) return;
+    if (
+      step === "guest" &&
+      guestResult?.kind !== "unavailable" &&
+      !dismissGuestLocally
+    ) {
+      void reviewGuest("cancel");
+    } else onclose();
+  }
 
   async function showDeleteConfirmation(value: boolean) {
     confirmDelete = value;
@@ -866,7 +893,7 @@
 {/snippet}
 
 <Dialog
-  {open}
+  bind:open={() => open, setOpen}
   variant="auth"
   bind:contentRef
   {dir}
@@ -887,14 +914,8 @@
         }
       : undefined}
   rootProps={{
-    onOpenChange(value) {
-      if (!value && step === "guest" && guestResult?.kind !== "unavailable") {
-        if (!busy) void reviewGuest("cancel");
-      } else if (!value) onclose();
-    },
     onOpenChangeComplete(value) {
-      // A background refresh can confirm sign-in before an OTP is submitted.
-      if (!value) onclose();
+      if (!value && !open) onclose();
     },
   }}
   contentProps={{
@@ -1196,8 +1217,7 @@
         variant="ghost"
         disabled={busy}
         onclick={() => {
-          if (guestResult?.kind === "unavailable") onclose();
-          else void reviewGuest("cancel");
+          setOpen(false);
         }}>{m.auth_guest_cancel()}</Button
       >
     {:else if step === "check"}

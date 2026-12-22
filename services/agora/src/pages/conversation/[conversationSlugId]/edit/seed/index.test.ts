@@ -273,6 +273,7 @@ async function mountFlow({
     success: true,
     participantStatements: { supported: true, enabled: true },
     conversationSlugId: "seedtest",
+    sourceVersion: "00000000-0000-4000-8000-000000000042",
     conversationTitle: "Original title",
     conversationBody: "Original body",
     conversationTypeConfig: {
@@ -986,6 +987,9 @@ describe("edit conversation statement step", () => {
     mocks.save.mockResolvedValueOnce({ success: false, reason: "not_author" });
     clickButton("Save");
     await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
+    expect(mocks.save.mock.calls.at(0)?.at(0)?.expectedSourceVersion).toBe(
+      "00000000-0000-4000-8000-000000000042"
+    );
     expect(mocks.save.mock.calls.at(0)?.at(0)?.editIntent).toEqual({
       isIndexed: false,
       title: true,

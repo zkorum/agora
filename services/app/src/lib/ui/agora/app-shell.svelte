@@ -338,7 +338,7 @@
               @max-[27em]/workspace-header:grid-cols-[minmax(max(7rem,112px),1fr)_minmax(0,auto)]
               @max-[27em]/workspace-header:gap-x-1
               @max-[24em]/workspace-header:has-data-workspace-switcher-retry:stack-workspace-header
-              @max-[20em]/workspace-header:stack-workspace-header
+              @max-[23em]/workspace-header:stack-workspace-header
             `,
         ]}
       >

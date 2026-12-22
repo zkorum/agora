@@ -262,6 +262,11 @@
       topic: buildRealtimeConversationTopic({ conversationSlugId }),
       conversationSlugId,
       onReconnect: revalidate,
+      onGap() {
+        checkpointPending = false;
+        reports.clearPending();
+        descriptions.clearPending();
+      },
       onAnalysis(event) {
         if (event.changeKind !== "descriptions") {
           if (

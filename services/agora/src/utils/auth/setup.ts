@@ -4,6 +4,7 @@ import { useLoginIntentionStore } from "src/stores/loginIntention";
 import { useRouter } from "vue-router";
 
 import { useBackendAuthApi } from "../api/auth";
+import { getErrorLogContext } from "../api/errorLog";
 import { useNotify } from "../ui/notify";
 import { resetLocalAuthState } from "./localAuthState";
 import { type LogoutFlowResult, runLogoutFlow } from "./logoutFlow";
@@ -31,7 +32,10 @@ export function useAuthSetup() {
     });
 
     if (result.status === "server-revocation-failed") {
-      console.error("Server logout could not be confirmed", result.error);
+      console.error(
+        "Server logout could not be confirmed",
+        getErrorLogContext(result.error)
+      );
       showNotifyMessage(t("logoutFailed"));
       showServerLogoutFailureDialog(shouldRedirect);
       return;
@@ -82,7 +86,10 @@ export function useAuthSetup() {
     }
 
     if (result.status === "local-cleanup-failed") {
-      console.error("Failed to clear local authentication state", result.error);
+      console.error(
+        "Failed to clear local authentication state",
+        getErrorLogContext(result.error)
+      );
       showBlockingRetryDialog({
         title: t("localCleanupFailedTitle"),
         message: t("localCleanupFailedMessage"),
@@ -92,7 +99,10 @@ export function useAuthSetup() {
     }
 
     if (result.status === "navigation-failed") {
-      console.error("Failed to navigate after logout", result.error);
+      console.error(
+        "Failed to navigate after logout",
+        getErrorLogContext(result.error)
+      );
       showNavigationRetryDialog();
     }
   }
@@ -109,7 +119,10 @@ export function useAuthSetup() {
     try {
       await navigateHome();
     } catch (error) {
-      console.error("Failed to navigate after logout", error);
+      console.error(
+        "Failed to navigate after logout",
+        getErrorLogContext(error)
+      );
       showNavigationRetryDialog();
     }
   }

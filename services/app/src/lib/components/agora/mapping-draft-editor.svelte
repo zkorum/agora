@@ -63,7 +63,6 @@
   } from "$state/agora/mapping-draft-setup.js";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
@@ -82,13 +81,13 @@
   } from "../../../../../shared/src/seedOpinions.js";
   import {
     countPlainTextCharacters,
-    MAX_LENGTH_CONVERSATION_BODY,
     MAX_LENGTH_CONVERSATION_TITLE,
     MAX_LENGTH_OPINION,
   } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
@@ -1364,45 +1363,19 @@
           }}
         >
           {#if editor.kind === "title"}
-            <Field
-              label={m.conversation_settings_name()}
-              bind:value={() => editor?.value ?? "", updateText}
-              inputProps={{
-                maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-                required: true,
-                dir: "auto",
-              }}
-            />
-            <RichTextEditor
-              label={m.conversation_settings_description()}
-              value={editor.descriptionHtml}
-              onValueChange={(descriptionHtml: string) => {
-                if (editor?.kind === "title")
-                  editor = { ...editor, descriptionHtml };
-              }}
-              onready={(field: HTMLElement) => {
-                if (editor?.kind === "title" && editor.focusDescription)
-                  field.focus();
-              }}
+            <ConversationDetailFields
+              bind:title={() => editor?.value ?? "", updateText}
+              bind:descriptionHtml={
+                () => (editor?.kind === "title" ? editor.descriptionHtml : ""),
+                (descriptionHtml: string) => {
+                  if (editor?.kind === "title")
+                    editor = { ...editor, descriptionHtml };
+                }
+              }
+              focusDescription={editor.focusDescription}
+              showTitleError={false}
+              status={description}
               disabled={locked}
-              placeholder={m.conversation_settings_add_description()}
-              invalidMessage={description.success
-                ? undefined
-                : description.reason === "html_too_long"
-                  ? m.authoring_item_too_large()
-                  : m.conversation_settings_description_too_long({
-                      limit: formatExactAmount(MAX_LENGTH_CONVERSATION_BODY),
-                    })}
-              countLabel={!description.success &&
-              description.reason === "html_too_long"
-                ? ""
-                : formatCharacterCount({
-                    count: description.success
-                      ? countPlainTextCharacters(description.content.plainText)
-                          .characterCount
-                      : description.count,
-                    limit: MAX_LENGTH_CONVERSATION_BODY,
-                  })}
             />
           {:else}
             <RichTextEditor

@@ -411,6 +411,8 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   );
   let marks = 0;
   let olderAvailable = false;
+  let olderReads = 0;
+  const retryResponse = Promise.withResolvers<undefined>();
   let headAvailable = true;
   await page.route(
     "**/api/v1/notification/inbox/mark-all-read",
@@ -427,10 +429,11 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
         await route.fulfill({ status: 503, body: "" });
         return;
       }
+      olderReads++;
       const oldest = {
         ...rows[0],
         slugId: "oldest",
-        message: "Oldest statement",
+        message: olderReads === 1 ? "Oldest statement" : "Updated statement",
         isRead: true,
         createdAt: "2026-10-01T00:00:00Z",
       };
@@ -446,6 +449,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       await route.fulfill({ status: 503, body: "" });
       return;
     }
+    if (olderReads) await retryResponse.promise;
     await route.fulfill({
       json: {
         nextCursor: "n19",
@@ -507,12 +511,18 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   const loadError = page.getByText(messages.notification_load_error);
   await expect(loadError).toBeVisible();
   await expect(page.getByText("Oldest statement")).toBeVisible();
+  expect(olderReads).toBe(1);
   headAvailable = true;
   await retry.click();
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  retryResponse.resolve(undefined);
   await expect(loadError).toHaveCount(0);
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
   await expect(
     page.getByText(messages.notification_unread, { exact: true }),
   ).toHaveCount(0);
+  await page.getByText("Oldest statement").scrollIntoViewIfNeeded();
+  await expect(page.getByText("Updated statement")).toBeInViewport();
+  expect(olderReads).toBe(2);
   expect(marks).toBe(1);
 });

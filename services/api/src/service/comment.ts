@@ -3983,11 +3983,13 @@ export async function postNewOpinion(
                     });
                 }
             } catch (error) {
-                // Notification delivery must not turn an already committed statement into a retryable failure.
                 logApiError({
                     logger: log,
                     level: "error",
-                    event: { event: "application_error" },
+                    event: {
+                        event: "application_error",
+                        failure: "opinionNotification",
+                    },
                     error,
                 });
             }

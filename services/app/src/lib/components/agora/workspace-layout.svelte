@@ -1430,7 +1430,18 @@
       fromEmailUpdates={getAccountAction(accountParent) === "email-updates"}
       accountHref={(action: AccountAction | undefined) =>
         accountSettingsUrl({ url: page.url, open: true, action }).href}
-      onbackToAccount={(fromPhoneCode = false) => {
+      onbackToAccount={({ fromPhoneCode, fromLocalDesktopSettings }) => {
+        if (fromLocalDesktopSettings) {
+          const base = accountSettingsUrl({ url: page.url, open: false });
+          if (
+            page.state.accountSettingsPrevious === base.href &&
+            page.state.accountSettingsBase === base.href &&
+            backThroughWorkspaceEntries(
+              fromPhoneCode ? [page.url.href, base.href] : [base.href],
+            )
+          )
+            return;
+        }
         const parent = accountParent;
         if (
           page.state.accountSettingsPrevious === parent.href &&

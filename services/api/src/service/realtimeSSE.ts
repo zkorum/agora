@@ -686,7 +686,7 @@ export class RealtimeSSEManager {
         } catch (error: unknown) {
             logApiError({
                 logger: log,
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "streamClose" },
                 error,
                 level: "error",
             });

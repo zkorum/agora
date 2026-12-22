@@ -146,7 +146,7 @@ export function createSeedSuggestionLimitConsumer({
             logApiError({
                 logger,
                 level: "error",
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "seedRateLimit" },
                 error,
             });
             throw httpErrors.serviceUnavailable(

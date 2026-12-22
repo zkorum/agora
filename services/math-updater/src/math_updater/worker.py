@@ -106,7 +106,7 @@ from agora_analysis_worker_shared.simulation_providers import (
     maybe_raise_simulated_claim_error,
 )
 from agora_analysis_worker_shared.valkey_client import (
-    enqueue_conversation,
+    enqueue_conversations,
     format_queue_lag_ms,
     now_ms,
     pop_conversations,
@@ -210,19 +210,11 @@ def _enqueue_conversations_for_math_work(
     *,
     conversation_ids: Sequence[int],
 ) -> None:
-    enqueued_count = 0
-    current_ms = now_ms()
-    for conversation_id in conversation_ids:
-        enqueue_conversation(
-            vk,
-            conversation_id=conversation_id,
-            enqueued_at_ms=current_ms,
-        )
-        enqueued_count += 1
-    if enqueued_count:
+    if conversation_ids:
+        enqueue_conversations(vk, conversation_ids=conversation_ids, enqueued_at_ms=now_ms())
         log.info(
             "[MathUpdater] Queued %d conversation(s) for math work queue=analysis:dirty",
-            enqueued_count,
+            len(conversation_ids),
         )
 
 
@@ -272,27 +264,6 @@ def _bundle_summary(*, claim: ClaimedWorkItem, bundle: ComputedAnalysisBundle) -
         f"groups={group_count} "
         f"group_opinion_stats={group_opinion_stats_count}"
     )
-
-
-def _enqueue_conversation_ids(
-    vk: valkey_lib.Valkey,
-    *,
-    conversation_ids: list[int],
-    enqueued_at_ms: int,
-) -> None:
-    if conversation_ids:
-        log.info(
-            "[MathUpdater] Enqueueing %d conversation id(s) ids=%s enqueued_at_ms=%d",
-            len(conversation_ids),
-            _format_ids(conversation_ids),
-            enqueued_at_ms,
-        )
-    for conversation_id in conversation_ids:
-        enqueue_conversation(
-            vk,
-            conversation_id=conversation_id,
-            enqueued_at_ms=enqueued_at_ms,
-        )
 
 
 def _format_claim(claim: ClaimedWorkItem) -> str:
@@ -1403,11 +1374,9 @@ def _run_worker(resources: ExitStack) -> None:
                     limit=1000,
                     analysis_engine_epoch=settings.analysis_engine_epoch,
                 )
-                current_ms = now_ms()
-                _enqueue_conversation_ids(
+                _enqueue_conversations_for_math_work(
                     vk,
                     conversation_ids=sorted(set(claimable_ids)),
-                    enqueued_at_ms=current_ms,
                 )
                 if claimable_ids:
                     log.info(
@@ -1435,11 +1404,9 @@ def _run_worker(resources: ExitStack) -> None:
                     require_unactivated_view_snapshot=True,
                 )
                 recovered_ids = sorted({*recovered_ids, *recovered_ai_description_ids})
-                current_ms = now_ms()
-                _enqueue_conversation_ids(
+                _enqueue_conversations_for_math_work(
                     vk,
                     conversation_ids=sorted(set(recovered_ids)),
-                    enqueued_at_ms=current_ms,
                 )
                 if recovered_ids:
                     log.info(

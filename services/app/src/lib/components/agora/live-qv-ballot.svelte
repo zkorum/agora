@@ -242,18 +242,24 @@
         queryKey: ["qv-ballot", viewerId, slug],
       });
     }
+    function refreshBallotAndWithdrawal() {
+      return Promise.all([
+        refreshBallot(),
+        cache.invalidateQueries({
+          queryKey: ["qv-withdrawal", viewerId, slug],
+        }),
+      ]);
+    }
     const stop = subscribeToReport({
       liveRefresh,
       conversationSlugId: slug,
       method: "qv",
+      onGap: () => void refreshBallotAndWithdrawal(),
       onQvStats: refreshBallot,
       onVisibilityChange: () => void refreshBallot(),
       async refresh() {
         await Promise.all([
-          refreshBallot(),
-          cache.invalidateQueries({
-            queryKey: ["qv-withdrawal", viewerId, slug],
-          }),
+          refreshBallotAndWithdrawal(),
           refreshLiveReportQueries({
             cache,
             filters: { queryKey: reportOptions.queryKey, exact: true },

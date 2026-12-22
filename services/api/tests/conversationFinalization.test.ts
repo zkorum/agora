@@ -29,6 +29,7 @@ import {
     reconcileOpinionVoteCounters,
 } from "../src/shared-backend/conversationCounters.js";
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { guestReview } from "../src/service/guestReview.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { deleteUserAccount } from "../src/service/account.js";
 import { withdrawProjectSurveyResponse } from "../src/service/participantProjectSurvey.js";
@@ -711,6 +712,25 @@ describe("vote ownership, live eligibility and closing publication", () => {
             const destination = await persistVote({
                 userId: pair.verifiedUserId,
                 choice,
+            });
+            if (choice === "cancel") {
+                await db
+                    .update(schema.voteTable)
+                    .set({ withdrawnAt: vote.timestamp })
+                    .where(eq(schema.voteTable.id, destination.id));
+            }
+            const review = await db.transaction((tx) =>
+                guestReview({
+                    db: tx,
+                    guestUserId: pair.guestUserId,
+                    userId: pair.verifiedUserId,
+                    attemptId: randomUUID(),
+                }),
+            );
+            expect(review.counts).toContainEqual({
+                category: "votes",
+                transfer: choice === "cancel" ? 1 : 0,
+                conflict: choice === "cancel" ? 0 : 1,
             });
             const history = await db.select().from(schema.voteContentTable);
             await merge(pair);
@@ -1435,7 +1455,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             .set({ isClosed: true, voteBufferDrained: false })
             .where(eq(schema.conversationTable.id, vote.conversationId));
         await client.unsafe("ANALYZE conversation");
-        const query = buildClosingVoteDrainQuery(db).toSQL();
+        const query = buildClosingVoteDrainQuery({ db }).toSQL();
         const parameters = z
             .array(z.union([z.string(), z.number(), z.boolean()]))
             .parse(query.params);
@@ -1453,7 +1473,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             plan,
         );
         expect(plan).toContain("conversation_vote_buffer_drain_idx");
-        expect(await buildClosingVoteDrainQuery(db)).toHaveLength(1);
+        expect(await buildClosingVoteDrainQuery({ db })).toHaveLength(1);
     });
 
     it("keeps the vote-source lookup indexed with 100,000 stored votes", async () => {

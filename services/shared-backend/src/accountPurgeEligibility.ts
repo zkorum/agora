@@ -1,11 +1,10 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { userTable } from "./schema.js";
 
-/** Legacy deletions and guest merges lack explicit account-deletion acceptance. */
 export function acceptedAccountDeletion() {
     return and(
         eq(userTable.isDeleted, true),
-        eq(userTable.deletionReason, "account_deletion"),
+        inArray(userTable.deletionReason, ["account_deletion", "guest_merge"]),
         isNotNull(userTable.deletionRequestedAt),
     );
 }

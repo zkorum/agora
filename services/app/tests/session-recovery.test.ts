@@ -325,6 +325,55 @@ test("losing access to the only cached project does not confirm an empty list", 
   }
 });
 
+test("account details recover on reconnect without closing settings", async ({
+  page,
+  context,
+}) => {
+  await mockEmptyProjectList(page);
+  await provisionSignedInDevice(page);
+  await page.route("**/api/v1/auth/phone/policy", (route) =>
+    route.fulfill({
+      json: {
+        mode: "disabled",
+        countryPolicy: {
+          authenticationCountries: [],
+          registrationCountries: [],
+        },
+      },
+    }),
+  );
+  let available = false;
+  await page.route("**/api/v1/auth/check-login-status", (route) => {
+    if (!available) return route.abort();
+    return route.fulfill({
+      json: {
+        loggedInStatus: {
+          isRegistered: true,
+          isLoggedIn: true,
+          isKnown: true,
+          userId: signedIn.userId,
+          credentials: {
+            email: "reader@example.org",
+            phone: null,
+            rarimo: null,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/manage?settings=account");
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: messages.auth_retry }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  available = true;
+  await context.setOffline(false);
+  await expect(dialog.getByText("reader@example.org")).toBeVisible();
+  await expect(dialog.getByText("town_reader")).toBeVisible();
+});
+
 test("Forward after editing a credential never advertises the old code step", async ({
   page,
 }) => {

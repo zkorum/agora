@@ -1,8 +1,8 @@
 <script lang="ts" generics="Section extends string">
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { SvelteURL } from "svelte/reactivity";
 
-  import { goto, snapshot } from "$app/navigation";
+  import { beforeNavigate, goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
   import AnalysisSectionNavigation from "$ui/agora/analysis-section-navigation.svelte";
 
@@ -36,14 +36,69 @@
       ?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
   }
 
-  // The URL restores the section, but traversing history remounts its button.
-  snapshot({
-    id: "analysis-tab-focus",
-    capture: () => currentTab() === document.activeElement,
-    restore: (focused) => {
-      if (focused && document.activeElement === document.body)
+  let pendingRestore: AbortController | undefined;
+
+  function cancelRestore() {
+    pendingRestore?.abort();
+    pendingRestore = undefined;
+  }
+
+  beforeNavigate(cancelRestore);
+  onDestroy(cancelRestore);
+
+  function restoreReading({
+    top,
+    focusedView,
+  }: {
+    top: number;
+    focusedView: Section | undefined;
+  }) {
+    cancelRestore();
+    const nav = document.getElementById(id);
+    if (!nav) return;
+    const port = scrollPort(nav);
+    const report = nav.closest("[data-analysis-start]");
+    const initialHeight = port.scrollHeight;
+    const ready = () =>
+      top <= port.scrollHeight - port.clientHeight &&
+      (focusedView === undefined || focusedView === value);
+    const restore = () => {
+      port.scrollTo({ top, behavior: "instant" });
+      if (focusedView !== undefined && document.activeElement === document.body)
         currentTab()?.focus({ preventScroll: true });
+    };
+    if (!report || ready()) {
+      restore();
+      return;
+    }
+
+    pendingRestore = new AbortController();
+    const { signal } = pendingRestore;
+    const observer = new ResizeObserver(() => {
+      if (!ready() && port.scrollHeight - initialHeight < port.clientHeight)
+        return;
+      cancelRestore();
+      restore();
+    });
+    observer.observe(report);
+    signal.addEventListener("abort", () => {
+      observer.disconnect();
+    });
+    for (const event of ["wheel", "touchstart", "pointerdown", "keydown"])
+      window.addEventListener(event, cancelRestore, { capture: true, signal });
+  }
+
+  snapshot({
+    id: "analysis-tab-scroll-and-focus",
+    capture: () => {
+      const nav = document.getElementById(id);
+      return {
+        top: nav ? scrollPort(nav).scrollTop : 0,
+        focusedView:
+          currentTab() === document.activeElement ? value : undefined,
+      };
     },
+    restore: restoreReading,
   });
 
   export function reveal(next: Section) {

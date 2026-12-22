@@ -68,9 +68,22 @@
   onMount(() => {
     mounted = true;
   });
-  const previewSize = $derived(mounted && !desktop.current ? 2 : 4);
+  const viewportSize = $derived(desktop.current ? 4 : 2);
   const landing = $derived(!searching && !shelf);
   const locale = $derived(getDisplayLocale());
+  const initialShelves = $derived(
+    initialProjects?.kind === "shelves" && initialProjects.locale === locale
+      ? initialProjects
+      : undefined,
+  );
+  const shelfRequestSize = $derived(
+    !mounted && initialShelves?.page
+      ? initialShelves.previewSize
+      : viewportSize,
+  );
+  const organizationPreviewSize = $derived(
+    !mounted && initialShelves ? initialShelves.previewSize : viewportSize,
+  );
   const query = $derived(searching ? exploreSearchQuery(page.url) : "");
   const tab = $derived(exploreSearchTab(page.url.searchParams.get("tab")));
   const shelfSize = $derived(
@@ -93,10 +106,10 @@
   const shelves = createQuery(() => ({
     ...exploreProjectShelvesOptions({
       locale,
-      previewSize,
+      previewSize: shelfRequestSize,
       initial: initialProjects,
     }),
-    enabled: browser && landing,
+    enabled: browser && landing && shelfRequestSize === viewportSize,
   }));
   const projects = createInfiniteQuery(() => ({
     ...exploreProjectPagesOptions({
@@ -121,8 +134,14 @@
     showReadRetry(organizations) || organizations.data?.pages.length === 0,
   );
   const rows = $derived(exploreProjectRows(projects.data?.pages));
-  const active = $derived(shelves.data?.active);
-  const newest = $derived(shelves.data?.newest);
+  const displayedShelves = $derived(
+    shelves.data
+      ? { page: shelves.data, previewSize: shelfRequestSize }
+      : initialShelves,
+  );
+  const previewSize = $derived(displayedShelves?.previewSize ?? viewportSize);
+  const active = $derived(displayedShelves?.page?.active);
+  const newest = $derived(displayedShelves?.page?.newest);
   const activeRows = $derived(exploreProjectRows(active ? [active] : []));
   const newestRows = $derived(exploreProjectRows(newest ? [newest] : []));
   const tabs = $derived([
@@ -169,15 +188,9 @@
   });
 
   function restoreShelf(element: HTMLElement) {
-    if (
-      !restore ||
-      !shelf ||
-      !projects.data ||
-      projects.isFetching ||
-      projects.isError
-    )
-      return;
+    if (!restore || !shelf || !projects.data?.pages[0]) return;
     if (projects.hasNextPage && projects.data.pages.length < restore.pages) {
+      if (projects.isFetching || projects.isError) return;
       void projects.fetchNextPage({ cancelRefetch: false });
       return;
     }
@@ -296,7 +309,7 @@
       <ExploreOrganizations
         organizations={searching
           ? organizationRows
-          : organizationRows.slice(0, previewSize)}
+          : organizationRows.slice(0, organizationPreviewSize)}
         layout={layout.value}
       />
     {:else if organizations.isPending && !organizationsFailed}
@@ -400,7 +413,7 @@
     {@render projectPage(title, true)}
   {:else}
     {@const failed = showReadRetry(shelves) || shelves.data === null}
-    {@const pending = shelves.isPending && !failed}
+    {@const pending = shelves.isPending && !displayedShelves?.page && !failed}
     {#if pending}
       <p role="status" class="sr-only">{m.project_create_loading()}</p>
     {/if}

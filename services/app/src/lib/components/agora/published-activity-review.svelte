@@ -136,20 +136,20 @@
       result?.kind === "ready"
         ? result.change.participation?.preferences?.changes
         : undefined;
-    if (
+    const setupChanged = pendingRefresh.some(
+      (part) => part.section === "setup",
+    );
+    const visibilityChanged =
       preferences?.isIndexed !== undefined ||
-      preferences?.shareWhenClosed !== undefined
-    ) {
+      preferences?.shareWhenClosed !== undefined;
+    if (visibilityChanged && !setupChanged) {
       const { projectSlugId } = toolbar;
       const { userId } = session;
-      if (
-        projectSlugId &&
-        userId &&
-        !pendingRefresh.some((part) => part.section === "setup")
-      )
+      if (projectSlugId && userId)
         refreshDraftOverview({ cache, userId, projectSlugId });
-      void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     }
+    if (setupChanged || visibilityChanged)
+      void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     result = { kind: "satisfied" };
     for (const part of pendingRefresh) part.discard();
     await refresh();

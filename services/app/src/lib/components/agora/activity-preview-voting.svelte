@@ -233,6 +233,10 @@
       .getElementById(activityId)
       ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
   }
+  function changeView(next: typeof view) {
+    if (tab === "participate" && next !== "participate") reads?.reopen();
+    view = next;
+  }
 </script>
 
 <ParticipantActivityTabs
@@ -250,8 +254,11 @@
   {counts}
   ontab={(next: typeof tab) => {
     if (next === tab) return;
-    if (composer?.isOpen()) composer.requestClose(() => (view = next));
-    else view = next;
+    if (composer?.isOpen())
+      composer.requestClose(() => {
+        changeView(next);
+      });
+    else changeView(next);
   }}
   bind:filterOpen
   bind:composerTrigger={trigger}
@@ -340,7 +347,9 @@
           description: m.participant_comparison_review_hint(),
           action: {
             label: m.participant_comparison_view_my_ranking(),
-            onclick: () => (view = "personalRanking"),
+            onclick: () => {
+              changeView("personalRanking");
+            },
           },
         }}
         participation={{

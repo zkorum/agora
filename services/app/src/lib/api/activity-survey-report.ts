@@ -1,7 +1,5 @@
 import {
-  matchQuery,
   type QueryClient,
-  type QueryFilters,
   queryOptions,
   skipToken,
 } from "@tanstack/svelte-query";
@@ -9,6 +7,7 @@ import {
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import {
   type ActivityReportScope,
+  otherReportFrames,
   reportRefetchInterval,
 } from "./activity-report-scope.js";
 import { hasHttpStatus } from "./api-request-error.js";
@@ -160,15 +159,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                       conversationSlugId,
                   });
               }
-              // Public visibility also covers an unsigned frame cached before
-              // sign-in. Session failures remain specific to the current reader.
-              const otherFrames = {
-                queryKey: restricted
-                  ? [activitySurveyReportKey, conversationSlugId, audience]
-                  : resource,
-                predicate: (query) =>
-                  !matchQuery({ queryKey, exact: true }, query),
-              } satisfies QueryFilters;
+              const otherFrames = otherReportFrames({ queryKey, restricted });
               await cache.cancelQueries(otherFrames);
               throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();

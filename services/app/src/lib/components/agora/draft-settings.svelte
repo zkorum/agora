@@ -200,7 +200,7 @@
         observedPush: true,
         replace,
       });
-      if (previous?.href === new URL(href, location.origin).href)
+      if (previous && new URL(previous.href).pathname === href)
         await previous.follow();
       else await replace(href);
     } catch {

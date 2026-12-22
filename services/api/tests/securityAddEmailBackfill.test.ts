@@ -5,7 +5,7 @@ import { test } from "vitest";
 import {
     ensureAddEmailSecurityNotification,
     getNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
 } from "../src/service/notification.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
@@ -116,10 +116,13 @@ test("backfills and maintains one sticky security notification until email verif
     assert.equal(pending.stickyNotificationList.length, 1);
     assert.equal(pending.stickyNotificationList[0]?.isSticky, true);
     assert.equal(pending.notificationList.length, 0);
-    await markAllNotificationsAsRead({
+    await markNotificationsAsRead({
         db,
         userId: phoneUserId,
         scope: "legacy",
+        notificationSlugIds: pending.stickyNotificationList.map(
+            (item) => item.slugId,
+        ),
     });
     const [notification] = await client<
         { is_read: boolean }[]

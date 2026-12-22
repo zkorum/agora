@@ -75,7 +75,6 @@
         "dotenv": "^17.4.1",
         "drizzle-orm": "1.0.0-rc.5",
         "esm-module-alias": "^2.2.1",
-        "extract-first-json": "^2.0.2",
         "fast-csv": "^5.0.5",
         "fastify": "^5.12.1",
         "fastify-type-provider-zod": "^6.1.0",

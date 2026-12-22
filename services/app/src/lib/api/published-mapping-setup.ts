@@ -16,9 +16,9 @@ import {
   postApiV1ConversationManagementParticipationModeGet,
 } from "./generated/sdk.gen.js";
 import type {
+  PostApiV1ConversationManagementActivitySaveData,
   PostApiV1ConversationManagementMappingResultPreferenceGetResponse,
   PostApiV1ConversationManagementMappingSetupResponse,
-  PostApiV1ConversationManagementMappingSetupSaveData,
   PostApiV1ConversationManagementParticipationModeGetResponse,
 } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
@@ -171,7 +171,9 @@ export function mappingResultPreferenceOptions(scope: ReadScope) {
   });
 }
 
-export type MappingSetupChanges = Omit<
-  PostApiV1ConversationManagementMappingSetupSaveData["body"],
-  "conversationSlugId" | "saveId"
+export type MappingSetupChanges = NonNullable<
+  Extract<
+    PostApiV1ConversationManagementActivitySaveData["body"],
+    { method: "polis" }
+  >["setup"]
 >;

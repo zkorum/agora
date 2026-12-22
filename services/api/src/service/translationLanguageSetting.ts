@@ -1,29 +1,25 @@
 import {
     parseSupportedDisplayLanguageOrUndefined,
+    projectTargetLanguageLimit,
     type SupportedDisplayLanguageCodes,
     type SupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
 import { shouldSkipTranslation } from "@/shared-backend/translate.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 
-export interface ProjectLanguageSettingsInput {
+interface ProjectLanguageSettingsInput {
     dynamicTranslationEnabled: boolean;
     targetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
 }
 
-export interface InheritableProjectLanguageSettingsInput extends ProjectLanguageSettingsInput {
+export interface ProjectLanguageSettings extends ProjectLanguageSettingsInput {
     defaultLanguageCode: SupportedDisplayLanguageCodes;
-}
-
-export interface ProjectLanguageSettings {
-    dynamicTranslationEnabled: boolean;
-    targetLanguageCodes: SupportedDisplayLanguageCodes[];
 }
 
 export interface TranslationTargetLanguagePolicy {
     dynamicTranslationEnabled: boolean;
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes;
-    manualTargetLanguageCodes: SupportedDisplayLanguageCodes[];
+    defaultLanguageCode: SupportedDisplayLanguageCodes;
+    additionalLanguageCodes: SupportedDisplayLanguageCodes[];
     effectiveTargetLanguageCodes: SupportedDisplayLanguageCodes[];
 }
 
@@ -36,36 +32,22 @@ export function sourceLanguageToDisplayLanguage({
     return parseSupportedDisplayLanguageOrUndefined(sourceLanguageCode) ?? null;
 }
 
-export function normalizeProjectLanguageSettings({
-    languageSettings,
-}: {
-    languageSettings: ProjectLanguageSettingsInput;
-}): ProjectLanguageSettings {
-    return {
-        dynamicTranslationEnabled: languageSettings.dynamicTranslationEnabled,
-        targetLanguageCodes: [
-            ...new Set(languageSettings.targetLanguageCodes),
-        ].slice(0, 2),
-    };
-}
-
 export function getProjectTranslationTargetLanguagePolicy({
     languageSettings,
 }: {
-    languageSettings: InheritableProjectLanguageSettingsInput;
+    languageSettings: ProjectLanguageSettings;
 }): TranslationTargetLanguagePolicy {
-    const { dynamicTranslationEnabled } = languageSettings;
+    const { dynamicTranslationEnabled, defaultLanguageCode } = languageSettings;
+    const configured = [...new Set(languageSettings.targetLanguageCodes)];
     const targetLanguageCodes = dynamicTranslationEnabled
-        ? normalizeProjectLanguageSettings({ languageSettings })
-              .targetLanguageCodes
-        : [...new Set(languageSettings.targetLanguageCodes)];
-    const detectedTargetLanguageCode = languageSettings.defaultLanguageCode;
+        ? configured.slice(0, projectTargetLanguageLimit)
+        : configured;
     return {
         dynamicTranslationEnabled,
-        detectedTargetLanguageCode,
-        manualTargetLanguageCodes: targetLanguageCodes,
+        defaultLanguageCode,
+        additionalLanguageCodes: targetLanguageCodes,
         effectiveTargetLanguageCodes: dynamicTranslationEnabled
-            ? [...new Set([detectedTargetLanguageCode, ...targetLanguageCodes])]
+            ? [...new Set([defaultLanguageCode, ...targetLanguageCodes])]
             : [],
     };
 }
@@ -98,8 +80,8 @@ export function isConfiguredTranslationTargetLanguage({
     targetLanguageCode,
 }: Target): boolean {
     return (
-        policy.detectedTargetLanguageCode === targetLanguageCode ||
-        policy.manualTargetLanguageCodes.includes(targetLanguageCode)
+        policy.defaultLanguageCode === targetLanguageCode ||
+        policy.additionalLanguageCodes.includes(targetLanguageCode)
     );
 }
 

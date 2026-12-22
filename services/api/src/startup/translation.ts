@@ -13,7 +13,10 @@ import {
 } from "@/shared-backend/contentTranslationQueue.js";
 import { TRANSLATION_TURNSTILE_ACTION } from "@/shared/types/turnstile.js";
 import { nowZeroMs } from "@/shared/util.js";
-import { configuredTurnstile, logProviderError } from "./providers.js";
+import {
+    configuredTurnstile,
+    logTranslationRateLimitError,
+} from "./providers.js";
 
 export function configureTranslation({
     server,
@@ -42,7 +45,7 @@ export function configureTranslation({
         queueScript,
         rateLimitScript,
         log,
-        logProviderError,
+        logProviderError: logTranslationRateLimitError,
         verifyChallenge: configuredTurnstile(TRANSLATION_TURNSTILE_ACTION)
             ?.verify,
     });

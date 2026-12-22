@@ -1,8 +1,54 @@
 import type { LogMessageTemplate } from "../shared-backend/logPrivacy.js";
 
-// Only reviewed source-controlled text is emitted. Substitutions are omitted,
-// including arguments passed through Pino's printf-style overloads.
+export const dependencyErrorMessages = {
+    exportValidation: "[API] Failed to validate S3 access",
+    documentValidation: "[API] Failed to validate project document storage",
+    googleCredentials: "[API] Failed to initialize Google Cloud Translation",
+    bedrockCredentials: "[API] Failed to resolve Bedrock credentials",
+    turnstile: "Turnstile verification failed",
+    translationRateLimit: "Translation rate limiter unavailable",
+    rankingWakeup: "Failed to wake ranking worker",
+    translationWakeup: "Failed to wake translation worker",
+    phoneVerification: "Phone verification check failed",
+};
+
+export const applicationErrorMessages = {
+    documentCleanup: "[ProjectDocument] Storage cleanup failed",
+    replayMigration:
+        "[API] Queue Valkey reconnected but replay token migration failed",
+    localDetectorLoad:
+        "[LanguageDetection] Local detector initialization failed",
+    localDetection: "[LanguageDetection] Local detection failed",
+    chineseScript: "[LanguageDetection] OpenCC Chinese script inference failed",
+    seedBudgetRelease: "Failed to release AI suggestion budget hold",
+    phoneBudget: "Phone SMS budget operation failed",
+    phoneDispatch: "Phone verification dispatch failed",
+    notificationRead: "Failed to mark notifications as read",
+    notificationBatch: "Failed to create notification batch",
+    notificationBroadcast: "Failed to broadcast notification",
+    userOpinions: "Failed to fetch user opinions",
+    userConversations: "Failed to fetch user conversations",
+    userProfile: "Failed to fetch user profile",
+    organizationProfile: "Failed to set organization profile",
+    githubWebhook: "[GitHub] Failed to upsert item from webhook",
+    githubSync: "[GitHub] Failed to upsert item during sync",
+    importNotification: "Failed to create import notification",
+    importFailureStatus: "Failed to mark import as failed",
+    opinionNotification: "Failed to deliver new opinion notifications",
+    streamClose: "Failed to close realtime stream",
+    streamReplay: "Failed to replay realtime events",
+    documentRecovery: "[ProjectDocument] Publication recovery failed",
+    exportCleanup: "Failed to clean up expired exports",
+    exportObjectCleanup: "Failed to clean up export object",
+    seedRateLimit: "AI suggestion rate limit check failed",
+    seedUsage: "Failed to record issued AI suggestions",
+};
+
 export const logMessageTemplates: readonly LogMessageTemplate[] = [
+    ...Object.values({
+        ...applicationErrorMessages,
+        ...dependencyErrorMessages,
+    }).map<LogMessageTemplate>((message) => ({ parts: [message] })),
     { parts: ["Dependency call failed"] },
     { parts: ["Worker stopped unexpectedly"] },
     { parts: ["Worker stopped"] },
@@ -24,7 +70,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
             "[API] Google Cloud Translation not configured - translations disabled",
         ],
     },
-    { parts: ["[API] Failed to initialize Google Cloud Translation"] },
     { parts: ["[API] S3 configuration missing but export feature is enabled"] },
     {
         parts: [
@@ -33,7 +78,87 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     },
     {
         parts: [
-            "[API] Queue Valkey reconnected but replay token migration failed",
+            "[API] Valkey not configured; replay protection is local to this instance",
+        ],
+    },
+    {
+        parts: [
+            "[API] Queue Valkey unavailable; using local replay protection while retrying",
+        ],
+    },
+    { parts: ["[API] Vote buffer initialized"] },
+    { parts: ["[API] Import queue producer initialized"] },
+    { parts: ["[API] Import worker event bridge initialized"] },
+    { parts: ["[ImportQueue] Added import to Valkey queue"] },
+    { parts: ["Export cancellation notification has no cancellation reason"] },
+    { parts: ["Created import notification"] },
+    {
+        parts: [
+            "[GitHub] Skipping webhook item: no project member author found",
+        ],
+    },
+    { parts: ["[GitHub] Created item"] },
+    { parts: ["[GitHub] Updated item"] },
+    { parts: ["[GitHub] Deactivated item (label removed)"] },
+    { parts: ["[GitHub] Sync completed"] },
+    {
+        parts: [
+            "[Analysis] Skipping opinion group with unsupported legacy key=",
+            " for candidateId=",
+            "",
+        ],
+    },
+    {
+        parts: [
+            "[CommonPost] Ranking conversation ",
+            " is missing ranking config",
+        ],
+    },
+    { parts: ["[CommonPost] Polis conversation ", " is missing Polis config"] },
+    {
+        parts: [
+            "Multiple opinions found with slug ID ",
+            ", using first result",
+        ],
+    },
+    { parts: ["Multiple conversations hold the same slugId: ", ""] },
+    { parts: ["Deleted ", " exports for conversation ", ""] },
+    { parts: ["Error deleting exports for conversation ", ":"] },
+    {
+        parts: [
+            "[RichText] HTML-to-text conversion failed for ",
+            "; using best-effort text (HTML length: ",
+            ")",
+        ],
+    },
+    {
+        parts: [
+            "[RankingItem] Item ",
+            " transitioned to ",
+            " with snapshot: score=",
+            ", rank=",
+            "",
+        ],
+    },
+    { parts: ["[RankingItem] Item ", " transitioned to ", ""] },
+    {
+        parts: [
+            "[LanguageDetection] Detector returned an unrecognized language code",
+        ],
+    },
+    { parts: ["[ContentTranslation] Created translation work row"] },
+    { parts: ["[ContentTranslation] Reused translation work row"] },
+    { parts: ["[ContentTranslation] Queued translation work"] },
+    { parts: ["[ContentTranslation] Skipped eager translation candidate"] },
+    { parts: ["[ConversationLimits] Active conversation body limits"] },
+    {
+        parts: [
+            "[ConversationLimits] Legacy conversation body compatibility check",
+        ],
+    },
+    {
+        parts: [
+            "[ConversationLimits] Failed legacy conversation body compatibility check",
         ],
     },
     { parts: ["Queue Valkey recovered and replay tokens synchronized"] },
@@ -82,8 +207,38 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[Phone Turnstile] Siteverify returned an error"] },
     { parts: ["[ProjectDocument] Immediate storage cleanup failed"] },
     { parts: ["[ProjectDocument] Storage cleanup is unavailable"] },
-    { parts: ["[API] Failed to validate S3 access"] },
-    { parts: ["[API] Failed to validate project document storage"] },
+    { parts: ["[UCAN] Replay attack detected — token already used"] },
+    {
+        parts: [
+            "[Phone] Authentication type changed during OTP flow - rejecting for safety",
+        ],
+    },
+    {
+        parts: [
+            "[Phone] User ID changed during OTP flow - rejecting for safety",
+        ],
+    },
+    {
+        parts: [
+            "[Email] Authentication type changed during OTP flow - rejecting for safety",
+        ],
+    },
+    {
+        parts: [
+            "[Email] User ID changed during OTP flow - rejecting for safety",
+        ],
+    },
+    { parts: ["[Phone] User already has an active phone credential"] },
+    { parts: ["[Email] User already has an active email credential"] },
+    { parts: ["[Rarimo] Invalid proof structure from verification service"] },
+    { parts: ["[Rarimo] Invalid status response from verification service"] },
+    { parts: ["[Rarimo] User already has an active Rarimo credential"] },
+    { parts: ["[RealtimeOutbox] Ignoring invalid notification payload"] },
+    { parts: ["[RealtimeOutbox] Ignoring unsupported event type"] },
+    { parts: ["[RealtimeOutbox] Listening for realtime DB events"] },
+    { parts: ["[RealtimeOutbox] Failed to stop realtime DB intake"] },
+    { parts: ["Error during anonymous realtime stream connection"] },
+    { parts: ["Error during authenticated realtime stream connection"] },
     { parts: ["[API] Project document storage is unavailable"] },
     { parts: ["[API] Project cleanup will be retried"] },
     { parts: ["[API] Popular conversation check failed"] },

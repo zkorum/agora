@@ -198,9 +198,6 @@ importers:
       '@aws-sdk/client-secrets-manager':
         specifier: ^3.1024.0
         version: 3.1111.0
-      '@aws-sdk/client-translate':
-        specifier: ^3.1024.0
-        version: 3.1111.0
       '@google-cloud/translate':
         specifier: ^9.3.0
         version: 9.4.2
@@ -243,10 +240,6 @@ packages:
 
   '@aws-sdk/client-secrets-manager@3.1111.0':
     resolution: {integrity: sha512-+OQYrSTkRJV826I4+PuXY+h6m1lqo5LTGtbPsJ5JWlpuYr+GY9vTyWO4qOoyUu+YnRqD5NTXSCQqmZXACJsYJg==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/client-translate@3.1111.0':
-    resolution: {integrity: sha512-ArLnNBYl4S2aAUN9BEPAgVaTNeabZ1xbWSXZ/aL0Y3P2Fg6SBCFNxwm5xbpK9b53epahVcXLIvXKWo9kgjEDnw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.977.8':
@@ -1545,17 +1538,6 @@ packages:
 snapshots:
 
   '@aws-sdk/client-secrets-manager@3.1111.0':
-    dependencies:
-      '@aws-sdk/core': 3.977.8
-      '@aws-sdk/credential-provider-node': 3.972.80
-      '@aws-sdk/types': 3.974.4
-      '@smithy/core': 3.33.2
-      '@smithy/fetch-http-handler': 5.7.2
-      '@smithy/node-http-handler': 4.11.2
-      '@smithy/types': 4.17.2
-      tslib: 2.8.1
-
-  '@aws-sdk/client-translate@3.1111.0':
     dependencies:
       '@aws-sdk/core': 3.977.8
       '@aws-sdk/credential-provider-node': 3.972.80

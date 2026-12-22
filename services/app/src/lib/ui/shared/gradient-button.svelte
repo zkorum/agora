@@ -28,13 +28,6 @@
     children,
   }: Props = $props();
 
-  const buttonVariant = $derived(
-    variant === "primary"
-      ? "primary"
-      : variant === "soft"
-        ? "soft"
-        : "secondary",
-  );
   const linkAttributes = $derived(
     href === undefined ? {} : { href, target, rel },
   );
@@ -42,7 +35,7 @@
 
 <Button
   {...linkAttributes}
-  variant={buttonVariant}
+  {variant}
   {size}
   {disabled}
   {trailingIcon}

@@ -253,6 +253,21 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   page,
 }) => {
   const contextPath = "**/management/preview/context";
+  const visibility = Promise.withResolvers<undefined>();
+  let delivered = false;
+  await page.route(
+    `**/realtime/stream*conversationSlugId=${conversationSlugId}*`,
+    async (route) => {
+      await visibility.promise;
+      if (delivered) return route.fulfill({ status: 204 });
+      delivered = true;
+      await route.fulfill({
+        contentType: "text/event-stream",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: `event: conversation_results_visibility_updated\ndata: ${JSON.stringify({ conversationSlugId, timestamp: Date.now() })}\n\n`,
+      });
+    },
+  );
   const release = Promise.withResolvers<undefined>();
   let title = publishedSetup.conversationTitle;
   let delayed = false;
@@ -319,7 +334,10 @@ test("published Preview preserves the frame on refresh but replaces changed cont
     reports.push(new URL(request.url()).pathname);
     if (reports.length === 1) return route.fulfill({ json: {} });
     return route.fulfill({
-      json: { status: "restricted", reason: "while_closed" },
+      json: {
+        status: "restricted",
+        reason: reports.length === 3 ? "facilitators_only" : "while_closed",
+      },
     });
   });
   await page.goto(setupPath);
@@ -348,6 +366,17 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await retry.click();
   await expect(practice.getByText(messages.qv_analysis_open)).toBeVisible();
   expect(reports).toEqual([resultsPath, resultsPath]);
+  visibility.resolve(undefined);
+  await expect(
+    practice.getByText(messages.qv_analysis_facilitators_only),
+  ).toBeVisible();
+  await practice
+    .getByRole("tab", { name: messages.app_nav_participate })
+    .click();
+  await practice
+    .getByRole("tab", { name: messages.draft_preview_analysis })
+    .click();
+  await expect(practice.getByText(messages.qv_analysis_open)).toBeVisible();
   expect(originalFrame?.isDetached()).toBe(false);
   const refresh = () =>
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
@@ -373,7 +402,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   await page.route(contextPath, (route) => route.fulfill({ status: 403 }));
   await refresh();
   await expect(frame).toHaveCount(0);
-  expect(reports).toEqual([resultsPath, resultsPath]);
+  expect(reports).toEqual([resultsPath, resultsPath, resultsPath, resultsPath]);
 });
 
 test("activity Share confirms the live status by read and prefers the custom activity link", async ({

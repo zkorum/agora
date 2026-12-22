@@ -53,7 +53,6 @@ from agora_analysis_worker_shared.ai_description_work import (
     mark_non_retryable_ai_description_locale_work_item,
     materialize_requested_description_translation_work,
     materialize_requested_lineage_description_work,
-    process_ai_description_locale_work_item,
     process_description_translation_work_items_batch,
     process_lineage_description_work_items_batch,
     queue_ai_description_content_updated_events,
@@ -5753,10 +5752,8 @@ def _seed_description_sources(engine: Engine, *, source_state: str) -> None:
         session.commit()
 
 
-def test_english_retry_commits_notification_atomically(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = _create_engine()
-    _seed_description_sources(engine, source_state="visible")
-    claim = ClaimedLineageDescriptionWorkItem(
+def _lineage_claim() -> ClaimedLineageDescriptionWorkItem:
+    return ClaimedLineageDescriptionWorkItem(
         id=201,
         conversation_id=10,
         conversation_slug_id="abc12345",
@@ -5766,6 +5763,12 @@ def test_english_retry_commits_notification_atomically(monkeypatch: pytest.Monke
         attempt_count=1,
         lease_token="token-1",
     )
+
+
+def test_english_retry_commits_notification_atomically(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = _create_engine()
+    _seed_description_sources(engine, source_state="visible")
+    claim = _lineage_claim()
 
     def generate(_conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
         return DescriptionGenerationResult(
@@ -5896,20 +5899,10 @@ def test_generation_requires_permitted_representatives_in_every_group(source_sta
             groups={"0": EnglishDescription(label="Transit", summary="Supports transit.")}
         )
 
-    process_ai_description_locale_work_item(
+    process_lineage_description_work_items_batch(
         engine,
-        claim=ClaimedLineageDescriptionWorkItem(
-            id=201,
-            conversation_id=10,
-            conversation_slug_id="abc12345",
-            lineage_id=301,
-            source_candidate_id=401,
-            locale="en",
-            attempt_count=1,
-            lease_token="token-1",
-        ),
+        claims=[_lineage_claim()],
         generate_descriptions=generate,
-        translate_descriptions=None,
     )
     assert len(calls) == (
         1 if source_state in {"visible", "moved", "deleted_in_flight", "hidden_in_flight"} else 0
@@ -6059,20 +6052,10 @@ def test_claimed_non_processable_lineage_work_does_not_call_generator() -> None:
     def fail_generator(_input: ConversationDescriptionInput) -> DescriptionGenerationResult:
         raise AssertionError("generator should not be called")
 
-    process_ai_description_locale_work_item(
+    process_lineage_description_work_items_batch(
         engine,
-        claim=ClaimedLineageDescriptionWorkItem(
-            id=201,
-            conversation_id=10,
-            conversation_slug_id="abc12345",
-            lineage_id=301,
-            source_candidate_id=401,
-            locale="en",
-            attempt_count=1,
-            lease_token="token-1",
-        ),
+        claims=[_lineage_claim()],
         generate_descriptions=fail_generator,
-        translate_descriptions=None,
     )
 
     with Session(engine) as session:

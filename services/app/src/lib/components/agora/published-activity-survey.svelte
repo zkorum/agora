@@ -73,7 +73,7 @@
     return subscribeToReport({
       liveRefresh,
       conversationSlugId,
-      method: "survey",
+      method: "survey-settings",
       async refresh() {
         await cache.invalidateQueries({ queryKey, exact: true });
       },

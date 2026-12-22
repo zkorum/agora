@@ -101,7 +101,7 @@ function getVotingPatternEnv(value: string | undefined): VotingPattern {
     }
 
     throw new Error(
-        `Unsupported VOTING_PATTERN=${value}. Expected "random" or "clustered".`,
+        'Unsupported VOTING_PATTERN. Expected "random" or "clustered".',
     );
 }
 
@@ -242,6 +242,9 @@ const CONVERSATION_SLUG_IDS = CONVERSATION_SLUG_IDS_STR.split(",")
 
 if (CONVERSATION_SLUG_IDS.length === 0) {
     throw new Error("At least one conversation slug ID is required");
+}
+if (CONVERSATION_SLUG_IDS.some((id) => !/^[a-zA-Z0-9_-]{1,10}$/.test(id))) {
+    throw new Error("Invalid conversation slug ID");
 }
 
 console.log(
@@ -704,7 +707,13 @@ export default async function ({ conversations }: ScenarioSetupData) {
 
     console.log(`[${userId}] Generating keypair...`);
     const credentialStartTime = Date.now();
-    const { did, signingKey } = await createCredentials();
+    let credentials;
+    try {
+        credentials = await createCredentials();
+    } catch {
+        throw new Error("Unable to initialize participant credentials");
+    }
+    const { did, signingKey } = credentials;
     logLoadEvent({
         phase: "user_credentials",
         action: "generate_keypair",

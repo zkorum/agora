@@ -27,7 +27,8 @@
 
 <div
   class="
-    flex min-w-0 flex-wrap items-center justify-between gap-3
+    @container/collection-toolbar flex min-w-0 flex-wrap items-center
+    justify-between gap-3
     max-sm:[--search-field-width:100%]
   "
 >

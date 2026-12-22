@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+    accountGatheringChoices,
+    hasComparisonChoice,
+    hasSurveyChoice,
+} from "./guestConflicts.js";
 import type { z } from "zod";
 import type { guestSignInOutcome } from "@/shared/types/dto-auth.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
@@ -44,9 +49,11 @@ export async function guestReview({
     function count(
         category: Category,
         rows: readonly { owner: string | null; slot: string | number }[],
-        reserved = new Set<string | number>(),
+        reserved: readonly { slot: number }[] = [],
     ) {
-        const occupied = new Set(reserved);
+        const occupied = new Set<string | number>(
+            reserved.map(({ slot }) => slot),
+        );
         for (const row of rows)
             if (row.owner === userId) occupied.add(row.slot);
         const personal = rows.filter((row) => row.owner === guestUserId);
@@ -55,6 +62,8 @@ export async function guestReview({
         const conflict = [...slots].filter((slot) => occupied.has(slot)).length;
         counts.push({ category, transfer: slots.size - conflict, conflict });
         digest.update(category);
+        for (const row of reserved)
+            if (slots.has(row.slot)) digest.update(JSON.stringify(row));
         for (const row of rows)
             if (slots.has(row.slot)) digest.update(JSON.stringify(row));
         digest.update(
@@ -131,7 +140,7 @@ export async function guestReview({
         .from(gathering)
         .where(
             and(
-                inArray(gathering.authorId, users),
+                eq(gathering.authorId, guestUserId),
                 isNull(gathering.deletedAt),
             ),
         )
@@ -146,16 +155,16 @@ export async function guestReview({
         .from(submission)
         .where(
             and(
-                inArray(submission.authorId, users),
+                eq(submission.authorId, guestUserId),
                 eq(submission.status, "pending"),
             ),
         )
         .orderBy(submission.id);
-    const reserved = new Set(
-        [...responses, ...submissions]
-            .filter((row) => row.owner === userId)
-            .map((row) => row.slot),
-    );
+    const reserved = await accountGatheringChoices({
+        db,
+        userId,
+        conversationIds: [...responses, ...submissions].map(({ slot }) => slot),
+    });
     count("gathering", responses, reserved);
     count("submissions", submissions, reserved);
     // Rejected submissions are private receipts, not candidates for the
@@ -186,12 +195,19 @@ export async function guestReview({
                 slot: comparison.conversationId,
                 id: comparison.id,
                 progress: comparison.comparisons,
+                complete: comparison.isComplete,
             })
             .from(comparison)
             .where(
-                and(
-                    inArray(comparison.participantId, users),
-                    sql`jsonb_array_length(${comparison.comparisons}) > 0`,
+                or(
+                    and(
+                        eq(comparison.participantId, guestUserId),
+                        sql`jsonb_array_length(${comparison.comparisons}) > 0`,
+                    ),
+                    and(
+                        eq(comparison.participantId, userId),
+                        hasComparisonChoice({ db, response: comparison }),
+                    ),
                 ),
             )
             .orderBy(comparison.id),
@@ -207,17 +223,25 @@ export async function guestReview({
             .from(ballot)
             .innerJoin(participant, eq(participant.id, ballot.participantId))
             .where(
-                and(
-                    inArray(participant.userId, users),
-                    isNull(ballot.deletedAt),
-                    isNull(ballot.accountHiddenAt),
-                    isNotNull(ballot.currentVersionId),
+                or(
+                    and(
+                        eq(participant.userId, guestUserId),
+                        isNull(ballot.deletedAt),
+                        isNull(ballot.accountHiddenAt),
+                        isNotNull(ballot.currentVersionId),
+                    ),
+                    and(
+                        eq(participant.userId, userId),
+                        or(
+                            isNotNull(ballot.currentVersionId),
+                            isNotNull(ballot.deletedAt),
+                            isNotNull(ballot.accountHiddenAt),
+                        ),
+                    ),
                 ),
             )
             .orderBy(ballot.id),
     );
-    // Response timestamps are rounded to seconds. Pin selected options too,
-    // including explicit skips and edits within the same second.
     count(
         "surveys",
         await db
@@ -225,7 +249,8 @@ export async function guestReview({
                 owner: survey.participantId,
                 slot: sql<string>`coalesce('activity:' || ${survey.conversationId}, 'project:' || ${survey.projectId})`,
                 id: survey.id,
-                updated: survey.updatedAt,
+                withdrawn: isNotNull(survey.withdrawnAt),
+                completed: isNotNull(survey.completedAt),
                 answer: answer.id,
                 version: answer.answeredQuestionSemanticVersion,
                 choice: option.surveyQuestionOptionId,
@@ -249,7 +274,7 @@ export async function guestReview({
             .where(
                 and(
                     inArray(survey.participantId, users),
-                    isNull(survey.withdrawnAt),
+                    hasSurveyChoice({ db, response: survey }),
                 ),
             )
             .orderBy(survey.id, answer.id, option.id),

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
-    confirmPublishedMappingSetup,
-    savePublishedMappingSetup,
-} from "../src/service/publishedMappingSetup.js";
+    publishedActivitySaveOutcome,
+    savePublishedActivity,
+} from "../src/service/publishedActivitySave.js";
 import { createPublishedMappingSeedSuggestionService } from "../src/service/seedSuggestionService.js";
 import { v3 } from "@google-cloud/translate";
 import { count, eq, inArray, sql } from "drizzle-orm";
@@ -373,6 +373,7 @@ describe("conversation seed statements", () => {
             .where(eq(conversationTable.id, conversation.id));
         const request = Dto.updateConversationRequest.parse({
             conversationSlugId: conversation.slugId,
+            expectedSourceVersion: content.publicId,
             conversationTitle: content.title,
             conversationBody: content.body ?? undefined,
             isIndexed: conversation.isIndexed,
@@ -3217,6 +3218,62 @@ describe("conversation seed statements", () => {
         },
     );
 
+    it("protects a management edit from stale and unversioned Vue saves while allowing unrelated changes", async () => {
+        const { request, content } = await createConversation();
+        const { conversationSlugId } = request;
+        const scope = { db, userId: OWNER };
+        expect(await readForEdit(conversationSlugId)).not.toHaveProperty("sourceVersion");
+        const editor = await getConversationForEdit({
+            ...scope,
+            conversationSlugId,
+            includeSourceVersion: true,
+        });
+        if (!editor.success) throw new Error("Missing editor");
+        expect(editor.sourceVersion).toBe(content.publicId);
+        await savePublishedActivity({
+            ...scope,
+            voteBuffer: createVoteBufferMock(),
+            valkey: undefined,
+            scheduleTranslations: vi.fn(),
+            request: {
+                conversationSlugId,
+                saveId: randomUUID(),
+                method: "polis",
+                setup: {
+                    conversationTitle: "Management title",
+                    description: {
+                        expectedSourceVersion: content.publicId,
+                        conversationBody: "<p>Management body</p>",
+                    },
+                },
+            },
+        });
+        const stale = {
+            ...request,
+            expectedSourceVersion: editor.sourceVersion,
+            isIndexed: !request.isIndexed,
+            editIntent: { title: true, body: false, participationMode: false },
+            conversationTitle: "Vue title",
+        };
+        await expect(save(stale)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(save({
+            ...request,
+            expectedSourceVersion: undefined,
+        })).rejects.toMatchObject({ statusCode: 409 });
+        expect(await readForEdit(conversationSlugId)).toMatchObject({
+            isIndexed: request.isIndexed,
+        });
+        expect(await save({
+            ...stale,
+            editIntent: { ...stale.editIntent, title: false },
+        })).toMatchObject({ success: true });
+        expect(await readForEdit(conversationSlugId)).toMatchObject({
+            isIndexed: !request.isIndexed,
+            conversationTitle: "Management title",
+            conversationBody: "<p>Management body</p>",
+        });
+    });
+
     it("confirms only the original published save after another edit and rolls back a reused receipt", async () => {
         const { conversation, content, config } = await createConversation();
         const generation = async () =>
@@ -3238,7 +3295,7 @@ describe("conversation seed statements", () => {
             userId: OWNER,
         });
         const confirm = (saveId: string) =>
-            confirmPublishedMappingSetup({
+            publishedActivitySaveOutcome({
                 ...scope,
                 request: { conversationSlugId, saveId },
             });
@@ -3251,7 +3308,7 @@ describe("conversation seed statements", () => {
             title: string;
             version?: string;
         }) =>
-            savePublishedMappingSetup({
+            savePublishedActivity({
                 ...scope,
                 voteBuffer: createVoteBufferMock(),
                 valkey: undefined,
@@ -3259,10 +3316,13 @@ describe("conversation seed statements", () => {
                 request: {
                     conversationSlugId,
                     saveId,
-                    conversationTitle: title,
-                    description: {
-                        expectedSourceVersion: version,
-                        conversationBody: content.body,
+                    method: "polis",
+                    setup: {
+                        conversationTitle: title,
+                        description: {
+                            expectedSourceVersion: version,
+                            conversationBody: content.body,
+                        },
                     },
                 },
             });
@@ -3310,7 +3370,7 @@ describe("conversation seed statements", () => {
             closed: true,
         });
         await expect(
-            savePublishedMappingSetup({
+            savePublishedActivity({
                 db,
                 userId: OWNER,
                 voteBuffer: createVoteBufferMock(),
@@ -3319,12 +3379,15 @@ describe("conversation seed statements", () => {
                 request: {
                     conversationSlugId: conversation.slugId,
                     saveId: randomUUID(),
-                    conversationTitle: "Staged replacement",
-                    description: {
-                        expectedSourceVersion: content.publicId,
-                        conversationBody: content.body,
+                    method: "polis",
+                    setup: {
+                        conversationTitle: "Staged replacement",
+                        description: {
+                            expectedSourceVersion: content.publicId,
+                            conversationBody: content.body,
+                        },
+                        newSeedOpinionList: ["Needs reopening"],
                     },
-                    newSeedOpinionList: ["Needs reopening"],
                 },
             }),
         ).rejects.toMatchObject({ statusCode: 409 });

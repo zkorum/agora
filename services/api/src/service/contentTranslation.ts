@@ -1809,67 +1809,6 @@ export async function fetchCurrentSurveyQuestionSources(
     return [...sources.values()];
 }
 
-export async function createEagerContentTranslationWorkForConversation({
-    db,
-    conversationSlugId,
-    now,
-    log,
-}: {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-    now: Date;
-    log: Pick<BaseLogger, "info" | "error">;
-}): Promise<number[]> {
-    const conversationSource = await fetchConversationSource({
-        db,
-        conversationSlugId,
-    });
-    if (conversationSource === undefined) {
-        log.info(
-            { conversationSlugId },
-            "[ContentTranslation] Skipped eager scheduling: conversation source not found",
-        );
-        return [];
-    }
-    const targetLanguagePolicy =
-        await resolveConversationTranslationTargetLanguagePolicy({
-            db,
-            source: conversationSource,
-        });
-    if (
-        !targetLanguagePolicy.dynamicTranslationEnabled ||
-        !targetLanguagePolicy.effectiveTargetLanguageCodes.length
-    )
-        return [];
-    const surveySources = await fetchCurrentSurveyQuestionSources({
-        db,
-        conversationId: conversationSource.conversationId,
-        conversationSlugId,
-    });
-    const seedOpinionSources =
-        conversationSource.conversationType === "polis"
-            ? await fetchSeedOpinionSources({
-                  db,
-                  conversationId: conversationSource.conversationId,
-                  conversationSlugId,
-              })
-            : [];
-
-    return await createEagerContentTranslationWorkForKnownConversation({
-        db,
-        conversationSource,
-        targetLanguagePolicy,
-        surveySources,
-        seedOpinionSources,
-        rankingItemSources:
-            conversationSource.conversationType === "prioritizing"
-                ? "current_seeds"
-                : [],
-        now,
-        log,
-    });
-}
-
 export async function createEagerContentTranslationWorkForOpinion({
     db,
     source,
@@ -2323,56 +2262,9 @@ export async function createEagerContentTranslationWorkForKnownConversation({
     log,
 }: ScheduleEagerKnownConversationContentTranslationParams): Promise<number[]> {
     const conversationSlugId = conversationSource.conversationSlugId;
-    if (!targetLanguagePolicy.dynamicTranslationEnabled) {
-        log.info(
-            {
-                conversationSlugId,
-                conversationId: conversationSource.conversationId,
-            },
-            "[ContentTranslation] Skipped eager scheduling: dynamic translation disabled",
-        );
-        return [];
-    }
     const targetLanguageCodes =
         targetLanguagePolicy.effectiveTargetLanguageCodes;
-    if (targetLanguageCodes.length === 0) {
-        log.info(
-            {
-                conversationSlugId,
-                conversationId: conversationSource.conversationId,
-                sourceLanguageCode: conversationSource.sourceLanguageCode,
-                sourceRawLanguageCode: conversationSource.sourceRawLanguageCode,
-                detectedTargetLanguageCode:
-                    targetLanguagePolicy.detectedTargetLanguageCode,
-                manualTargetLanguageCodes:
-                    targetLanguagePolicy.manualTargetLanguageCodes,
-            },
-            "[ContentTranslation] Skipped eager scheduling: no target languages",
-        );
-        return [];
-    }
-
-    log.info(
-        {
-            conversationSlugId,
-            conversationId: conversationSource.conversationId,
-            projectId: conversationSource.projectId,
-            sourceLanguageCode: conversationSource.sourceLanguageCode,
-            sourceRawLanguageCode: conversationSource.sourceRawLanguageCode,
-            detectedTargetLanguageCode:
-                targetLanguagePolicy.detectedTargetLanguageCode,
-            manualTargetLanguageCodes:
-                targetLanguagePolicy.manualTargetLanguageCodes,
-            effectiveTargetLanguageCodes: targetLanguageCodes,
-            surveyQuestionCount: surveySources.length,
-            seedOpinionCount: seedOpinionSources.length,
-            rankingItemCount:
-                rankingItemSources === "current_seeds"
-                    ? undefined
-                    : rankingItemSources.length,
-        },
-        "[ContentTranslation] Scheduling eager conversation content translations",
-    );
+    if (targetLanguageCodes.length === 0) return [];
 
     const workIds = await scheduleProjectSurveyTranslations({
         db,

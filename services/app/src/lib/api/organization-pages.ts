@@ -8,7 +8,7 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { organizationHandle as handleSchema } from "../../../../shared/src/types/organization-handles.js";
 import { createPublicConversationPageClient } from "./conversation-page-query.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import { apiLanguageHeaders, boundedRead } from "./create-api-client.js";
 import {
   postApiV1OrganizationDirectory,
   postApiV1OrganizationProfile,
@@ -45,23 +45,30 @@ export async function readOrganizationPage({
     return { found: false as const };
   const client = createPublicConversationPageClient(fetch);
   if (!client) throw new Error("Missing API origin");
-  const options = {
-    client,
-    headers: apiLanguageHeaders(locale),
-    signal,
-    throwOnError: true as const,
-  };
+  const headers = apiLanguageHeaders(locale);
   try {
     if (organizationHandle !== undefined) {
-      const { data } = await postApiV1OrganizationProfile({
-        ...options,
-        body: { organizationHandle, query, after },
+      const { data } = await boundedRead({
+        client,
+        signal,
+        read: (options) =>
+          postApiV1OrganizationProfile({
+            ...options,
+            headers,
+            body: { organizationHandle, query, after },
+          }),
       });
       return data;
     }
-    const { data } = await postApiV1OrganizationDirectory({
-      ...options,
-      body: { query, after },
+    const { data } = await boundedRead({
+      client,
+      signal,
+      read: (options) =>
+        postApiV1OrganizationDirectory({
+          ...options,
+          headers,
+          body: { query, after },
+        }),
     });
     return data;
   } finally {

@@ -8,7 +8,10 @@
     publicGatheringResponsesKey,
   } from "#lib/api/gathering-participant-read.js";
   import { linkedSourceCatalogKey } from "#lib/api/linked-draft.js";
-  import { projectManagementNavigationKey } from "#lib/api/project-management-cache.js";
+  import {
+    projectConversationOrderKey,
+    projectManagementNavigationKey,
+  } from "#lib/api/project-management-cache.js";
   import { projectManagementOverviewKey } from "#lib/api/project-management-overview.js";
   import {
     managedGatheringResponsesKey,
@@ -136,6 +139,7 @@
       ["published-preview-content", conversationSlugId],
       [projectManagementOverviewKey, userId, project],
       [projectManagementNavigationKey, userId, project],
+      [projectConversationOrderKey, userId, project],
       [linkedSourceCatalogKey, userId, project],
     ];
     await Promise.all([

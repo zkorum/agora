@@ -54,7 +54,6 @@ import {
     confirmSignupUsername,
     provisionSignup,
 } from "../src/service/signup.js";
-import { savePublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
 import { resolveManagementConversation } from "../src/service/managementLinks.js";
@@ -618,8 +617,6 @@ describe("project and conversation links", () => {
                     ),
             },
             seedSuggestionsEnabled: false,
-            saveSettings: (input) =>
-                savePublishedParticipationSettings({ db, ...input }),
             getContentDisplayLanguagePreferences:
                 createContentTranslationAvailabilityService(db)
                     .getContentDisplayLanguagePreferences,

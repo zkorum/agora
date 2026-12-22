@@ -10,7 +10,6 @@ import type {
 } from "@/shared/types/dto.js";
 import {
     createProject,
-    saveManagedProjectDefaults,
     saveProjectManagementSettings,
 } from "./administrator/project.js";
 import { isSiteOrgAdminAccount } from "./authUtil.js";
@@ -93,10 +92,5 @@ export function createProjectWriteService({
                 ...input,
                 valkey: queueValkeyRef?.current,
             }),
-        saveDefaults: (
-            input: ProjectWrite<
-                z.infer<typeof Dto.saveManagedProjectDefaultsRequest>
-            >,
-        ) => saveManagedProjectDefaults({ ...settings, ...input }),
     };
 }

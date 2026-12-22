@@ -1,7 +1,11 @@
-import type { AxiosResponse } from "axios";
+import { AxiosError, type AxiosResponse } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, setApiDisplayLanguage } from "./client";
+
+vi.mock("src/utils/processEnv", () => ({
+  processEnv: { VITE_API_BASE_URL: "https://api.example.test" },
+}));
 
 async function inspectRequestHeaders(
   data: unknown
@@ -23,6 +27,59 @@ afterEach(() => {
   delete api.defaults.headers.common["Accept-Language"];
   localStorage.clear();
   vi.restoreAllMocks();
+});
+
+it("settles a denied write even when profile enrichment also returns 401", async () => {
+  const refreshAuthStateFromBackend = vi
+    .fn()
+    .mockResolvedValueOnce({ needsCacheRefresh: true })
+    .mockResolvedValue({ needsCacheRefresh: false });
+  const requests: (string | undefined)[] = [];
+  function denied(url: string) {
+    return api.post(url, undefined, {
+      adapter(config) {
+        requests.push(config.url);
+        return Promise.reject(
+          new AxiosError(
+            "Denied",
+            AxiosError.ERR_BAD_REQUEST,
+            config,
+            undefined,
+            {
+              config,
+              data: undefined,
+              headers: {},
+              status: 401,
+              statusText: "Unauthorized",
+            }
+          )
+        );
+      },
+    });
+  }
+  const profile = Promise.withResolvers<unknown>();
+  const loadUserProfileMetadata = async () => {
+    try {
+      await denied("/profile");
+      profile.resolve(undefined);
+    } catch (error) {
+      profile.resolve(error);
+    }
+  };
+  vi.doMock("src/utils/auth/refreshAuthState", () => ({
+    refreshAuthStateFromBackend,
+  }));
+  vi.doMock("src/stores/user", () => ({
+    useUserStore: () => ({ loadUserProfileMetadata }),
+  }));
+  try {
+    await expect(denied("/write")).rejects.toMatchObject({ status: 401 });
+    await expect(profile.promise).resolves.toMatchObject({ status: 401 });
+    expect(requests).toEqual(["/write", "/profile"]);
+  } finally {
+    vi.doUnmock("src/utils/auth/refreshAuthState");
+    vi.doUnmock("src/stores/user");
+  }
 });
 
 describe("API request language", () => {

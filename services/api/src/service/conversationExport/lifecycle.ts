@@ -156,7 +156,7 @@ export function startExportCleanup(db: PostgresDatabase): () => Promise<void> {
             logApiError({
                 logger: log,
                 level: "error",
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "exportCleanup" },
                 error,
             });
         } finally {

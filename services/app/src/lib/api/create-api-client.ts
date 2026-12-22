@@ -38,6 +38,14 @@ function httpError(response: Response) {
   });
 }
 
+async function discardErrorBody(response: Response) {
+  try {
+    await response.body?.cancel();
+  } catch {
+    return;
+  }
+}
+
 /** Bound one SDK read, including device signing and consuming the body. */
 export async function boundedRead<T>({
   client,
@@ -149,6 +157,10 @@ export function createApiClient({
 
   client.interceptors.response.use((response, request, options) => {
     throwIfAborted(request.signal);
+    if (response.status === 429 || response.status === 503) {
+      void discardErrorBody(response);
+      throw httpError(response);
+    }
     if (!response.ok) return response;
     const mediaType = response.headers
       .get("content-type")

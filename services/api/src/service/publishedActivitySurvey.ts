@@ -8,14 +8,11 @@ import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
-import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { activitySurveySaveTable } from "@/shared-backend/schema.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import {
     comparisonContributors,
     gatheringParticipants,
 } from "./activitySurveyReport.js";
-import { wakeTranslationWorker } from "./translationWakeup.js";
 import {
     loadSurveyActivity,
     lockSurveyActivity,
@@ -27,12 +24,9 @@ import { queueConversationSurveyUpdatedEvent } from "./realtimeEventOutbox.js";
 import {
     buildSurveyAnalysisRefreshContext,
     lockConversationForSurveyEdit,
-    scheduleConversationAnalysisForSurveyChange,
     needsSurveyPublication,
-    prepareActivitySurveyLanguage,
     type PreparedSurveyLanguage,
     saveActivitySurveyDefinition,
-    wakeScheduledConversationAnalysisForSurveyChange,
 } from "./survey.js";
 import {
     activitySurveyVersion,
@@ -195,7 +189,6 @@ export async function applyPublishedActivitySurvey({
     userId,
     conversationSlugId,
     survey,
-    legacySaveId,
     preparedLanguage,
     now,
 }: {
@@ -203,7 +196,6 @@ export async function applyPublishedActivitySurvey({
     userId: string;
     conversationSlugId: string;
     survey: NonNullable<z.infer<typeof Dto.savePublishedActivity>["survey"]>;
-    legacySaveId?: string;
     preparedLanguage: PreparedSurveyLanguage;
     now: Date;
 }) {
@@ -227,14 +219,6 @@ export async function applyPublishedActivitySurvey({
         current: await getActiveSurveyConfigRecord({ db: tx, conversationId }),
         surveyConfig,
     });
-    if (legacySaveId !== undefined) {
-        const receipt = await tx
-            .insert(activitySurveySaveTable)
-            .values({ saveId: legacySaveId, conversationId, userId })
-            .onConflictDoNothing()
-            .returning({ id: activitySurveySaveTable.saveId });
-        if (!receipt.length) throw httpErrors.conflict();
-    }
     const { effect, workIds } = await saveActivitySurveyDefinition({
         db: tx,
         conversationId,
@@ -249,61 +233,5 @@ export async function applyPublishedActivitySurvey({
         configChanged: true,
     });
     const refresh = needsSurveyPublication({ conversation, effect });
-    return { workIds, conversation, refresh };
-}
-
-export async function savePublishedActivitySurvey({
-    db,
-    userId,
-    conversationSlugId,
-    expectedVersion,
-    surveyConfig,
-    saveId,
-    googleCloudCredentials,
-    valkey,
-    enqueueTranslationWork,
-    now,
-}: SurveyEditorScope &
-    z.infer<typeof Dto.savePublishedActivitySurvey> & {
-        googleCloudCredentials?: GoogleCloudCredentials;
-        enqueueTranslationWork: (workIds: number[]) => Promise<void>;
-        valkey?: Valkey;
-        now: Date;
-    }) {
-    const preparedLanguage = await prepareActivitySurveyLanguage({
-        db,
-        userId,
-        conversationSlugId,
-        surveyConfig,
-        googleCloudCredentials,
-    });
-    const scheduled = await getPrimaryDatabase(db).transaction(async (tx) => {
-        const { workIds, conversation, refresh } =
-            await applyPublishedActivitySurvey({
-                db: tx,
-                userId,
-                conversationSlugId,
-                survey: { expectedVersion, surveyConfig },
-                legacySaveId: saveId,
-                preparedLanguage,
-                now,
-            });
-        const wake =
-            refresh &&
-            (await scheduleConversationAnalysisForSurveyChange({
-                db: tx,
-                conversation,
-            }));
-        return { workIds, conversation: wake ? conversation : undefined };
-    });
-    await wakeTranslationWorker({
-        workIds: scheduled.workIds,
-        enqueueTranslationWork,
-    });
-    if (scheduled.conversation)
-        await wakeScheduledConversationAnalysisForSurveyChange({
-            conversation: scheduled.conversation,
-            valkey,
-        });
-    return { success: true } as const;
+    return { workIds, refresh };
 }

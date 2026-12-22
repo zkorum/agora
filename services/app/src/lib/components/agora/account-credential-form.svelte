@@ -152,6 +152,7 @@
       visit ??= crypto.randomUUID();
       await goto(page.url.href, {
         shallow: true,
+        persistState: !!page.state.participationVisit,
         replace,
         state: { ...page.state, accountPhoneCode: visit },
       });

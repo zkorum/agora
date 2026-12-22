@@ -317,7 +317,6 @@ export function createPrioritizingDraftSave({
     feedback = undefined;
     try {
       let send: (() => Promise<unknown>) | undefined;
-      const progress = { overviewRefreshed: false };
       if (!checkOnly) {
         const current = await fresh();
         if (!current || !unchanged() || requests.get(key) !== running) return;
@@ -430,8 +429,6 @@ export function createPrioritizingDraftSave({
                 },
               });
             }
-            // Only same-branch Setup-only responses go through cacheSavedDraft.
-            progress.overviewRefreshed = !settings && !switchTo;
             return;
           }
           if (!settings) throw new Error("Missing staged settings");
@@ -490,8 +487,7 @@ export function createPrioritizingDraftSave({
         if (!confirmed || !unchanged() || requests.get(key) !== attempt) return;
         transition({ kind: "refreshing", operation, receipt });
         preferences.delete(settingsKey);
-        if (!progress.overviewRefreshed)
-          refreshDraftOverview({ cache, userId, projectSlugId });
+        refreshDraftOverview({ cache, userId, projectSlugId });
       }
       const latest = await fresh();
       if (

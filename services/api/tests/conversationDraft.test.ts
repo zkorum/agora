@@ -26,7 +26,7 @@ import { loadQvSession } from "../src/service/qvResponses.js";
 import { readPublishedPreviewContext } from "../src/service/publishedParticipationSettings.js";
 import type { RankingItemDisplayPreferences } from "../src/service/rankingItemDisplay.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
-import { readPublishedQvSetup, savePublishedQvItems } from "../src/service/managementLinks.js";
+import { readPublishedQvSetup } from "../src/service/managementLinks.js";
 import { insertGatheringResponse, insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     getSurveyConfigForConversation,
@@ -191,7 +191,7 @@ describe("project conversation drafts", () => {
         return { userId, organizationId, projectId, projectSlug, projectSlugId, createDraft };
     }
 
-    type QvAction = "create" | "save" | "resolve" | "publish" | "settings/save" | "duplicate" | "discard";
+    type QvAction = "create" | "save" | "resolve" | "publish" | "duplicate" | "discard";
 
     function post({
         action,
@@ -461,6 +461,7 @@ describe("project conversation drafts", () => {
         })).statusCode).toBe(400);
         const participation = { participationModeSettingsSource: "project_inherited" } as const;
         for (const edit of [
+            { change: { conversationBody: "&".repeat(5000) } },
             { change: { participation }, settings: { participation } },
             { change: { preModerationEnabledOverride: null }, settings: { preModerationEnabledOverride: true } },
         ] as const) {
@@ -4896,14 +4897,18 @@ describe("project conversation drafts", () => {
             },
         })).json());
         const settingsSaveId = randomUUID();
-        const settings = await qv("settings/save", {
-            draftSlugId,
-            saveId: settingsSaveId,
-            expectedRevision: saved.revision,
-            settings: { participation: {
-                participationModeSettingsSource: "conversation_override",
-                participationMode: "email_verification",
-            } },
+        const settings = await post({
+            action: "settings/save",
+            userId,
+            payload: {
+                draftSlugId,
+                saveId: settingsSaveId,
+                expectedRevision: saved.revision,
+                settings: { participation: {
+                    participationModeSettingsSource: "conversation_override",
+                    participationMode: "email_verification",
+                } },
+            },
         });
         expect(settings.statusCode).toBe(200);
         const configured = Dto.resolveQvDraftResponse.parse(
@@ -4945,17 +4950,23 @@ describe("project conversation drafts", () => {
             "<p>Park access</p>",
             "<p>Safer crossing</p>",
         ]);
-        const contentEdit = {
+        const editContent = () => conversationWrite.savePublishedActivity({
             userId,
-            conversationSlugId: outcome.conversationSlugId,
-            expectedSourceVersion: setup.sourceVersion,
-            conversationTitle: "Crossings and paths",
-            conversationBody: "<p>Updated description</p>",
-        };
-        expect(await conversationWrite.saveQvContent(contentEdit)).toMatchObject({
-            kind: "saved",
+            request: {
+                method: "qv",
+                saveId: randomUUID(),
+                conversationSlugId: outcome.conversationSlugId,
+                setup: {
+                    content: {
+                        expectedSourceVersion: setup.sourceVersion,
+                        conversationTitle: "Crossings and paths",
+                        conversationBody: "<p>Updated description</p>",
+                    },
+                },
+            },
         });
-        await expect(conversationWrite.saveQvContent(contentEdit)).rejects.toMatchObject({
+        await editContent();
+        await expect(editContent()).rejects.toMatchObject({
             statusCode: 409,
         });
         expect(await readPublishedQvSetup(scope)).toMatchObject({
@@ -4963,14 +4974,23 @@ describe("project conversation drafts", () => {
             conversationBody: "<p>Updated description</p>",
             itemSet: setup.itemSet,
         });
-        const itemUpdate = {
-            conversationSlugId: outcome.conversationSlugId,
-            expectedRevision: setup.itemSet.revision,
-            changes: [{ action: "add", content: { content: "<p>Third item</p>" } }],
-        } satisfies z.infer<typeof Dto.savePublishedQvItems>;
-        const changed = await savePublishedQvItems({ db, userId, request: itemUpdate });
-        expect(changed).toMatchObject({ kind: "saved" });
-        if (changed.kind !== "saved") throw Error("Item was not added");
+        const addItem = () => conversationWrite.savePublishedActivity({
+            userId,
+            request: {
+                method: "qv",
+                saveId: randomUUID(),
+                conversationSlugId: outcome.conversationSlugId,
+                setup: {
+                    itemSet: {
+                        expectedRevision: setup.itemSet.revision,
+                        changes: [{ action: "add", content: { content: "<p>Third item</p>" } }],
+                    },
+                },
+            },
+        });
+        await addItem();
+        const changed = await readPublishedQvSetup(scope);
+        if (!changed || changed === "other") throw Error("Missing QV Setup");
         expect(changed.itemSet.items.at(-1)?.content).toBe("<p>Third item</p>");
 
         const duplicateSlugId = randomBytes(5).toString("base64url");
@@ -4996,12 +5016,12 @@ describe("project conversation drafts", () => {
         const lifecycle = { db, conversationSlugId: outcome.conversationSlugId, valkey: undefined };
         const voteBuffer = createVoteBufferMock();
         expect(await closeConversation({ ...lifecycle, voteBuffer })).toEqual({ success: true });
-        expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
-            kind: "rejected", reason: "closed",
+        await expect(addItem()).rejects.toMatchObject({
+            statusCode: 409, message: "closed",
         });
         expect(await openConversation(lifecycle)).toEqual({ success: true });
-        expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
-            kind: "rejected", reason: "version_conflict",
+        await expect(addItem()).rejects.toMatchObject({
+            statusCode: 409, message: "version_conflict",
         });
     });
 

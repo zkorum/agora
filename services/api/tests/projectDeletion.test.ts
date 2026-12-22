@@ -919,18 +919,15 @@ describe("project and organization deletion", () => {
                 bannerIsFullPath: false,
             },
         ] satisfies UpdateProjectRequest["contentLocalizations"];
-        await expect(
-            createProject({
-                ...scope,
-                data: Dto.createProjectRequest.parse({
-                    projectSlug: "new-project",
-                    projectTitle: "City",
-                    ownerOrganizationSlugs: ["first-org"],
-                    languageSettings,
-                    contentLocalizations,
-                }),
-            }),
-        ).rejects.toMatchObject({ statusCode: 400 });
+        expect(
+            Dto.createProjectRequest.safeParse({
+                projectSlug: "new-project",
+                projectTitle: "City",
+                ownerOrganizationSlugs: ["first-org"],
+                languageSettings: { ...languageSettings, dynamicTranslationEnabled: true },
+                contentLocalizations,
+            }).success,
+        ).toBe(false);
         await expect(
             updateProject({
                 ...scope,

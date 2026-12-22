@@ -105,10 +105,17 @@
       </ConversationAction>
     {/each}
     {#if conversationSlugId && !externalActivity}
-      <ParticipantShareControl
-        {conversationSlugId}
-        publicSlug={sharePublicSlug}
-      />
+      <div
+        class="
+          flex
+          [&>button]:min-w-11
+        "
+      >
+        <ParticipantShareControl
+          {conversationSlugId}
+          publicSlug={sharePublicSlug}
+        />
+      </div>
     {/if}
   </div>
 </div>

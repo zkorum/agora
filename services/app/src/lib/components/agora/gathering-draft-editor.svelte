@@ -46,15 +46,8 @@
   import { reviewGatheringDraft } from "$logic/agora/draft-edit-review.js";
   import { combineDraftReviews } from "$logic/agora/draft-save-review.js";
   import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
-  import {
-    getProjectBodyStatus,
-    projectBodyCharacterLimit,
-  } from "$logic/agora/project-rich-text.js";
+  import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
   import type { DraftSaveOperation } from "$state/agora/draft-save.js";
   import {
     getDraftSettingsEdits,
@@ -71,9 +64,7 @@
   import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import GatheringResponseFormatSummary from "$ui/agora/gathering-response-format-summary.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
   import Select from "$ui/shared/select.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
@@ -85,6 +76,7 @@
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
@@ -998,41 +990,12 @@
       variant="composer"
     >
       <form id={detailsFormId} class="grid gap-3" onsubmit={keepDetails}>
-        <Field
-          label={m.conversation_settings_name()}
-          bind:value={details.title}
-          readonly={pending}
-          inputProps={{
-            maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-            required: true,
-            dir: "auto",
-          }}
-          error={!details.title.trim()
-            ? m.conversation_settings_name_required()
-            : undefined}
-        />
-        <RichTextEditor
-          label={m.conversation_settings_description()}
-          value={details.descriptionHtml}
-          onValueChange={(value: string) => {
-            if (details) details.descriptionHtml = value;
-          }}
-          onready={(field: HTMLElement) => {
-            if (details?.focusDescription) field.focus();
-          }}
+        <ConversationDetailFields
+          bind:title={details.title}
+          bind:descriptionHtml={details.descriptionHtml}
+          focusDescription={details.focusDescription}
+          status={bodyStatus}
           disabled={pending}
-          placeholder={m.conversation_settings_add_description()}
-          invalidMessage={bodyStatus.failure === "html_too_long"
-            ? m.project_body_html_too_long()
-            : bodyStatus.failure
-              ? m.conversation_settings_description_too_long({
-                  limit: formatExactAmount(projectBodyCharacterLimit),
-                })
-              : undefined}
-          countLabel={formatCharacterCount({
-            count: bodyStatus.characterCount,
-            limit: projectBodyCharacterLimit,
-          })}
         />
       </form>
       {#snippet footer(requestCancel: () => void)}

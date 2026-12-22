@@ -15,15 +15,13 @@ import { withSurveyWriteIns } from "../survey/withSurveyWriteIns";
 export function useBackendPostEditApi() {
   const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
 
-  /**
-   * Get conversation data for editing
-   */
   async function getConversationForEdit(
     conversationSlugId: string
   ): Promise<GetConversationForEditResponse> {
     const params = {
       conversationSlugId,
       includeSeedRemovalPermission: true,
+      includeSourceVersion: true,
     } satisfies z.input<typeof Dto.getConversationEditorRequest>;
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ConversationGetForEditPost(

@@ -17,7 +17,7 @@
           :value="undefined"
           :description="t('dynamicTranslationDescription')"
           :icon="undefined"
-          :disabled="!canChangeDynamicTranslation"
+          :disabled="!canChangeDynamicTranslation || requiresDynamicTranslation"
           :clickable="false"
         >
           <template #actions>
@@ -28,6 +28,7 @@
             />
             <q-toggle
               v-else
+              :disable="requiresDynamicTranslation"
               :model-value="multilingualSetting.dynamicTranslationEnabled"
               @update:model-value="setDynamicTranslation"
             />
@@ -80,6 +81,7 @@ import ConversationLanguageSettingsRow from "./ConversationLanguageSettingsRow.v
 const props = withDefaults(
   defineProps<{
     canUseDynamicTranslation: boolean;
+    legacyManualLanguageCodes: readonly SupportedDisplayLanguageCodes[];
     showAutoLanguage?: boolean;
     detectedLanguageCode?: SupportedDisplayLanguageCodes | null;
     detectedSourceLanguageCode?: SupportedSpokenLanguageCodes | null;
@@ -122,6 +124,13 @@ const canChangeDynamicTranslation = computed(
   () =>
     props.canUseDynamicTranslation ||
     multilingualSetting.value.dynamicTranslationEnabled
+);
+const requiresDynamicTranslation = computed(
+  () =>
+    multilingualSetting.value.dynamicTranslationEnabled &&
+    multilingualSetting.value.additionalLanguageCodes.some(
+      (code) => !props.legacyManualLanguageCodes.includes(code)
+    )
 );
 
 const additionalLanguagesValue = computed(() => {
@@ -274,9 +283,8 @@ function openAdditionalLanguagesPage(): void {
 }
 
 function setDynamicTranslation(value: boolean): void {
-  if (value && !props.canUseDynamicTranslation) {
-    return;
-  }
+  if (value && !props.canUseDynamicTranslation) return;
+  if (!value && requiresDynamicTranslation.value) return;
 
   multilingualSetting.value = setConversationDynamicTranslation({
     setting: multilingualSetting.value,

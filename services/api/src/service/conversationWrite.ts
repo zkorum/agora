@@ -25,20 +25,13 @@ import {
 } from "./post.js";
 import { updateConversation } from "./postEdit.js";
 import { savePublishedActivity } from "./publishedActivitySave.js";
-import { savePublishedParticipationSettings } from "./publishedParticipationSettings.js";
-import { savePublishedComparisonSetup } from "./publishedComparisonSetup.js";
-import { savePublishedMappingSetup } from "./publishedMappingSetup.js";
-import {
-    savePublishedActivityContent,
-    savePublishedMappingTitle,
-} from "./publishedMappingTitle.js";
 import {
     canConfigureConversationEmailUpdatesForOrganization,
     getProjectLanguageSettings,
     resolveConversationCreateTargetResult,
 } from "./projectAccess.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
-import { type InheritableProjectLanguageSettingsInput } from "./translationLanguageSetting.js";
+import type { ProjectLanguageSettings } from "./translationLanguageSetting.js";
 import type { ValkeyRef } from "./valkeyRef.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import type { ConversationCreationInput } from "./conversationDraftContent.js";
@@ -79,7 +72,7 @@ export function createConversationWriteService({
             claim: ClaimDraftPublication;
             polisSourceSlugId: string | undefined;
             linkedItemCount: number;
-            projectLanguageSettings: InheritableProjectLanguageSettingsInput;
+            projectLanguageSettings: ProjectLanguageSettings;
         };
     }): Promise<CreateNewConversationResponse> {
         const normalized = normalizeCreateConversationRichText(request);
@@ -263,63 +256,9 @@ export function createConversationWriteService({
         };
     }
 
-    async function saveMappingTitle({
-        userId,
-        conversationSlugId,
-        conversationTitle,
-    }: {
-        userId: string;
-        conversationSlugId: string;
-        conversationTitle: string;
-    }) {
-        const result = await savePublishedMappingTitle({
-            db,
-            valkey: valkeyRef.current,
-            userId,
-            conversationSlugId,
-            conversationTitle,
-        });
-        if (result.kind !== "saved") return result;
-        await scheduleTranslations(result.workIds);
-        return {
-            kind: result.kind,
-            conversationTitle: result.conversationTitle,
-        };
-    }
-
-    function contentEditor(method: "qv" | "gathering" | "comparisons") {
-        return async ({
-            conversationBody,
-            ...input
-        }: {
-            userId: string;
-            conversationSlugId: string;
-            conversationTitle: string;
-            conversationBody: string | null;
-            expectedSourceVersion: string;
-        }) => {
-            const result = await savePublishedActivityContent({
-                ...input,
-                db,
-                body: conversationBody,
-                method,
-            });
-            if (result.kind !== "saved") return result;
-            await scheduleTranslations(result.workIds);
-            return {
-                kind: result.kind,
-                conversationTitle: result.conversationTitle,
-            };
-        };
-    }
-
     return {
         create,
         update,
-        saveMappingTitle,
-        saveQvContent: contentEditor("qv"),
-        saveGatheringContent: contentEditor("gathering"),
-        saveComparisonContent: contentEditor("comparisons"),
         savePublishedActivity: (
             input: Pick<
                 Parameters<typeof savePublishedActivity>[0],
@@ -330,47 +269,6 @@ export function createConversationWriteService({
                 ...input,
                 db,
                 voteBuffer,
-                valkey: valkeyRef.current,
-                scheduleTranslations,
-            }),
-        saveSettings: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedParticipationSettings>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedParticipationSettings({
-                db,
-                userId,
-                request,
-            }),
-        saveMappingSetup: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedMappingSetup>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedMappingSetup({
-                db,
-                userId,
-                request,
-                voteBuffer,
-                valkey: valkeyRef.current,
-                scheduleTranslations,
-            }),
-        saveComparisonSetup: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedComparisonSetup>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedComparisonSetup({
-                db,
-                userId,
-                request,
                 valkey: valkeyRef.current,
                 scheduleTranslations,
             }),

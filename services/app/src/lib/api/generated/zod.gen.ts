@@ -27563,20 +27563,6 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementSurveySaveResponse = z.object({
-    success: z.literal(true)
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvSurveySaveResponse = z.object({
-    success: z.literal(true)
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ProjectSurveyFetchResponse = z.object({
     projectId: z.int().lte(9007199254740991),
     revision: z.int().gte(0).lte(9007199254740991),
@@ -28348,13 +28334,6 @@ export const zPostApiV1ConversationDraftSaveOutcomeResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftSettingsSaveResponse = z.object({
-    revision: z.int().gte(0).lte(9007199254740991)
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationDraftQvSettingsSaveResponse = z.object({
     revision: z.int().gte(0).lte(9007199254740991)
 });
 
@@ -32612,20 +32591,6 @@ export const zPostApiV1ConversationManagementActivityOutcomeResponse = z.object(
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementMappingSetupSaveResponse = z.object({
-    kind: z.enum(['saved'])
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingSetupConfirmResponse = z.object({
-    saved: z.boolean()
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationImportResponse = z.union([
     z.object({
         success: z.literal(true),
@@ -32916,77 +32881,6 @@ export const zPostApiV1ConversationSeedGenerateResponse = z.union([
         generationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         confident: z.literal(false),
         tip: z.string().min(1)
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingTitleSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementComparisonsContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementGatheringContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementComparisonsSetupSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved'])
-    }),
-    z.object({
-        kind: z.enum(['rejected']),
-        reason: z.enum([
-            'changed',
-            'ranked',
-            'not_allowed',
-            'invalid_content',
-            'duplicate'
-        ])
     })
 ]);
 
@@ -34165,163 +34059,6 @@ export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
 /**
  * Default Response
  */
-export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        settings: z.object({
-            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
-            canConfigureEmailUpdates: z.boolean(),
-            contactRemovalBlocked: z.boolean(),
-            preModerationEnabled: z.boolean(),
-            projectTitle: z.string().min(1).max(150),
-            body: z.string(),
-            editToken: z.string().regex(/^[a-f0-9]{64}$/),
-            languageSettings: z.object({
-                dynamicTranslationEnabled: z.boolean(),
-                targetLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(3)
-            }),
-            participationMode: z.enum([
-                'account_required',
-                'strong_verification',
-                'email_verification',
-                'guest'
-            ]),
-            emailUpdatesEnabled: z.boolean(),
-            contact: z.object({
-                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional(),
-                firstName: z.string().min(1).max(65).optional(),
-                lastName: z.string().min(1).max(65).optional(),
-                roleLabel: z.string().min(1).max(150).optional(),
-                websiteUrl: z.url().optional()
-            }).optional(),
-            surveyRevision: z.int().gte(0).lte(9007199254740991),
-            survey: z.object({
-                questions: z.array(z.union([z.object({
-                        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        geography: z.object({
-                            edition: z.string().regex(/^[a-f0-9]{64}$/),
-                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
-                            level: z.enum([
-                                'region',
-                                'country',
-                                'subdivision',
-                                'district',
-                                'municipality'
-                            ]),
-                            resolved: z.array(z.object({
-                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
-                                level: z.enum([
-                                    'region',
-                                    'country',
-                                    'subdivision',
-                                    'district',
-                                    'municipality'
-                                ])
-                            })).max(500).optional(),
-                            overrides: z.array(z.object({
-                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
-                                level: z.enum([
-                                    'region',
-                                    'country',
-                                    'subdivision',
-                                    'district',
-                                    'municipality'
-                                ])
-                            })).max(500).optional(),
-                            outside: z.boolean(),
-                            outsideLabel: z.string().min(1).max(200).optional()
-                        }).optional(),
-                        prompt: z.string().min(1).max(500),
-                        semanticVersion: z.int().lte(9007199254740991).optional(),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        required: z.boolean(),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(true),
-                        options: z.array(z.object({
-                            id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            label: z.string().min(1).max(200),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })),
-                        multiple: z.literal(false),
-                        minSelections: z.literal(1).default(1),
-                        maxSelections: z.literal(1).optional()
-                    }), z.object({
-                        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        geography: z.object({
-                            edition: z.string().regex(/^[a-f0-9]{64}$/),
-                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
-                            level: z.enum([
-                                'region',
-                                'country',
-                                'subdivision',
-                                'district',
-                                'municipality'
-                            ]),
-                            resolved: z.array(z.object({
-                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
-                                level: z.enum([
-                                    'region',
-                                    'country',
-                                    'subdivision',
-                                    'district',
-                                    'municipality'
-                                ])
-                            })).max(500).optional(),
-                            overrides: z.array(z.object({
-                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
-                                level: z.enum([
-                                    'region',
-                                    'country',
-                                    'subdivision',
-                                    'district',
-                                    'municipality'
-                                ])
-                            })).max(500).optional(),
-                            outside: z.boolean(),
-                            outsideLabel: z.string().min(1).max(200).optional()
-                        }).optional(),
-                        prompt: z.string().min(1).max(500),
-                        semanticVersion: z.int().lte(9007199254740991).optional(),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        required: z.boolean(),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(true),
-                        options: z.array(z.object({
-                            id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            label: z.string().min(1).max(200),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })),
-                        multiple: z.literal(true),
-                        minSelections: z.int().lte(9007199254740991).default(1),
-                        maxSelections: z.int().lte(9007199254740991).optional()
-                    })])).min(1)
-            }).optional(),
-            surveyQuestionSlugIds: z.record(z.string(), z.string().regex(/^[A-Za-z0-9_-]{8}$/))
-        })
-    }),
-    z.object({
-        kind: z.enum(['blocked']),
-        reason: z.enum(['email_updates'])
-    })
-]);
-
-/**
- * Default Response
- */
 export const zPostApiV1ProjectManagementDeletionReadResponse = z.union([
     z.object({
         kind: z.enum(['removed'])
@@ -34404,79 +34141,7 @@ export const zPostApiV1ConversationManagementMappingResultPreferenceGetResponse 
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementMappingResultPreferenceSaveResponse = z.object({
-    version: z.object({
-        lifecycleVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isClosed: z.boolean(),
-        scope: z.enum(['future', 'current_and_future']),
-        defaultInputMode: z.enum(['closing', 'live']),
-        selectionRevision: z.int().gte(0).lte(9007199254740991).optional()
-    }),
-    isLocked: z.boolean(),
-    currentResult: z.object({
-        status: z.enum([
-            'ready',
-            'pending',
-            'failed'
-        ]),
-        servedInputMode: z.enum(['closing', 'live']),
-        requestedInputMode: z.enum(['closing', 'live'])
-    }).optional()
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.object({
-    defaults: z.object({
-        preModerationEnabled: z.boolean(),
-        directoryVisibility: z.enum(['listed', 'unlisted']),
-        emailUpdatesEnabled: z.boolean(),
-        hasContactEmail: z.boolean(),
-        canConfigureEmailUpdates: z.boolean()
-    }),
-    preferences: z.object({
-        shareWhenClosed: z.boolean().optional(),
-        conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
-        isIndexed: z.boolean()
-    }),
-    preModeration: z.object({
-        projectDefault: z.boolean(),
-        override: z.boolean().nullable()
-    }).optional(),
-    choice: z.union([
-        z.object({
-            participationModeSettingsSource: z.enum(['project_inherited'])
-        }),
-        z.object({
-            participationModeSettingsSource: z.enum(['conversation_override']),
-            participationMode: z.enum([
-                'account_required',
-                'strong_verification',
-                'email_verification',
-                'guest'
-            ])
-        })
-    ]),
-    effectiveParticipationMode: z.enum([
-        'account_required',
-        'strong_verification',
-        'email_verification',
-        'guest'
-    ]),
-    projectParticipationMode: z.enum([
-        'account_required',
-        'strong_verification',
-        'email_verification',
-        'guest'
-    ]),
-    isLocked: z.boolean()
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementParticipationModeSaveResponse = z.object({
     defaults: z.object({
         preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
@@ -34787,47 +34452,6 @@ export const zPostApiV1ConversationManagementQvSetupResponse = z.union([
         }).nullable()
     }),
     z.enum(['other'])
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvItemsSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        itemSet: z.object({
-            revision: z.int().gte(0).lte(9007199254740991),
-            editing: z.union([
-                z.object({
-                    allowed: z.literal(true)
-                }),
-                z.object({
-                    allowed: z.literal(false),
-                    reason: z.enum([
-                        'participation_started',
-                        'closed',
-                        'not_allowed'
-                    ])
-                })
-            ]),
-            items: z.array(z.object({
-                slugId: z.string().max(10),
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                content: z.string()
-            }))
-        })
-    }),
-    z.object({
-        kind: z.enum(['rejected']),
-        reason: z.enum([
-            'closed',
-            'participation_started',
-            'version_conflict',
-            'not_found',
-            'invalid_changes',
-            'not_allowed'
-        ])
-    })
 ]);
 
 /**

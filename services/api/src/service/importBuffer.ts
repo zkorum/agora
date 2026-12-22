@@ -55,9 +55,7 @@ export function createImportBuffer({
         await valkey.rpush(VALKEY_QUEUE_KEYS.IMPORT_BUFFER, [
             JSON.stringify(parsedRequest),
         ]);
-        log.info(
-            `[ImportQueue] Added ${parsedRequest.type} import ${parsedRequest.importSlugId} to Valkey queue`,
-        );
+        log.info("[ImportQueue] Added import to Valkey queue");
     }
 
     function shutdown(): Promise<void> {

@@ -34,6 +34,9 @@
   class="
     flex max-w-full min-w-0 items-center gap-2
     max-sm:w-full max-sm:[--search-field-width:100%]
+    @max-[28rem]/collection-toolbar:flex-col
+    @max-[28rem]/collection-toolbar:items-stretch
+    @max-[21rem]/collection-toolbar:[&>label]:px-2
   "
   onsubmit={(event) => {
     event.preventDefault();
@@ -44,7 +47,10 @@
     {label}
     {maxlength}
     {disabled}
-    class="disabled:cursor-not-allowed disabled:opacity-50"
+    class="
+      placeholder:text-sm
+      disabled:cursor-not-allowed disabled:opacity-50
+    "
     bind:ref
     bind:value={() => value, updateDraft}
   />

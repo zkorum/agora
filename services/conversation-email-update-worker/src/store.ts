@@ -1453,6 +1453,7 @@ async function recordMaterializationFailure({
                 ...(decision.kind === "failed"
                     ? {
                           status: "failed",
+                          materializationCursorUserId: null,
                           failureReason: "materialization_failed",
                           failedAt: currentTimestamp(),
                       }
@@ -1675,21 +1676,29 @@ export async function materializeOneDeliveryPage({
                     ),
                 )
                 .as("qualified");
-            const candidates = await tx
-                .select({ userId: qualified.userId })
+            const qualifiedUsers = tx
+                .selectDistinct({ userId: qualified.userId })
                 .from(qualified)
                 .where(
                     delivery.cursorUserId === null
                         ? undefined
                         : gt(qualified.userId, delivery.cursorUserId),
                 )
-                .groupBy(qualified.userId)
-                .orderBy(asc(qualified.userId))
-                .limit(pageSize);
+                .as("qualified_users");
+            const candidates = await tx
+                .select({ userId: userTable.id })
+                .from(userTable)
+                .innerJoin(
+                    qualifiedUsers,
+                    eq(qualifiedUsers.userId, userTable.id),
+                )
+                .where(eq(userTable.isDeleted, false))
+                .orderBy(asc(userTable.id))
+                .limit(pageSize)
+                .for("share", { of: userTable });
             const candidateUserIds = candidates.map(
                 (candidate) => candidate.userId,
             );
-            const lastUserId = candidates.at(-1)?.userId;
 
             let insertedCount = 0;
             let materializedParticipantCount = 0;
@@ -1921,9 +1930,9 @@ export async function materializeOneDeliveryPage({
             await tx
                 .update(conversationEmailUpdateDeliveryTable)
                 .set({
-                    materializationCursorUserId:
-                        lastUserId ??
-                        conversationEmailUpdateDeliveryTable.materializationCursorUserId,
+                    materializationCursorUserId: exhausted
+                        ? null
+                        : candidates.at(-1)?.userId,
                     materializedParticipantCount: sql<number>`${conversationEmailUpdateDeliveryTable.materializedParticipantCount} + ${materializedParticipantCount}`,
                     frequencyCappedCount: sql<number>`${conversationEmailUpdateDeliveryTable.frequencyCappedCount} + ${frequencyCappedCount}`,
                     ineligibleCount: sql<number>`${conversationEmailUpdateDeliveryTable.ineligibleCount} + ${ineligibleCount}`,
@@ -2014,6 +2023,7 @@ async function markDeliveryStopping({
         .update(conversationEmailUpdateDeliveryTable)
         .set({
             status: "stopping",
+            materializationCursorUserId: null,
             stopReason: reason,
             stoppingAt: currentTimestamp(),
             updatedAt: currentTimestamp(),
@@ -2412,6 +2422,7 @@ export async function claimRecipients({
             .update(delivery)
             .set({
                 status: "sending",
+                materializationCursorUserId: null,
                 sendingStartedAt: sql<Date>`coalesce(${delivery.sendingStartedAt}, now())`,
                 dispatchTurnAt: currentTimestamp(),
                 updatedAt: currentTimestamp(),
@@ -3462,6 +3473,7 @@ export async function aggregateDeliveryStateInTransaction({
             .update(conversationEmailUpdateDeliveryTable)
             .set({
                 status: "stopped",
+                materializationCursorUserId: null,
                 completedAt: currentTimestamp(),
                 updatedAt: currentTimestamp(),
             })
@@ -3483,6 +3495,7 @@ export async function aggregateDeliveryStateInTransaction({
             .update(conversationEmailUpdateDeliveryTable)
             .set({
                 status: "failed",
+                materializationCursorUserId: null,
                 failureReason: "required_owner_copy_not_accepted",
                 failedAt: currentTimestamp(),
                 completedAt: null,
@@ -3506,6 +3519,7 @@ export async function aggregateDeliveryStateInTransaction({
         .update(conversationEmailUpdateDeliveryTable)
         .set({
             status: terminalStatus,
+            materializationCursorUserId: null,
             failureReason:
                 terminalStatus === "failed"
                     ? "no_participant_provider_accepted"

@@ -77,7 +77,6 @@ export function createRequestAuthentication({
             })
         ) {
             log.warn(
-                { didWrite },
                 "[UCAN] Replay attack detected — token already used",
             );
             throw httpErrors.unauthorized("UCAN already used");

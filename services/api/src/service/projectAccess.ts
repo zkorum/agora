@@ -25,7 +25,7 @@ import {
     organizationRolesWithCapability,
     type OrganizationRole,
 } from "@/shared/organizationAccess.js";
-import type { InheritableProjectLanguageSettingsInput } from "@/service/translationLanguageSetting.js";
+import type { ProjectLanguageSettings } from "@/service/translationLanguageSetting.js";
 import {
     type AllProjectCapability,
     getConversationCreateEmailUpdateConfiguration,
@@ -980,7 +980,7 @@ export async function getProjectLanguageSettings({
 }: {
     db: PostgresDatabase;
     projectId: number;
-}): Promise<InheritableProjectLanguageSettingsInput> {
+}): Promise<ProjectLanguageSettings> {
     const projectRows = await db
         .select({
             dynamicTranslationEnabled: projectTable.dynamicTranslationEnabled,

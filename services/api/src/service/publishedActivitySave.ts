@@ -10,6 +10,7 @@ import {
 import {
     activitySaveReceiptTable,
     conversationTable,
+    mappingSetupSaveTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -63,9 +64,11 @@ export async function publishedActivitySaveOutcome({
     request: { conversationSlugId, saveId },
 }: Scope & { request: z.infer<typeof Dto.publishedActivitySaveOutcome> }) {
     const primary = getPrimaryDatabase(db);
-    // Resolve access and the exact receipt in the same primary snapshot.
     const rows = await primary
-        .select({ saveId: activitySaveReceiptTable.saveId })
+        .select({
+            saveId: activitySaveReceiptTable.saveId,
+            legacyMappingSaveId: mappingSetupSaveTable.saveId,
+        })
         .from(conversationTable)
         .innerJoin(
             projectTable,
@@ -82,6 +85,14 @@ export async function publishedActivitySaveOutcome({
                 eq(activitySaveReceiptTable.saveId, saveId),
             ),
         )
+        .leftJoin(
+            mappingSetupSaveTable,
+            and(
+                eq(mappingSetupSaveTable.conversationId, conversationTable.id),
+                eq(mappingSetupSaveTable.userId, userId),
+                eq(mappingSetupSaveTable.saveId, saveId),
+            ),
+        )
         .where(
             managedPublishedActivity({
                 db: primary,
@@ -91,7 +102,7 @@ export async function publishedActivitySaveOutcome({
         );
     const row = rows.at(0);
     if (!row) throw httpErrors.notFound();
-    return { saved: row.saveId !== null };
+    return { saved: row.saveId !== null || row.legacyMappingSaveId !== null };
 }
 
 async function applySetup({
@@ -117,7 +128,6 @@ async function applySetup({
             ...content,
             body: conversationBody,
         });
-        if (result.kind !== "saved") throw httpErrors.forbidden();
         workIds.push(...result.workIds);
     }
 

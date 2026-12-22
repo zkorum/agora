@@ -2007,6 +2007,11 @@ for (const scenario of [
       await expect(stagedHeading).toBeVisible();
       await expect(gear).toBeFocused();
     }
+    const pane = page.getByRole("main");
+    const scrollTop = await pane.evaluate((element) => {
+      element.scrollTop = 160;
+      return element.scrollTop;
+    });
     await previewButton.click();
     const preview = page.getByRole("dialog", {
       name: messages.activity_preview_title,
@@ -2117,6 +2122,18 @@ for (const scenario of [
           practice.getByText(messages.participant_gather_submitted),
         ).toBeVisible();
         await practice
+          .getByRole("button", { name: messages.authoring_edit_response })
+          .click();
+        await practice
+          .getByRole("textbox", { name: "Where is shade needed?" })
+          .fill("Discard this practice edit.");
+        await practice
+          .getByRole("button", { name: messages.project_create_cancel })
+          .click();
+        await expect(
+          practice.getByText("A practice response for the library."),
+        ).toBeVisible();
+        await practice
           .getByRole("tab", {
             name: messages.draft_preview_analysis,
             exact: true,
@@ -2164,11 +2181,21 @@ for (const scenario of [
         ),
       ).toBeVisible();
     }
+    if (scenario.method === "Pairwise") {
+      await page.goBack();
+      await expect(previewButton).toBeFocused();
+      await expect(pane).toHaveJSProperty("scrollTop", scrollTop);
+      await page.goForward();
+      await expect(
+        practice.getByText(messages.participant_comparison_pairwise_prompt),
+      ).toBeVisible();
+    }
     await preview
       .getByRole("button", { name: messages.activity_preview_exit })
       .click();
     await expect(preview).toBeHidden();
     await expect(previewButton).toBeFocused();
+    await expect(pane).toHaveJSProperty("scrollTop", scrollTop);
     await expect(stagedHeading).toBeVisible();
     if (isMapping) {
       await editName.click();

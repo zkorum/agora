@@ -185,7 +185,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Account upgrades:"],
               },
-              " Guest activity can be merged into a registered account, whose existing choices take priority. Merging is irreversible and cannot combine two registered accounts. ",
+              " Eligible guest activity can replace fully withdrawn choices. Your current choices and whole responses take priority, even if incomplete. Saved history stays separate. We permanently close the guest account and delete remaining private guest data from live systems within 15 days of merging, subject to retention exceptions below. Registered accounts cannot merge. ",
             ],
           },
           {
@@ -1569,9 +1569,9 @@ export const privacyPolicyContent = {
             children: [
               {
                 tag: "strong",
-                children: ["Kontoverbesserungen:"],
+                children: ["Wechsel zu einem registrierten Konto:"],
               },
-              " Gastaktivitäten lassen sich mit einem registrierten Konto zusammenführen. Bereits getroffene Entscheidungen dieses Kontos haben Vorrang. Die Zusammenführung ist unumkehrbar und kann nicht zwei registrierte Konten verbinden. ",
+              " Übertragbare Gastaktivitäten können eine Auswahl ersetzen, die Sie in Ihrem registrierten Konto vollständig zurückgenommen haben. Die aktuelle Auswahl dieses Kontos hat Vorrang. Auch jede Antwort hat als Ganzes Vorrang, selbst wenn sie noch unvollständig ist. Der gespeicherte Verlauf bleibt getrennt. Mit der Zusammenführung wird das Gastkonto endgültig geschlossen. Vorbehaltlich der Ausnahmen zur Aufbewahrung in Abschnitt 4 löschen wir die verbleibenden privaten Gastdaten innerhalb von 15 Tagen nach der Zusammenführung aus unseren Produktivsystemen. Zwei registrierte Konten lassen sich nicht zusammenführen. ",
             ],
           },
           {
@@ -3001,7 +3001,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["खाता उन्नयन:"],
               },
-              " अतिथि की गतिविधि को पंजीकृत खाते में मिलाया जा सकता है। उस खाते के मौजूदा चयनों को प्राथमिकता मिलती है। यह विलय वापस नहीं लिया जा सकता और इससे दो पंजीकृत खाते नहीं जोड़े जा सकते। ",
+              " जहाँ आपने अपने पंजीकृत खाते से कोई चयन पूरी तरह वापस ले लिया है, वहाँ उसकी जगह अतिथि के रूप में आपकी भागीदारी का पात्र हिस्सा जोड़ा जा सकता है। पंजीकृत खाते के मौजूदा चयनों और जवाबों को प्राथमिकता मिलती है। हर जवाब ज्यों का त्यों रहता है, भले ही वह अधूरा हो। सहेजा गया इतिहास अलग रहता है। विलय से अतिथि खाता हमेशा के लिए बंद हो जाता है। नीचे बताए गए डेटा रखने के अपवादों को छोड़कर, हम विलय के 15 दिनों के भीतर अतिथि खाते का बचा हुआ निजी डेटा लाइव सिस्टम से हटा देते हैं। आप दो पंजीकृत खातों को नहीं मिला सकते। ",
             ],
           },
           {
@@ -4394,7 +4394,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["ترقية الحسابات:"],
               },
-              " يمكن دمج نشاط الضيف في حساب مسجّل، وتكون الأولوية لخيارات الحساب القائمة. والدمج غير قابل للعكس ولا يمكنه جمع حسابين مسجّلين. ",
+              " يمكن أن تحلّ مشاركاتك كضيف التي تستوفي الشروط محلّ الاختيارات التي سحبتها بالكامل من حسابك. تكون الأولوية لاختياراتك الحالية في الحساب ولإجاباتك بأكملها، حتى لو كانت غير مكتملة. يبقى السجل المحفوظ منفصلًا. يُغلق حساب الضيف نهائيًا عند الدمج. نحذف ما تبقّى من بيانات الضيف الخاصة من الأنظمة الحية خلال 15 يومًا من تاريخ الدمج، مع مراعاة استثناءات الاحتفاظ بالبيانات الواردة أدناه. لا يمكن دمج حسابين مسجّلين. ",
             ],
           },
           {
@@ -5772,7 +5772,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Conversión de cuentas:"],
               },
-              " La actividad de invitado puede fusionarse con una cuenta registrada, cuyas elecciones existentes tienen prioridad. La fusión es irreversible y no permite combinar dos cuentas registradas. ",
+              " La actividad de invitado que cumpla los requisitos puede sustituir las elecciones que haya retirado por completo de su cuenta registrada. Tienen prioridad las elecciones actuales y las respuestas de la cuenta registrada, que se conservan tal como están, aunque estén incompletas. El historial guardado se mantiene por separado. La fusión cierra definitivamente la cuenta de invitado. Eliminamos de los sistemas en producción los datos privados restantes de la cuenta de invitado en un plazo máximo de 15 días desde la fusión, salvo las excepciones de conservación indicadas más adelante. No se pueden fusionar dos cuentas registradas. ",
             ],
           },
           {
@@ -7203,7 +7203,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["ارتقای حساب:"],
               },
-              " فعالیت مهمان را می‌توان در حساب ثبت‌شده ادغام کرد؛ انتخاب‌های موجود آن حساب اولویت دارند. ادغام برگشت‌ناپذیر است و نمی‌تواند دو حساب ثبت‌شده را ترکیب کند. ",
+              " مشارکت‌های واجد شرایط شما در حالت مهمان می‌توانند جایگزین انتخاب‌هایی شوند که در حساب ثبت‌شدهٔ خود به‌طور کامل پس گرفته‌اید. در صورت تداخل، انتخاب‌های فعلی حساب ثبت‌شده و کل هر پاسخ آن، حتی اگر ناتمام باشد، اولویت دارند. سابقهٔ ذخیره‌شده جدا می‌ماند. با ادغام، حساب مهمان برای همیشه بسته می‌شود. به‌جز موارد استثنایی نگهداری داده‌ها که در ادامه آمده‌اند، داده‌های خصوصی باقی‌ماندهٔ حساب مهمان را حداکثر ظرف 15 روز پس از ادغام از سامانه‌های عملیاتی حذف می‌کنیم. ادغام دو حساب ثبت‌شده امکان‌پذیر نیست. ",
             ],
           },
           {
@@ -8594,7 +8594,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Évolution du compte :"],
               },
-              " L’activité d’un invité peut être fusionnée avec un compte enregistré, dont les choix existants sont prioritaires. La fusion est irréversible et ne permet pas de réunir deux comptes enregistrés. ",
+              " Les éléments admissibles de votre participation en tant qu’invité peuvent remplacer les choix que vous avez entièrement retirés de votre compte enregistré. Les choix actuels de ce compte sont prioritaires, tout comme ses réponses, qui sont conservées en l’état même si elles sont incomplètes. L’historique enregistré reste séparé. La fusion ferme définitivement le compte invité. Dans les 15 jours suivant la fusion, nous supprimons de nos systèmes en production les données privées restantes du compte invité, sous réserve des exceptions prévues à la section 4 en matière de conservation. Deux comptes enregistrés ne peuvent pas être fusionnés. ",
             ],
           },
           {
@@ -10037,7 +10037,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["שדרוגי חשבון:"],
               },
-              " ניתן למזג פעילות אורח לחשבון רשום, שבחירותיו הקיימות מקבלות עדיפות. המיזוג אינו הפיך ואינו מאפשר לשלב שני חשבונות רשומים. ",
+              " פעילות אורח שעומדת בתנאי המיזוג יכולה להחליף בחירות שביטלתם לחלוטין בחשבון הרשום שלכם. הבחירות הנוכחיות בחשבון הרשום מקבלות עדיפות, וכך גם כל תשובה כפי שנשמרה בו, גם אם טרם הושלמה. ההיסטוריה השמורה תישאר נפרדת. המיזוג סוגר את חשבון האורח לצמיתות. אנו מוחקים מהמערכות הפעילות את הנתונים הפרטיים שנותרו בחשבון האורח בתוך 15 ימים ממועד המיזוג, בכפוף לחריגים המפורטים להלן בנוגע לשמירת נתונים. לא ניתן למזג שני חשבונות רשומים. ",
             ],
           },
           {
@@ -11418,7 +11418,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["アカウントのアップグレード："],
               },
-              " ゲストの活動は登録済みアカウントに統合でき、登録済みアカウントの既存の選択が優先されます。統合は取り消せず、二つの登録済みアカウントを統合することはできません。 ",
+              " 登録済みアカウントで以前の選択をすべて取り下げた項目には、統合の対象となるゲストの参加記録を移行できます。登録済みアカウントの現在の選択が優先され、回答は未完了でも登録済みアカウント側の回答全体が優先されます。保存済みの履歴は別々に残ります。統合するとゲストアカウントは閉鎖され、復元できません。以下に定める保持の例外を除き、ゲストの非公開データのうち残っているものを統合から15日以内に稼働中のシステムから削除します。二つの登録済みアカウントを統合することはできません。 ",
             ],
           },
           {
@@ -12803,7 +12803,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Аккаунтту катталган түргө өткөрүү:"],
               },
-              " Коноктун аракеттерин катталган аккаунтка бириктирүүгө болот; катталган аккаунттагы учурдагы тандоолор артыкчылыкка ээ. Бириктирүү кайтарылгыс жана эки катталган аккаунтту бириктире албайт. ",
+              " Конок катары жасаган аракеттериңиздин талаптарга жооп бергендери катталган аккаунтуңузда толугу менен кайтарып алган тандоолоруңуздун ордун баса алат. Катталган аккаунттагы учурдагы тандоолоруңузга жана жоопторуңузга артыкчылык берилет. Жоопторуңуз аягына чыга элек болсо да, толугу менен сакталат. Сакталган таржымал өзүнчө калат. Бириктиргенде конок аккаунту биротоло жабылат. Төмөндө көрсөтүлгөн маалыматтарды сактоо боюнча өзгөчө учурларды эске алуу менен, конок аккаунтунда калган купуя маалыматтарды бириктирилген күндөн тартып 15 күндүн ичинде иштеп турган системалардан өчүрөбүз. Эки катталган аккаунтту бириктирүүгө болбойт. ",
             ],
           },
           {
@@ -14217,7 +14217,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Расширение учётной записи:"],
               },
-              " Гостевую активность можно объединить с зарегистрированной учётной записью; уже сделанные в ней выборы имеют приоритет. Объединение необратимо и не позволяет объединить две зарегистрированные учётные записи. ",
+              " Если вы полностью отозвали голос или ответ в зарегистрированной учётной записи, его могут заменить данные о вашем участии в качестве гостя, отвечающие условиям переноса. Приоритет имеют текущий выбор в зарегистрированной учётной записи и каждый ответ из неё целиком, даже если он не завершён. Сохранённая история остаётся отдельно. При объединении гостевая учётная запись закрывается навсегда. В течение 15 дней с момента объединения мы удаляем из рабочих систем оставшиеся непубличные данные гостя с учётом исключений, предусмотренных ниже в правилах хранения данных. Объединить две зарегистрированные учётные записи нельзя. ",
             ],
           },
           {
@@ -15623,7 +15623,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["账户升级："],
               },
-              " 访客活动可合并到注册账户中，注册账户已有的选择优先。合并不可撤销，也不能合并两个注册账户。 ",
+              " 如果您已在注册账户中完全撤回某项选择，符合条件的访客参与记录可以取代该选择。注册账户现有的选择和整份回答优先保留，即使回答尚未完成。已保存的历史记录仍单独保留。合并会永久关闭访客账户。除下文列明的数据保留例外情形外，我们将在合并后 15 天内从线上系统中删除剩余的访客私密数据。两个注册账户不能合并。 ",
             ],
           },
           {
@@ -16976,7 +16976,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["帳戶升級："],
               },
-              " 訪客活動可合併至已註冊帳戶，並以該帳戶既有選擇為優先。合併不可逆，且不能合併兩個已註冊帳戶。 ",
+              " 符合條件的訪客參與紀錄可以取代您在註冊帳戶中已完全撤回的選擇。如有衝突，以註冊帳戶目前的選擇和整份回答為準，即使回答尚未完成。已儲存的歷史紀錄仍會分開保留。合併後，訪客帳戶將永久關閉。除下文列明須保留資料的例外情形外，我們會在合併後 15 天內，從正式運作中的系統刪除剩餘的訪客私人資料。兩個已註冊帳戶無法合併。 ",
             ],
           },
           {

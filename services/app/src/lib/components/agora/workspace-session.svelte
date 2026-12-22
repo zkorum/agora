@@ -61,7 +61,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
+  import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     accountSettingsUrl,
@@ -773,7 +773,11 @@
           current.userId !== signedInUserId
         )
           return;
-        if (outcome.kind === "cancelled") {
+        if (
+          outcome.kind === "cancelled" ||
+          (outcome.kind === "unavailable" &&
+            current.userId !== pending.guestUserId)
+        ) {
           pendingSignup = undefined;
           storePendingSignup(undefined);
           return;
@@ -1134,15 +1138,35 @@
       // The mounted observer exposes the failure and the section's Retry action.
     }
   }
+  async function consumeActivityLogin(href: string) {
+    function isCurrent(expectedHref: string) {
+      return page.url.href === expectedHref && !navigating.to && !pendingSignup;
+    }
+
+    const url = new URL(href);
+    url.searchParams.delete("login");
+    await tick();
+    if (!isCurrent(href)) return;
+    try {
+      await goto(url, { replace: true, reset: false, state: page.state });
+    } catch {
+      return;
+    }
+    if (!isCurrent(url.href)) return;
+    await login({ opener: document.body, returnTo: "current" });
+  }
+
   afterNavigate(({ from, to }) => {
     if (
-      to?.route.id === "/(agora)/activity/[conversationSlugId]" &&
+      (to?.route.id === "/(agora)/activity/[conversationSlugId]" ||
+        to?.route.id ===
+          "/(agora)/project/[projectAddress]/activity/[conversationSlugId]") &&
       from?.url.href !== to.url.href &&
       to.url.searchParams.get("login") === "1" &&
       window.self === window.top &&
       !pendingSignup
     ) {
-      void login({ opener: document.body, returnTo: "current" });
+      void consumeActivityLogin(to.url.href);
     }
     // The sidebar stays mounted. Check the cache's age on return, even if its
     // observer's stale timer hasn't run (for example after a suspended tab).
@@ -1269,6 +1293,7 @@
             }
           : skipToken,
       ...safeReadRetry,
+      refetchOnReconnect: true,
       staleTime: 30_000,
       gcTime: 0,
     };

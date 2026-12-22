@@ -67,6 +67,9 @@
     format={parsedFormat.data}
     collection={practiceCollection}
     analysisFeedback={reads && !published ? feedback : undefined}
+    onanalysis={() => {
+      reads?.reopen();
+    }}
     {saved}
     hasConfiguredSurvey={hasConfiguredSurvey ||
       (surveyReport?.kind === "report" && surveyReport.hasSurvey)}

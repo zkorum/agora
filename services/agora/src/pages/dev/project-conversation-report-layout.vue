@@ -1,7 +1,7 @@
 <template>
   <ProjectConversationView
-    :take-project-translation-request="() => false"
     v-model:selected-language="selectedLanguage"
+    :take-project-translation-request="() => false"
     :project="project"
     :conversation-data="conversationData"
     :language-options="languageOptions"

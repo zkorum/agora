@@ -51,7 +51,7 @@ import { readParticipantFeedback } from "../src/service/participantFeedback.js";
 import {
     getInbox,
     getNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
 } from "../src/service/notification.js";
 import {
     fetchModerationReportByPostSlugId,
@@ -1207,7 +1207,7 @@ describe("participant statement policy", () => {
         await expect(lock()).rejects.toMatchObject({ statusCode: 403 });
     });
 
-    it("redacts hidden statements and leaves their alerts unread after a legacy mark-all", async () => {
+    it("leaves hidden and newly arrived alerts unread after a legacy read", async () => {
         const visible = await publishedSeed();
         const hidden = await publishedSeed();
         const { userId } = await fixture("polis");
@@ -1239,7 +1239,15 @@ describe("participant statement policy", () => {
         }
         await notify(visible);
         const opinionId = await notify(hidden);
-        expect((await getNotifications(alerts)).notificationList).toHaveLength(2);
+        const returned = (await getNotifications(alerts)).notificationList;
+        expect(returned).toHaveLength(2);
+        const notificationSlugIds = returned.map((item) => item.slugId);
+        await markNotificationsAsRead({
+            db,
+            userId: visible.f.userId,
+            scope: "legacy",
+            notificationSlugIds,
+        });
         await db.insert(schema.opinionModerationTable).values({
             opinionId,
             moderationAction: "hide",
@@ -1248,9 +1256,20 @@ describe("participant statement policy", () => {
         expect((await getNotifications(alerts)).notificationList).toMatchObject([
             { routeTarget: { opinionSlugId: visible.seed.opinionSlugId }, isRead: false },
         ]);
-        await markAllNotificationsAsRead({ db, userId, scope: "legacy" });
-        expect((await getNotifications(alerts)).notificationList).toMatchObject([{ isRead: true }]);
-        const [unavailable, older] = (await getInbox(alerts)).notificationList;
+        await notify(await publishedSeed());
+        await markNotificationsAsRead({
+            db,
+            userId,
+            scope: "legacy",
+            notificationSlugIds,
+        });
+        expect((await getNotifications(alerts)).notificationList).toMatchObject([
+            { isRead: false },
+            { isRead: true },
+        ]);
+        const [missed, unavailable, older] = (await getInbox(alerts))
+            .notificationList;
+        expect(missed).toMatchObject({ isRead: false });
         expect(unavailable).toEqual({
             type: "opinion_unavailable",
             slugId: expect.any(String),
@@ -1261,6 +1280,12 @@ describe("participant statement policy", () => {
             routeTarget: { opinionSlugId: visible.seed.opinionSlugId },
             isRead: true,
         });
+        await markNotificationsAsRead({ db, userId, scope: "inbox" });
+        expect(
+            (await getInbox(alerts)).notificationList.every(
+                (item) => item.isRead,
+            ),
+        ).toBe(true);
     });
 
     it("keeps facilitator misconduct reports out of facilitator review", async () => {

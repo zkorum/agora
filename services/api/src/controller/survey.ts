@@ -16,7 +16,6 @@ import {
     getRequestDisplayLanguage,
     type RequestAuthentication,
 } from "./request.js";
-import { z } from "zod";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { getPersonalizationUserId } from "@/service/authUtil.js";
 import { requirePublicCommunityResults } from "@/service/communityResultsVisibility.js";
@@ -35,10 +34,7 @@ import {
     saveParticipantOnboardingConsent,
     toParticipantStatus,
 } from "@/service/conversationOnboarding.js";
-import {
-    readPublishedActivitySurvey,
-    savePublishedActivitySurvey,
-} from "@/service/publishedActivitySurvey.js";
+import { readPublishedActivitySurvey } from "@/service/publishedActivitySurvey.js";
 import * as surveyService from "@/service/survey.js";
 import { getSurveyParticipationStatus } from "@/service/surveyParticipation.js";
 import {
@@ -596,49 +592,6 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             });
         },
     );
-    api.post(
-        "/conversation/management/survey/save",
-        {
-            schema: {
-                body: Dto.savePublishedActivitySurvey,
-                response: { 200: z.strictObject({ success: z.literal(true) }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await savePublishedActivitySurvey({
-                ...request.body,
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                now: nowZeroMs(),
-                googleCloudCredentials,
-                enqueueTranslationWork,
-                valkey: queueValkeyRef.current,
-            });
-        },
-    );
-    api.post(
-        "/conversation/management/qv/survey/save",
-        {
-            schema: {
-                body: Dto.savePublishedQvSurvey,
-                response: { 200: z.strictObject({ success: z.literal(true) }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await surveyService.savePublishedQvSurvey({
-                ...request.body,
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                now: nowZeroMs(),
-                googleCloudCredentials,
-                enqueueTranslationWork,
-                valkey: queueValkeyRef.current,
-            });
-        },
-    );
-
     api.route({
         method: "POST",
         url: "/project/survey/fetch",

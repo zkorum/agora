@@ -15,6 +15,8 @@ import { type ApiErrorResponse, classifyApiError } from "./error";
 
 export type { KeyAction };
 
+export const STANDARD_TIMEOUT_MS = 8_000;
+
 export type ApiTimeoutProfile = "standard" | "extended" | "file-upload" | "long-running";
 
 export interface AxiosSuccessResponse<T> {
@@ -65,7 +67,6 @@ export function useCommonApi() {
   const { showNotifyMessage } = useNotify();
   const { t } = useComponentI18n<CommonApiTranslations>(commonApiTranslations);
 
-  const STANDARD_TIMEOUT_MS = 8000;
   const EXTENDED_TIMEOUT_MS = 20000;
   const FILE_UPLOAD_TIMEOUT_MS = 90000;
 

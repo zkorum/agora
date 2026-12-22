@@ -143,6 +143,7 @@ interface GetConversationForEditProps {
     conversationSlugId: string;
     userId: string;
     includeSeedRemovalPermission?: boolean;
+    includeSourceVersion?: boolean;
 }
 
 export async function getConversationForEdit({
@@ -150,6 +151,7 @@ export async function getConversationForEdit({
     conversationSlugId,
     userId,
     includeSeedRemovalPermission,
+    includeSourceVersion,
 }: GetConversationForEditProps): Promise<GetConversationForEditResponse> {
     const primaryDb = getPrimaryDatabase(db);
     const results = await primaryDb
@@ -162,6 +164,7 @@ export async function getConversationForEdit({
             legacyVueDefaultForOrganizationId:
                 projectTable.legacyVueDefaultForOrganizationId,
             conversationTitle: conversationContentTable.title,
+            sourceVersion: conversationContentTable.publicId,
             conversationBody: conversationContentTable.body,
             sourceLanguageCode: conversationContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
@@ -345,6 +348,7 @@ export async function getConversationForEdit({
         success: true,
         conversationSlugId: conversation.conversationSlugId,
         conversationTitle: conversation.conversationTitle,
+        ...(includeSourceVersion && { sourceVersion: conversation.sourceVersion }),
         conversationBody: toUnionUndefined(conversation.conversationBody),
         conversationTypeConfig,
         participantStatements: parseStoredParticipantStatements(conversation),
@@ -978,6 +982,11 @@ export async function updateConversation({
                 bodyPlainText: conversation.bodyPlainText,
             },
         });
+        if (
+            contentChanged &&
+            data.expectedSourceVersion !== conversation.currentContentPublicId
+        )
+            throw httpErrors.conflict("Reload the activity before editing its content");
         const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
             languageSettings: await getProjectLanguageSettings({
                 db: tx,

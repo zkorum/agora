@@ -3,6 +3,7 @@
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
@@ -60,9 +61,7 @@
 >
   <div class="mx-auto max-w-[1120px]">
     <div class="mb-12 max-w-[720px]">
-      <Text size="base" weight="bold">
-        <GradientText>{m.faq_label()}</GradientText>
-      </Text>
+      <SectionHeading label={m.faq_label()} />
     </div>
 
     <div class="max-w-[1040px] border-y border-border">

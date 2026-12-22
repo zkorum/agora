@@ -25,7 +25,7 @@ import { fetchConversationSeedOpinions } from "./conversationSeedOpinions.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
 import { readPublishedMappingTitleTarget } from "./publishedMappingTitle.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
-import { applyQvItemUpdate, fetchQvItems, normalizeQvItemUpdate, prepareQvItemUpdate, type NormalizedQvItemUpdate } from "./qvItems.js";
+import { applyQvItemUpdate, fetchQvItems, prepareQvItemUpdate, type NormalizedQvItemUpdate } from "./qvItems.js";
 import { resolveContentLanguageMetadata } from "./contentLanguageMetadata.js";
 import { createEagerContentTranslationWorkForKnownConversation, resolveConversationTranslationTargetLanguagePolicy } from "./contentTranslation.js";
 import { getSurveyConfigForConversation } from "./survey.js";
@@ -38,32 +38,6 @@ import {
 interface AccountScope {
     db: PostgresJsDatabase;
     userId: string;
-}
-
-export async function savePublishedQvItems({
-    db,
-    userId,
-    request,
-}: AccountScope & { request: z.infer<typeof Dto.savePublishedQvItems> }) {
-    const { conversationSlugId, ...changes } = request;
-    const update = await normalizeQvItemUpdate(changes);
-    return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const result = await applyPublishedQvItems({
-            db: tx,
-            userId,
-            conversationSlugId,
-            update,
-        });
-        if (result.kind === "rejected") return result;
-        return {
-            kind: "saved",
-            itemSet: await fetchQvItems({
-                db: tx,
-                ...result.target,
-                canEdit: true,
-            }),
-        } as const;
-    });
 }
 
 export async function applyPublishedQvItems({
@@ -202,7 +176,6 @@ export async function applyPublishedQvItems({
     }
     return {
         kind: "saved",
-        target: { conversationId: source.conversationId, configId, isClosed },
         workIds,
     } as const;
 }

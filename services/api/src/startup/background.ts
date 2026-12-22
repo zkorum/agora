@@ -49,18 +49,6 @@ export async function startBackgroundServices({
             done();
         });
     }
-    const getQueuePersistenceMode = (): string => {
-        if (queueValkeyRef.current !== undefined) {
-            return "Valkey";
-        }
-
-        if (config.QUEUE_VALKEY_URL !== undefined) {
-            return "unavailable until Valkey reconnects";
-        }
-
-        return "unavailable (Valkey not configured)";
-    };
-    // Initialize Notification SSE Manager for real-time notifications
     const realtimeSSEManager = new RealtimeSSEManager();
     realtimeSSEManager.initialize();
 
@@ -111,7 +99,6 @@ export async function startBackgroundServices({
     }, 60_000);
     popularConversationCheckInterval.unref();
 
-    // Initialize VoteBuffer (batches votes to reduce DB contention)
     const voteBuffer = createVoteBuffer({
         db,
         valkeyRef: queueValkeyRef,
@@ -121,15 +108,16 @@ export async function startBackgroundServices({
         realtimeSSEManager,
     });
     log.info(
-        `[API] Vote buffer initialized (flush interval: ${String(config.VOTE_BUFFER_FLUSH_INTERVAL_MS)}ms, batch limit: ${String(config.VOTE_BUFFER_VALKEY_BATCH_LIMIT)}, persistence: ${getQueuePersistenceMode()})`,
+        { valkeyAvailable: queueValkeyRef.current !== undefined },
+        "[API] Vote buffer initialized",
     );
 
-    // Initialize import queue producer. Import consumption runs in services/import-worker.
     const importBuffer = createImportBuffer({
         valkeyRef: queueValkeyRef,
     });
     log.info(
-        `[API] Import queue producer initialized (persistence: ${getQueuePersistenceMode()})`,
+        { valkeyAvailable: queueValkeyRef.current !== undefined },
+        "[API] Import queue producer initialized",
     );
 
     const importWorkerEventBridge = createImportWorkerEventBridge({

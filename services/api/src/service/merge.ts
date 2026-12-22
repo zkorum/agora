@@ -1,4 +1,6 @@
 import {
+    accountPurgeTaskTable,
+    conversationExportRequestTable as exportRequest,
     deviceTable,
     retiredDeviceKeyTable,
     emailTable,
@@ -45,6 +47,7 @@ import type { LogContext } from "@/shared-backend/logPrivacy.js";
 import { recordIdentityChangedUsers } from "./authSession.js";
 import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 import { reconcilePrivateResponses } from "./mergeResponses.js";
+import { accountGatheringChoices } from "./guestConflicts.js";
 
 interface MergeGuestIntoVerifiedUserProps {
     db: PostgresTransaction;
@@ -54,12 +57,6 @@ interface MergeGuestIntoVerifiedUserProps {
     didWrite?: string;
 }
 
-/**
- * Shares the authentication transaction so ownership and the new session commit
- * together. The sign-in service checks both vote buffers under the account locks.
- * Phone/email/passport credentials and retired signing keys never transfer.
- * The deletion worker owns residual guest cleanup.
- */
 export async function lockMergeAccounts({
     db,
     verifiedUserId,
@@ -356,8 +353,6 @@ export async function mergeGuestIntoVerifiedUser({
             ),
         );
 
-    // A withdrawn root still owns its old versions. Copy only the guest's
-    // current choice into a new destination-owned version, never share a pointer.
     const destinationVote = alias(voteTable, "merge_destination_vote");
     const replacements = await db
         .select({
@@ -488,10 +483,6 @@ export async function mergeGuestIntoVerifiedUser({
         verifiedUserId,
         now,
     });
-    const destinationGathering = alias(
-        gatheringResponseTable,
-        "merge_destination_gathering",
-    );
     for (const table of [
         opinionSubmissionTable,
         prioritizationItemSubmissionTable,
@@ -506,65 +497,13 @@ export async function mergeGuestIntoVerifiedUser({
                 ),
             );
     }
-    // Keep the destination's single response slot, including a pending first response.
-    const destinationSubmission = alias(
-        gatheringResponseSubmissionTable,
-        "destination_submission",
-    );
-    const guest = gatheringResponseSubmissionTable;
-    await db
-        .update(guest)
-        .set({ authorId: verifiedUserId })
-        .where(
-            and(
-                eq(guest.authorId, guestUserId),
-                inArray(guest.conversationId, conversationIds),
-                or(
-                    eq(guest.status, "rejected"),
-                    and(
-                        notExists(
-                            db
-                                .select({ id: destinationSubmission.id })
-                                .from(destinationSubmission)
-                                .where(
-                                    and(
-                                        eq(
-                                            destinationSubmission.authorId,
-                                            verifiedUserId,
-                                        ),
-                                        eq(
-                                            destinationSubmission.conversationId,
-                                            guest.conversationId,
-                                        ),
-                                        eq(
-                                            destinationSubmission.status,
-                                            "pending",
-                                        ),
-                                    ),
-                                ),
-                        ),
-                        notExists(
-                            db
-                                .select({ id: destinationGathering.id })
-                                .from(destinationGathering)
-                                .where(
-                                    and(
-                                        eq(
-                                            destinationGathering.authorId,
-                                            verifiedUserId,
-                                        ),
-                                        eq(
-                                            destinationGathering.conversationId,
-                                            guest.conversationId,
-                                        ),
-                                        isNull(destinationGathering.deletedAt),
-                                    ),
-                                ),
-                        ),
-                    ),
-                ),
-            ),
-        );
+    const choices = await accountGatheringChoices({
+        db,
+        userId: verifiedUserId,
+        conversationIds,
+    });
+    const occupied = new Set(choices.map(({ slot }) => slot));
+    const available = conversationIds.filter((id) => !occupied.has(id));
     await db
         .update(gatheringResponseTable)
         .set({ authorId: verifiedUserId })
@@ -572,57 +511,42 @@ export async function mergeGuestIntoVerifiedUser({
             and(
                 eq(gatheringResponseTable.authorId, guestUserId),
                 inArray(gatheringResponseTable.conversationId, conversationIds),
-                // A pending first submission must still be approvable after
-                // merge. A transferred pending edit needs its own root.
-                notExists(
-                    db
-                        .select({ id: destinationSubmission.id })
-                        .from(destinationSubmission)
-                        .where(
-                            and(
-                                eq(
-                                    destinationSubmission.authorId,
-                                    verifiedUserId,
-                                ),
-                                eq(
-                                    destinationSubmission.conversationId,
-                                    gatheringResponseTable.conversationId,
-                                ),
-                                eq(destinationSubmission.status, "pending"),
-                                isNull(destinationSubmission.baseContentId),
-                                isNull(gatheringResponseTable.deletedAt),
-                            ),
-                        ),
-                ),
-                notExists(
-                    db
-                        .select({ id: destinationGathering.id })
-                        .from(destinationGathering)
-                        .where(
-                            and(
-                                eq(
-                                    destinationGathering.authorId,
-                                    verifiedUserId,
-                                ),
-                                eq(
-                                    destinationGathering.conversationId,
-                                    gatheringResponseTable.conversationId,
-                                ),
-                                isNull(destinationGathering.deletedAt),
-                                isNull(gatheringResponseTable.deletedAt),
-                            ),
-                        ),
+                or(
+                    isNotNull(gatheringResponseTable.deletedAt),
+                    inArray(gatheringResponseTable.conversationId, available),
                 ),
             ),
         );
-    // Only an active destination wins. Withdrawn copies retain amendment eligibility.
-    await db
+    const hiddenResponses = await db
         .update(gatheringResponseTable)
         .set({ accountHiddenAt: now })
         .where(
             and(
                 eq(gatheringResponseTable.authorId, guestUserId),
                 inArray(gatheringResponseTable.conversationId, conversationIds),
+            ),
+        )
+        .returning({ id: gatheringResponseTable.id });
+    const guest = gatheringResponseSubmissionTable;
+    const detachEdit = and(
+        eq(guest.status, "rejected"),
+        inArray(guest.responseId, hiddenResponses.map(({ id }) => id)),
+    );
+    await db
+        .update(guest)
+        .set({
+            authorId: verifiedUserId,
+            responseId: sql`case when ${detachEdit} then null else ${guest.responseId} end`,
+            baseContentId: sql`case when ${detachEdit} then null else ${guest.baseContentId} end`,
+        })
+        .where(
+            and(
+                eq(guest.authorId, guestUserId),
+                inArray(guest.conversationId, conversationIds),
+                or(
+                    eq(guest.status, "rejected"),
+                    inArray(guest.conversationId, available),
+                ),
             ),
         );
 
@@ -721,11 +645,24 @@ export async function mergeGuestIntoVerifiedUser({
             isDeleted: true,
             deletedAt: now,
             deletionReason: "guest_merge",
+            deletionRequestedAt: now,
             totalOpinionCount: 0,
             contributionRevision: sql`${userTable.contributionRevision} + 1`,
             updatedAt: now,
         })
         .where(eq(userTable.id, guestUserId));
+
+    await db.insert(accountPurgeTaskTable).values({ userId: guestUserId });
+    await db
+        .update(exportRequest)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+            and(
+                eq(exportRequest.userId, guestUserId),
+                eq(exportRequest.status, "processing"),
+                isNull(exportRequest.deletedAt),
+            ),
+        );
 
     await refreshClosedQvLiveInputs({
         db,

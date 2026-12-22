@@ -1,15 +1,11 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, sql } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { log } from "@/app.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { getDuplicateSeedOpinionIndexes } from "@/shared/seedOpinions.js";
 import type { Dto } from "@/shared/types/dto.js";
-import {
-    getPrimaryDatabase,
-    type PostgresTransaction,
-} from "@/shared-backend/db.js";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     activitySaveReceiptTable,
     conversationTable,
@@ -44,68 +40,9 @@ import {
     prepareSeedOpinionChanges,
     applySeedOpinionChanges,
     assertSeedOpinionEditsHaveNoVotes,
-    withSeedOpinionChangeRollback,
 } from "./conversationSeedOpinionChanges.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
-import {
-    scheduleConversationAnalysisForSurveyChange,
-    wakeScheduledConversationAnalysisForSurveyChange,
-} from "./survey.js";
 import type { VoteBuffer } from "./voteBuffer.js";
-import type { ValkeyRef } from "./valkeyRef.js";
-
-interface Scope {
-    db: PostgresJsDatabase;
-    userId: string;
-}
-
-export async function confirmPublishedMappingSetup({
-    db,
-    userId,
-    request,
-}: Scope & {
-    request: z.infer<typeof Dto.confirmPublishedMappingSetup>;
-}) {
-    const primary = getPrimaryDatabase(db);
-    const scope = {
-        db: primary,
-        userId,
-        conversationSlugId: request.conversationSlugId,
-    };
-    const rows = await primary
-        .select({
-            saveId: activitySaveReceiptTable.saveId,
-            previousSaveId: mappingSetupSaveTable.saveId,
-        })
-        .from(conversationTable)
-        .innerJoin(
-            projectTable,
-            eq(projectTable.id, conversationTable.projectId),
-        )
-        .leftJoin(
-            activitySaveReceiptTable,
-            and(
-                eq(
-                    activitySaveReceiptTable.conversationId,
-                    conversationTable.id,
-                ),
-                eq(activitySaveReceiptTable.userId, userId),
-                eq(activitySaveReceiptTable.saveId, request.saveId),
-            ),
-        )
-        .leftJoin(
-            mappingSetupSaveTable,
-            and(
-                eq(mappingSetupSaveTable.conversationId, conversationTable.id),
-                eq(mappingSetupSaveTable.userId, userId),
-                eq(mappingSetupSaveTable.saveId, request.saveId),
-            ),
-        )
-        .where(managedActivity(scope));
-    const row = rows.at(0);
-    if (!row) throw httpErrors.notFound();
-    return { saved: row.saveId !== null || row.previousSaveId !== null };
-}
 
 export async function recordPublishedActivitySave({
     db,
@@ -118,7 +55,6 @@ export async function recordPublishedActivitySave({
     userId: string;
     saveId: string;
 }) {
-    // Older clients may still be checking a pre-migration attempt.
     if (
         await db.$count(
             mappingSetupSaveTable,
@@ -143,7 +79,7 @@ export async function applyPublishedMappingSetup({
 }: {
     db: PostgresTransaction;
     userId: string;
-    request: Omit<z.infer<typeof Dto.savePublishedMappingSetup>, "saveId">;
+    request: z.infer<typeof Dto.publishedMappingChanges> & { conversationSlugId: string };
     voteBuffer: VoteBuffer;
 }) {
     const { conversationSlugId } = request;
@@ -263,10 +199,9 @@ export async function applyPublishedMappingSetup({
             expectedSourceVersion: request.description.expectedSourceVersion,
             snapshotWithSeedChanges: seedChanged,
         });
-        if (content.kind !== "saved") throw httpErrors.forbidden();
-        contentChanged = content.changedConversationId !== undefined;
+        contentChanged = content.changed;
         workIds.push(...content.workIds);
-        if (seedChanged) {
+        if (seedChanged && contentChanged) {
             const updated = await readPublishedMappingTitleTarget(scope);
             if (!updated) throw httpErrors.notFound();
             source = updated;
@@ -336,11 +271,6 @@ export async function applyPublishedMappingSetup({
             },
         });
     }
-    const conversation = {
-        conversationId,
-        slugId: conversationSlugId,
-        conversationType: "polis" as const,
-    };
     if (seedChanged) {
         await createConversationViewSnapshotsFromCurrentState({
             db: tx,
@@ -396,53 +326,5 @@ export async function applyPublishedMappingSetup({
         conversationId,
         changes: prepared.changes,
     });
-    return { conversation, refresh, workIds };
-}
-
-export async function savePublishedMappingSetup({
-    db,
-    userId,
-    request,
-    voteBuffer,
-    valkey,
-    scheduleTranslations,
-}: Scope & {
-    request: z.infer<typeof Dto.savePublishedMappingSetup>;
-    voteBuffer: VoteBuffer;
-    valkey: ValkeyRef["current"];
-    scheduleTranslations: (ids: number[]) => Promise<void>;
-}) {
-    const result = await withSeedOpinionChangeRollback({
-        operation: () =>
-            getPrimaryDatabase(db).transaction(async (tx) => {
-                const applied = await applyPublishedMappingSetup({
-                    db: tx,
-                    userId,
-                    request,
-                    voteBuffer,
-                });
-                await recordPublishedActivitySave({
-                    db: tx,
-                    conversationId: applied.conversation.conversationId,
-                    userId,
-                    saveId: request.saveId,
-                });
-                const scheduled =
-                    applied.refresh &&
-                    (await scheduleConversationAnalysisForSurveyChange({
-                        db: tx,
-                        conversation: applied.conversation,
-                    }));
-                return { ...applied, scheduled };
-            }),
-    });
-    if ("success" in result)
-        throw httpErrors.conflict("Seed statement changed");
-    if (result.scheduled)
-        await wakeScheduledConversationAnalysisForSurveyChange({
-            conversation: result.conversation,
-            valkey,
-        });
-    await scheduleTranslations(result.workIds);
-    return { kind: "saved" } as const;
+    return { refresh, workIds };
 }

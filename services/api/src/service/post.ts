@@ -76,7 +76,7 @@ import {
     contentLanguageMetadataUpdateValues,
     resolveContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
-import type { InheritableProjectLanguageSettingsInput } from "./translationLanguageSetting.js";
+import type { ProjectLanguageSettings } from "./translationLanguageSetting.js";
 import {
     createEagerContentTranslationWorkForKnownConversation,
     resolveConversationTranslationTargetLanguagePolicy,
@@ -109,7 +109,7 @@ interface CreateNewPostProps {
     claimDraftPublication?: ClaimDraftPublication;
     linkedItemCount?: number;
     voteBuffer: VoteBuffer;
-    preparedProjectLanguageSettings?: InheritableProjectLanguageSettingsInput;
+    preparedProjectLanguageSettings?: ProjectLanguageSettings;
 }
 
 interface ItemOrigin {
@@ -746,16 +746,16 @@ interface FetchPostBySlugIdProps {
 }
 
 export async function fetchPostBySlugId({
-    db,
+    db: database,
     conversationSlugId,
     personalizedUserId,
     baseImageServiceUrl,
     currentDisplayLanguage,
 }: FetchPostBySlugIdProps): Promise<ExtendedConversation> {
+    const db = getPrimaryDatabase(database);
     const { fetchPostItems } = useCommonPost();
     const postItems = await fetchPostItems({
         db,
-        requireCurrentComparisonLifecycle: true,
         where: eq(conversationTable.slugId, conversationSlugId),
         enableCompactBody: false,
         personalizedUserId: personalizedUserId,

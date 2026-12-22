@@ -21,7 +21,12 @@
   import { projectCreationOptionsKey } from "#lib/api/project-creation.js";
   import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, type Locale, locales } from "#lib/paraglide/runtime.js";
+  import {
+    getLocale,
+    getTextDirection,
+    type Locale,
+    locales,
+  } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
@@ -380,6 +385,7 @@
         {/snippet}
       </OrganizationHandleField>
       <AdaptiveSingleSelect
+        dir={getTextDirection()}
         label={m.org_create_language()}
         placeholder={m.org_create_language()}
         items={languages}

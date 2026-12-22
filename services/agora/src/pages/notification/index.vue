@@ -62,7 +62,6 @@
                 <div
                   class="notificationItemBase"
                   :class="{ unreadNotification: !notificationItem.isRead }"
-                  @click="markNotificationAsRead(notificationItem.slugId)"
                 >
                   <div class="iconWrapper">
                     <div
@@ -152,7 +151,14 @@ import {
   securityAddEmailTranslations,
 } from "src/utils/notification/securityAddEmail.i18n";
 import type { DisplayNotification } from "src/utils/notification/transform";
-import { onActivated, onDeactivated, onScopeDispose, ref, watch } from "vue";
+import {
+  nextTick,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  ref,
+  watch,
+} from "vue";
 import type { RouteLocationRaw } from "vue-router";
 
 import {
@@ -165,14 +171,13 @@ defineOptions({ name: "NotificationPage" });
 const { isActive } = usePageLayout({});
 
 const notificationStore = useNotificationStore();
-const { notificationList, stickyNotificationList, numNewNotifications } =
+const { notificationList, stickyNotificationList, unreadNotificationSlugIds } =
   storeToRefs(notificationStore);
 const authStore = useAuthenticationStore();
 const { isAuthInitialized } = storeToRefs(authStore);
 const {
   refreshNotificationData,
   loadMoreNotificationData,
-  markNotificationAsRead,
   clearNotificationData,
 } = notificationStore;
 
@@ -199,14 +204,24 @@ onActivated(() => {
   if (!hasLoadedOnce.value) {
     void loadInitialData();
   } else {
-    markVisibleNotificationsRead();
+    void refreshVisibleNotifications();
   }
 });
 
-watch(numNewNotifications, (newCount, oldCount) => {
-  if (newCount > oldCount && !isLoading.value && !isError.value)
-    markVisibleNotificationsRead();
+watch(isNetworkOffline, (offline) => {
+  if (!offline && isActive.value && hasLoadedOnce.value)
+    void refreshVisibleNotifications();
 });
+
+watch(
+  unreadNotificationSlugIds,
+  (ids, previous) => {
+    if (isLoading.value || isError.value || !isActive.value) return;
+    const known = new Set(previous);
+    if (ids.some((id) => !known.has(id))) markVisibleNotificationsRead();
+  },
+  { flush: "post" }
+);
 
 watch(
   () => (authStore.isGuestOrLoggedIn ? authStore.userId : undefined),
@@ -228,7 +243,9 @@ async function loadInitialData() {
     await refreshNotificationData();
     if (request !== visit) return;
     hasLoadedOnce.value = true;
-    markVisibleNotificationsRead();
+    isLoading.value = false;
+    await nextTick();
+    if (request === visit) markVisibleNotificationsRead();
   } catch (error) {
     if (request !== visit) return;
     isError.value = true;
@@ -359,18 +376,26 @@ function getTitleFromNotification(
   return title;
 }
 
-async function pullDownTriggered(done: () => void) {
+async function refreshVisibleNotifications() {
   const request = visit;
   try {
-    if (isNetworkOffline.value) return;
+    if (isNetworkOffline.value || !authStore.isGuestOrLoggedIn) return;
     await refreshNotificationData();
-    if (request === visit) hasMore.value = true;
+    if (request !== visit) return;
+    hasMore.value = true;
+    markVisibleNotificationsRead();
   } catch (error) {
     if (request !== visit) return;
     handleNotificationRequestError({
       error,
       operation: "Failed to refresh notifications",
     });
+  }
+}
+
+async function pullDownTriggered(done: () => void) {
+  try {
+    await refreshVisibleNotifications();
   } finally {
     done();
   }

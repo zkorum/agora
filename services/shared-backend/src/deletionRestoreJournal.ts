@@ -28,17 +28,26 @@ const subjectSchema = z.discriminatedUnion("kind", [
         .strict(),
 ]);
 
-/** Restricted, content/credential-free replay evidence, retained beyond the restore horizon. */
 export const deletionRestoreJournalEntrySchema = z
     .object({
         id: z.uuid(),
         subject: subjectSchema,
-        action: z.enum(["hide", "restore", "begin_purge", "purge_complete"]),
+        action: z.enum([
+            "hide",
+            "guest_merge",
+            "restore",
+            "begin_purge",
+            "purge_complete",
+        ]),
         occurredAt: z.date(),
         purgeEligibleAt: z.date().optional(),
         retainUntil: z.date(),
     })
     .strict()
+    .refine(
+        (entry) =>
+            entry.action !== "guest_merge" || entry.subject.kind === "account",
+    )
     .refine((entry) => entry.retainUntil > entry.occurredAt, {
         message: "Journal retention must cover the deletion event",
     });

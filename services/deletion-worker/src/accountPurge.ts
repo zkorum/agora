@@ -3,6 +3,8 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "driz
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { beginAccountPurge } from "@/shared-backend/accountLifecycle.js";
 import { acceptedAccountDeletion } from "@/shared-backend/accountPurgeEligibility.js";
+import { eraseAccountVisits } from "@/shared-backend/participantVisits.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
 import type { PostgresTransaction } from "@/shared-backend/dbTypes.js";
 import {
   accountDeletionReceiptTable as receipt,
@@ -31,6 +33,7 @@ async function claim({ db, journalOnly }: { db: PostgresJsDatabase; journalOnly:
         userId: task.userId,
         phase: task.phase,
         journalEntryId: task.journalEntryId,
+        reason: account.deletionReason,
         acceptedAt: account.deletionRequestedAt,
         startedAt: account.purgeStartedAt,
       })
@@ -47,7 +50,7 @@ async function claim({ db, journalOnly }: { db: PostgresJsDatabase; journalOnly:
       .orderBy(asc(task.nextAttemptAt), asc(task.userId))
       .limit(1)
       .for("update", { skipLocked: true });
-    if (!row?.acceptedAt) return undefined;
+    if (!row?.acceptedAt || !row.reason) return undefined;
     const leaseToken = randomUUID();
     await tx
       .update(task)
@@ -56,7 +59,7 @@ async function claim({ db, journalOnly }: { db: PostgresJsDatabase; journalOnly:
         leaseExpiresAt: sql`${now} + interval '2 minutes'`,
       })
       .where(eq(task.userId, row.userId));
-    return { ...row, acceptedAt: row.acceptedAt, leaseToken };
+    return { ...row, acceptedAt: row.acceptedAt, reason: row.reason, leaseToken };
   });
 }
 
@@ -113,20 +116,35 @@ export async function runAccountPage({
   directory,
   journalId,
   journalOnly,
+  valkey,
 }: {
   db: PostgresJsDatabase;
   directory: string;
   journalId: string;
   journalOnly: boolean;
-}) {
+  valkey: Valkey | undefined;
+}): Promise<{ phase: Phase | "idle" | "lost" | "done" } | { phase: "failed"; error: unknown }> {
   const work = await claim({ db, journalOnly });
-  if (!work) return "idle";
+  if (!work) return { phase: "idle" };
   const owned = and(eq(task.userId, work.userId), eq(task.leaseToken, work.leaseToken));
   const release = { leaseToken: null, leaseExpiresAt: null };
   try {
-    // Do not hold SQL locks on external I/O. Revalidate the lease on return.
     await ensureJournalEntry({ directory, journalId, publish: work.phase === "journal", ...work });
-    return await db.transaction(async (tx) => {
+    if (work.phase === "finalize") {
+      if (!valkey) throw new Error("Missing account history store");
+      await eraseAccountVisits({
+        valkey,
+        userId: work.userId,
+        renewLease: async () => {
+          const renewed = await db
+            .update(task)
+            .set({ leaseExpiresAt: sql`${now} + interval '2 minutes'` })
+            .where(and(owned, eq(task.phase, "finalize"), gt(task.leaseExpiresAt, now)));
+          if (renewed.count !== 1) throw new Error("Account purge lease lost");
+        },
+      });
+    }
+    const phase = await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ id: task.userId })
         .from(task)
@@ -136,6 +154,7 @@ export async function runAccountPage({
             owned,
             eq(task.phase, work.phase),
             acceptedAccountDeletion(),
+            eq(account.deletionReason, work.reason),
             eq(account.deletionRequestedAt, work.acceptedAt),
             eq(task.journalEntryId, work.journalEntryId),
             work.startedAt === null
@@ -153,22 +172,22 @@ export async function runAccountPage({
       ) {
         throw new Error("Missing deletion acceptance");
       }
-      const phase = await advance({ db: tx, userId: work.userId, phase: work.phase, limit });
-      if (phase !== "done") {
+      const next = await advance({ db: tx, userId: work.userId, phase: work.phase, limit });
+      if (next !== "done") {
         await tx
           .update(task)
           .set({
             ...release,
-            phase,
+            phase: next,
             nextAttemptAt: now,
             failureCount: 0,
           })
           .where(owned);
       }
-      return phase;
+      return next;
     });
-  } catch {
-    // A lost commit response or an expired owner cannot reschedule a successor.
+    return { phase };
+  } catch (error) {
     await db
       .update(task)
       .set({
@@ -177,6 +196,6 @@ export async function runAccountPage({
         nextAttemptAt: sql`${now} + interval '30 seconds' * power(2, least(6, ${task.failureCount}))`,
       })
       .where(owned);
-    return "failed";
+    return { phase: "failed", error };
   }
 }

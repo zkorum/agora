@@ -115,7 +115,7 @@ export async function savePublishedMappingResultPreference({
     request: SaveRequest;
 }) {
     const { conversationSlugId, expected, inputMode } = request;
-    return await getPrimaryDatabase(db).transaction(async (tx) => {
+    await getPrimaryDatabase(db).transaction(async (tx) => {
         const scope = { db: tx, userId, conversationSlugId };
         const locked = await tx
             .select({ id: conversationTable.id })
@@ -160,6 +160,5 @@ export async function savePublishedMappingResultPreference({
                 })
                 .where(eq(conversationTable.id, row.id));
         }
-        return (await loadPreference(scope)).preference;
     });
 }

@@ -666,9 +666,8 @@ def _insert_opinions(
 
     raw_inserted_opinion_rows: object = (
         session.execute(
-            sqlalchemy_insert(Opinion)
-            .values(opinion_values)
-            .returning(Opinion.id, Opinion.slug_id),
+            sqlalchemy_insert(Opinion).returning(Opinion.id, Opinion.slug_id),
+            opinion_values,
         )
         .mappings()
         .all()
@@ -721,8 +720,9 @@ def _insert_opinions(
     raw_inserted_content_rows: object = (
         session.execute(
             sqlalchemy_insert(OpinionContent)
-            .values(content_values)
-            .returning(OpinionContent.id, OpinionContent.opinion_id),
+            .returning(OpinionContent.id, OpinionContent.opinion_id)
+            .execution_options(render_nulls=True),
+            content_values,
         )
         .mappings()
         .all()
@@ -937,14 +937,12 @@ def _create_content_translation_work(
     if not work_values:
         return None
 
-    work_rows = session.execute(
-        sqlalchemy_insert(ContentTranslationWork)
-        .values(work_values)
-        .returning(ContentTranslationWork.id),
-    ).all()
-    work_ids = [row.id for row in work_rows]
-    if not work_ids:
-        return None
+    work_ids = list(
+        session.scalars(
+            sqlalchemy_insert(ContentTranslationWork).returning(ContentTranslationWork.id),
+            work_values,
+        )
+    )
     return ContentTranslationQueueSchedule(
         work_ids=work_ids,
         enqueued_at_ms=int(now.timestamp() * 1000),

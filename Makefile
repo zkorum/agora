@@ -200,9 +200,6 @@ sync-python-shared-types:
 	cd services/api && npx tsx scripts/sync-python-shared-cli.ts \
 		--shared-src ../shared/src \
 		--output ../import-worker/src/import_worker/generated_shared_types.py
-	cd services/api && npx tsx scripts/sync-python-shared-cli.ts \
-		--shared-src ../shared/src \
-		--output ../content-translation-worker/src/content_translation_worker/generated_shared_types.py
 
 sync-import-worker-contracts:
 	cd services/api && npx tsx scripts/export-import-worker-contract-schema.ts /tmp/agora-import-worker-contract.schema.json

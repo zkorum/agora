@@ -5,6 +5,7 @@ type RequestFailure =
 
 export class ApiRequestError extends Error {
   readonly failure: RequestFailure;
+  readonly receivedAt = Date.now();
 
   constructor(failure: RequestFailure) {
     super(

@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -30,9 +31,7 @@
   "
 >
   <div class="mx-auto max-w-[1376px]">
-    <Text size="base" weight="bold" class="mb-8 text-center">
-      <GradientText>{m.testimonials_label()}</GradientText>
-    </Text>
+    <SectionHeading label={m.testimonials_label()} class="mb-8 text-center" />
 
     <div class="relative overflow-hidden rounded-3xl bg-white">
       <div

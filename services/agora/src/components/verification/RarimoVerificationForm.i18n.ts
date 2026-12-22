@@ -28,7 +28,7 @@ export const rarimoVerificationFormTranslations: Record<
 > = {
   en: {
     download: "Download",
-    claimAnonymousId: "Claim your anonymous ID",
+    claimAnonymousId: "Set up your ID in Rarimo",
     comeBackAndVerify: "Come back here and click Verify",
     scanQrCode: "Scan the QR code with Rarimo to verify your identity",
     failedToGenerateLink: "Failed to generate verification link",
@@ -51,7 +51,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   de: {
     download: "Herunterladen",
-    claimAnonymousId: "Beanspruchen Sie Ihre anonyme ID",
+    claimAnonymousId: "Richten Sie Ihre digitale Identität in Rarimo ein",
     comeBackAndVerify:
       "Kommen Sie hier zurück und klicken Sie auf Verifizieren",
     scanQrCode:
@@ -79,7 +79,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   hi: {
     download: "डाउनलोड करें",
-    claimAnonymousId: "अपनी गुमनाम आईडी का दावा करें",
+    claimAnonymousId: "Rarimo में अपनी डिजिटल आईडी बनाएँ",
     comeBackAndVerify: "यहां वापस आएं और सत्यापित करें",
     scanQrCode: "अपनी पहचान सत्यापित करने के लिए Rarimo से QR कोड स्कैन करें",
     failedToGenerateLink: "सत्यापन लिंक बनाने में विफल",
@@ -102,7 +102,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   ar: {
     download: "تحميل",
-    claimAnonymousId: "احصل على هويتك المجهولة",
+    claimAnonymousId: "أنشئ هويتك الرقمية في Rarimo",
     comeBackAndVerify: "ارجع هنا وانقر على التحقق",
     scanQrCode: "امسح رمز الاستجابة السريعة باستخدام رقمي للتحقق من هويتك",
     failedToGenerateLink: "فشل في إنشاء رابط التحقق",
@@ -124,7 +124,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   es: {
     download: "Descargar",
-    claimAnonymousId: "Reclame su ID anónima",
+    claimAnonymousId: "Configura tu identidad digital en Rarimo",
     comeBackAndVerify: "Regrese aquí y haga clic en Verificar",
     scanQrCode: "Escanee el código QR con Rarimo para verificar su identidad",
     failedToGenerateLink: "Error al generar el enlace de verificación",
@@ -147,7 +147,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   fa: {
     download: "دانلود",
-    claimAnonymousId: "شناسه ناشناس خود را دریافت کنید",
+    claimAnonymousId: "شناسهٔ دیجیتال خود را در Rarimo بسازید",
     comeBackAndVerify: "به اینجا برگردید و روی تأیید کلیک کنید",
     scanQrCode: "کد QR را با Rarimo اسکن کنید تا هویت خود را تأیید کنید",
     failedToGenerateLink: "تولید لینک تأیید ناموفق بود",
@@ -169,7 +169,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   fr: {
     download: "Télécharger",
-    claimAnonymousId: "Réclamez votre ID anonyme",
+    claimAnonymousId: "Créez votre identité numérique dans Rarimo",
     comeBackAndVerify: "Revenez ici et cliquez sur Vérifier",
     scanQrCode: "Scannez le code QR avec Rarimo pour vérifier votre identité",
     failedToGenerateLink: "Échec de la génération du lien de vérification",
@@ -193,7 +193,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   "zh-Hans": {
     download: "下载",
-    claimAnonymousId: "领取您的匿名 ID",
+    claimAnonymousId: "在 Rarimo 中设置数字身份",
     comeBackAndVerify: "返回这里并点击验证",
     scanQrCode: "使用 Rarimo 扫描二维码以验证您的身份",
     failedToGenerateLink: "生成验证链接失败",
@@ -215,7 +215,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   "zh-Hant": {
     download: "下載",
-    claimAnonymousId: "領取您的匿名 ID",
+    claimAnonymousId: "在 Rarimo 中設定數位身分",
     comeBackAndVerify: "返回這裡並點擊驗證",
     scanQrCode: "使用 Rarimo 掃描二維碼以驗證您的身份",
     failedToGenerateLink: "生成驗證鏈接失敗",
@@ -237,7 +237,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   he: {
     download: "הורדה",
-    claimAnonymousId: "קבלו את הזהות האנונימית שלכם",
+    claimAnonymousId: "יצירת זהות דיגיטלית ב־Rarimo",
     comeBackAndVerify: "חזרו לכאן ולחצו על אימות",
     scanQrCode: "סרקו את קוד ה-QR עם Rarimo כדי לאמת את זהותכם",
     failedToGenerateLink: "יצירת קישור אימות נכשלה",
@@ -259,7 +259,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   ja: {
     download: "ダウンロード",
-    claimAnonymousId: "匿名 ID を取得",
+    claimAnonymousId: "RarimoでデジタルIDを設定してください",
     comeBackAndVerify: "ここに戻って Verify をクリック",
     scanQrCode: "Rarimo で QR コードをスキャンして身元を確認",
     failedToGenerateLink: "検証リンクの生成に失敗",
@@ -284,7 +284,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   ky: {
     download: "Жүктөп алуу",
-    claimAnonymousId: "Анонимдүү ID алыңыз",
+    claimAnonymousId: "Rarimo колдонмосунда санарип ID түзүңүз",
     comeBackAndVerify: "Бул жерге кайтып, Текшерүү баскычын басыңыз",
     scanQrCode: "Өзүңүздү тастыктоо үчүн Rarimo менен QR кодду сканерлеңиз",
     failedToGenerateLink: "Текшерүү шилтемесин түзүү ишке ашкан жок",
@@ -308,7 +308,7 @@ export const rarimoVerificationFormTranslations: Record<
   },
   ru: {
     download: "Скачать",
-    claimAnonymousId: "Получите анонимный ID",
+    claimAnonymousId: "Создайте цифровое удостоверение в Rarimo",
     comeBackAndVerify: "Вернитесь сюда и нажмите «Подтвердить»",
     scanQrCode:
       "Отсканируйте QR-код с помощью Rarimo для подтверждения личности",

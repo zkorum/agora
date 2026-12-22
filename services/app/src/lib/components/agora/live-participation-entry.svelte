@@ -5,7 +5,7 @@
     skipToken,
     useQueryClient,
   } from "@tanstack/svelte-query";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
 
   import {
     readSessionForLogin,
@@ -27,8 +27,8 @@
   import { readUncachedOutcome } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import ParticipantEmailUpdateActions from "$ui/agora/participant-email-update-actions.svelte";
   import { emailUpdateDescription } from "$ui/agora/participant-email-update-description.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
@@ -45,6 +45,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   import SignInDialog from "./sign-in-dialog.svelte";
   import type { LiveSurveyQuestion } from "./view-types.js";
+  import { backThroughWorkspaceEntries } from "./workspace-history.js";
 
   let {
     conversationSlugId,
@@ -98,6 +99,7 @@
       }
       await goto(page.url.href, {
         shallow: true,
+        persistState: true,
         state: {
           ...page.state,
           participationVisit,
@@ -205,6 +207,40 @@
     dismissToast(readyToastId);
     reset();
   });
+  let reloadTarget: string | undefined;
+  function unwindReload() {
+    reloadTarget = undefined;
+    if (continuationHref || visit || !visitToken || !("navigation" in window))
+      return;
+    const href = page.url.href;
+    const current = window.navigation.currentEntry;
+    if (!current || location.href !== href) return;
+    const code = page.state.participationCode ?? page.state.accountPhoneCode;
+    const path: [string, ...string[]] = code ? [href, href] : [href];
+    const target = window.navigation.entries()[current.index - path.length];
+    if (backThroughWorkspaceEntries(path)) reloadTarget = target.key;
+  }
+  function recoverInitialVisit() {
+    if (!("navigation" in window) || navigating.from || !visitToken) return;
+    const load = performance.getEntriesByType("navigation").at(0);
+    const activation = window.navigation.activation;
+    if (
+      !(load instanceof PerformanceNavigationTiming) ||
+      load.type !== "reload" ||
+      load.name !== page.url.href ||
+      (activation &&
+        activation.entry.key !== window.navigation.currentEntry?.key)
+    )
+      return;
+    unwindReload();
+  }
+  beforeNavigate(({ from, to, type }) => {
+    if (type !== "popstate") reloadTarget = undefined;
+    if (from && from.url.href !== to?.url.href) {
+      reloadTarget = undefined;
+      if (visit && !status && !showLogin) reset();
+    }
+  });
   afterNavigate(({ from, to }) => {
     if (from && from.url.href !== to?.url.href) {
       dismissToast(readyToastId);
@@ -212,10 +248,14 @@
     }
   });
 
-  // Shallow Back/Forward updates page.state without remounting this page.
   function observeStep() {
     const token = visitToken;
     untrack(() => {
+      if (reloadTarget) {
+        if (window.navigation.currentEntry?.key === reloadTarget)
+          unwindReload();
+        else reloadTarget = undefined;
+      }
       navigation.restore({
         token,
         onExit: () => void finishClose(),
@@ -237,6 +277,7 @@
     });
   }
   $effect(observeStep);
+  onMount(recoverInitialVisit);
 
   function observeViewer() {
     if (viewerId !== observedViewer) {

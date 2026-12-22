@@ -175,7 +175,6 @@
     void cache.invalidateQueries({
       queryKey: [projectConversationOrderKey, userId, projectSlugId],
     });
-    void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     void refreshConversationPages({
       cache,
       conversationSlugIds: [conversationSlugId],

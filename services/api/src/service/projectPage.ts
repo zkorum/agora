@@ -1375,6 +1375,7 @@ async function fetchProjectActivityTranslations({
 
 async function fetchProjectActivities({
     db,
+    projectCounts,
     polisAndBwsOnly,
     projectId,
     projectTranslationPolicy,
@@ -1389,6 +1390,7 @@ async function fetchProjectActivities({
     activityLimit: number;
     polisAndBwsOnly?: boolean;
     activityCursor: ProjectPageActivityCursor | undefined;
+    projectCounts?: ReturnType<typeof readProjectDisplayCounts>;
 }): Promise<FetchProjectPageActivitiesResponse> {
     const rows = await fetchProjectActivityRows({
         db,
@@ -1400,6 +1402,14 @@ async function fetchProjectActivities({
     const pageRows = rows.slice(0, activityLimit);
     const hasMore = rows.length > activityLimit;
 
+    async function readPageCounts() {
+        if (projectCounts) return (await projectCounts).countsByConversationId;
+        return await fetchConversationDisplayCountsByConversationId({
+            db,
+            conversationIds: pageRows.map((row) => row.conversationId),
+        });
+    }
+
     const [presentations, countsByConversationId] = await Promise.all([
         localizeProjectActivityRows({
             db,
@@ -1407,10 +1417,7 @@ async function fetchProjectActivities({
             displayLanguage,
             projectTranslationPolicy,
         }),
-        fetchConversationDisplayCountsByConversationId({
-            db,
-            conversationIds: pageRows.map((row) => row.conversationId),
-        }),
+        readPageCounts(),
     ]);
     const lastRow = pageRows.at(-1);
     return {
@@ -2167,7 +2174,7 @@ async function fetchProjectContact({
 
 async function buildProjectShellPayload({
     db,
-    polisAndBwsOnly,
+    projectCounts,
     baseImageServiceUrl,
     mediaOrigin,
     project,
@@ -2175,7 +2182,7 @@ async function buildProjectShellPayload({
     currentDisplayLanguage,
     requesterUserId,
 }: ProjectPageServiceParams & {
-    polisAndBwsOnly?: boolean;
+    projectCounts: ReturnType<typeof readProjectDisplayCounts>;
     project: ProjectBaseRow;
     additionalLanguageCodes: SupportedDisplayLanguageCodes[];
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
@@ -2193,7 +2200,7 @@ async function buildProjectShellPayload({
     const [
         content,
         bannerImageUrl,
-        aggregateCounts,
+        { totals: aggregateCounts },
         documents,
         attributions,
         contact,
@@ -2213,11 +2220,7 @@ async function buildProjectShellPayload({
             baseImageServiceUrl,
             mediaOrigin,
         }),
-        fetchProjectAggregateCounts({
-            db,
-            projectId: project.projectId,
-            polisAndBwsOnly,
-        }),
+        projectCounts,
         fetchProjectPageDocuments({
             db,
             projectId: project.projectId,
@@ -2290,10 +2293,15 @@ export async function fetchProjectPage({
         db,
         projectId: project.projectId,
     });
+    const projectCounts = readProjectDisplayCounts({
+        db,
+        projectId: project.projectId,
+        polisAndBwsOnly: request.polisAndBwsOnly,
+    });
     const [projectShellPayload, activityPage] = await Promise.all([
         buildProjectShellPayload({
             db,
-            polisAndBwsOnly: request.polisAndBwsOnly,
+            projectCounts,
             baseImageServiceUrl,
             mediaOrigin,
             project,
@@ -2303,6 +2311,7 @@ export async function fetchProjectPage({
         }),
         fetchProjectActivities({
             db,
+            projectCounts,
             polisAndBwsOnly: request.polisAndBwsOnly,
             projectId: project.projectId,
             projectTranslationPolicy: getProjectContentTranslationPolicy({
@@ -2955,7 +2964,11 @@ export async function fetchProjectConversationPage({
 
     return await buildProjectShellPayload({
         db,
-        polisAndBwsOnly: request.polisAndBwsOnly,
+        projectCounts: readProjectDisplayCounts({
+            db,
+            projectId: project.projectId,
+            polisAndBwsOnly: request.polisAndBwsOnly,
+        }),
         baseImageServiceUrl,
         mediaOrigin,
         project,

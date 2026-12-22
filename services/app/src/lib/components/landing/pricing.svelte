@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import { newTabTarget } from "$ui/shared/link-target.js";
@@ -14,9 +15,11 @@
   "
 >
   <div class="mx-auto max-w-[1120px]">
-    <Text size="base" weight="bold" class="mb-2 text-center">
-      <GradientText angle={174}>{m.pricing_label()}</GradientText>
-    </Text>
+    <SectionHeading
+      label={m.pricing_label()}
+      angle={174}
+      class="mb-2 text-center"
+    />
     <Text size="base" class="mb-12 text-center text-secondary-foreground">
       {m.pricing_subtitle()}
     </Text>

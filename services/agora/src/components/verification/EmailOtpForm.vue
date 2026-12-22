@@ -220,7 +220,7 @@ async function nextButtonClicked() {
         }
       }
     } else {
-      console.error("Error while verifying code", response.message);
+      console.error("Error while verifying email code", response.kind);
       showNotifyMessage(t("somethingWrong"));
     }
   } finally {
@@ -272,7 +272,7 @@ async function requestCodeClicked(isRequestingNewCode: boolean) {
         }
       }
     } else {
-      console.error("Error while requesting a code", response.message);
+      console.error("Error while requesting email code", response.kind);
       showNotifyMessage(t("somethingWrong"));
     }
   } finally {

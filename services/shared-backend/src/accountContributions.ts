@@ -8,6 +8,7 @@ import {
     gatheringResponseTable,
     conversationParticipantTable,
     comparisonResponseTable,
+    comparisonAnswerTable,
     opinionTable,
     opinionContentTable,
     rankingItemTable,
@@ -22,7 +23,28 @@ import {
     qvCalculationTable,
 } from "./schema.js";
 
-/** Lock the complete contribution scope before changing account/source eligibility. */
+export function activeComparisonConversationIds({
+    db,
+    userId,
+}: {
+    db: PostgresTransaction;
+    userId: string;
+}) {
+    const response = comparisonResponseTable;
+    const answer = comparisonAnswerTable;
+    return db
+        .select({ id: response.conversationId })
+        .from(response)
+        .innerJoin(answer, eq(answer.comparisonResponseId, response.id))
+        .where(
+            and(
+                eq(response.participantId, userId),
+                isNull(response.detachedAt),
+                isNull(answer.deletedAt),
+            ),
+        );
+}
+
 export async function lockAccountConversations({
     db,
     userId,
@@ -184,8 +206,6 @@ export async function lockAccountConversations({
         .where(
             or(
                 inArray(conversationTable.id, contributions),
-                // A transferred project survey can change eligibility even where
-                // only the destination participated. Lock once in activity order.
                 projectSurveyDestinationId === undefined
                     ? undefined
                     : and(
@@ -220,6 +240,12 @@ export async function lockAccountConversations({
                                           conversationParticipantTable.userId,
                                           projectSurveyDestinationId,
                                       ),
+                                  )
+                                  .unionAll(
+                                      activeComparisonConversationIds({
+                                          db,
+                                          userId: projectSurveyDestinationId,
+                                      }),
                                   ),
                           ),
                       ),

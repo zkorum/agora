@@ -29,6 +29,9 @@ export interface Notifications {
   readonly loadingMore: boolean;
   readonly loadMoreError: boolean;
   readonly markReadError: boolean;
+  readonly retrying: boolean;
+  readonly retryingMarkRead: boolean;
+  refreshRow(slugId: string): void;
   captureOpener(row: string): string;
   resolveOpener(token: string): string | undefined;
   loadMore(): Promise<void>;
@@ -79,9 +82,12 @@ function createInbox({
   );
   const headDenied = () => headResult?.data?.denied === true;
   let nextCursor = $state<string>();
-  const loadedCursors = new SvelteSet<string>();
+  const rowPages = new SvelteMap<string, { cursor: string; visit: number }>();
+  let paginated = false;
+  const failedRefreshes = new SvelteSet<string>();
   let pendingPage = $state.raw<{ coveredByMark: boolean }>();
-  let olderReadError = $state<"more" | "refresh">();
+  let olderReadError = $state(false);
+  let fetchingHead = $state(false);
   let markReadError = $state(false);
   let open = false;
   let visit = 0;
@@ -164,9 +170,12 @@ function createInbox({
     highlightUnread(next);
     // With no cursor overlap we cannot stitch pages without leaving a gap.
     if (overlap < 0 || continuation === undefined) {
-      loadedCursors.clear();
+      visit++;
+      paginated = false;
+      rowPages.clear();
+      failedRefreshes.clear();
       nextCursor = continuation;
-      olderReadError = undefined;
+      olderReadError = false;
       rows = next;
     } else {
       const headIds = new Set(next.map((row) => row.slugId));
@@ -174,24 +183,24 @@ function createInbox({
         ...next,
         ...rows.slice(overlap + 1).filter((row) => !headIds.has(row.slugId)),
       ];
-      if (
-        loadedCursors.size === 0 ||
-        (rows.length === headLength && previousEnd !== end)
-      )
+      if (!paginated || (rows.length === headLength && previousEnd !== end))
         nextCursor = continuation;
     }
   }
 
   function clearDenied() {
+    visit++;
+    paginated = false;
     rows = [];
     headLength = 0;
     nextCursor = undefined;
-    loadedCursors.clear();
+    rowPages.clear();
+    failedRefreshes.clear();
     highlights.clear();
     pendingPage = undefined;
     lastMark = undefined;
     markReadError = false;
-    olderReadError = undefined;
+    olderReadError = false;
     needsEntryMark = open;
   }
 
@@ -208,13 +217,13 @@ function createInbox({
       for (const row of incoming) if (!row.isRead) highlights.add(row.slugId);
   }
 
-  async function acknowledge() {
+  async function acknowledge(retry = false) {
     if (
       !open ||
       document.visibilityState !== "visible" ||
       marking ||
       headDenied() ||
-      markReadError ||
+      (markReadError && !retry) ||
       retired()
     )
       return;
@@ -298,6 +307,7 @@ function createInbox({
     });
     const unsubscribe = head.subscribe((result) => {
       if (retired()) return;
+      fetchingHead = result.isFetching;
       if (result.data?.denied) {
         headResult = result;
         clearDenied();
@@ -331,11 +341,11 @@ function createInbox({
     if (open) {
       highlightUnread(rows);
       void head.refetch({ cancelRefetch: false });
-      void refreshOlderRows();
     } else {
       queryClient.removeQueries({ queryKey: [...key, "older"] });
       pendingPage = undefined;
-      olderReadError = undefined;
+      failedRefreshes.clear();
+      olderReadError = false;
     }
   }
 
@@ -348,54 +358,59 @@ function createInbox({
     });
   }
 
-  async function refreshOlderRows() {
+  async function refreshOlderRows(cursor: string) {
     const activeVisit = visit;
-    olderReadError = undefined;
-    for (const cursor of [...loadedCursors]) {
-      if (!open || retired() || !loadedCursors.has(cursor)) return;
-      try {
-        const page = await readOlderPage(cursor);
-        if (visit !== activeVisit || retired() || !loadedCursors.has(cursor))
-          return;
-        const updated = new Map(
-          page.notificationList.map((item) => [item.slugId, item]),
-        );
-        rows = rows.map((row, index) => {
-          const item =
-            index >= headLength ? updated.get(row.slugId) : undefined;
-          return item ? { ...item, isRead: row.isRead || item.isRead } : row;
-        });
-      } catch (error) {
-        if (visit !== activeVisit || retired()) return;
-        if (isInboxDenied(error)) {
-          recordInboxDenial();
-          return;
-        }
-        olderReadError = "refresh";
+    try {
+      const page = await readOlderPage(cursor);
+      if (visit !== activeVisit || retired()) return;
+      const updated = new Map(
+        page.notificationList.map((item) => [item.slugId, item]),
+      );
+      rows = rows.map((row, index) => {
+        const item = index >= headLength ? updated.get(row.slugId) : undefined;
+        return item ? { ...item, isRead: row.isRead || item.isRead } : row;
+      });
+    } catch (error) {
+      if (visit !== activeVisit || retired()) return;
+      if (isInboxDenied(error)) {
+        recordInboxDenial();
         return;
       }
+      failedRefreshes.add(cursor);
     }
+  }
+
+  function refreshRow(slugId: string) {
+    const page = rowPages.get(slugId);
+    if (!open || retired() || !page || page.visit === visit) return;
+    page.visit = visit;
+    void refreshOlderRows(page.cursor);
   }
 
   async function loadMore() {
     const cursor = nextCursor;
     if (!open || pendingPage || retired()) return;
-    if (olderReadError === "refresh") {
-      await refreshOlderRows();
-      return;
-    }
-    if (!cursor) return;
+    const failed = failedRefreshes.values().next().value;
+    if (!cursor && !failed) return;
     const request = { coveredByMark: false };
     pendingPage = request;
-    olderReadError = undefined;
     try {
+      if (failed) {
+        failedRefreshes.delete(failed);
+        await refreshOlderRows(failed);
+        return;
+      }
+      if (!cursor) return;
+      olderReadError = false;
       const page = await readOlderPage(cursor);
       if (retired() || pendingPage !== request || nextCursor !== cursor) return;
       const loaded = new Set(rows.map((row) => row.slugId));
       const older = page.notificationList.filter(
         (row) => !loaded.has(row.slugId),
       );
-      loadedCursors.add(cursor);
+      const source = { cursor, visit };
+      paginated = true;
+      for (const row of older) rowPages.set(row.slugId, source);
       nextCursor = page.nextCursor;
       highlightUnread(older);
       // A late page may retain this visit's highlights, but its unread
@@ -409,7 +424,7 @@ function createInbox({
     } catch (error) {
       if (!retired() && pendingPage === request && nextCursor === cursor) {
         if (isInboxDenied(error)) recordInboxDenial();
-        else olderReadError = "more";
+        else olderReadError = true;
       }
     } finally {
       if (pendingPage === request) pendingPage = undefined;
@@ -419,6 +434,7 @@ function createInbox({
   return {
     start,
     setOpen,
+    refreshRow,
     captureOpener(row: string) {
       const token = crypto.randomUUID();
       openers.set(token, row);
@@ -443,13 +459,21 @@ function createInbox({
       return headDenied() || headResult?.isError === true;
     },
     get hasMore() {
-      return nextCursor !== undefined || olderReadError !== undefined;
+      return (
+        nextCursor !== undefined || failedRefreshes.size > 0 || !!pendingPage
+      );
     },
     get loadingMore() {
       return pendingPage !== undefined;
     },
     get loadMoreError() {
-      return olderReadError !== undefined;
+      return olderReadError || failedRefreshes.size > 0;
+    },
+    get retrying() {
+      return fetchingHead && (headDenied() || headResult?.isError === true);
+    },
+    get retryingMarkRead() {
+      return marking && markReadError;
     },
     get markReadError() {
       return markReadError;
@@ -459,10 +483,9 @@ function createInbox({
       await head.refetch({ cancelRefetch: false });
     },
     async retryMarkRead() {
-      if (!markReadError) return;
-      markReadError = false;
+      if (!markReadError || marking) return;
       needsEntryMark = true;
-      await acknowledge();
+      await acknowledge(true);
     },
   };
 }

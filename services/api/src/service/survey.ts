@@ -28,7 +28,6 @@ import {
 } from "./projectSurveyAnalysis.js";
 import { httpErrors } from "@fastify/sensible";
 import type { z } from "zod";
-import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import {
     lockSurveyActivity,
     loadSurveyActivity,
@@ -2409,7 +2408,6 @@ export async function saveSurveyConfigByAuthor({
     now,
     googleCloudCredentials,
     valkey,
-    expectedQvSurvey,
     expectedVersion,
     enqueueTranslationWork,
 }: {
@@ -2420,7 +2418,6 @@ export async function saveSurveyConfigByAuthor({
     now: Date;
     googleCloudCredentials?: GoogleCloudCredentials;
     valkey?: Valkey;
-    expectedQvSurvey?: SurveyConfig | null;
     expectedVersion?: string;
     enqueueTranslationWork: (workIds: number[]) => Promise<void>;
 }) {
@@ -2439,7 +2436,6 @@ export async function saveSurveyConfigByAuthor({
             db: tx,
             conversationSlugId,
             userId,
-            expectedQvSurvey,
         });
         const { effect, workIds } = await saveActivitySurveyDefinition({
             db: tx,
@@ -2498,43 +2494,4 @@ export async function saveSurveyConfigByAuthor({
         currentRevision: surveyConfigUpdate.currentRevision,
         surveyGate: surveyConfigUpdate.surveyGate,
     };
-}
-
-export async function savePublishedQvSurvey({
-    db,
-    conversationSlugId,
-    userId,
-    surveyConfig,
-    expectedSurveyConfig,
-    now,
-    googleCloudCredentials,
-    valkey,
-    enqueueTranslationWork,
-}: z.infer<typeof Dto.savePublishedQvSurvey> & {
-    enqueueTranslationWork: (workIds: number[]) => Promise<void>;
-    db: PostgresJsDatabase;
-    userId: string;
-    now: Date;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    valkey?: Valkey;
-}) {
-    const primary = getPrimaryDatabase(db);
-    await requireConversationCapabilityBySlug({
-        db: primary,
-        conversationSlugId,
-        userId,
-        capability: "conversation_edit",
-    });
-    await saveSurveyConfigByAuthor({
-        db: primary,
-        conversationSlugId,
-        userId,
-        expectedQvSurvey: expectedSurveyConfig,
-        surveyConfig,
-        googleCloudCredentials,
-        enqueueTranslationWork,
-        now,
-        valkey,
-    });
-    return { success: true } as const;
 }

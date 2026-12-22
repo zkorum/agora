@@ -255,7 +255,7 @@ export function createSeedSuggestionService({
             logApiError({
                 logger,
                 level: "warn",
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "seedUsage" },
                 error,
             });
         }

@@ -1,12 +1,13 @@
 import { resolveHistory } from "./historyPresentation.js";
-import { Script } from "@valkey/valkey-glide";
+import { randomUUID } from "node:crypto";
+import { Script, TimeUnit } from "@valkey/valkey-glide";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { httpErrors } from "@fastify/sensible";
 import { Dto } from "@/shared/types/dto.js";
 import { projectAddressSchema } from "@/shared/types/project-links.js";
-import { projectContentTable } from "@/shared-backend/schema.js";
+import { projectContentTable, userTable } from "@/shared-backend/schema.js";
 import { resolveProjectLink } from "./projectLinks.js";
 import {
     activeProjectContent,
@@ -20,6 +21,7 @@ import { zodSlugId } from "@/shared/types/zod.js";
 import {
     visitKey,
     visitIndex,
+    visitWriteToken,
     visitRetentionSeconds as retentionSeconds,
 } from "@/shared-backend/participantVisits.js";
 const visitedAtSchema = z.number().int().nonnegative();
@@ -37,9 +39,8 @@ const storedVisitSchema = z.discriminatedUnion("kind", [
     activityVisit.extend({ visitedAt: visitedAtSchema }),
 ]);
 
-// Each destination has its own expiring value. The account index holds only
-// opaque keys, ordered by server time with a tie-breaker for simultaneous tabs.
 const recordVisit = new Script(`
+if redis.call('GET',KEYS[3]) ~= ARGV[3] then return -1 end
 local time = redis.call('TIME')
 local now = tonumber(time[1])*1000000+tonumber(time[2])
 local ttl = tonumber(ARGV[2])
@@ -68,12 +69,32 @@ interface ParticipantHistoryParams {
 }
 
 export async function recordParticipantVisit({
+    db,
     valkey,
     userId,
     destination: visit,
 }: ParticipantHistoryParams & {
+    db: PostgresJsDatabase;
     destination: z.infer<typeof projectVisit> | z.infer<typeof activityVisit>;
 }) {
+    const tokenKey = visitWriteToken(userId);
+    const proposedToken = randomUUID();
+    const token = await valkey.set(tokenKey, proposedToken, {
+        conditionalSet: "onlyIfDoesNotExist",
+        returnOldValue: true,
+        expiry: { type: TimeUnit.Seconds, count: 30 },
+    });
+    const activeUsers = await getPrimaryDatabase(db)
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(
+            and(
+                eq(userTable.id, userId),
+                eq(userTable.isDeleted, false),
+                isNull(userTable.authRestrictedAt),
+            ),
+        );
+    if (activeUsers.length === 0) return undefined;
     const key = visitKey({
         userId,
         destination:
@@ -81,11 +102,16 @@ export async function recordParticipantVisit({
                 ? `activity:${visit.conversationSlugId}`
                 : `project:${String(visit.projectId)}`,
     });
-    const keys = [visitIndex(userId), key];
+    const keys = [visitIndex(userId), key, tokenKey];
     const visitedAt = await valkey.invokeScript(recordVisit, {
         keys,
-        args: [JSON.stringify(visit), String(retentionSeconds)],
+        args: [
+            JSON.stringify(visit),
+            String(retentionSeconds),
+            token ?? proposedToken,
+        ],
     });
+    if (visitedAt === -1) return undefined;
     return visitedAtSchema.parse(visitedAt);
 }
 
@@ -102,6 +128,7 @@ export async function saveAccountVisit({
 }: VisitContext & { target: z.infer<typeof Dto.participantVisit> }) {
     if (!valkey) return { confirmed: false };
     const primary = getPrimaryDatabase(db);
+    let destination: z.infer<typeof activityVisit> | z.infer<typeof projectVisit>;
     if (target.kind === "activity") {
         const rows = await primary
             .select({ id: conversationTable.id })
@@ -118,7 +145,7 @@ export async function saveAccountVisit({
                 ),
             );
         if (!rows.length) return { confirmed: false };
-        await recordParticipantVisit({ userId, valkey, destination: target });
+        destination = target;
     } else {
         const project = await resolveProjectLink({
             db: primary,
@@ -126,17 +153,19 @@ export async function saveAccountVisit({
             expectedIdentity: target.projectIdentity,
         });
         if (!project) return { confirmed: false };
-        await recordParticipantVisit({
-            userId,
-            valkey,
-            destination: {
-                kind: "project",
-                projectAddress: target.projectAddress,
-                projectId: project.projectId,
-            },
-        });
+        destination = {
+            kind: "project",
+            projectAddress: target.projectAddress,
+            projectId: project.projectId,
+        };
     }
-    return { confirmed: true };
+    const visitedAt = await recordParticipantVisit({
+        db: primary,
+        userId,
+        valkey,
+        destination,
+    });
+    return { confirmed: visitedAt !== undefined };
 }
 
 export async function accountVisits({

@@ -38,7 +38,8 @@
     languages.map((item) => ({
       ...item,
       disabled:
-        targetLanguageCodes.length >= projectTargetLanguageLimit &&
+        (!dynamicTranslationEnabled ||
+          targetLanguageCodes.length >= projectTargetLanguageLimit) &&
         !targetLanguageCodes.includes(item.value),
     })),
   );
@@ -50,7 +51,9 @@
   icon="globe"
   bind:checked={dynamicTranslationEnabled}
   disabled={disabled ||
-    (dynamicTranslationEnabled && targetLanguageCodes.length > 0)}
+    (dynamicTranslationEnabled
+      ? targetLanguageCodes.length > 0
+      : targetLanguageCodes.length > projectTargetLanguageLimit)}
 />
 <Combobox
   type="multiple"
@@ -69,7 +72,8 @@
   bind:value={targetLanguageCodes}
   rootProps={{ name: "targetLanguageCodes" }}
   clearable
-  disabled={disabled || !dynamicTranslationEnabled}
+  disabled={disabled ||
+    (!dynamicTranslationEnabled && targetLanguageCodes.length === 0)}
 >
   {#snippet indicator()}<img src={dropdownIcon} alt="" />{/snippet}
   {#snippet leading()}<img src={languagesIcon} alt="" />{/snippet}

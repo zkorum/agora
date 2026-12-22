@@ -2129,20 +2129,6 @@ export type PostApiV1NotificationInboxResponses = {
 
 export type PostApiV1NotificationInboxResponse = PostApiV1NotificationInboxResponses[keyof PostApiV1NotificationInboxResponses];
 
-export type PostApiV1NotificationMarkAllReadData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/notification/mark-all-read';
-};
-
-export type PostApiV1NotificationMarkAllReadResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
-
 export type PostApiV1NotificationInboxMarkAllReadData = {
     body?: never;
     path?: never;
@@ -14365,168 +14351,6 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
 
 export type PostApiV1ConversationManagementSurveyGetResponse = PostApiV1ConversationManagementSurveyGetResponses[keyof PostApiV1ConversationManagementSurveyGetResponses];
 
-export type PostApiV1ConversationManagementSurveySaveData = {
-    body: {
-        conversationSlugId: string;
-        expectedVersion: string;
-        saveId: string;
-        surveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    geography?: {
-                        edition: string;
-                        coverage: Array<string>;
-                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        resolved?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        overrides?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        outside: boolean;
-                        outsideLabel?: string;
-                    };
-                    type: 'choice';
-                    multiple?: true;
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/survey/save';
-};
-
-export type PostApiV1ConversationManagementSurveySaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PostApiV1ConversationManagementSurveySaveResponse = PostApiV1ConversationManagementSurveySaveResponses[keyof PostApiV1ConversationManagementSurveySaveResponses];
-
-export type PostApiV1ConversationManagementQvSurveySaveData = {
-    body: {
-        conversationSlugId: string;
-        expectedSurveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    geography?: {
-                        edition: string;
-                        coverage: Array<string>;
-                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        resolved?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        overrides?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        outside: boolean;
-                        outsideLabel?: string;
-                    };
-                    type: 'choice';
-                    multiple?: true;
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-        surveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    geography?: {
-                        edition: string;
-                        coverage: Array<string>;
-                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        resolved?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        overrides?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        outside: boolean;
-                        outsideLabel?: string;
-                    };
-                    type: 'choice';
-                    multiple?: true;
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/survey/save';
-};
-
-export type PostApiV1ConversationManagementQvSurveySaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PostApiV1ConversationManagementQvSurveySaveResponse = PostApiV1ConversationManagementQvSurveySaveResponses[keyof PostApiV1ConversationManagementQvSurveySaveResponses];
-
 export type PostApiV1ProjectSurveyFetchData = {
     body: {
         projectSlug: string;
@@ -15503,80 +15327,6 @@ export type PostApiV1ConversationDraftSettingsSaveResponses = {
 };
 
 export type PostApiV1ConversationDraftSettingsSaveResponse = PostApiV1ConversationDraftSettingsSaveResponses[keyof PostApiV1ConversationDraftSettingsSaveResponses];
-
-export type PostApiV1ConversationDraftQvSettingsSaveData = {
-    body: {
-        draftSlugId: string;
-        expectedRevision: number;
-        saveId: string;
-        settings: {
-            preModerationEnabledOverride?: boolean | null;
-            isIndexed?: boolean;
-            shareWhenClosed?: boolean;
-            conversationEmailUpdateEnabledOverride?: boolean | null;
-            participation?: {
-                participationModeSettingsSource: 'project_inherited';
-            } | {
-                participationModeSettingsSource: 'conversation_override';
-                participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            surveyConfig?: {
-                questions: Array<{
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'choice';
-                    constraints: {
-                        geography?: {
-                            edition: string;
-                            coverage: Array<string>;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                            resolved?: Array<{
-                                code: string;
-                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                            }>;
-                            overrides?: Array<{
-                                code: string;
-                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                            }>;
-                            outside: boolean;
-                            outsideLabel?: string;
-                        };
-                        type: 'choice';
-                        multiple?: true;
-                        minSelections: number;
-                        maxSelections?: number;
-                    };
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled?: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        allowsText?: boolean;
-                        displayOrder: number;
-                        textChangeIsSemantic?: boolean;
-                    }>;
-                }>;
-            } | null;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/draft/qv/settings/save';
-};
-
-export type PostApiV1ConversationDraftQvSettingsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        revision: number;
-    };
-};
-
-export type PostApiV1ConversationDraftQvSettingsSaveResponse = PostApiV1ConversationDraftQvSettingsSaveResponses[keyof PostApiV1ConversationDraftQvSettingsSaveResponses];
 
 export type PostApiV1ConversationDraftQvSaveData = {
     body: {
@@ -20346,80 +20096,6 @@ export type PostApiV1ConversationManagementActivityOutcomeResponses = {
 
 export type PostApiV1ConversationManagementActivityOutcomeResponse = PostApiV1ConversationManagementActivityOutcomeResponses[keyof PostApiV1ConversationManagementActivityOutcomeResponses];
 
-export type PostApiV1ConversationManagementMappingSetupSaveData = {
-    body: {
-        conversationSlugId: string;
-        saveId: string;
-        conversationTitle?: string;
-        description?: {
-            expectedSourceVersion: string;
-            conversationBody: string | null;
-        };
-        newSeedOpinionList?: Array<string>;
-        seedOpinionChanges?: Array<{
-            action: 'edit';
-            slugId: string;
-            sourceVersion: string;
-            content: string;
-        } | {
-            action: 'delete';
-            slugId: string;
-            sourceVersion: string;
-        }>;
-        votingPresentation?: {
-            expected: 'list' | 'one_at_a_time';
-            value: 'list' | 'one_at_a_time';
-        };
-        allowParticipantStatements?: {
-            expected: boolean;
-            value: boolean;
-        };
-        aiLabelingEnabled?: {
-            expected: boolean;
-            value: boolean;
-        };
-        preferredOpinionGroupCount?: {
-            expected: number | null;
-            value: number | null;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/setup/save';
-};
-
-export type PostApiV1ConversationManagementMappingSetupSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-    };
-};
-
-export type PostApiV1ConversationManagementMappingSetupSaveResponse = PostApiV1ConversationManagementMappingSetupSaveResponses[keyof PostApiV1ConversationManagementMappingSetupSaveResponses];
-
-export type PostApiV1ConversationManagementMappingSetupConfirmData = {
-    body: {
-        conversationSlugId: string;
-        saveId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/setup/confirm';
-};
-
-export type PostApiV1ConversationManagementMappingSetupConfirmResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        saved: boolean;
-    };
-};
-
-export type PostApiV1ConversationManagementMappingSetupConfirmResponse = PostApiV1ConversationManagementMappingSetupConfirmResponses[keyof PostApiV1ConversationManagementMappingSetupConfirmResponses];
-
 export type PostApiV1ConversationImportData = {
     body: {
         polisUrl: string;
@@ -20908,149 +20584,6 @@ export type PostApiV1ConversationSeedSuggestionUseResponses = {
      */
     200: unknown;
 };
-
-export type PostApiV1ConversationManagementMappingTitleSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/title/save';
-};
-
-export type PostApiV1ConversationManagementMappingTitleSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementMappingTitleSaveResponse = PostApiV1ConversationManagementMappingTitleSaveResponses[keyof PostApiV1ConversationManagementMappingTitleSaveResponses];
-
-export type PostApiV1ConversationManagementQvContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/content/save';
-};
-
-export type PostApiV1ConversationManagementQvContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementQvContentSaveResponse = PostApiV1ConversationManagementQvContentSaveResponses[keyof PostApiV1ConversationManagementQvContentSaveResponses];
-
-export type PostApiV1ConversationManagementComparisonsContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/comparisons/content/save';
-};
-
-export type PostApiV1ConversationManagementComparisonsContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementComparisonsContentSaveResponse = PostApiV1ConversationManagementComparisonsContentSaveResponses[keyof PostApiV1ConversationManagementComparisonsContentSaveResponses];
-
-export type PostApiV1ConversationManagementGatheringContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/content/save';
-};
-
-export type PostApiV1ConversationManagementGatheringContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringContentSaveResponse = PostApiV1ConversationManagementGatheringContentSaveResponses[keyof PostApiV1ConversationManagementGatheringContentSaveResponses];
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveData = {
-    body: {
-        conversationSlugId: string;
-        change: {
-            action: 'add';
-            itemSlugId: string;
-            content: string;
-        } | {
-            action: 'edit';
-            itemSlugId: string;
-            sourceVersion: string;
-            content: string;
-        } | {
-            action: 'remove';
-            itemSlugId: string;
-            sourceVersion: string;
-        } | {
-            action: 'set_policy';
-            expectedEnabled: boolean;
-            enabled: boolean;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/comparisons/setup/save';
-};
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-    } | {
-        kind: 'rejected';
-        reason: 'changed' | 'ranked' | 'not_allowed' | 'invalid_content' | 'duplicate';
-    };
-};
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveResponse = PostApiV1ConversationManagementComparisonsSetupSaveResponses[keyof PostApiV1ConversationManagementComparisonsSetupSaveResponses];
 
 export type PostApiV1OrganizationManagementCreateData = {
     body: {
@@ -22065,128 +21598,6 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
 
 export type PostApiV1ProjectManagementSettingsSaveResponse = PostApiV1ProjectManagementSettingsSaveResponses[keyof PostApiV1ProjectManagementSettingsSaveResponses];
 
-export type PostApiV1ProjectManagementSettingsDefaultsSaveData = {
-    body: {
-        projectSlugId: string;
-        emailUpdatesEnabled?: boolean;
-        preModerationEnabled?: boolean;
-        editToken: string;
-        participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        languageSettings: {
-            dynamicTranslationEnabled: boolean;
-            targetLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/project/management/settings/defaults/save';
-};
-
-export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        settings: {
-            projectSlugId: string;
-            canConfigureEmailUpdates: boolean;
-            contactRemovalBlocked: boolean;
-            preModerationEnabled: boolean;
-            projectTitle: string;
-            body: string;
-            editToken: string;
-            languageSettings: {
-                dynamicTranslationEnabled: boolean;
-                targetLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            };
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            emailUpdatesEnabled: boolean;
-            contact?: {
-                email?: string;
-                firstName?: string;
-                lastName?: string;
-                roleLabel?: string;
-                websiteUrl?: string;
-            };
-            surveyRevision: number;
-            survey?: {
-                questions: Array<{
-                    id: string;
-                    geography?: {
-                        edition: string;
-                        coverage: Array<string>;
-                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        resolved?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        overrides?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        outside: boolean;
-                        outsideLabel?: string;
-                    };
-                    prompt: string;
-                    semanticVersion?: number;
-                    textChangeIsSemantic?: boolean;
-                    required: boolean;
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        id: string;
-                        label: string;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
-                    multiple: false;
-                    minSelections: 1;
-                    maxSelections?: 1;
-                } | {
-                    id: string;
-                    geography?: {
-                        edition: string;
-                        coverage: Array<string>;
-                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        resolved?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        overrides?: Array<{
-                            code: string;
-                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
-                        }>;
-                        outside: boolean;
-                        outsideLabel?: string;
-                    };
-                    prompt: string;
-                    semanticVersion?: number;
-                    textChangeIsSemantic?: boolean;
-                    required: boolean;
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        id: string;
-                        label: string;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
-                    multiple: true;
-                    minSelections: number;
-                    maxSelections?: number;
-                }>;
-            };
-            surveyQuestionSlugIds: {
-                [key: string]: string;
-            };
-        };
-    } | {
-        kind: 'blocked';
-        reason: 'email_updates';
-    };
-};
-
-export type PostApiV1ProjectManagementSettingsDefaultsSaveResponse = PostApiV1ProjectManagementSettingsDefaultsSaveResponses[keyof PostApiV1ProjectManagementSettingsDefaultsSaveResponses];
-
 export type PostApiV1ProjectManagementDeletionReadData = {
     body: {
         target: {
@@ -22356,46 +21767,6 @@ export type PostApiV1ConversationManagementMappingResultPreferenceGetResponses =
 
 export type PostApiV1ConversationManagementMappingResultPreferenceGetResponse = PostApiV1ConversationManagementMappingResultPreferenceGetResponses[keyof PostApiV1ConversationManagementMappingResultPreferenceGetResponses];
 
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveData = {
-    body: {
-        conversationSlugId: string;
-        expected: {
-            lifecycleVersion: string;
-            isClosed: boolean;
-            scope: 'future' | 'current_and_future';
-            defaultInputMode: 'closing' | 'live';
-            selectionRevision?: number;
-        };
-        inputMode: 'closing' | 'live';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/result-preference/save';
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        version: {
-            lifecycleVersion: string;
-            isClosed: boolean;
-            scope: 'future' | 'current_and_future';
-            defaultInputMode: 'closing' | 'live';
-            selectionRevision?: number;
-        };
-        isLocked: boolean;
-        currentResult?: {
-            status: 'ready' | 'pending' | 'failed';
-            servedInputMode: 'closing' | 'live';
-            requestedInputMode: 'closing' | 'live';
-        };
-    };
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveResponse = PostApiV1ConversationManagementMappingResultPreferenceSaveResponses[keyof PostApiV1ConversationManagementMappingResultPreferenceSaveResponses];
-
 export type PostApiV1ConversationManagementParticipationModeGetData = {
     body: {
         conversationSlugId: string;
@@ -22439,78 +21810,6 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
 };
 
 export type PostApiV1ConversationManagementParticipationModeGetResponse = PostApiV1ConversationManagementParticipationModeGetResponses[keyof PostApiV1ConversationManagementParticipationModeGetResponses];
-
-export type PostApiV1ConversationManagementParticipationModeSaveData = {
-    body: {
-        conversationSlugId: string;
-        preferences?: {
-            expected: {
-                shareWhenClosed?: boolean;
-                conversationEmailUpdateEnabledOverride: boolean | null;
-                isIndexed: boolean;
-            };
-            changes: {
-                shareWhenClosed?: boolean;
-                conversationEmailUpdateEnabledOverride?: boolean | null;
-                isIndexed?: boolean;
-            };
-        };
-        preModeration?: {
-            expected: boolean | null;
-            override: boolean | null;
-        };
-        expected: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-        choice: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/participation-mode/save';
-};
-
-export type PostApiV1ConversationManagementParticipationModeSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        defaults: {
-            preModerationEnabled: boolean;
-            directoryVisibility: 'listed' | 'unlisted';
-            emailUpdatesEnabled: boolean;
-            hasContactEmail: boolean;
-            canConfigureEmailUpdates: boolean;
-        };
-        preferences: {
-            shareWhenClosed?: boolean;
-            conversationEmailUpdateEnabledOverride: boolean | null;
-            isIndexed: boolean;
-        };
-        preModeration?: {
-            projectDefault: boolean;
-            override: boolean | null;
-        };
-        choice: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-        effectiveParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        isLocked: boolean;
-    };
-};
-
-export type PostApiV1ConversationManagementParticipationModeSaveResponse = PostApiV1ConversationManagementParticipationModeSaveResponses[keyof PostApiV1ConversationManagementParticipationModeSaveResponses];
 
 export type PostApiV1ProjectManagementConversationOrderReadData = {
     body: {
@@ -22766,62 +22065,6 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
 };
 
 export type PostApiV1ConversationManagementQvSetupResponse = PostApiV1ConversationManagementQvSetupResponses[keyof PostApiV1ConversationManagementQvSetupResponses];
-
-export type PostApiV1ConversationManagementQvItemsSaveData = {
-    body: {
-        expectedRevision: number;
-        changes: Array<{
-            action: 'add';
-            content: {
-                content: string;
-            };
-        } | {
-            action: 'edit';
-            slugId: string;
-            sourceVersion: string;
-            content: {
-                content: string;
-            };
-        } | {
-            action: 'delete';
-            slugId: string;
-            sourceVersion: string;
-        }>;
-        order?: Array<string>;
-        conversationSlugId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/items/save';
-};
-
-export type PostApiV1ConversationManagementQvItemsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        itemSet: {
-            revision: number;
-            editing: {
-                allowed: true;
-            } | {
-                allowed: false;
-                reason: 'participation_started' | 'closed' | 'not_allowed';
-            };
-            items: Array<{
-                slugId: string;
-                sourceVersion: string;
-                content: string;
-            }>;
-        };
-    } | {
-        kind: 'rejected';
-        reason: 'closed' | 'participation_started' | 'version_conflict' | 'not_found' | 'invalid_changes' | 'not_allowed';
-    };
-};
-
-export type PostApiV1ConversationManagementQvItemsSaveResponse = PostApiV1ConversationManagementQvItemsSaveResponses[keyof PostApiV1ConversationManagementQvItemsSaveResponses];
 
 export type PostApiV1GatheringMyResponseData = {
     body: {
@@ -27079,6 +26322,22 @@ export type PostApiV1WebhookGithubData = {
 };
 
 export type PostApiV1WebhookGithubResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiV1NotificationMarkReadData = {
+    body: {
+        notificationSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification/mark-read';
+};
+
+export type PostApiV1NotificationMarkReadResponses = {
     /**
      * Default Response
      */

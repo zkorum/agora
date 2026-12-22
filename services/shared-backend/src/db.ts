@@ -79,6 +79,7 @@ export async function createPostgresClient(
             ? config.CONNECTION_STRING_READ
             : config.CONNECTION_STRING;
     const resourceOptions = {
+        onnotice: () => undefined,
         connect_timeout: 10,
         max: config.DB_POOL_MAX,
         keep_alive: 15,

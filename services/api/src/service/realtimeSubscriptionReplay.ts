@@ -35,7 +35,7 @@ export async function replayRealtimeSubscription({
         logApiError({
             logger: log,
             level: "error",
-            event: { event: "application_error" },
+            event: { event: "application_error", failure: "streamReplay" },
             error,
         });
     };

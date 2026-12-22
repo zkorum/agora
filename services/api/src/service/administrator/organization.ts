@@ -19,6 +19,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import type {
     AdminOrganizationOption,
     AdminOrganizationProperties,
@@ -580,7 +581,12 @@ export async function createOrganization({
             throw httpErrors.conflict("Organization slug already exists");
         }
 
-        log.error(err);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "organizationProfile" },
+            error: err,
+        });
         throw httpErrors.internalServerError(
             "Database error while setting user organization profile",
         );

@@ -14,18 +14,23 @@ import { computed, ref } from "vue";
 import { useAuthenticationStore } from "./authentication";
 
 export const useNotificationStore = defineStore("notification", () => {
-  const { fetchNotifications, markAllNotificationsAsRead } =
-    useNotificationApi();
+  const { fetchNotifications, markNotificationsAsRead } = useNotificationApi();
   const authStore = useAuthenticationStore();
 
   const notificationList = ref<DisplayNotification[]>([]);
   const stickyNotificationList = ref<SecurityAddEmailNotification[]>([]);
-  const numRegularNotifications = ref(0);
-  const numNewNotifications = computed(
-    () => numRegularNotifications.value + stickyNotificationList.value.length
+  const unreadNotificationSlugIds = computed(() =>
+    notificationList.value
+      .filter((item) => !item.isRead)
+      .map((item) => item.slugId)
   );
+  const numNewNotifications = computed(
+    () =>
+      unreadNotificationSlugIds.value.length +
+      stickyNotificationList.value.length
+  );
+  const pendingReads = new Map<string, () => boolean>();
   let listGeneration = 0;
-  let badgeGeneration = 0;
   let sessionGeneration = 0;
   let latestRefreshRequest = 0;
 
@@ -57,7 +62,6 @@ export const useNotificationStore = defineStore("notification", () => {
     const requestId = latestRefreshRequest + 1;
     latestRefreshRequest = requestId;
     const requestListGeneration = listGeneration;
-    const requestBadgeGeneration = badgeGeneration;
     const requestSessionGeneration = sessionGeneration;
     const response = await fetchNotifications(undefined);
     if (
@@ -79,17 +83,11 @@ export const useNotificationStore = defineStore("notification", () => {
             currentNotifications: notificationList.value,
           });
     listGeneration += 1;
-
-    if (requestBadgeGeneration === badgeGeneration) {
-      numRegularNotifications.value = response.numNewNotifications;
-      badgeGeneration += 1;
-    }
   }
 
   async function loadMoreNotificationData(): Promise<boolean> {
     const lastSlugId = notificationList.value.at(-1)?.slugId;
     const requestListGeneration = listGeneration;
-    const requestBadgeGeneration = badgeGeneration;
     const requestSessionGeneration = sessionGeneration;
     const response = await fetchNotifications(lastSlugId);
     if (requestSessionGeneration !== sessionGeneration) {
@@ -109,13 +107,6 @@ export const useNotificationStore = defineStore("notification", () => {
     }
     listGeneration += 1;
 
-    if (
-      requestBadgeGeneration === badgeGeneration &&
-      response.numNewNotifications > 0
-    ) {
-      numRegularNotifications.value += response.numNewNotifications;
-      badgeGeneration += 1;
-    }
     return response.notificationList.length > 0;
   }
 
@@ -124,43 +115,10 @@ export const useNotificationStore = defineStore("notification", () => {
   }
 
   function addNewNotification(notification: RegularNotificationItem) {
-    // Check for duplicates before adding
-    if (hasNotification(notification.slugId)) {
-      console.log(
-        `[Store] Duplicate notification ignored: ${notification.slugId}`
-      );
-      return;
-    }
-
-    // Transform and add notification to the beginning of the list (most recent first)
+    if (hasNotification(notification.slugId)) return;
     const transformed = transformNotification(notification);
     notificationList.value.unshift(transformed);
     listGeneration += 1;
-
-    // Update new notification count if it's unread
-    if (!notification.isRead) {
-      numRegularNotifications.value += 1;
-      badgeGeneration += 1;
-    }
-
-    console.log(
-      `[Store] Added notification: ${notification.slugId} (${notification.type})`
-    );
-  }
-
-  function markNotificationAsRead(slugId: string) {
-    const notification = notificationList.value.find(
-      (n) => n.slugId === slugId
-    );
-    if (notification) {
-      notification.isRead = true;
-      listGeneration += 1;
-    }
-  }
-
-  function clearBadgeCount() {
-    numRegularNotifications.value = 0;
-    badgeGeneration += 1;
   }
 
   async function markVisibleNotificationsRead(isCurrentVisit: () => boolean) {
@@ -172,24 +130,41 @@ export const useNotificationStore = defineStore("notification", () => {
     )
       return;
     const session = sessionGeneration;
-    const badge = badgeGeneration;
     const isSameAccount = () =>
       session === sessionGeneration &&
       authStore.isGuestOrLoggedIn &&
       authStore.userId === userId;
-    const saved = await markAllNotificationsAsRead(
-      () => isSameAccount() && isCurrentVisit()
+    const isCurrent = () => isSameAccount() && isCurrentVisit();
+    const ids = unreadNotificationSlugIds.value.filter(
+      (id) => !pendingReads.get(id)?.()
     );
-    if (saved && isSameAccount() && badge === badgeGeneration)
-      clearBadgeCount();
+    for (const id of ids) pendingReads.set(id, isCurrent);
+    try {
+      for (let offset = 0; offset < ids.length && isCurrent(); offset += 20) {
+        const notificationSlugIds = ids.slice(offset, offset + 20);
+        const saved = await markNotificationsAsRead({
+          notificationSlugIds,
+          isCurrent,
+        });
+        if (!saved || !isSameAccount()) return;
+        const confirmed = new Set(notificationSlugIds);
+        for (const item of notificationList.value) {
+          if (confirmed.has(item.slugId)) item.isRead = true;
+        }
+        listGeneration += 1;
+      }
+    } finally {
+      for (const id of ids) {
+        if (pendingReads.get(id) === isCurrent) pendingReads.delete(id);
+      }
+    }
   }
 
   function clearNotificationData() {
     notificationList.value = [];
     stickyNotificationList.value = [];
-    numRegularNotifications.value = 0;
+    pendingReads.clear();
     listGeneration += 1;
-    badgeGeneration += 1;
     sessionGeneration += 1;
     latestRefreshRequest += 1;
   }
@@ -200,8 +175,7 @@ export const useNotificationStore = defineStore("notification", () => {
     clearNotificationData,
     addNewNotification,
     hasNotification,
-    clearBadgeCount,
-    markNotificationAsRead,
+    unreadNotificationSlugIds,
     markVisibleNotificationsRead,
     numNewNotifications,
     notificationList,

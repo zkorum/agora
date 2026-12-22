@@ -117,16 +117,22 @@ export function qvResultsOptions({
                   result.status === "unavailable")
               )
                 retireParticipantSurvey({ cache, conversationSlugId });
-              const otherLanguages = {
-                queryKey: [qvResultsKey, userId, conversationSlugId],
+              const acrossReaders =
+                audience === "participant" &&
+                (result.status === "restricted" || result.status === "open");
+              const otherFrames = {
+                queryKey: [qvResultsKey],
                 predicate: (query: { queryKey: readonly unknown[] }) =>
+                  query.queryKey[2] === conversationSlugId &&
                   query.queryKey[4] === audience &&
-                  query.queryKey[3] !== queryKey[3],
+                  (query.queryKey[1] === userId
+                    ? query.queryKey[3] !== queryKey[3]
+                    : acrossReaders),
               };
-              await cache.cancelQueries(otherLanguages);
+              await cache.cancelQueries(otherFrames);
               throwIfAborted(signal);
               if (userId !== getUserId?.()) throw new SessionChangedError();
-              cache.setQueriesData(otherLanguages, result);
+              cache.setQueriesData(otherFrames, result);
             }
             return result;
           }

@@ -3,6 +3,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import {
   type ActivityReportScope,
+  otherReportFrames,
   reportRefetchInterval,
 } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
@@ -165,13 +166,6 @@ export function mappingReportOptions({
     queryFn:
       enabled && client && (!scope.getUserId || userId)
         ? async ({ signal, client: cache, queryKey }) => {
-            const otherFrames = {
-              queryKey: resource,
-              predicate: (query: { queryKey: readonly unknown[] }) =>
-                query.queryKey[4] !== queryKey[4] ||
-                query.queryKey[5] !== queryKey[5] ||
-                query.queryKey[6] !== queryKey[6],
-            };
             const sessionChanged = () => scope.getUserId?.() !== userId;
             try {
               const { data } = await read({
@@ -184,6 +178,10 @@ export function mappingReportOptions({
               throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();
               if (data.kind === "restricted") {
+                const otherFrames = otherReportFrames({
+                  queryKey,
+                  restricted: true,
+                });
                 if (audience === "participant")
                   retireParticipantSurvey({ cache, conversationSlugId });
                 await cache.cancelQueries(otherFrames);
@@ -203,6 +201,10 @@ export function mappingReportOptions({
               if (audience === "participant")
                 retireParticipantSurvey({ cache, conversationSlugId });
               const unavailable = { kind: "unavailable" } as const;
+              const otherFrames = otherReportFrames({
+                queryKey,
+                restricted: false,
+              });
               await cache.cancelQueries(otherFrames);
               throwIfAborted(signal);
               cache.setQueriesData(otherFrames, unavailable);

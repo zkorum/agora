@@ -1,6 +1,7 @@
 <script module lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -45,9 +46,7 @@
       "
     >
       <div class="flex flex-col gap-2">
-        <Text element="h2" size="base" weight="bold">
-          <GradientText>{m.citizens_label()}</GradientText>
-        </Text>
+        <SectionHeading label={m.citizens_label()} />
         <Text size="title-sm">
           <GradientText>{m.citizens_description()}</GradientText>
         </Text>

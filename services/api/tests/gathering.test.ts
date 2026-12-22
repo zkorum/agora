@@ -6,6 +6,7 @@ import {
 } from "../src/service/participantModeration.js";
 import { Script } from "@valkey/valkey-glide";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { withReplicas } from "drizzle-orm/pg-core";
 import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -20,15 +21,14 @@ import * as gathering from "../src/service/gathering.js";
 import { checkPublicGatheringWindow } from "../src/service/gatheringWindow.js";
 import {
     approveContributionSubmission,
+    changeContributionSubmission,
     saveContributionSubmission,
     readContributionSubmissions,
 } from "../src/service/contributionSubmissions.js";
 import { fetchGatheringDisplayCounts } from "../src/service/gatheringDisplayCounts.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
-import {
-    readPublishedActivitySurvey,
-    savePublishedActivitySurvey,
-} from "../src/service/publishedActivitySurvey.js";
+import { readPublishedActivitySurvey } from "../src/service/publishedActivitySurvey.js";
+import { savePublishedActivity } from "../src/service/publishedActivitySave.js";
 import { fetchCurrentSurveyQuestionSources } from "../src/service/contentTranslation.js";
 import { resolveConversationCreateTarget } from "../src/service/projectAccess.js";
 import { insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
@@ -39,6 +39,8 @@ import {
 import { getConversationForEdit } from "../src/service/postEdit.js";
 import { buildConversationEmailParticipationQuery } from "../src/shared-backend/conversationEmailUpdateParticipation.js";
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { guestReview } from "../src/service/guestReview.js";
+import { readNotificationDecision } from "../src/service/notificationDecision.js";
 import { selectFeedCandidates } from "../src/service/feedSelection.js";
 import {
     createNewPost,
@@ -49,7 +51,7 @@ import {
 } from "../src/service/post.js";
 import {
     getProjectManagementSettings,
-    saveManagedProjectDefaults,
+    saveProjectManagementSettings,
 } from "../src/service/administrator/project.js";
 import { excludeAccountFromLiveInputs } from "../src/service/accountLiveInputs.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
@@ -684,16 +686,18 @@ describe("Gathering backend", () => {
         ]);
         const queued: number[] = [];
         const { queries, instrumented } = recordQueries();
-        await saveManagedProjectDefaults({
+        await saveProjectManagementSettings({
             db: instrumented,
             userId,
             request: {
                 editToken,
-                participationMode,
                 projectSlugId,
-                languageSettings: {
-                    dynamicTranslationEnabled: true,
-                    targetLanguageCodes: ["fr", "de"],
+                defaults: {
+                    participationMode,
+                    languageSettings: {
+                        dynamicTranslationEnabled: true,
+                        targetLanguageCodes: ["fr", "de"],
+                    },
                 },
             },
             googleCloudCredentials: undefined,
@@ -766,17 +770,22 @@ describe("Gathering backend", () => {
         const queued: number[] = [];
         const saveSurvey = async (
             surveyConfig: z.infer<
-                typeof Dto.savePublishedActivitySurvey
+                typeof Dto.publishedActivitySurveyChange
             >["surveyConfig"],
         ) => {
             const { version } = await readPublishedActivitySurvey(scope);
-            await savePublishedActivitySurvey({
-                ...scope,
-                surveyConfig,
-                expectedVersion: version,
-                saveId: randomUUID(),
-                now: new Date(),
-                enqueueTranslationWork: async (ids) => {
+            await savePublishedActivity({
+                db,
+                userId: scope.userId,
+                voteBuffer: buffer,
+                valkey: undefined,
+                request: {
+                    method: "gathering",
+                    conversationSlugId: scope.conversationSlugId,
+                    saveId: randomUUID(),
+                    survey: { surveyConfig, expectedVersion: version },
+                },
+                scheduleTranslations: async (ids) => {
                     queued.push(...ids);
                 },
             });
@@ -1100,6 +1109,27 @@ describe("Gathering backend", () => {
                 },
             },
         ]);
+    });
+
+    it("loads conversation details before publication reaches the replica", async () => {
+        await db.transaction(
+            async (staleReader) => {
+                await staleReader
+                    .select({ id: schema.conversationTable.id })
+                    .from(schema.conversationTable)
+                    .limit(1);
+                const { conversationSlugId } = await fixture();
+                const detail = await fetchPostBySlugId({
+                    db: withReplicas(db, [staleReader]),
+                    conversationSlugId,
+                    baseImageServiceUrl: "https://images.example.test",
+                });
+                expect(detail.metadata.conversationSlugId).toBe(
+                    conversationSlugId,
+                );
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
     });
 
     it("hydrates metadata and both feed orders without requiring numerical analysis snapshots", async () => {
@@ -1963,6 +1993,67 @@ describe("Gathering backend", () => {
         },
     );
 
+    async function submitEdit({
+        f, didWrite, sourceVersion,
+    }: {
+        f: Awaited<ReturnType<typeof fixture>>;
+        didWrite: string;
+        sourceVersion: string;
+    }) {
+        const { conversationSlugId } = f;
+        await db.update(schema.conversationTable)
+            .set({ preModerationEnabledOverride: true })
+            .where(eq(schema.conversationTable.slugId, conversationSlugId));
+        const submissionSlugId = randomUUID().replaceAll("-", "").slice(0, 22);
+        await saveContributionSubmission({
+            db, voteBuffer: buffer, didWrite,
+            request: {
+                conversationSlugId, submissionSlugId, expectedRevision: 0,
+                body: { kind: "gatheringResponse", answers: f.answer("Edit"), sourceVersion },
+            },
+        });
+        return submissionSlugId;
+    }
+    it.each([true, false])("keeps rejected edits through guest cleanup (conflict: %s)", async (conflict) => {
+        const f = await fixture();
+        const guest = await identity();
+        const destination = await identity();
+        const { conversationSlugId } = f;
+        const saved = await save({
+            f, actor: guest, change: { action: "submit", answers: f.answer("Guest") },
+        });
+        if (conflict) await save({
+            f, actor: destination, change: { action: "submit", answers: f.answer("Account") },
+        });
+        const submissionSlugId = await submitEdit({ f, didWrite: guest.didWrite, sourceVersion: saved.sourceVersion });
+        const scope = { conversationSlugId, submissionSlugId };
+        await changeContributionSubmission({
+            db, didWrite: f.actor.didWrite,
+            request: { ...scope, expectedRevision: 1, change: { action: "reject", reason: "Duplicate" } },
+        });
+        await db.transaction((tx) => mergeGuestIntoVerifiedUser({
+            db: tx, guestUserId: guest.userId, verifiedUserId: destination.userId, now: new Date(),
+        }));
+        if (conflict) {
+            await purgeOriginal(saved.responseSlugId);
+            expect((await list({ f, actor: destination })).responses).toMatchObject([
+                { isOwn: true, answers: f.answer("Account") },
+            ]);
+        }
+        const { submissions } = await readContributionSubmissions({
+            db, didWrite: destination.didWrite, request: { ...scope, audience: "author" },
+        });
+        expect(submissions).toMatchObject([{
+            submissionSlugId, status: "rejected", rejectionReason: "Duplicate",
+            body: { answers: f.answer("Edit"), sourceVersion: conflict ? undefined : saved.sourceVersion },
+        }]);
+        const notice = schema.notificationTable;
+        const { slugId: notificationSlugId } = first(await db.select({ slugId: notice.slugId })
+            .from(notice).where(eq(notice.userId, destination.userId)));
+        await expect(readNotificationDecision({
+            db, userId: destination.userId, request: { conversationSlugId, notificationSlugId },
+        })).resolves.toMatchObject({ decision: "rejected", body: { answers: f.answer("Edit") } });
+    });
     it("keeps a pending first response approvable when merging a guest with a published response", async () => {
         const f = await fixture();
         const guest = await identity();
@@ -2014,7 +2105,7 @@ describe("Gathering backend", () => {
             [{ answers, isOwn: true }],
         );
     });
-    it("transfers the guest response and its copy when the destination withdrew", async () => {
+    it("moves a guest response and its copy past a withdrawn account response and edit", async () => {
         const source = await fixture();
         const guest = await identity();
         const destination = await identity();
@@ -2028,6 +2119,11 @@ describe("Gathering backend", () => {
             actor: destination,
             change: { action: "submit", answers: source.answer("Destination") },
         });
+        await submitEdit({
+            f: source,
+            didWrite: destination.didWrite,
+            sourceVersion: destinationResponse.sourceVersion,
+        });
         await gathering.deleteGatheringResponse({
             db,
             didWrite: destination.didWrite,
@@ -2038,6 +2134,19 @@ describe("Gathering backend", () => {
             },
         });
         const target = await amend({ source, response: saved });
+        const review = await db.transaction((tx) =>
+            guestReview({
+                db: tx,
+                guestUserId: guest.userId,
+                userId: destination.userId,
+                attemptId: randomUUID(),
+            }),
+        );
+        expect(review.counts).toContainEqual({
+            category: "gathering",
+            transfer: 2,
+            conflict: 0,
+        });
         await db.transaction(async (tx) => {
             await mergeGuestIntoVerifiedUser({
                 db: tx,
@@ -2056,6 +2165,9 @@ describe("Gathering backend", () => {
         );
         expect(copied.isOwn).toBe(true);
         expect(copied.baseline?.answers).toEqual(copied.answers);
+        await db.update(schema.conversationTable)
+            .set({ preModerationEnabledOverride: false })
+            .where(eq(schema.conversationTable.slugId, source.conversationSlugId));
         await expect(
             save({
                 f: source,
@@ -2223,15 +2335,7 @@ describe("Gathering backend", () => {
             }),
         ).rejects.toThrow("account_required");
     });
-    it("preserves copied text when source content is purged and clears only nullable provenance", async () => {
-        const source = await fixture();
-        const actor = await identity();
-        const saved = await save({
-            f: source,
-            actor,
-            change: { action: "submit", answers: source.answer("Independent") },
-        });
-        const target = await amend({ source, response: saved });
+    async function purgeOriginal(responseSlugId: string) {
         const original = first(
             await db
                 .select()
@@ -2239,13 +2343,12 @@ describe("Gathering backend", () => {
                 .where(
                     eq(
                         schema.gatheringResponseTable.slugId,
-                        saved.responseSlugId,
+                        responseSlugId,
                     ),
                 ),
         );
         if (original.currentContentId === null)
             throw new Error("Missing original content");
-        // Isolated test-only purge exercises SET NULL, not an application deletion implementation.
         await db
             .update(schema.gatheringResponseTable)
             .set({ currentContentId: null, deletedAt: new Date() })
@@ -2266,6 +2369,17 @@ describe("Gathering backend", () => {
                     original.currentContentId,
                 ),
             );
+    }
+    it("preserves copied text when source content is purged and clears only nullable provenance", async () => {
+        const source = await fixture();
+        const actor = await identity();
+        const saved = await save({
+            f: source,
+            actor,
+            change: { action: "submit", answers: source.answer("Independent") },
+        });
+        const target = await amend({ source, response: saved });
+        await purgeOriginal(saved.responseSlugId);
         const copy = first((await list({ f: target })).responses);
         const storedCopy = first(
             await db

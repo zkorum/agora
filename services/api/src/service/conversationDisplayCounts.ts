@@ -317,6 +317,8 @@ export function publicProjectParticipation(db: ReplicaDatabase) {
         .as("project_participation");
 }
 
+const displayCountBatchSize = 1_000;
+
 export async function fetchConversationDisplayCountsByConversationId({
     db,
     conversationIds,
@@ -327,13 +329,41 @@ export async function fetchConversationDisplayCountsByConversationId({
     userId?: string;
 }): Promise<Map<number, ConversationDisplayCounts>> {
     const uniqueConversationIds = Array.from(new Set(conversationIds));
-    if (uniqueConversationIds.length === 0) return new Map();
+    const countsByConversationId = new Map<number, ConversationDisplayCounts>();
+    for (
+        let offset = 0;
+        offset < uniqueConversationIds.length;
+        offset += displayCountBatchSize
+    ) {
+        const batch = await readDisplayCountBatch({
+            db,
+            conversationIds: uniqueConversationIds.slice(
+                offset,
+                offset + displayCountBatchSize,
+            ),
+            userId,
+        });
+        for (const counts of batch) {
+            countsByConversationId.set(counts.conversationId, counts);
+        }
+    }
+    return countsByConversationId;
+}
+
+async function readDisplayCountBatch({
+    db,
+    conversationIds,
+    userId,
+}: {
+    db: PostgresJsDatabase;
+    conversationIds: number[];
+    userId: string | undefined;
+}): Promise<ConversationDisplayCounts[]> {
     const rows = await buildConversationDisplayCountsQuery({
         db: getReplicaDatabase(db),
-        scope: { conversationIds: uniqueConversationIds },
+        scope: { conversationIds },
     });
 
-    const countsByConversationId = new Map<number, ConversationDisplayCounts>();
     const gatheringCounts = await fetchGatheringDisplayCounts({
         db,
         conversationIds: rows
@@ -341,7 +371,7 @@ export async function fetchConversationDisplayCountsByConversationId({
             .map((row) => row.conversationId),
         userId,
     });
-    for (const row of rows) {
+    return rows.map((row) => {
         const {
             projectId: _projectId,
             qvGeneration,
@@ -356,7 +386,7 @@ export async function fetchConversationDisplayCountsByConversationId({
             conversationType === "gathering"
                 ? gatheringCounts.get(row.conversationId)
                 : undefined;
-        countsByConversationId.set(row.conversationId, {
+        return {
             ...counts,
             isClosingFinalized: closedFinalizedAt !== null,
             conversationViewSnapshotId:
@@ -385,7 +415,6 @@ export async function fetchConversationDisplayCountsByConversationId({
                           generation: qvGeneration,
                           calculationStatus: qvCalculationStatus ?? undefined,
                       },
-        });
-    }
-    return countsByConversationId;
+        };
+    });
 }

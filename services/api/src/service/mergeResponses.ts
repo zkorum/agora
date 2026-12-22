@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { scheduleQvStatsRefresh } from "@/shared-backend/qvStatsRefresh.js";
-import { softDeleteSurveyResponseAnswers } from "./surveyAnswerOptions.js";
+import { hasComparisonChoice, hasSurveyChoice } from "./guestConflicts.js";
+import { invalidateProjectComparisonInputs } from "./projectSurveyAnalysis.js";
 import {
     comparisonAnswerTable as answer,
     comparisonResponseTable as comparison,
@@ -26,12 +27,12 @@ export async function reconcilePrivateResponses({
     now: Date;
 }) {
     const targetSurvey = alias(survey, "target_survey");
-    const surveys = await db
+    const transferable = await db
         .select({
             id: survey.id,
             projectId: survey.projectId,
+            withdrawnAt: survey.withdrawnAt,
             to: targetSurvey.id,
-            targetWithdrawnAt: targetSurvey.withdrawnAt,
             completedAt: survey.completedAt,
         })
         .from(survey)
@@ -48,12 +49,15 @@ export async function reconcilePrivateResponses({
         .where(
             and(
                 eq(survey.participantId, guestUserId),
-                or(isNull(survey.withdrawnAt), isNull(targetSurvey.id)),
+                or(
+                    isNull(targetSurvey.id),
+                    and(
+                        hasSurveyChoice({ db, response: survey }),
+                        sql`not (${hasSurveyChoice({ db, response: targetSurvey })})`,
+                    ),
+                ),
             ),
         );
-    const transferable = surveys.filter(
-        (row) => row.to === null || row.targetWithdrawnAt !== null,
-    );
     if (transferable.length) {
         await db
             .update(exportLink)
@@ -84,11 +88,6 @@ export async function reconcilePrivateResponses({
     }
     for (const row of transferable) {
         if (row.to === null) continue;
-        await softDeleteSurveyResponseAnswers({
-            db,
-            surveyResponseId: row.to,
-            now,
-        });
         await db
             .update(surveyAnswer)
             .set({ surveyResponseId: row.to })
@@ -101,8 +100,8 @@ export async function reconcilePrivateResponses({
         await db
             .update(survey)
             .set({
-                completedAt: row.completedAt,
-                withdrawnAt: null,
+                completedAt: row.withdrawnAt === null ? row.completedAt : null,
+                withdrawnAt: row.withdrawnAt,
                 updatedAt: now,
             })
             .where(eq(survey.id, row.to));
@@ -124,19 +123,7 @@ export async function reconcilePrivateResponses({
             and(
                 eq(comparison.participantId, guestUserId),
                 sql`jsonb_array_length(${comparison.comparisons}) > 0`,
-                sql`jsonb_array_length(${target.comparisons}) = 0`,
-                eq(target.isComplete, false),
-                notExists(
-                    db
-                        .select({ id: answer.id })
-                        .from(answer)
-                        .where(
-                            and(
-                                eq(answer.comparisonResponseId, target.id),
-                                isNull(answer.deletedAt),
-                            ),
-                        ),
-                ),
+                sql`not (${hasComparisonChoice({ db, response: target })})`,
             ),
         );
     for (let offset = 0; offset < sessions.length; offset += 500) {
@@ -221,6 +208,18 @@ export async function reconcilePrivateResponses({
         row.projectId === null ? [] : [row.projectId],
     );
     if (!projectIds.length) return [];
+    const activeProjectIds = transferable.flatMap((row) =>
+        row.projectId === null || row.withdrawnAt !== null
+            ? []
+            : [row.projectId],
+    );
+    if (activeProjectIds.length) {
+        await invalidateProjectComparisonInputs({
+            db,
+            projectIds: activeProjectIds,
+            userId: verifiedUserId,
+        });
+    }
     const qv = await db
         .select({ id: activity.id })
         .from(activity)

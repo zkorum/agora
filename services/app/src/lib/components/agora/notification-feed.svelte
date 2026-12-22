@@ -79,6 +79,33 @@
       !inbox.loadingMore,
   );
 
+  const observeRow = $derived(createRowAttachment(inbox));
+
+  function createRowAttachment(owner: Notifications) {
+    const rows = new WeakMap<Element, string>();
+    let observer: IntersectionObserver | undefined;
+
+    return (slugId: string) => (row: HTMLLIElement) => {
+      if (typeof IntersectionObserver !== "function") return;
+      observer ??= new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting || entry.intersectionRatio <= 0) continue;
+            const visibleSlugId = rows.get(entry.target);
+            if (visibleSlugId !== undefined) owner.refreshRow(visibleSlugId);
+          }
+        },
+        { root: row.closest("main"), threshold: 0.001 },
+      );
+      rows.set(row, slugId);
+      observer.observe(row);
+      return () => {
+        rows.delete(row);
+        observer?.unobserve(row);
+      };
+    };
+  }
+
   function observeEnd(pager: HTMLElement) {
     let active = true;
     const observer = new IntersectionObserver(
@@ -126,7 +153,12 @@
   }
 </script>
 
-{#snippet problem(id: string, message: string, retry: () => Promise<void>)}
+{#snippet problem(
+  id: string,
+  message: string,
+  loading: boolean,
+  retry: () => Promise<void>,
+)}
   <div
     class="
       flex flex-wrap items-center justify-between gap-2 rounded-lg border
@@ -137,6 +169,7 @@
     <Button
       variant="neutral"
       size="control"
+      {loading}
       onclick={retry}
       aria-describedby={id}>{m.auth_retry()}</Button
     >
@@ -147,14 +180,16 @@
   class="grid min-w-0 content-start gap-3"
   aria-label={m.app_nav_notifications()}
 >
-  {#if inbox.markReadError}{@render problem(
+  {#if inbox.markReadError || inbox.retryingMarkRead}{@render problem(
       `${instance}-mark`,
       m.notification_mark_read_error(),
+      inbox.retryingMarkRead,
       () => inbox.retryMarkRead(),
     )}{/if}
-  {#if inbox.loadError}{@render problem(
+  {#if inbox.loadError || inbox.retrying}{@render problem(
       `${instance}-head`,
       m.notification_load_error(),
+      inbox.retrying,
       () => inbox.retry(),
     )}{/if}
   {#if inbox.items.length}
@@ -180,6 +215,7 @@
             }
           : undefined}
         <li
+          {@attach observeRow(item.slugId)}
           data-notification-row={dialog ? undefined : item.slugId}
           tabindex="-1"
           class="

@@ -95,7 +95,6 @@ import {
 import { getImplicitDefaultDisplayLanguage } from "../projectLanguage.js";
 import {
     getProjectTranslationTargetLanguagePolicy,
-    normalizeProjectLanguageSettings,
     sourceLanguageToDisplayLanguage,
 } from "../translationLanguageSetting.js";
 import {
@@ -465,11 +464,11 @@ function requireAllowedProjectLanguages({
     current,
 }: {
     requested: ProjectSettings["languageSettings"];
-    current?: ProjectSettings["languageSettings"];
+    current: ProjectSettings["languageSettings"];
 }): void {
     if (requested.dynamicTranslationEnabled) return;
     const allowed =
-        current && !current.dynamicTranslationEnabled
+        !current.dynamicTranslationEnabled
             ? current.targetLanguageCodes
             : [];
     if (requested.targetLanguageCodes.some((code) => !allowed.includes(code)))
@@ -930,10 +929,6 @@ export async function createProject({
         enableEmailUpdates: boolean;
     };
 }): Promise<CreateProjectServiceResponse> {
-    requireAllowedProjectLanguages({ requested: data.languageSettings });
-    if (data.contentLocalizations.length > 0) {
-        throw httpErrors.badRequest("New projects use automatic translation");
-    }
     const existingProject = await db
         .select({ id: projectTable.id })
         .from(projectTable)
@@ -1006,19 +1001,17 @@ export async function createProject({
                 data.languageSettings.dynamicTranslationEnabled,
         },
     );
-    const normalizedLanguageSettings = normalizeProjectLanguageSettings({
-        languageSettings: data.languageSettings,
-    });
+    const { languageSettings } = data;
     const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
         languageSettings: {
             dynamicTranslationEnabled:
-                normalizedLanguageSettings.dynamicTranslationEnabled,
+                languageSettings.dynamicTranslationEnabled,
             defaultLanguageCode:
                 sourceLanguageToDisplayLanguage({
                     sourceLanguageCode:
                         projectLanguageMetadata.sourceLanguageCode,
                 }) ?? getImplicitDefaultDisplayLanguage(),
-            targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
+            targetLanguageCodes: languageSettings.targetLanguageCodes,
         },
     });
     try {
@@ -1067,7 +1060,7 @@ export async function createProject({
                         autoProvisionedForOrganizationId: null,
                         currentContentId: null,
                         dynamicTranslationEnabled:
-                            normalizedLanguageSettings.dynamicTranslationEnabled,
+                            languageSettings.dynamicTranslationEnabled,
                     },
                     content: {
                         subtitle: normalizeOptionalString(data.subtitle),
@@ -1109,9 +1102,9 @@ export async function createProject({
                     projectLanguageMetadata.sourceLanguageConfidence,
             };
 
-            if (normalizedLanguageSettings.targetLanguageCodes.length > 0) {
+            if (languageSettings.targetLanguageCodes.length > 0) {
                 await tx.insert(projectTranslationTargetLanguageTable).values(
-                    normalizedLanguageSettings.targetLanguageCodes.map(
+                    languageSettings.targetLanguageCodes.map(
                         (languageCode) => ({
                             projectId: insertedProject.projectId,
                             languageCode,
@@ -1959,9 +1952,6 @@ type ProjectSettings = z.infer<typeof Dto.projectManagementSettings>;
 type ProjectSettingsSave = z.infer<
     typeof Dto.saveProjectManagementSettingsRequest
 >;
-type ProjectDefaultsSaveResult = z.infer<
-    typeof Dto.saveManagedProjectDefaultsResponse
->;
 interface ProjectSettingsWrite {
     valkey?: Valkey;
     db: ProjectOwnershipDatabase;
@@ -2106,18 +2096,6 @@ export async function getProjectManagementSettings({
             (await readProjectSettings({ db: tx, ...scope })).settings,
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
-}
-
-export async function saveManagedProjectDefaults({
-    request: { projectSlugId, editToken, ...defaults },
-    ...scope
-}: ProjectSettingsWrite & {
-    request: z.infer<typeof Dto.saveManagedProjectDefaultsRequest>;
-}): Promise<ProjectDefaultsSaveResult> {
-    return await saveProjectSettingsBatch({
-        ...scope,
-        request: { projectSlugId, editToken, defaults },
-    });
 }
 
 async function applyManagedProjectDefaults({
@@ -2344,7 +2322,7 @@ async function saveManagedProjectContent({
     });
     const inheritedWorkIds =
         languageChanged ||
-        targetLanguagePolicy.detectedTargetLanguageCode !== previousDefault
+        targetLanguagePolicy.defaultLanguageCode !== previousDefault
             ? await scheduleProjectActivityTranslations({
                   db,
                   projectId: project.id,
@@ -2376,16 +2354,7 @@ async function saveManagedProjectContent({
     return inheritedWorkIds.concat(projectWorkIds);
 }
 
-export async function saveProjectManagementSettings(
-    input: ProjectSettingsWrite & { request: ProjectSettingsSave },
-): Promise<ProjectSettings> {
-    const result = await saveProjectSettingsBatch(input);
-    if (result.kind === "blocked")
-        throw httpErrors.conflict("Email updates require email verification");
-    return result.settings;
-}
-
-async function saveProjectSettingsBatch({
+export async function saveProjectManagementSettings({
     db,
     valkey,
     userId,
@@ -2394,7 +2363,7 @@ async function saveProjectSettingsBatch({
     enqueueTranslationWork,
 }: ProjectSettingsWrite & {
     request: ProjectSettingsSave;
-}): Promise<ProjectDefaultsSaveResult> {
+}): Promise<ProjectSettings> {
     const dynamicTranslationEnabled =
         request.defaults?.languageSettings.dynamicTranslationEnabled;
     const content = request.content && {
@@ -2424,7 +2393,7 @@ async function saveProjectSettingsBatch({
         operation: async (
             tx,
         ): Promise<{
-            result: ProjectDefaultsSaveResult;
+            settings: ProjectSettings;
             workIds: number[];
             refreshes?: ProjectSurveyRefreshes;
         }> => {
@@ -2462,10 +2431,7 @@ async function saveProjectSettingsBatch({
                 participationMode !== "email_verification" &&
                 (emailChanged || participationChanged)
             )
-                return {
-                    result: { kind: "blocked", reason: "email_updates" },
-                    workIds: [],
-                };
+                throw httpErrors.conflict("Email updates require email verification");
 
             if (enablingUpdates || participationChanged)
                 await requireCompatibleEmailDefaults({
@@ -2593,19 +2559,16 @@ async function saveProjectSettingsBatch({
                 refreshes = savedSurvey.refreshes;
             }
             return {
-                result: {
-                    kind: "saved",
-                    settings: (await readProjectSettings(scope)).settings,
-                },
+                settings: (await readProjectSettings(scope)).settings,
                 workIds,
                 refreshes,
             };
         },
     });
-    const { result, workIds, refreshes } = saved;
+    const { settings, workIds, refreshes } = saved;
     await wakeProjectSurveyAnalysis({ valkey, refreshes });
     await wakeTranslationWorker({ workIds, enqueueTranslationWork });
-    return result;
+    return settings;
 }
 
 export async function updateProjectSlug({
@@ -2908,22 +2871,17 @@ async function editProject({
               },
           })
         : undefined;
-    const normalizedLanguageSettings = data.languageSettings
-        .dynamicTranslationEnabled
-        ? normalizeProjectLanguageSettings({
-              languageSettings: data.languageSettings,
-          })
-        : data.languageSettings;
+    const { languageSettings } = data;
     const sourceSubtitleRequired = projectSubtitleRequiresLocalization(
         data.subtitle,
     );
     const sourceBodyRequired = projectBodyRequiresLocalization(bodyPlainText);
     const languageChanged =
         !isDeepStrictEqual(
-            normalizedLanguageSettings.targetLanguageCodes.toSorted(),
+            languageSettings.targetLanguageCodes.toSorted(),
             current.languageSettings.targetLanguageCodes.toSorted(),
         ) ||
-        normalizedLanguageSettings.dynamicTranslationEnabled !==
+        languageSettings.dynamicTranslationEnabled !==
             project.dynamicTranslationEnabled;
     const contentLocalizations =
         data.contentLocalizations === undefined
@@ -2931,16 +2889,16 @@ async function editProject({
             : sanitizeProjectContentLocalizations({
                   localizations: data.contentLocalizations,
                   targetLanguageCodes:
-                      normalizedLanguageSettings.targetLanguageCodes,
+                      languageSettings.targetLanguageCodes,
                   localizedSubtitleRequired: sourceSubtitleRequired,
                   localizedBodyRequired: sourceBodyRequired,
               });
     if (
         contentLocalizations &&
-        !normalizedLanguageSettings.dynamicTranslationEnabled
+        !languageSettings.dynamicTranslationEnabled
     ) {
         assertCompleteManualProjectContentLocalizations({
-            targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
+            targetLanguageCodes: languageSettings.targetLanguageCodes,
             localizations: contentLocalizations,
             sourceSubtitleRequired,
             sourceBodyRequired,
@@ -2956,13 +2914,13 @@ async function editProject({
     const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
         languageSettings: {
             dynamicTranslationEnabled:
-                normalizedLanguageSettings.dynamicTranslationEnabled,
+                languageSettings.dynamicTranslationEnabled,
             defaultLanguageCode:
                 sourceLanguageToDisplayLanguage({
                     sourceLanguageCode:
                         sourceLanguageMetadata.sourceLanguageCode,
                 }) ?? getImplicitDefaultDisplayLanguage(),
-            targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
+            targetLanguageCodes: languageSettings.targetLanguageCodes,
         },
     });
 
@@ -3008,7 +2966,7 @@ async function editProject({
             title: data.projectTitle,
             participationMode: data.participationMode,
             dynamicTranslationEnabled: languageChanged
-                ? normalizedLanguageSettings.dynamicTranslationEnabled
+                ? languageSettings.dynamicTranslationEnabled
                 : undefined,
             updatedAt: now,
         })
@@ -3112,7 +3070,7 @@ async function editProject({
     if (contentLocalizations) {
         const removableLanguageCodes =
             current.languageSettings.targetLanguageCodes.filter((code) =>
-                normalizedLanguageSettings.targetLanguageCodes.includes(code),
+                languageSettings.targetLanguageCodes.includes(code),
             );
         await syncProjectBannerLocalizations({
             db: tx,
@@ -3190,7 +3148,7 @@ async function editProject({
         await writeProjectLanguageTargets({
             db: tx,
             projectId: project.projectId,
-            targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
+            targetLanguageCodes: languageSettings.targetLanguageCodes,
             now,
         });
     }
@@ -3200,13 +3158,13 @@ async function editProject({
         getImplicitDefaultDisplayLanguage();
     if (
         languageChanged ||
-        previousDefault !== targetLanguagePolicy.detectedTargetLanguageCode
+        previousDefault !== targetLanguagePolicy.defaultLanguageCode
     ) {
         inheritedWorkIds = await scheduleProjectActivityTranslations({
             db: tx,
             projectId: project.projectId,
             dynamicTranslationEnabled:
-                normalizedLanguageSettings.dynamicTranslationEnabled,
+                languageSettings.dynamicTranslationEnabled,
             targetLanguageCodes:
                 targetLanguagePolicy.effectiveTargetLanguageCodes,
             now,

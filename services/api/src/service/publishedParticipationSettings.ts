@@ -329,32 +329,4 @@ export async function applyPublishedParticipationSettings({
             participationMode: effectiveParticipationMode,
         },
     });
-    return (await loadParticipationSettings(scope)).settings;
-}
-
-export async function savePublishedParticipationSettings({
-    db,
-    userId,
-    request,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    request: ParticipationRequest;
-}) {
-    return await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            const lockedProjectId = await lockPublishedActivity({
-                db: tx,
-                userId,
-                conversationSlugId: request.conversationSlugId,
-                changesParticipation: true,
-            });
-            return await applyPublishedParticipationSettings({
-                db: tx,
-                userId,
-                request,
-                lockedProjectId,
-            });
-        },
-    );
 }

@@ -188,6 +188,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1185.0
         version: 3.1185.0
+      '@valkey/valkey-glide':
+        specifier: ^2.5.1
+        version: 2.7.0
       drizzle-orm:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(postgres@3.4.10)(zod@4.6.7)
@@ -444,6 +447,33 @@ packages:
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
 
+  '@protobufjs/aspromise@1.1.2':
+    resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
+
+  '@protobufjs/base64@1.1.2':
+    resolution: {integrity: sha512-AZkcAA5vnN/v4PDqKyMR5lx7hZttPDgClv83E//FMNhR2TMcLUhfRUBHCmSl0oi9zMgDDqRUJkSxO3wm85+XLg==}
+
+  '@protobufjs/codegen@2.0.5':
+    resolution: {integrity: sha512-zgXFLzW3Ap33e6d0Wlj4MGIm6Ce8O89n/apUaGNB/jx+hw+ruWEp7EwGUshdLKVRCxZW12fp9r40E1mQrf/34g==}
+
+  '@protobufjs/eventemitter@1.1.1':
+    resolution: {integrity: sha512-vW1GmwMZNnL+gMRaovlh9yZX74kc+TTU3FObkkurpMaRtBfLP3ldjS9KQWlwZgraRE0+dheEEoAxdzcJQ8eXZg==}
+
+  '@protobufjs/fetch@1.1.1':
+    resolution: {integrity: sha512-GpptLrs57adMSuHi3VNj0mAF8dwh36LMaYF6XyJ6JMWlVsc+t42tm1HSEDmOs3A8fC9yyeisgLhsTVQokOZ0zw==}
+
+  '@protobufjs/float@1.0.2':
+    resolution: {integrity: sha512-Ddb+kVXlXst9d+R9PfTIxh1EdNkgoRe5tOX6t01f1lYWOvJnSPDBlG241QLzcyPdoNTsblLUdujGSE4RzrTZGQ==}
+
+  '@protobufjs/path@1.1.2':
+    resolution: {integrity: sha512-6JOcJ5Tm08dOHAbdR3GrvP+yUUfkjG5ePsHYczMFLq3ZmMkAD98cDgcT2iA1lJ9NVwFd4tH/iSSoe44YWkltEA==}
+
+  '@protobufjs/pool@1.1.0':
+    resolution: {integrity: sha512-0kELaGSIDBKvcgS4zkjz1PeddatrjYcmMWOlAuAPwAeccUrPHdUqo/J6LiymHHEiJT5NrF1UVwxY14f+fy4WQw==}
+
+  '@protobufjs/utf8@1.1.2':
+    resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
+
   '@smithy/core@3.42.0':
     resolution: {integrity: sha512-qyh3zXvxCWOLWa6cyQEsyEDDIwUoBExz6cp5Aj2LOwbO3mgrFB8POL0wggbCXRrUt7gRDkgmVH3w2TP/UBiuFA==}
     engines: {node: '>=18.0.0'}
@@ -470,6 +500,49 @@ packages:
 
   '@types/node@25.9.12':
     resolution: {integrity: sha512-49uWGmIcvfuuEnFIm83Pn7MGcDvdY8UQ3v3DF4O0ouWbElWTaT/HudacSntQwFrnLAgiMoKtXEVV5dFC+DZ2cQ==}
+
+  '@valkey/valkey-glide-darwin-arm64@2.7.0':
+    resolution: {integrity: sha512-R2s5wyWM4B9dIWH+y7uVUkTyUmPi8nY5XoPZx+Vzjj9JdhbiKmyif6GMU+x0KX0Cy3LZngc0BwEILfjNSRDSrw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@valkey/valkey-glide-darwin-x64@2.7.0':
+    resolution: {integrity: sha512-3oDAq32QyQizNvr9UR2rH/EGm8KkVBHWNZ/bW+BbGRoy7GNcuoe2DpEVVlkIIWkkt98FqKkqdJoQs+vlZRGcSA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@valkey/valkey-glide-linux-arm64-gnu@2.7.0':
+    resolution: {integrity: sha512-l7tk6gW29WEKrGPs+nIVA4LVSGjndHU70yS5Qx75hBsOmAY7IR90cmB9siG8AgCd50FuXsAnMxJz59+WvXRXPg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@valkey/valkey-glide-linux-arm64-musl@2.7.0':
+    resolution: {integrity: sha512-7dmtTgWpBxRcAywDUZc3JH0y/rMHIiotnDuhJROcTYQcGwFwnwvguYk+R38FsNV/N1sFRokj4vAba4plYbamYA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@valkey/valkey-glide-linux-x64-gnu@2.7.0':
+    resolution: {integrity: sha512-X1JTbFBlOpi54AIvpDvxI+IpWA5E2RAe/8LmSO8tXqu5ZW+0spcUMG01nqYclc8x6lIRbhK61PzT/rnyMk+vxg==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@valkey/valkey-glide-linux-x64-musl@2.7.0':
+    resolution: {integrity: sha512-sQUtCJHegZoBH3+dcKr2Hk3YwQvgU4ZP7gLudFJ14/55ZcWEIpVTcLF6MEGTIplTWDimpMDljPtXQHG276Wv0Q==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@valkey/valkey-glide-win32-x64-msvc@2.7.0':
+    resolution: {integrity: sha512-cMcPkkTK0O7q7q+z5K8NHL2944mF6fdJixZmGJDrA0sPCrsSrQXIz+tOXeeai72l1f962rPQerzHQztj+O4Xgw==}
+    cpu: [x64]
+    os: [win32]
+
+  '@valkey/valkey-glide@2.7.0':
+    resolution: {integrity: sha512-JjbpMhxIIKQF1GYVZ6JmPebBC8Q61kcPOg5XTbh0tokwmZcYqEnXUejhtQb6DLGQBRgan8tq5el3annMhOeFFw==}
+    engines: {node: '>=20'}
 
   atomic-sleep@1.0.0:
     resolution: {integrity: sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ==}
@@ -643,6 +716,9 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  long@5.3.2:
+    resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
+
   on-exit-leak-free@2.1.2:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
     engines: {node: '>=14.0.0'}
@@ -663,6 +739,10 @@ packages:
 
   process-warning@5.1.1:
     resolution: {integrity: sha512-oCkNVj4OKnKEcocVBcDfiIugN1/cE6rgfT3nCtzeqZPA8+rIxMaQ0xXzIkGP8Gj2qUaP1UR7uhJ1VD8lUCpzCg==}
+
+  protobufjs@7.6.6:
+    resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
+    engines: {node: '>=12.0.0'}
 
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
@@ -955,6 +1035,26 @@ snapshots:
 
   '@pinojs/redact@0.4.0': {}
 
+  '@protobufjs/aspromise@1.1.2': {}
+
+  '@protobufjs/base64@1.1.2': {}
+
+  '@protobufjs/codegen@2.0.5': {}
+
+  '@protobufjs/eventemitter@1.1.1': {}
+
+  '@protobufjs/fetch@1.1.1':
+    dependencies:
+      '@protobufjs/aspromise': 1.1.2
+
+  '@protobufjs/float@1.0.2': {}
+
+  '@protobufjs/path@1.1.2': {}
+
+  '@protobufjs/pool@1.1.0': {}
+
+  '@protobufjs/utf8@1.1.2': {}
+
   '@smithy/core@3.42.0':
     dependencies:
       '@smithy/types': 4.21.0
@@ -991,6 +1091,40 @@ snapshots:
   '@types/node@25.9.12':
     dependencies:
       undici-types: 7.24.6
+
+  '@valkey/valkey-glide-darwin-arm64@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-darwin-x64@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-linux-arm64-gnu@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-linux-arm64-musl@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-linux-x64-gnu@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-linux-x64-musl@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide-win32-x64-msvc@2.7.0':
+    optional: true
+
+  '@valkey/valkey-glide@2.7.0':
+    dependencies:
+      long: 5.3.2
+      protobufjs: 7.6.6
+    optionalDependencies:
+      '@valkey/valkey-glide-darwin-arm64': 2.7.0
+      '@valkey/valkey-glide-darwin-x64': 2.7.0
+      '@valkey/valkey-glide-linux-arm64-gnu': 2.7.0
+      '@valkey/valkey-glide-linux-arm64-musl': 2.7.0
+      '@valkey/valkey-glide-linux-x64-gnu': 2.7.0
+      '@valkey/valkey-glide-linux-x64-musl': 2.7.0
+      '@valkey/valkey-glide-win32-x64-msvc': 2.7.0
 
   atomic-sleep@1.0.0: {}
 
@@ -1033,6 +1167,8 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
+  long@5.3.2: {}
+
   on-exit-leak-free@2.1.2: {}
 
   pino-abstract-transport@3.0.0:
@@ -1058,6 +1194,20 @@ snapshots:
   postgres@3.4.10: {}
 
   process-warning@5.1.1: {}
+
+  protobufjs@7.6.6:
+    dependencies:
+      '@protobufjs/aspromise': 1.1.2
+      '@protobufjs/base64': 1.1.2
+      '@protobufjs/codegen': 2.0.5
+      '@protobufjs/eventemitter': 1.1.1
+      '@protobufjs/fetch': 1.1.1
+      '@protobufjs/float': 1.0.2
+      '@protobufjs/path': 1.1.2
+      '@protobufjs/pool': 1.1.0
+      '@protobufjs/utf8': 1.1.2
+      '@types/node': 25.9.12
+      long: 5.3.2
 
   quick-format-unescaped@4.0.4: {}
 

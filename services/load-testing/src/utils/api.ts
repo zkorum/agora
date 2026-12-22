@@ -5,6 +5,7 @@
  */
 
 import http from "k6/http";
+import { z } from "zod";
 import { localOrigin } from "./localOrigin.ts";
 import {
     Dto,
@@ -28,6 +29,12 @@ const API_BASE_URL = localOrigin
 const FRONTEND_BASE_URL = localOrigin
     .default("http://localhost:5173")
     .parse(__ENV.FRONTEND_BASE_URL);
+
+function requestFailure(error: unknown): string {
+    if (error instanceof z.ZodError) return "Invalid request or response shape";
+    if (error instanceof SyntaxError) return "Invalid JSON response";
+    return "Request failed";
+}
 
 export interface CreateOpinionParams {
     conversationSlugId: string;
@@ -64,18 +71,6 @@ export interface DeleteOpinionParams {
 }
 
 export interface DeleteOpinionResponse {
-    success: boolean;
-    responseTime: number;
-    error?: string;
-}
-
-export interface DeleteUserParams {
-    did: string;
-    signingKey: CryptoKey;
-    backendDid: string;
-}
-
-export interface DeleteUserResponse {
     success: boolean;
     responseTime: number;
     error?: string;
@@ -270,20 +265,17 @@ export async function fetchSurveyForm(
         });
         const responseTime = Date.now() - startTime;
 
-        const responseBody =
-            typeof response.body === "string" ? response.body : "Unknown body";
-
         if (response.status !== 200) {
             return {
                 success: false,
                 responseTime,
                 questions: [],
-                error: `HTTP ${String(response.status)}: ${responseBody}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
         const responseData = Dto.surveyFormFetchResponse.parse(
-            JSON.parse(responseBody),
+            response.json(),
         );
         if (!responseData.success) {
             return {
@@ -306,7 +298,7 @@ export async function fetchSurveyForm(
             success: false,
             responseTime: 0,
             questions: [],
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -358,11 +350,7 @@ export async function saveSurveyAnswer(
             return {
                 success: false,
                 responseTime,
-                error: `HTTP ${String(response.status)}: ${
-                    typeof response.body === "string"
-                        ? response.body
-                        : "Unknown body"
-                }`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
@@ -388,7 +376,7 @@ export async function saveSurveyAnswer(
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -457,7 +445,7 @@ export function fetchOpinions(
             success: false,
             opinions: [],
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -477,19 +465,17 @@ export function fetchConversationMetadata({
             timeout: "30s",
         });
         const responseTime = Date.now() - startTime;
-        const responseBody =
-            typeof response.body === "string" ? response.body : "Unknown body";
 
         if (response.status !== 200) {
             return {
                 success: false,
                 responseTime,
-                error: `HTTP ${String(response.status)}: ${responseBody}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
         const parsedMetadata = parseConversationMetadataResponse(
-            JSON.parse(responseBody),
+            response.json(),
         );
         if (parsedMetadata === undefined) {
             return {
@@ -509,7 +495,7 @@ export function fetchConversationMetadata({
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -580,18 +566,14 @@ export async function createOpinion(
         } else {
             return {
                 success: false,
-                reason: `HTTP ${String(response.status)}: ${
-                    typeof response.body === "string"
-                        ? response.body
-                        : "Unknown body"
-                }`,
+                reason: `HTTP ${String(response.status)}`,
                 responseTime,
             };
         }
     } catch (error) {
         return {
             success: false,
-            reason: String(error),
+            reason: requestFailure(error),
             responseTime: 0,
         };
     }
@@ -646,10 +628,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
             return {
                 success: false,
                 responseTime,
-                error:
-                    typeof response.body === "string"
-                        ? response.body
-                        : `HTTP ${String(response.status)}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
         const result = Dto.castVoteResponse.parse(response.json());
@@ -662,7 +641,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -706,67 +685,17 @@ export async function deleteOpinion(
 
         const responseTime = Date.now() - startTime;
 
+        const success = response.status === 200 || response.status === 204;
         return {
-            success: response.status === 200 || response.status === 204,
+            success,
             responseTime,
-            error:
-                response.status >= 400 ? (response.body as string) : undefined,
+            error: success ? undefined : `HTTP ${String(response.status)}`,
         };
     } catch (error) {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
-        };
-    }
-}
-
-/**
- * Delete user account
- * Uses the generated OpenAPI endpoint for complete cleanup
- */
-export async function deleteUser(
-    params: DeleteUserParams,
-): Promise<DeleteUserResponse> {
-    const { did, signingKey, backendDid } = params;
-
-    const url = `${API_BASE_URL}/api/v1/user/delete`;
-    const pathname = "/api/v1/user/delete";
-
-    try {
-        // Build UCAN token
-        const encodedUcan = await buildUcan({
-            did,
-            signingKey,
-            pathname,
-            method: "POST",
-            backendDid,
-        });
-
-        // Make request with UCAN in headers
-        const startTime = Date.now();
-
-        const response = http.post(url, "{}", {
-            headers: {
-                "Content-Type": "application/json",
-                ...buildAuthorizationHeader(encodedUcan),
-            },
-            timeout: "30s",
-        });
-
-        const responseTime = Date.now() - startTime;
-
-        return {
-            success: response.status === 200 || response.status === 204,
-            responseTime,
-            error:
-                response.status >= 400 ? (response.body as string) : undefined,
-        };
-    } catch (error) {
-        return {
-            success: false,
-            responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -803,7 +732,7 @@ export function fetchConversationPage(
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -835,7 +764,7 @@ export function fetchMainPage(): FetchMainPageResponse {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }

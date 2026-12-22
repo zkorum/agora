@@ -159,6 +159,8 @@ import {
     PROJECT_DOCUMENT_CONTENT_TYPES,
 } from "../projectDocument.js";
 import {
+    newProjectLanguageSettings,
+    projectTargetLanguageLimit,
     ZodSupportedSpokenLanguageCodes,
     ZodSupportedDisplayLanguageCodes,
 } from "../languages.js";
@@ -2948,6 +2950,7 @@ export class Dto {
     // Existing Vue tabs strictly parse the response and reject unknown fields.
     static getConversationEditorRequest = Dto.getConversationForEditRequest.extend({
         includeSeedRemovalPermission: z.literal(true).optional(),
+        includeSourceVersion: z.literal(true).optional(),
     });
     static conversationSeedOpinion = z
         .object({
@@ -2966,6 +2969,7 @@ export class Dto {
             .object({
                 success: z.literal(true),
                 conversationSlugId: zodSlugId,
+                sourceVersion: z.uuid().optional(),
                 conversationTitle: zodConversationTitle,
                 conversationBody: zodConversationBodyOutput,
                 conversationTypeConfig: zodConversationTypeConfig,
@@ -3024,8 +3028,7 @@ export class Dto {
     static updateConversationRequest = z
         .object({
             conversationSlugId: zodSlugId,
-            // Older editors submit a full replacement. New editors distinguish
-            // deliberate changes from the values displayed when the form opened.
+            expectedSourceVersion: z.uuid().optional(),
             editIntent: z
                 .strictObject({
                     title: z.boolean(),
@@ -4322,6 +4325,9 @@ export class Dto {
             lastSlugId: zodSlugId.optional(),
         })
         .strict();
+    static markNotificationsReadRequest = z.strictObject({
+        notificationSlugIds: z.array(zodSlugId.min(1)).min(1).max(20),
+    });
     static fetchNotificationsResponse = z
         .object({
             numNewNotifications: z.number(),
@@ -4646,10 +4652,8 @@ export class Dto {
             body: zodConversationBodyInput,
             bannerPath: zodOptionalNonEmptyText,
             bannerIsFullPath: z.boolean().default(false),
-            contentLocalizations: zodProjectContentLocalizationInputs.default(
-                [],
-            ),
-            languageSettings: zodProjectLanguageSettings.default({
+            contentLocalizations: zodProjectContentLocalizationInputs.max(0).default([]),
+            languageSettings: newProjectLanguageSettings.default({
                 dynamicTranslationEnabled: false,
                 targetLanguageCodes: [],
             }),
@@ -4658,44 +4662,8 @@ export class Dto {
                 .default([]),
             contact: Dto.createProjectContactRequest.optional(),
         })
-        .strict()
-        .superRefine((request, context) => {
-            const targetLanguageCodes = new Set(
-                request.languageSettings.targetLanguageCodes,
-            );
-            const localizedLanguageCodes = new Set(
-                request.contentLocalizations.map(
-                    (localization) => localization.languageCode,
-                ),
-            );
-            for (const [
-                index,
-                localization,
-            ] of request.contentLocalizations.entries()) {
-                if (!targetLanguageCodes.has(localization.languageCode)) {
-                    context.addIssue({
-                        code: "custom",
-                        message:
-                            "Project content localization language must be one of the project target languages",
-                        path: ["contentLocalizations", index, "languageCode"],
-                    });
-                }
-            }
-            if (!request.languageSettings.dynamicTranslationEnabled) {
-                for (const languageCode of request.languageSettings
-                    .targetLanguageCodes) {
-                    if (!localizedLanguageCodes.has(languageCode)) {
-                        context.addIssue({
-                            code: "custom",
-                            message:
-                                "Project content localization is required for every target language when dynamic translation is off",
-                            path: ["contentLocalizations"],
-                        });
-                    }
-                }
-            }
-        });
-    static createProjectRequest = Dto.projectContentSettingsRequest.safeExtend({
+        .strict();
+    static createProjectRequest = Dto.projectContentSettingsRequest.extend({
         directoryVisibility: zodProjectDirectoryVisibility.optional(),
     });
     static setProjectDirectoryVisibilityRequest = z.strictObject({
@@ -4750,16 +4718,20 @@ export class Dto {
             attributionSlugId: Dto.attributionSlugId.optional(),
         }),
     ]);
+    private static editProjectLanguages = zodProjectLanguageSettings.refine(
+        ({ dynamicTranslationEnabled, targetLanguageCodes }) =>
+            !dynamicTranslationEnabled ||
+            targetLanguageCodes.length <= projectTargetLanguageLimit,
+    );
     static updateProjectRequest = z.strictObject({
         ...Dto.projectContentSettingsRequest.shape,
         currentProjectSlug: zodProjectSlug,
-        // Old tabs must receive the existing project_conflict outcome.
         expectedRevision: Dto.projectEditRevision.optional(),
         subtitle: Dto.projectContentSettingsRequest.shape.subtitle.nullable(),
         body: zodConversationBodyInput.nullable(),
         bannerPath: zodOptionalNonEmptyText.nullable(),
         bannerIsFullPath: z.boolean().optional(),
-        languageSettings: zodProjectLanguageSettings.optional(),
+        languageSettings: Dto.editProjectLanguages.optional(),
         contentLocalizations: zodProjectContentLocalizationInputs.optional(),
         attributions: z.array(Dto.editAttribution).optional(),
         contact: Dto.createProjectContactRequest.nullable().optional(),
@@ -4894,34 +4866,18 @@ export class Dto {
                 z.string().regex(/^[A-Za-z0-9_-]{8}$/),
             ),
         });
-    static saveManagedProjectDefaultsRequest =
-        Dto.getProjectManagementSettingsRequest.extend({
-            emailUpdatesEnabled: z.boolean().optional(),
-            preModerationEnabled: z.boolean().optional(),
-            editToken: Dto.projectSettingsEditToken,
-            participationMode: zodParticipationMode,
-            languageSettings: zodProjectLanguageSettings.extend({
-                targetLanguageCodes:
-                    zodProjectLanguageSettings.shape.targetLanguageCodes.max(2),
-            }),
-        });
-    static saveManagedProjectDefaultsResponse = z.discriminatedUnion("kind", [
-        z.strictObject({
-            kind: z.literal("saved"),
-            settings: Dto.projectManagementSettings,
-        }),
-        z.strictObject({
-            kind: z.literal("blocked"),
-            reason: z.literal("email_updates"),
-        }),
-    ]);
     static saveProjectManagementSettingsRequest =
         Dto.getProjectManagementSettingsRequest
             .extend({
                 editToken: Dto.projectSettingsEditToken,
                 content: Dto.managedProjectContentFields.optional(),
-                defaults: Dto.saveManagedProjectDefaultsRequest
-                    .omit({ projectSlugId: true, editToken: true })
+                defaults: z
+                    .strictObject({
+                        emailUpdatesEnabled: z.boolean().optional(),
+                        preModerationEnabled: z.boolean().optional(),
+                        participationMode: zodParticipationMode,
+                        languageSettings: Dto.editProjectLanguages,
+                    })
                     .optional(),
                 contact: Dto.managedProjectContactFields
                     .required({ email: true })
@@ -5495,9 +5451,9 @@ export class Dto {
         Dto.publishedComparisonSetup,
         z.strictObject({ kind: z.literal("other") }),
     ]);
-    static savePublishedComparisonSetup = z.strictObject({
-        conversationSlugId: conversationLinkSlugIdSchema,
-        change: z.discriminatedUnion("action", [
+    static publishedComparisonChange = z.discriminatedUnion(
+        "action",
+        [
             z.strictObject({
                 action: z.literal("add"),
                 itemSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
@@ -5519,21 +5475,8 @@ export class Dto {
                 expectedEnabled: z.boolean(),
                 enabled: z.boolean(),
             }),
-        ]),
-    });
-    static savePublishedComparisonSetupResponse = z.discriminatedUnion("kind", [
-        z.strictObject({ kind: z.literal("saved") }),
-        z.strictObject({
-            kind: z.literal("rejected"),
-            reason: z.enum([
-                "changed",
-                "ranked",
-                "not_allowed",
-                "invalid_content",
-                "duplicate",
-            ]),
-        }),
-    ]);
+        ],
+    );
     static publishedQvSetup = z.strictObject({
         conversationSlugId: conversationLinkSlugIdSchema,
         projectSlugId: projectSlugIdSchema,
@@ -5545,10 +5488,6 @@ export class Dto {
         itemSet: Dto.qvItemList,
         surveyConfig: zodSurveyConfig.nullable(),
     });
-    static savePublishedQvItems =
-        Dto.updateConversationRequest.shape.qvStatementUpdate.unwrap().extend({
-            conversationSlugId: conversationLinkSlugIdSchema,
-        });
     static readPublishedActivitySurvey = z.strictObject({
         conversationSlugId: conversationLinkSlugIdSchema,
         checkSaveId: z.uuid().optional(),
@@ -5564,31 +5503,14 @@ export class Dto {
         counts: zodSurveyCompletionCounts.optional(),
         affectsVotes: z.boolean(),
     });
-    static savePublishedActivitySurvey = z.strictObject({
-        conversationSlugId: conversationLinkSlugIdSchema,
+    static publishedActivitySurveyChange = z.strictObject({
         expectedVersion: Dto.publishedActivitySurvey.shape.version,
-        saveId: z.uuid(),
         surveyConfig: zodSurveyConfigInput.nullable(),
     });
-    static savePublishedQvSurvey = z.strictObject({
-        conversationSlugId: conversationLinkSlugIdSchema,
+    private static publishedQvSurveyChange = z.strictObject({
         expectedSurveyConfig: zodSurveyConfig.nullable(),
         surveyConfig: zodSurveyConfig.nullable(),
     });
-    static savePublishedQvItemsResponse = z.discriminatedUnion("kind", [
-        z.strictObject({ kind: z.literal("saved"), itemSet: Dto.qvItemList }),
-        z.strictObject({
-            kind: z.literal("rejected"),
-            reason: z.enum([
-                "closed",
-                "participation_started",
-                "version_conflict",
-                "not_found",
-                "invalid_changes",
-                "not_allowed",
-            ]),
-        }),
-    ]);
     static publishedGatheringSetup = Dto.gatheringLoadResponse
         .pick({
             gatheringMode: true,
@@ -5724,12 +5646,8 @@ export class Dto {
         method: z.enum(["polis", "gathering", "comparisons", "qv"]),
         projectSlugId: projectSlugIdSchema,
     });
-    static confirmPublishedMappingSetup =
-        Dto.getConversationForEditRequest.extend({
-            saveId: z.uuid(),
-        });
-    static savePublishedMappingSetup = Dto.confirmPublishedMappingSetup
-        .extend({
+    static publishedMappingChanges = z
+        .strictObject({
             conversationTitle: zodConversationTitle.trim().min(1).optional(),
             description: z
                 .strictObject({
@@ -5767,18 +5685,7 @@ export class Dto {
                     value: zodPreferredOpinionGroupCount,
                 })
                 .optional(),
-        })
-        .refine(
-            (request) =>
-                request.conversationTitle !== undefined ||
-                request.description !== undefined ||
-                (request.newSeedOpinionList?.length ?? 0) > 0 ||
-                (request.seedOpinionChanges?.length ?? 0) > 0 ||
-                request.votingPresentation !== undefined ||
-                request.allowParticipantStatements !== undefined ||
-                request.aiLabelingEnabled !== undefined ||
-                request.preferredOpinionGroupCount !== undefined,
-        );
+        });
     static publishedMappingSuggestionTarget =
         Dto.getConversationForEditRequest.extend({
             expectedSourceVersion: z.uuid(),
@@ -5806,26 +5713,6 @@ export class Dto {
         seedOpinions: z.array(Dto.editableConversationSeedOpinion),
         titleEditing: z.enum(["allowed", "locked"]),
     });
-    static savePublishedMappingTitle = Dto.getConversationForEditRequest.extend(
-        {
-            conversationTitle: zodConversationTitle.trim().min(1),
-        },
-    );
-    static savePublishedMappingTitleResponse = z.discriminatedUnion("kind", [
-        z.strictObject({
-            kind: z.literal("saved"),
-            conversationTitle: zodConversationTitle,
-        }),
-        z.strictObject({ kind: z.literal("locked") }),
-    ]);
-    static savePublishedQvContent = Dto.savePublishedMappingTitle.extend({
-        conversationBody: z.string().max(MAX_BYTES_RICH_TEXT_HTML).nullable(),
-        expectedSourceVersion: z.uuid(),
-    });
-    static savePublishedGatheringContent = Dto.savePublishedQvContent.extend({
-        expectedSourceVersion: z.uuid(),
-    });
-    static savePublishedComparisonContent = Dto.savePublishedGatheringContent;
     static participationModeChoice = z.discriminatedUnion(
         "participationModeSettingsSource",
         [
@@ -5996,7 +5883,7 @@ export class Dto {
                 contactEmail: zodEmail,
             }),
         ]),
-        languageSettings: zodProjectLanguageSettings,
+        languageSettings: newProjectLanguageSettings,
     });
     static createManagedProjectResponse = z.strictObject({
         projectSlugId: projectSlugIdSchema,
@@ -8570,31 +8457,33 @@ export class Dto {
         ],
     );
 
-    static publishedActivitySaveOutcome = Dto.confirmPublishedMappingSetup;
+    static publishedActivitySaveOutcome = Dto.getConversationForEditRequest.extend({
+        saveId: z.uuid(),
+    });
     private static publishedActivitySaveBase =
         Dto.publishedActivitySaveOutcome.extend({
             participation: Dto.saveConversationParticipationSettings
                 .omit({ conversationSlugId: true })
                 .optional(),
-            survey: Dto.savePublishedActivitySurvey
-                .omit({ conversationSlugId: true, saveId: true })
-                .optional(),
+            survey: Dto.publishedActivitySurveyChange.optional(),
         });
     private static publishedVisibilityChange =
         Dto.saveCommunityResultsVisibilityRequest
             .omit({ conversationSlugId: true })
             .optional();
-    private static publishedContentChange = Dto.savePublishedQvContent
-        .omit({ conversationSlugId: true })
+    private static publishedContentChange = z
+        .strictObject({
+            conversationTitle: zodConversationTitle.trim().min(1),
+            conversationBody: z.string().max(MAX_BYTES_RICH_TEXT_HTML).nullable(),
+            expectedSourceVersion: z.uuid(),
+        })
         .optional();
 
     static savePublishedActivity = z
         .discriminatedUnion("method", [
             Dto.publishedActivitySaveBase.extend({
                 method: z.literal("polis"),
-                setup: z
-                    .strictObject(Dto.savePublishedMappingSetup.shape)
-                    .omit({ conversationSlugId: true, saveId: true })
+                setup: Dto.publishedMappingChanges
                     .extend({
                         visibility: Dto.publishedVisibilityChange,
                         resultPreference: Dto.savePublishedMappingResultPreference
@@ -8615,7 +8504,7 @@ export class Dto {
                     .strictObject({
                         content: Dto.publishedContentChange,
                         changes: z
-                            .array(Dto.savePublishedComparisonSetup.shape.change)
+                            .array(Dto.publishedComparisonChange)
                             .min(1)
                             .max(2 * MAX_SEED_OPINIONS_PER_SUBMISSION + 1)
                             .optional(),
@@ -8643,18 +8532,14 @@ export class Dto {
                 setup: z
                     .strictObject({
                         content: Dto.publishedContentChange,
-                        itemSet: Dto.savePublishedQvItems
-                            .omit({ conversationSlugId: true })
-                            .optional(),
+                        itemSet: Dto.updateConversationRequest.shape.qvStatementUpdate,
                         visibility: Dto.saveQvResultsVisibilityRequest
                             .omit({ conversationSlugId: true })
                             .optional(),
                     })
                     .refine(hasDefinedChange)
                     .optional(),
-                survey: Dto.savePublishedQvSurvey
-                    .omit({ conversationSlugId: true })
-                    .optional(),
+                survey: Dto.publishedQvSurveyChange.optional(),
             }),
         ])
         .refine(({ setup, participation, survey }) =>

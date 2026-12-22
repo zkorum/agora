@@ -88,8 +88,7 @@
       preferredGroupCount,
       closed,
       registerInvalidation(reset) {
-        if (!liveRefresh || (method !== "comparisons" && method !== "mapping"))
-          return;
+        if (!liveRefresh) return;
         function invalidate() {
           if (!active() || !retire) return;
           reset();
@@ -99,13 +98,16 @@
           conversationSlugId: slug,
           topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
           onReconnect: invalidate,
-          onComparisonItems: invalidate,
+          onComparisonItems: method === "comparisons" ? invalidate : undefined,
           onSourceInvalidation(change) {
-            // A replay gap also calls onReconnect.
-            if (change) invalidate();
+            if (change && method === "mapping") invalidate();
           },
           onReport(kind, configChanged) {
-            if (kind === "visibility" || (kind === "survey" && configChanged))
+            if (
+              kind === "visibility" ||
+              (kind === "survey" && configChanged) ||
+              (kind === "qv" && method === "qv")
+            )
               invalidate();
           },
         });

@@ -1,4 +1,27 @@
+import {
+  matchQuery,
+  type QueryFilters,
+  type QueryKey,
+} from "@tanstack/svelte-query";
+
 import type { PublishedActivityRead } from "./published-management-query.js";
+
+export function otherReportFrames({
+  queryKey,
+  restricted,
+}: {
+  queryKey: QueryKey;
+  restricted: boolean;
+}): QueryFilters {
+  const [key, conversationSlugId, audience, userId] = queryKey;
+  return {
+    queryKey:
+      restricted && audience === "participant"
+        ? [key, conversationSlugId, audience]
+        : [key, conversationSlugId, audience, userId],
+    predicate: (query) => !matchQuery({ queryKey, exact: true }, query),
+  };
+}
 
 type PublicRead = Pick<
   PublishedActivityRead,

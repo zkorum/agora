@@ -49,6 +49,7 @@ import { DEFAULT_QV_CONFIG } from "@/shared/utils/qv.js";
 import {
     checkDraftDocument,
     editMappingDraftDocument,
+    normalizeDraftDescription,
     linkedDraftContent,
     parseDraftPublication,
     prepareDraftContent,
@@ -98,7 +99,6 @@ import {
 } from "./projectAccess.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
 import { gatheringSelectionIsCurrent } from "./gatheringEligibility.js";
-import { normalizeUserRichTextHtml } from "@/shared/richTextHtml.js";
 import { readLinkedMappingOpinions } from "./linkedMappingOpinions.js";
 import { listWorkshopSources, readGatheringSourcePage, readWorkshopMappingCatalogue, readWorkshopSourcePage } from "./linkedSourcePicker.js";
 import {
@@ -1799,7 +1799,7 @@ export function createConversationDraftService({
                     ...(conversationTitle === undefined ? {} : { conversationTitle }),
                     ...(conversationBody === undefined
                         ? {}
-                        : { conversationBody: normalizeUserRichTextHtml(conversationBody) }),
+                        : { conversationBody: normalizeDraftDescription(conversationBody) }),
                     ...(participation === undefined ? {} : {
                         participationModeSettingsSource: participation.participationModeSettingsSource,
                         participationMode: participation.participationModeSettingsSource === "conversation_override"
@@ -2024,12 +2024,8 @@ export function createConversationDraftService({
                     state.conversationType === "polis" ||
                     state.conversationType === "prioritizing"
                 ) {
-                    const previous = readDraftContent({
+                    const previous = settings === undefined ? draftContent : readDraftContent({
                         content: stored.content,
-                        conversationType: state.conversationType,
-                    });
-                    const next = readDraftContent({
-                        content,
                         conversationType: state.conversationType,
                     });
                     const ids = retainMappingDraftSeedIds({
@@ -2042,9 +2038,9 @@ export function createConversationDraftService({
                                     : prioritizingDraftSeedItems(previous),
                         }),
                         next:
-                            next.conversationType === "polis"
-                                ? (next.seedOpinionList ?? [])
-                                : prioritizingDraftSeedItems(next),
+                            linkedContent.conversationType === "polis"
+                                ? (linkedContent.seedOpinionList ?? [])
+                                : prioritizingDraftSeedItems(linkedContent),
                     });
                     if (ids.length > 0) document.draftSeedSlugIds = ids;
                 }
@@ -2521,13 +2517,12 @@ export function createConversationDraftService({
         const communityResultsVisibility =
             readDraftCommunityResultsVisibility(stored.content);
         const selection = stored.linkedConversation;
+        const draftContent = readDraftContent({
+            content: stored.content,
+            conversationType: draft.conversationType,
+        });
         if (byBookmark && bookmarkMethod === "comparisons" &&
-            !comparisonDraftContent({
-                content: readDraftContent({
-                    content: stored.content,
-                    conversationType: draft.conversationType,
-                }),
-            }))
+            !comparisonDraftContent({ content: draftContent }))
             throw draftNotFound();
         if (stored.content.sourceDraftSlugId !== undefined)
             throw httpErrors.conflict("Start the source activity and review its contributions before publication");
@@ -2549,10 +2544,7 @@ export function createConversationDraftService({
                 "Save the draft to prepare the linked items before publication",
             );
         const content = linkedDraftContent({
-            content: readDraftContent({
-                content: stored.content,
-                conversationType: draft.conversationType,
-            }),
+            content: draftContent,
             linkedConversation: selection,
             savingSettings: true,
         });
@@ -3320,13 +3312,11 @@ export function createConversationDraftService({
         async saveSettings({
             userId,
             request,
-            requiredMethod,
-        }: AuthorizedRequest<z.infer<typeof Dto.saveConversationDraftSettingsRequest>> & { requiredMethod?: "qv" }) {
+        }: AuthorizedRequest<z.infer<typeof Dto.saveConversationDraftSettingsRequest>>) {
             const result = await mutate({
                 userId,
                 request,
                 change: { kind: "settings" },
-                requiredMethod,
             });
             return { revision: result.draft.revision };
         },

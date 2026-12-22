@@ -5,7 +5,6 @@ import type {
   ReadPreviewAnalysis,
 } from "./preview-report-input.js";
 
-// Keep reads with the preview, not the tab panel that mounts and unmounts.
 export function createPreviewAnalysisReads(read: ReadPreviewAnalysis) {
   const results = new SvelteMap<string | undefined, PreviewAnalysisInput>();
   const pending = new SvelteSet<string | undefined>();
@@ -39,6 +38,9 @@ export function createPreviewAnalysisReads(read: ReadPreviewAnalysis) {
   }
 
   return {
+    reopen() {
+      if (results.has(undefined) && !pending.has(undefined)) invalidate();
+    },
     get voting() {
       const input = results.get(undefined);
       if (revision && (!input || input.kind === "retry"))

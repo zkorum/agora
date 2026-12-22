@@ -4,8 +4,8 @@
   import eventsIllustration from "#lib/assets/landing/use-cases/events-conferences.svg";
   import web3Illustration from "#lib/assets/landing/use-cases/web3-dao.svg";
   import * as m from "#lib/paraglide/messages.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import Chip from "$ui/shared/chip.svelte";
-  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const useCases = [
@@ -38,9 +38,7 @@
 
 <section id="usecases" class="px-8 py-20">
   <div class="mx-auto max-w-[1120px]">
-    <Text size="base" weight="bold" class="mb-8">
-      <GradientText>{m.usecases_label()}</GradientText>
-    </Text>
+    <SectionHeading label={m.usecases_label()} class="mb-8" />
 
     <div
       class="
@@ -91,7 +89,7 @@
             </Text>
             <ul
               class="
-                list-disc pl-6 text-base tracking-ui text-secondary-foreground
+                list-disc ps-6 text-base tracking-ui text-secondary-foreground
               "
             >
               {#each useCase.examples().split("|") as example, j (j)}

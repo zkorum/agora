@@ -136,7 +136,6 @@
       cache,
       conversationSlugIds: [conversationSlugId],
     });
-    void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     const queryKey = [
       method === "qv" ? publishedQvSetupKey : publishedComparisonSetupKey,
       userId,

@@ -46,6 +46,7 @@ import {
 import { useAuthenticationStore } from "./stores/authentication";
 import { useLanguageStore } from "./stores/language";
 import { useBackendAuthApi } from "./utils/api/auth";
+import { getErrorLogContext } from "./utils/api/errorLog";
 import { createAuthInitializationController } from "./utils/auth/authInitialization";
 import { useHtmlNodeCssPatch } from "./utils/css/htmlNodeCssPatch";
 import { getConversationMetadataSlugId } from "./utils/router/conversationMetadataRoute";
@@ -71,7 +72,7 @@ const authInitializationController = createAuthInitializationController({
     authenticationStore.isAuthInitialized = true;
   },
   onError: (error) => {
-    console.error("Error while trying to get logged-in status", error);
+    console.error("Failed to check login status", getErrorLogContext(error));
   },
 });
 

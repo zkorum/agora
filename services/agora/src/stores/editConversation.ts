@@ -117,6 +117,7 @@ export function buildEditConversationRequest(
     form.participationMode !== original.participationMode;
   return {
     conversationSlugId: original.conversationSlugId,
+    expectedSourceVersion: original.sourceVersion,
     editIntent: {
       isIndexed: !form.isPrivate !== original.isIndexed,
       title: form.title !== original.conversationTitle,
@@ -142,7 +143,6 @@ export function buildEditConversationRequest(
             target: projectTarget,
           },
     conversationTitle: form.title,
-    // A seed-only update must preserve an absent body rather than create a content revision.
     conversationBody:
       form.content === "" && original.conversationBody === undefined
         ? undefined

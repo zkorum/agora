@@ -78,12 +78,16 @@ export function accountSetup({
   const options = { client, signal, throwOnError: true } as const;
   const readUsername = () => readProfileUsername({ client, signal });
   async function readLanguages() {
-    return (
-      await postApiV1UserLanguagePreferencesGet({
-        ...options,
-        body: { currentDisplayLanguage },
-      })
-    ).data.spokenLanguages;
+    const { data } = await boundedRead({
+      client,
+      signal,
+      read: (request) =>
+        postApiV1UserLanguagePreferencesGet({
+          ...request,
+          body: { currentDisplayLanguage },
+        }),
+    });
+    return data.spokenLanguages;
   }
   return {
     readUsername,

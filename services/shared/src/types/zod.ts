@@ -1313,92 +1313,6 @@ export const zodConversationMetadata = z.discriminatedUnion(
         ]),
     ],
 );
-const zodConversationMetadataWithIdBase = z
-    .object({
-        conversationId: z.number().int().nonnegative(),
-        conversationSlugId: zodSlugId,
-        currentProjectSlug: zodProjectSlug.optional(),
-        conversationViewSnapshotId: z.number().int().positive().optional(),
-        createdAt: z.date(),
-        updatedAt: z.date().optional(),
-        lastReactedAt: z.date(),
-        opinionCount: zodCount,
-        voteCount: zodCount,
-        participantCount: zodCount,
-        totalOpinionCount: zodCount,
-        totalVoteCount: zodCount,
-        totalParticipantCount: zodCount,
-        moderatedOpinionCount: zodCount,
-        hiddenOpinionCount: zodCount,
-        authorUsername: z.string(),
-        participationMode: zodParticipationMode,
-        isIndexed: z.boolean(),
-        aiLabelingEnabled: z.boolean(),
-        preferredOpinionGroupCount: zodPreferredOpinionGroupCount,
-        contentLanguageMetadata: zodContentLanguageMetadataOutput,
-        languageSetting: zodConversationLanguageSettingOutput,
-        multilingualSetting: zodConversationEffectiveMultilingualSetting,
-        isClosed: z.boolean(),
-        isFinalizing: z.boolean().optional(),
-        isEdited: z.boolean(),
-        organization: zodOrganization.optional(),
-        moderation: zodConversationModerationProperties,
-        externalSourceConfig: zodExternalSourceConfig.nullable(),
-        importInfo: z
-            .object({
-                method: zodImportMethod,
-                sourceUrl: z.string().optional(),
-                conversationUrl: z.string().optional(),
-                exportUrl: z.string().optional(),
-                createdAt: z.date().optional(),
-                author: z.string().optional(),
-            })
-            .optional(),
-        projectContext: zodConversationProjectContext.optional(),
-    })
-    .strict();
-export const zodConversationMetadataWithId = z.discriminatedUnion(
-    "conversationType",
-    [
-        zodConversationMetadataWithIdBase
-            .extend(zodGatheringConversationTypeConfig.shape)
-            .extend({
-                participantStatements: zodUnsupportedParticipantStatements,
-                responseCount: zodCount,
-            })
-            .strict(),
-        zodConversationMetadataWithIdBase
-            .extend({
-                conversationType: z.literal("polis"),
-                votingPresentation: zodPolisVotingPresentation,
-                participantStatements: zodSupportedParticipantStatements,
-            })
-            .strict(),
-        z.discriminatedUnion("prioritizationType", [
-            zodConversationMetadataWithIdBase
-                .extend(zodRankingConversationTypeConfig.shape)
-                .extend({
-                    participantStatements: zodSupportedParticipantStatements,
-                    rankingStatsSnapshotId: z
-                        .number()
-                        .int()
-                        .positive()
-                        .optional(),
-                    comparisonCloseSelectionVersion:
-                        zodComparisonCloseSelectionVersion.optional(),
-                })
-                .strict(),
-            zodConversationMetadataWithIdBase
-                .extend(zodQvConversationTypeConfig.shape)
-                .extend({
-                    participantStatements: zodUnsupportedParticipantStatements,
-                    qvStatsRevision: z.number().int().nonnegative().optional(),
-                    qvGeneration: z.number().int().nonnegative().optional(),
-                })
-                .strict(),
-        ]),
-    ],
-);
 export const zodPolisKey = z.enum(["0", "1", "2", "3", "4", "5"]);
 export const zodAnalysisView = z.enum([
     "facilitator_preference",
@@ -1594,13 +1508,6 @@ export const zodExtendedConversationDisplayData =
     zodExtendedConversationData.omit({
         payload: true,
     });
-export const zodExtendedConversationDataWithId = z
-    .object({
-        metadata: zodConversationMetadataWithId,
-        payload: zodConversationDataWithResult,
-        interaction: zodUserInteraction,
-    })
-    .strict();
 export const zodExtendedConversationPerSlugId = z.map(
     zodSlugId,
     zodExtendedConversationData,

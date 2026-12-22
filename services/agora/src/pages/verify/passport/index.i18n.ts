@@ -14,7 +14,7 @@ export const verifyPassportTranslations: Record<
   en: {
     title: "Verify Identity",
     description:
-      "Rarimo is a ZK-powered identity wallet that converts your passport into an anonymous digital ID, stored on your device, so you can prove that you're a unique human without sharing any personal data with anyone.",
+      "The Rarimo verification service receives a device ID. Agora checks whether you meet the minimum age and stores a unique identifier, nationality and sex. Agora doesn’t receive your passport image, number or name.",
     preferPhoneVerification: "I'd rather verify with my phone number",
     alreadyHasPassport:
       "You already have a verified passport linked to your account",
@@ -22,7 +22,7 @@ export const verifyPassportTranslations: Record<
   de: {
     title: "Identität verifizieren",
     description:
-      "Rarimo ist eine ZK-gestützte Identitäts-Wallet, die Ihren Reisepass in einen anonymen digitalen Ausweis umwandelt, der auf Ihrem Gerät gespeichert wird, sodass Sie nachweisen können, dass Sie ein einzigartiger Mensch sind, ohne persönliche Daten mit jemandem zu teilen.",
+      "Der Rarimo-Prüfdienst erhält eine Gerätekennung. Agora prüft das Mindestalter und speichert eine eindeutige Kennung, Ihre Staatsangehörigkeit und Ihr Geschlecht. Agora erhält weder ein Bild Ihres Passes noch Ihre Passnummer oder Ihren Namen.",
     preferPhoneVerification:
       "Ich würde lieber mit meiner Telefonnummer verifizieren",
     alreadyHasPassport:
@@ -31,7 +31,7 @@ export const verifyPassportTranslations: Record<
   hi: {
     title: "पहचान सत्यापित करें",
     description:
-      "Rarimo एक ZK-संचालित पहचान वॉलेट है जो आपके पासपोर्ट को एक गुमनाम डिजिटल आईडी में बदलता है, जो आपके डिवाइस पर संग्रहीत होती है, ताकि आप किसी के साथ कोई व्यक्तिगत डेटा साझा किए बिना यह साबित कर सकें कि आप एक अद्वितीय इंसान हैं।",
+      "Rarimo की सत्यापन सेवा को डिवाइस की आईडी मिलती है। Agora न्यूनतम आयु की शर्त जाँचता है और एक विशिष्ट पहचानकर्ता, आपकी नागरिकता और लिंग सहेजता है। Agora को आपके पासपोर्ट की तस्वीर, नंबर या आपका नाम नहीं मिलता।",
     preferPhoneVerification: "मैं अपने फ़ोन नंबर से सत्यापित करना चाहूँगा",
     alreadyHasPassport:
       "आपके खाते से पहले से ही सत्यापित पासपोर्ट जुड़ा हुआ है",
@@ -39,14 +39,14 @@ export const verifyPassportTranslations: Record<
   ar: {
     title: "تحقق من الهوية",
     description:
-      "رقمي هي محفظة هوية مدعومة بتقنية ZK تحول جواز سفرك إلى هوية رقمية مجهولة، محفوظة على جهازك، حتى تتمكن من إثبات أنك إنسان فريد دون مشاركة أي بيانات شخصية مع أي شخص.",
+      "تتلقى خدمة التحقق من Rarimo معرّف الجهاز. تتحقق Agora من بلوغك الحد الأدنى للعمر وتحفظ معرّفًا فريدًا وجنسيتك وجنسك. لا تتلقى Agora صورة جواز سفرك أو رقمه أو اسمك.",
     preferPhoneVerification: "أفضل التحقق برقم الهاتف",
     alreadyHasPassport: "لديك بالفعل جواز سفر موثق مرتبط بحسابك",
   },
   es: {
     title: "Verificar identidad",
     description:
-      "Rarimo es una billetera de identidad con tecnología ZK que convierte su pasaporte en una ID digital anónima, almacenada en su dispositivo, para que pueda demostrar que es un humano único sin compartir datos personales con nadie.",
+      "El servicio de verificación de Rarimo recibe un identificador del dispositivo. Agora comprueba si cumples la edad mínima y guarda un identificador único, tu nacionalidad y tu sexo. Agora no recibe la imagen ni el número de tu pasaporte ni tu nombre.",
     preferPhoneVerification: "Prefiero verificar con mi número de teléfono",
     alreadyHasPassport:
       "Ya tiene un pasaporte verificado vinculado a su cuenta",
@@ -54,7 +54,7 @@ export const verifyPassportTranslations: Record<
   fa: {
     title: "تأیید هویت",
     description:
-      "Rarimo یک کیف پول هویت مبتنی بر ZK است که پاسپورت شما را به یک شناسه دیجیتال ناشناس تبدیل می‌کند که در دستگاه شما ذخیره می‌شود، بنابراین می‌توانید بدون اشتراک‌گذاری هیچ داده شخصی با هیچ‌کس، ثابت کنید که یک انسان منحصربه‌فرد هستید.",
+      "سرویس تأیید هویت Rarimo شناسهٔ دستگاه را دریافت می‌کند. Agora رسیدن به حداقل سن را بررسی می‌کند و یک شناسهٔ یکتا، تابعیت و جنسیت شما را ذخیره می‌کند. تصویر و شمارهٔ گذرنامه و نام شما به Agora ارسال نمی‌شود.",
     preferPhoneVerification: "ترجیح می‌دهم با شماره تلفنم تأیید هویت کنم",
     alreadyHasPassport:
       "قبلاً یک پاسپورت تأییدشده به حساب شما متصل شده است",
@@ -62,7 +62,7 @@ export const verifyPassportTranslations: Record<
   he: {
     title: "אימות זהות",
     description:
-      "Rarimo הוא ארנק זהות מבוסס ZK שממיר את הדרכון שלכם לזהות דיגיטלית אנונימית, המאוחסנת במכשיר שלכם, כך שתוכלו להוכיח שאתם אדם ייחודי מבלי לשתף מידע אישי עם אף אחד.",
+      "שירות האימות של Rarimo מקבל מזהה מכשיר. Agora בודקת אם הגעת לגיל המינימלי ושומרת מזהה ייחודי, אזרחות ומין. Agora אינה מקבלת את תמונת הדרכון, את מספרו או את שמך.",
     preferPhoneVerification: "אני מעדיף/ה לאמת עם מספר הטלפון שלי",
     alreadyHasPassport:
       "דרכון מאומת כבר מקושר לחשבון שלכם",
@@ -70,7 +70,7 @@ export const verifyPassportTranslations: Record<
   fr: {
     title: "Vérifier l'identité",
     description:
-      "Rarimo est un portefeuille d'identité alimenté par ZK qui convertit votre passeport en ID numérique anonyme, stockée sur votre appareil, pour que vous puissiez prouver que vous êtes un humain unique sans partager de données personnelles avec quiconque.",
+      "Le service de vérification Rarimo reçoit un identifiant de l’appareil. Agora vérifie si vous avez l’âge requis et conserve un identifiant unique, votre nationalité et votre sexe. Agora ne reçoit ni photo de votre passeport, ni son numéro, ni votre nom.",
     preferPhoneVerification:
       "Je préfère vérifier avec mon numéro de téléphone",
     alreadyHasPassport:
@@ -79,21 +79,21 @@ export const verifyPassportTranslations: Record<
   "zh-Hans": {
     title: "验证身份",
     description:
-      "Rarimo 是一个 ZK 驱动的身份钱包，将您的护照转换为匿名数字 ID，存储在您的设备上，这样您就可以证明您是一个独特的、没有与任何人分享任何个人数据的人。",
+      "Rarimo 验证服务会收到设备标识符。Agora 会核验你是否达到最低年龄，并保存唯一标识符、国籍和性别。Agora 不会收到你的护照图像、护照号码或姓名。",
     preferPhoneVerification: "我更喜欢使用手机号验证",
     alreadyHasPassport: "您的账户已关联已验证的护照",
   },
   "zh-Hant": {
     title: "驗證身份",
     description:
-      "Rarimo 是一個 ZK 驅動的身份錢包，將您的護照轉換為匿名數字 ID，存儲在您的設備上，這樣您就可以證明您是一個獨特的、沒有與任何人分享任何個人數據的人。",
+      "Rarimo 驗證服務會收到裝置識別碼。Agora 會確認你是否達到最低年齡，並儲存唯一識別碼、國籍和性別。Agora 不會收到你的護照影像、護照號碼或姓名。",
     preferPhoneVerification: "我更喜歡使用手機號驗證",
     alreadyHasPassport: "您的帳戶已關聯已驗證的護照",
   },
   ja: {
     title: "本人確認",
     description:
-      "Rarimo は ZK 駆動の身元ウォレットで、あなたのパスポートを匿名の数字 ID に変換し、あなたのデバイスに保存します。これにより、あなたは誰とも個人情報を共有せずに、独自の人間であることを証明できます。",
+      "Rarimoの認証サービスには端末の識別子が送られます。Agoraは年齢条件を満たすか確認し、固有の識別子、国籍、性別を保存します。パスポートの画像や番号、氏名はAgoraに送られません。",
     preferPhoneVerification: "携帯電話で検証したい",
     alreadyHasPassport:
       "アカウントにはすでに認証済みのパスポートがリンクされています",
@@ -101,7 +101,7 @@ export const verifyPassportTranslations: Record<
   ky: {
     title: "Инсандыкты текшерүү",
     description:
-      "Rarimo — бул ZK технологиясына негизделген инсандык капчык, ал паспортуңузду анонимдүү санариптик IDге айландырат жана түзмөгүңүздө сактайт, ошондуктан сиз жеке маалыматыңызды эч ким менен бөлүшпөстөн, уникалдуу адам экениңизди далилдей аласыз.",
+      "Rarimo текшерүү кызматы түзмөктүн идентификаторун алат. Agora жашыңыз талапка туура келерин текшерип, уникалдуу идентификаторду, жарандыгыңызды жана жынысыңызды сактайт. Agora паспортуңуздун сүрөтүн, номерин же аты-жөнүңүздү албайт.",
     preferPhoneVerification: "Телефон номерим менен текшерүүнү каалайм",
     alreadyHasPassport:
       "Каттоо эсебиңизге текшерилген паспорт мурунтан эле байланышкан",
@@ -109,7 +109,7 @@ export const verifyPassportTranslations: Record<
   ru: {
     title: "Верификация личности",
     description:
-      "Rarimo — это кошелёк идентификации на основе ZK-доказательств, который преобразует ваш паспорт в анонимный цифровой ID, хранящийся на вашем устройстве, позволяя доказать свою уникальность без раскрытия персональных данных.",
+      "Сервис проверки Rarimo получает идентификатор устройства. Agora проверяет, достигли ли вы минимального возраста, и хранит уникальный идентификатор, гражданство и пол. Agora не получает изображение и номер паспорта или ваше имя.",
     preferPhoneVerification: "Предпочитаю верификацию по номеру телефона",
     alreadyHasPassport:
       "К вашему аккаунту уже привязан верифицированный паспорт",

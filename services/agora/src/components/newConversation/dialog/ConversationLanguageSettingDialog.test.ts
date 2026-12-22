@@ -53,8 +53,11 @@ afterEach(() => {
 });
 
 describe("project language settings", () => {
-  it("preserves existing languages after premium expiry and requires translation to add more", async () => {
-    const entitled = ref(false);
+  it("requires translation for new targets and preserves legacy manual languages after premium expiry", async () => {
+    const entitled = ref(true);
+    const legacyManualLanguageCodes = ref<
+      ConversationMultilingualSetting["additionalLanguageCodes"]
+    >([]);
     const setting = ref<ConversationMultilingualSetting>({
       dynamicTranslationEnabled: true,
       additionalLanguageCodes: ["fr"],
@@ -67,6 +70,7 @@ describe("project language settings", () => {
           h(ConversationLanguageSettingDialog, {
             showDialog: true,
             canUseDynamicTranslation: entitled.value,
+            legacyManualLanguageCodes: legacyManualLanguageCodes.value,
             multilingualSetting: setting.value,
             "onUpdate:multilingualSetting": (value) => {
               setting.value = value;
@@ -87,18 +91,29 @@ describe("project language settings", () => {
       "QToggle",
       Object.assign(
         (
-          props: { modelValue: boolean },
+          props: { modelValue: boolean; disable: boolean },
           { emit }: Parameters<FunctionalComponent>[1]
         ) =>
           h("button", {
             "data-translation": props.modelValue,
+            disabled: props.disable,
             onClick: () => emit("update:modelValue", !props.modelValue),
           }),
-        { props: ["modelValue"], emits: ["update:modelValue"] }
+        { props: ["modelValue", "disable"], emits: ["update:modelValue"] }
       )
     );
     app.mount(host);
-    expect(host.querySelector('[data-translation="true"]')).not.toBeNull();
+    const toggle = () =>
+      host.querySelector<HTMLButtonElement>('[data-translation="true"]');
+    expect(toggle()?.disabled).toBe(true);
+    legacyManualLanguageCodes.value = ["fr"];
+    setting.value = { ...setting.value, additionalLanguageCodes: ["fr", "es"] };
+    await nextTick();
+    expect(toggle()?.disabled).toBe(true);
+    setting.value = { ...setting.value, additionalLanguageCodes: ["fr"] };
+    entitled.value = false;
+    await nextTick();
+    expect(toggle()?.disabled).toBe(false);
     expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
       false
     );

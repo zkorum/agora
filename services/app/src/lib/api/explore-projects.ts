@@ -8,7 +8,7 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { createPublicConversationPageClient } from "./conversation-page-query.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import { apiLanguageHeaders, boundedRead } from "./create-api-client.js";
 import {
   postApiV1ExploreProjectsPage,
   postApiV1ExploreProjectsShelves,
@@ -48,48 +48,51 @@ export type InitialExploreProjects =
       updatedAt: number;
     };
 
-function requestOptions({
-  fetch,
-  locale,
-  signal,
-}: {
-  fetch: typeof globalThis.fetch;
+interface ExploreRequest {
+  fetch?: typeof globalThis.fetch;
   locale: Locale;
   signal: AbortSignal;
-}) {
+}
+
+function projectReadOptions({
+  fetch = globalThis.fetch,
+  signal,
+}: Pick<ExploreRequest, "fetch" | "signal">) {
   const client = createPublicConversationPageClient(fetch);
   if (!client) throw new Error("Missing API origin");
-  return {
-    client,
-    headers: apiLanguageHeaders(locale),
-    signal,
-    throwOnError: true,
-  } satisfies {
-    client: typeof client;
-    headers: ReturnType<typeof apiLanguageHeaders>;
-    signal: AbortSignal;
-    throwOnError: true;
-  };
+  return { client, signal };
 }
 
 export async function readExploreProjectShelves({
   previewSize,
+  locale,
   ...request
-}: Parameters<typeof requestOptions>[0] & ShelvesBody) {
-  const { data } = await postApiV1ExploreProjectsShelves({
-    ...requestOptions(request),
-    body: { previewSize },
+}: ExploreRequest & ShelvesBody) {
+  const { data } = await boundedRead({
+    ...projectReadOptions(request),
+    read: (options) =>
+      postApiV1ExploreProjectsShelves({
+        ...options,
+        headers: apiLanguageHeaders(locale),
+        body: { previewSize },
+      }),
   });
   return data;
 }
 
 export async function readExploreProjectPage({
   body,
+  locale,
   ...request
-}: Parameters<typeof requestOptions>[0] & { body: PageBody }) {
-  const { data } = await postApiV1ExploreProjectsPage({
-    ...requestOptions(request),
-    body,
+}: ExploreRequest & { body: PageBody }) {
+  const { data } = await boundedRead({
+    ...projectReadOptions(request),
+    read: (options) =>
+      postApiV1ExploreProjectsPage({
+        ...options,
+        headers: apiLanguageHeaders(locale),
+        body,
+      }),
   });
   return data;
 }
@@ -111,7 +114,7 @@ export function exploreProjectShelvesOptions({
   const seed =
     initial?.kind === "shelves" &&
     initial.locale === locale &&
-    initial.previewSize === previewSize
+    (initial.previewSize === previewSize || initial.page === undefined)
       ? initial
       : undefined;
   return queryOptions({
@@ -121,14 +124,11 @@ export function exploreProjectShelvesOptions({
         previewSize,
         locale,
         signal,
-        fetch: globalThis.fetch,
       }),
-    // Undefined leaves a client navigation cold. Null records an exhausted SSR
-    // read so hydration shows Retry instead of starting another retry cycle.
     initialData: seed && (seed.page ?? null),
-    initialDataUpdatedAt: seed?.updatedAt,
+    initialDataUpdatedAt: seed?.page ? seed.updatedAt : 0,
     ...freshness,
-    refetchOnMount: seed ? seed.page !== undefined : "always",
+    refetchOnMount: !seed || seed.page !== undefined,
     ...safeReadRetry,
   });
 }
@@ -159,15 +159,14 @@ export function exploreProjectPagesOptions({
             : { kind: body.kind, after: pageParam },
         locale,
         signal,
-        fetch: globalThis.fetch,
       }),
     getNextPageParam: (last) => last?.next,
     initialData: seed
       ? { pages: [seed.page ?? null], pageParams: [undefined] }
       : undefined,
-    initialDataUpdatedAt: seed?.updatedAt,
+    initialDataUpdatedAt: seed?.page ? seed.updatedAt : 0,
     ...freshness,
-    refetchOnMount: seed ? seed.page !== undefined : "always",
+    refetchOnMount: !seed || seed.page !== undefined,
     ...safeReadRetry,
   });
 }

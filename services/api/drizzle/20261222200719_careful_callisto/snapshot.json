@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d616f26e-06e8-4169-9fef-d8073cebe2c0",
+  "prevIds": [
+    "1ec82d3c-c27a-4e8d-9393-8db635a08a18"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "user"
+      ],
+      "writes": [
+        "s|ck|public.user.user_account_deletion_check"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.user.deletion_requested_at",
+        "n|col|public.user.purge_started_at",
+        "n|col|public.user.deletion_reason",
+        "e|col|public.user.deletion_requested_at",
+        "e|col|public.user.purge_started_at",
+        "e|col|public.user.deletion_reason"
+      ],
+      "sqlHash": "0275ee69906dbab1"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"user\",\"user_account_deletion_check\"]",
+      "set": {
+        "value": "(((((\"deletion_requested_at\" is null)) and ((\"purge_started_at\" is null)))) or ((((\"deletion_reason\" is not null)) and (\"deletion_reason\" in ('account_deletion', 'guest_merge')) and ((\"deletion_requested_at\" is not null)) and (isfinite(\"deletion_requested_at\")) and ((((\"purge_started_at\" is null)) or (((isfinite(\"purge_started_at\")) and (\"purge_started_at\" >= \"deletion_requested_at\"))))))))"
+      }
+    }
+  ]
+}

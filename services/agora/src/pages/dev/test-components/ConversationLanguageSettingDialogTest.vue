@@ -41,6 +41,7 @@
   <ConversationLanguageSettingDialog
     v-model:show-dialog="showDialog"
     v-model:multilingual-setting="multilingualSetting"
+    :legacy-manual-language-codes="[]"
     :can-use-dynamic-translation="canUseDynamicTranslation"
     :detected-language-code="detectedLanguageCode"
     :detected-source-language-code="detectedSourceLanguageCode"

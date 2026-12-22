@@ -806,12 +806,14 @@
     <ConversationLanguageSettingDialog
       v-model:show-dialog="showCreateLanguageSettingDialog"
       v-model:multilingual-setting="createMultilingualSetting"
+      :legacy-manual-language-codes="[]"
       :can-use-dynamic-translation="createCanUseDynamicTranslation === true"
     />
 
     <ConversationLanguageSettingDialog
       v-model:show-dialog="showManageLanguageSettingDialog"
       v-model:multilingual-setting="manageMultilingualSetting"
+      :legacy-manual-language-codes="legacyManualLanguageCodes"
       :can-use-dynamic-translation="
         selectedProject?.permissions.canUpdate === true
       "

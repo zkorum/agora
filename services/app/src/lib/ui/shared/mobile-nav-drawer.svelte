@@ -104,11 +104,12 @@
           {@render closeButton()}
         </div>
         <nav
-          class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-2"
+          class="flex flex-1 flex-col gap-1 overflow-y-auto px-5 py-2"
           aria-label={m.mobile_nav_label()}
         >
           {#each links as link (link.href)}
             <Button.Root
+              class="flex min-h-11 shrink-0 items-center"
               href={link.href}
               onclick={() => {
                 open = false;

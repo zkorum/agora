@@ -13,13 +13,12 @@ import {
 import { deleteUserAccount } from "./account.js";
 
 interface Acceptance {
+    reason: "account_deletion" | "guest_merge";
     acceptedAt: Date;
     journalEntryId: string;
 }
 type Inventory = Map<string, Acceptance>;
 
-// Match the independently pinned sha256sum manifest, including the volume ID.
-// Validate the entire inventory before touching a single restored account.
 export async function readAccountInventory({
     directory,
     journalId,
@@ -54,9 +53,9 @@ export async function readAccountInventory({
         );
         if (
             file.name !== `${entry.id}.json` ||
-            entry.action !== "hide" ||
+            (entry.action !== "hide" && entry.action !== "guest_merge") ||
             entry.subject.kind !== "account" ||
-            inventory.has(entry.subject.id) ||
+            inventory.has(entry.subject.id.toLowerCase()) ||
             entry.purgeEligibleAt?.getTime() !== entry.occurredAt.getTime() ||
             entry.occurredAt.getTime() > Date.now() ||
             entry.retainUntil.getTime() - entry.occurredAt.getTime() <
@@ -64,7 +63,11 @@ export async function readAccountInventory({
         ) {
             throw new Error("Invalid account journal");
         }
-        inventory.set(entry.subject.id, {
+        inventory.set(entry.subject.id.toLowerCase(), {
+            reason:
+                entry.action === "guest_merge"
+                    ? "guest_merge"
+                    : "account_deletion",
             acceptedAt: entry.occurredAt,
             journalEntryId: entry.id,
         });
@@ -79,8 +82,6 @@ export async function readAccountInventory({
     return inventory;
 }
 
-// The source must be quiescent and current through the incident cut. A dump
-// alone cannot attest that later, not-yet-journaled requests were captured.
 async function checkCoverage({
     db,
     inventory,
@@ -94,6 +95,7 @@ async function checkCoverage({
             .select({
                 id: account.id,
                 at: account.deletionRequestedAt,
+                reason: account.deletionReason,
                 entry: task.journalEntryId,
             })
             .from(account)
@@ -110,7 +112,7 @@ async function checkCoverage({
         for (const row of rows) {
             const event = inventory.get(row.id);
             if (
-                !event ||
+                event?.reason !== row.reason ||
                 event.acceptedAt.getTime() !== row.at?.getTime() ||
                 event.journalEntryId !== row.entry
             ) {
@@ -131,9 +133,11 @@ export async function fenceAccountRestore({
     mode: "check-source" | "replay" | "verify";
 }) {
     await checkCoverage({ db, inventory });
-    // Writers are frozen. Replay still checks governance under the account
-    // locks in inventory order, since each deletion may change memberships.
-    const entries = [...inventory];
+    const entries = [...inventory].sort(
+        ([, a], [, b]) =>
+            Number(b.reason === "guest_merge") -
+            Number(a.reason === "guest_merge"),
+    );
     for (let offset = 0; offset < entries.length; offset += 500) {
         const page = entries.slice(offset, offset + 500);
         const rows = await db
@@ -141,6 +145,7 @@ export async function fenceAccountRestore({
                 id: account.id,
                 deleted: account.isDeleted,
                 reason: account.deletionReason,
+                acceptedAt: account.deletionRequestedAt,
             })
             .from(account)
             .where(
@@ -154,8 +159,11 @@ export async function fenceAccountRestore({
         const accounts = new Map(rows.map((row) => [row.id, row]));
         for (const [userId, replay] of page) {
             const row = accounts.get(userId.toLowerCase());
-            if (!row || (row.deleted && row.reason === "account_deletion"))
+            if (!row) continue;
+            if (row.deleted && row.reason === replay.reason && row.acceptedAt)
                 continue;
+            if (replay.reason === "guest_merge")
+                throw new Error("Restore requires the committed guest merge");
             if (row.deleted || mode !== "replay")
                 throw new Error("Conflicting account history");
             const result = await deleteUserAccount({ db, userId, replay });

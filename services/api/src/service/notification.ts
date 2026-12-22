@@ -223,17 +223,18 @@ function regularNotificationFilter({
     );
 }
 
-interface MarkAllNotificationsAsReadProps {
+type MarkNotificationsAsReadProps = {
     db: PostgresJsDatabase;
     userId: string;
-    scope: NotificationScope;
-}
+} & (
+    | { scope: "inbox" }
+    | { scope: "legacy"; notificationSlugIds: readonly string[] }
+);
 
-export async function markAllNotificationsAsRead({
-    db,
-    userId,
-    scope,
-}: MarkAllNotificationsAsReadProps) {
+export async function markNotificationsAsRead(
+    input: MarkNotificationsAsReadProps,
+) {
+    const { db, userId, scope } = input;
     try {
         const primary = getPrimaryDatabase(db);
         await primary
@@ -244,11 +245,22 @@ export async function markAllNotificationsAsRead({
             .where(
                 and(
                     regularNotificationFilter({ db: primary, userId, scope }),
+                    input.scope === "legacy"
+                        ? inArray(
+                              notificationTable.slugId,
+                              input.notificationSlugIds,
+                          )
+                        : undefined,
                     eq(notificationTable.isRead, false),
                 ),
             );
     } catch (error) {
-        log.error(error);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "notificationRead" },
+            error,
+        });
         throw httpErrors.internalServerError(
             "Failed to update user notifications as read for user",
         );
@@ -958,7 +970,7 @@ async function readNotificationPage({
                 case "export_cancelled":
                     if (notificationItem.cancellationReason === null) {
                         log.error(
-                            `Export cancellation notification ${notificationItem.slugId} has no cancellation reason`,
+                            "Export cancellation notification has no cancellation reason",
                         );
                         continue;
                     }
@@ -1394,7 +1406,7 @@ export async function createOpinionNotifications({
             logApiError({
                 logger: log,
                 level: "error",
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "notificationBatch" },
                 error,
             });
             return;
@@ -1409,7 +1421,7 @@ export async function createOpinionNotifications({
                 logApiError({
                     logger: log,
                     level: "error",
-                    event: { event: "application_error" },
+                    event: { event: "application_error", failure: "notificationBroadcast" },
                     error,
                 });
             }

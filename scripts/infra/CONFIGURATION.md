@@ -33,9 +33,9 @@ The `app` container serves Vue. For SvelteKit, save the private Netlify `main`
 build hook in `~/.config/agora/netlify-hook` (`0600`) for the release user.
 Keep Netlify builds and auto publishing enabled.
 
-For compatible releases, run `./update-agora.sh` in the host directory, or
-use `backend` or `frontend` for one stage. Check Netlify **Deploys** before
-retrying a failed hook.
+For compatible releases, run `./update-agora.sh` in the host directory.
+`backend` updates the full Compose stack, including Vue. `frontend` triggers
+only SvelteKit. Check Netlify **Deploys** before retrying a failed hook.
 
 ## Image versions
 
@@ -51,8 +51,12 @@ when their shared image changes incompatibly.
 ```
 
 Complete [database upgrades](../../services/api/database/flyway/README.md)
-before `./update-agora.sh apply`. For staged restarts, pass service names
-in dependency order. Without names, `apply` starts the entire stack.
+before applying images. Follow the [V0136 upgrade restart order](../../services/api/database/flyway/README.md#upgrade-from-v0136)
+by running `./update-agora.sh apply NAME ...`
+separately for each stage; omitting names starts the entire Compose stack.
+At the client stage, apply `app` for Vue and run `./update-agora.sh frontend`
+for SvelteKit after confirming Netlify `main` matches the images.
+[Deletion jobs](../../services/deletion-worker/README.md) deploy separately.
 
 Disabling Gathering → Mapping in the API stops new jobs. Queued work can
 still incur charges. Drain it before rollback or stop `gathering-to-polis-worker`

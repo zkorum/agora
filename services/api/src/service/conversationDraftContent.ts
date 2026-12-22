@@ -181,13 +181,9 @@ export function editMappingDraftDocument({
         if (edit.conversationTitle !== undefined)
             updated.conversationTitle = edit.conversationTitle;
         if (edit.conversationBody !== undefined) {
-            const body = normalizeOptionalHtml(
+            updated.conversationBody = normalizeDraftDescription(
                 edit.conversationBody ?? undefined,
             );
-            // Escaping text can expand HTML beyond the stored draft schema.
-            if (body !== undefined && body.length > MAX_BYTES_RICH_TEXT_HTML)
-                throw httpErrors.badRequest("Invalid draft description");
-            updated.conversationBody = body;
         }
         if (
             edit.kind === "title" &&
@@ -332,12 +328,16 @@ export function readDraftCommunityResultsVisibility(document: unknown) {
         .parse(draftDocument.parse(document).communityResultsVisibility);
 }
 
-function normalizeOptionalHtml(html: string | undefined): string | undefined {
-    return html === undefined ? undefined : normalizeUserRichTextHtml(html);
+export function normalizeDraftDescription(html: string | undefined) {
+    if (html === undefined) return undefined;
+    const body = normalizeUserRichTextHtml(html);
+    if (body.length > MAX_BYTES_RICH_TEXT_HTML)
+        throw httpErrors.badRequest("Invalid draft description");
+    return body;
 }
 
 function normalizeDraftHtml(draft: DraftContent): DraftContent {
-    const body = normalizeOptionalHtml(draft.conversationBody);
+    const body = normalizeDraftDescription(draft.conversationBody);
     if (
         draft.conversationType === "polis" ||
         (draft.conversationType === "prioritizing" &&

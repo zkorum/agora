@@ -1,8 +1,8 @@
 <script module lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
-  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const caseStudies = [
@@ -35,9 +35,7 @@
   "
 >
   <div class="mx-auto max-w-[1120px]">
-    <Text element="h2" size="base" weight="bold" class="mb-8 text-center">
-      <GradientText>{m.casestudies_label()}</GradientText>
-    </Text>
+    <SectionHeading label={m.casestudies_label()} class="mb-8 text-center" />
 
     <div
       class="

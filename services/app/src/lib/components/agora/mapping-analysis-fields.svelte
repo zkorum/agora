@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import Select from "$ui/shared/select.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
 
@@ -31,6 +32,7 @@
   <Select
     type="single"
     variant="field"
+    dir={getTextDirection()}
     label={m.conversation_settings_preferred_groups()}
     items={groupChoices}
     value={String(groups ?? "auto")}

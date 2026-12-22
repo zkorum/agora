@@ -32,9 +32,9 @@ export const passportOnboardingTranslations: Record<
   en: {
     pageTitle: "Own Your Privacy",
     description:
-      "Rarimo is a ZK-powered identity wallet that converts your passport into an anonymous digital ID, stored on your device, so you can prove that you're a unique human without sharing any personal data with anyone.",
+      "The Rarimo verification service receives a device ID. Agora checks whether you meet the minimum age and stores a unique identifier, nationality and sex. Agora doesn’t receive your passport image, number or name.",
     download: "Download",
-    claimAnonymousId: "Claim your anonymous ID",
+    claimAnonymousId: "Set up your ID in Rarimo",
     comeBackAndVerify: "Come back here and click Verify",
     scanQrCode: "Scan the QR code with Rarimo to verify your identity",
     failedToGenerateLink: "Failed to generate verification link",
@@ -59,9 +59,9 @@ export const passportOnboardingTranslations: Record<
   de: {
     pageTitle: "Behalten Sie Ihre Privatsphäre",
     description:
-      "Rarimo ist eine ZK-gestützte Identitäts-Wallet, die Ihren Reisepass in einen anonymen digitalen Ausweis umwandelt, der auf Ihrem Gerät gespeichert wird, sodass Sie nachweisen können, dass Sie ein einzigartiger Mensch sind, ohne persönliche Daten mit jemandem zu teilen.",
+      "Der Rarimo-Prüfdienst erhält eine Gerätekennung. Agora prüft das Mindestalter und speichert eine eindeutige Kennung, Ihre Staatsangehörigkeit und Ihr Geschlecht. Agora erhält weder ein Bild Ihres Passes noch Ihre Passnummer oder Ihren Namen.",
     download: "Herunterladen",
-    claimAnonymousId: "Beanspruchen Sie Ihre anonyme ID",
+    claimAnonymousId: "Richten Sie Ihre digitale Identität in Rarimo ein",
     comeBackAndVerify:
       "Kommen Sie hier zurück und klicken Sie auf Verifizieren",
     scanQrCode:
@@ -92,9 +92,9 @@ export const passportOnboardingTranslations: Record<
   hi: {
     pageTitle: "अपनी गोपनीयता का स्वामित्व रखें",
     description:
-      "Rarimo एक ZK-संचालित पहचान वॉलेट है जो आपके पासपोर्ट को एक गुमनाम डिजिटल आईडी में बदलता है, जो आपके डिवाइस पर संग्रहीत होती है, ताकि आप किसी के साथ कोई व्यक्तिगत डेटा साझा किए बिना यह साबित कर सकें कि आप एक अद्वितीय इंसान हैं।",
+      "Rarimo की सत्यापन सेवा को डिवाइस की आईडी मिलती है। Agora न्यूनतम आयु की शर्त जाँचता है और एक विशिष्ट पहचानकर्ता, आपकी नागरिकता और लिंग सहेजता है। Agora को आपके पासपोर्ट की तस्वीर, नंबर या आपका नाम नहीं मिलता।",
     download: "डाउनलोड करें",
-    claimAnonymousId: "अपनी गुमनाम आईडी का दावा करें",
+    claimAnonymousId: "Rarimo में अपनी डिजिटल आईडी बनाएँ",
     comeBackAndVerify: "यहां वापस आएं और सत्यापित करें",
     scanQrCode: "अपनी पहचान सत्यापित करने के लिए Rarimo से QR कोड स्कैन करें",
     failedToGenerateLink: "सत्यापन लिंक बनाने में विफल",
@@ -119,9 +119,9 @@ export const passportOnboardingTranslations: Record<
   ar: {
     pageTitle: "احم خصوصيتك",
     description:
-      "رقمي هي محفظة هوية مدعومة بتقنية ZK تحول جواز سفرك إلى هوية رقمية مجهولة، محفوظة على جهازك، حتى تتمكن من إثبات أنك إنسان فريد دون مشاركة أي بيانات شخصية مع أي شخص.",
+      "تتلقى خدمة التحقق من Rarimo معرّف الجهاز. تتحقق Agora من بلوغك الحد الأدنى للعمر وتحفظ معرّفًا فريدًا وجنسيتك وجنسك. لا تتلقى Agora صورة جواز سفرك أو رقمه أو اسمك.",
     download: "تحميل",
-    claimAnonymousId: "احصل على هويتك المجهولة",
+    claimAnonymousId: "أنشئ هويتك الرقمية في Rarimo",
     comeBackAndVerify: "ارجع هنا وانقر على التحقق",
     scanQrCode: "امسح رمز الاستجابة السريعة باستخدام رقمي للتحقق من هويتك",
     failedToGenerateLink: "فشل في إنشاء رابط التحقق",
@@ -146,10 +146,10 @@ export const passportOnboardingTranslations: Record<
   es: {
     pageTitle: "Proteja su privacidad",
     description:
-      "Rarimo es una billetera de identidad con tecnología ZK que convierte su pasaporte en una ID digital anónima, almacenada en su dispositivo, para que pueda demostrar que es un humano único sin compartir datos personales con nadie.",
+      "El servicio de verificación de Rarimo recibe un identificador del dispositivo. Agora comprueba si cumples la edad mínima y guarda un identificador único, tu nacionalidad y tu sexo. Agora no recibe la imagen ni el número de tu pasaporte ni tu nombre.",
 
     download: "Descargar",
-    claimAnonymousId: "Reclame su ID anónima",
+    claimAnonymousId: "Configura tu identidad digital en Rarimo",
     comeBackAndVerify: "Regrese aquí y haga clic en Verificar",
     scanQrCode: "Escanee el código QR con Rarimo para verificar su identidad",
     failedToGenerateLink: "Error al generar el enlace de verificación",
@@ -175,9 +175,9 @@ export const passportOnboardingTranslations: Record<
   fa: {
     pageTitle: "حریم خصوصی خود را در اختیار بگیرید",
     description:
-      "Rarimo یک کیف پول هویت مبتنی بر ZK است که پاسپورت شما را به یک شناسه دیجیتال ناشناس تبدیل می‌کند که در دستگاه شما ذخیره می‌شود، بنابراین می‌توانید بدون اشتراک‌گذاری هیچ داده شخصی با هیچ‌کس، ثابت کنید که یک انسان منحصربه‌فرد هستید.",
+      "سرویس تأیید هویت Rarimo شناسهٔ دستگاه را دریافت می‌کند. Agora رسیدن به حداقل سن را بررسی می‌کند و یک شناسهٔ یکتا، تابعیت و جنسیت شما را ذخیره می‌کند. تصویر و شمارهٔ گذرنامه و نام شما به Agora ارسال نمی‌شود.",
     download: "دانلود",
-    claimAnonymousId: "شناسه ناشناس خود را دریافت کنید",
+    claimAnonymousId: "شناسهٔ دیجیتال خود را در Rarimo بسازید",
     comeBackAndVerify: "به اینجا برگردید و روی تأیید هویت کلیک کنید",
     scanQrCode: "کد QR را با Rarimo اسکن کنید تا هویت خود را تأیید کنید",
     failedToGenerateLink: "تولید لینک تأیید هویت ناموفق بود",
@@ -202,9 +202,9 @@ export const passportOnboardingTranslations: Record<
   he: {
     pageTitle: "שלטו בפרטיות שלכם",
     description:
-      "Rarimo הוא ארנק זהות מבוסס ZK שממיר את הדרכון שלכם לזהות דיגיטלית אנונימית, המאוחסנת במכשיר שלכם, כך שתוכלו להוכיח שאתם אדם ייחודי מבלי לשתף מידע אישי עם אף אחד.",
+      "שירות האימות של Rarimo מקבל מזהה מכשיר. Agora בודקת אם הגעת לגיל המינימלי ושומרת מזהה ייחודי, אזרחות ומין. Agora אינה מקבלת את תמונת הדרכון, את מספרו או את שמך.",
     download: "הורדה",
-    claimAnonymousId: "קבלו את הזהות האנונימית שלכם",
+    claimAnonymousId: "יצירת זהות דיגיטלית ב־Rarimo",
     comeBackAndVerify: "חזרו לכאן ולחצו על אימות",
     scanQrCode: "סרקו את קוד ה-QR עם Rarimo לאימות זהותכם",
     failedToGenerateLink: "יצירת קישור האימות נכשלה",
@@ -229,9 +229,9 @@ export const passportOnboardingTranslations: Record<
   fr: {
     pageTitle: "Maîtrisez votre Confidentialité",
     description:
-      "Rarimo est un portefeuille d'identité alimenté par ZK qui convertit votre passeport en ID numérique anonyme, stockée sur votre appareil, pour que vous puissiez prouver que vous êtes un humain unique sans partager de données personnelles avec quiconque.",
+      "Le service de vérification Rarimo reçoit un identifiant de l’appareil. Agora vérifie si vous avez l’âge requis et conserve un identifiant unique, votre nationalité et votre sexe. Agora ne reçoit ni photo de votre passeport, ni son numéro, ni votre nom.",
     download: "Télécharger",
-    claimAnonymousId: "Réclamez votre ID anonyme",
+    claimAnonymousId: "Créez votre identité numérique dans Rarimo",
     comeBackAndVerify: "Revenez ici et cliquez sur Vérifier",
     scanQrCode: "Scannez le code QR avec Rarimo pour vérifier votre identité",
     failedToGenerateLink: "Échec de la génération du lien de vérification",
@@ -258,9 +258,9 @@ export const passportOnboardingTranslations: Record<
   "zh-Hans": {
     pageTitle: "拥有您的隐私",
     description:
-      "Rarimo 是一个 ZK 驱动的身份钱包，将您的护照转换为匿名数字 ID，存储在您的设备上，这样您就可以证明您是一个独特的、没有与任何人分享任何个人数据的人。",
+      "Rarimo 验证服务会收到设备标识符。Agora 会核验你是否达到最低年龄，并保存唯一标识符、国籍和性别。Agora 不会收到你的护照图像、护照号码或姓名。",
     download: "下载",
-    claimAnonymousId: "领取您的匿名 ID",
+    claimAnonymousId: "在 Rarimo 中设置数字身份",
     comeBackAndVerify: "返回这里并点击验证",
     scanQrCode: "使用 Rarimo 扫描二维码以验证您的身份",
     failedToGenerateLink: "生成验证链接失败",
@@ -284,9 +284,9 @@ export const passportOnboardingTranslations: Record<
   "zh-Hant": {
     pageTitle: "擁有您的隱私",
     description:
-      "Rarimo 是一個 ZK 驅動的身份錢包，將您的護照轉換為匿名數字 ID，存儲在您的設備上，這樣您就可以證明您是一個獨特的、沒有與任何人分享任何個人數據的人。",
+      "Rarimo 驗證服務會收到裝置識別碼。Agora 會確認你是否達到最低年齡，並儲存唯一識別碼、國籍和性別。Agora 不會收到你的護照影像、護照號碼或姓名。",
     download: "下載",
-    claimAnonymousId: "領取您的匿名 ID",
+    claimAnonymousId: "在 Rarimo 中設定數位身分",
     comeBackAndVerify: "返回這裡並點擊驗證",
     scanQrCode: "使用 Rarimo 掃描二維碼以驗證您的身份",
     failedToGenerateLink: "生成驗證鏈接失敗",
@@ -310,9 +310,9 @@ export const passportOnboardingTranslations: Record<
   ja: {
     pageTitle: "プライバシーを守る",
     description:
-      "Rarimo は ZK 駆動の身元ウォレットで、あなたのパスポートを匿名の数字 ID に変換し、あなたのデバイスに保存します。これにより、あなたは誰とも個人情報を共有せずに、独自の人間であることを証明できます。",
+      "Rarimoの認証サービスには端末の識別子が送られます。Agoraは年齢条件を満たすか確認し、固有の識別子、国籍、性別を保存します。パスポートの画像や番号、氏名はAgoraに送られません。",
     download: "ダウンロード",
-    claimAnonymousId: "匿名 ID を取得",
+    claimAnonymousId: "RarimoでデジタルIDを設定してください",
     comeBackAndVerify: "ここに戻って Verify をクリック",
     scanQrCode: "Rarimo で QR コードをスキャンして身元を確認",
     failedToGenerateLink: "検証リンクの生成に失敗",
@@ -339,9 +339,9 @@ export const passportOnboardingTranslations: Record<
   ky: {
     pageTitle: "Купуялыгыңызды коргоңуз",
     description:
-      "Rarimo — бул ZK технологиясына негизделген инсандык капчык, ал паспортуңузду анонимдүү санариптик IDге айландырат жана түзмөгүңүздө сактайт, ошондуктан сиз жеке маалыматыңызды эч ким менен бөлүшпөстөн, уникалдуу адам экениңизди далилдей аласыз.",
+      "Rarimo текшерүү кызматы түзмөктүн идентификаторун алат. Agora жашыңыз талапка туура келерин текшерип, уникалдуу идентификаторду, жарандыгыңызды жана жынысыңызды сактайт. Agora паспортуңуздун сүрөтүн, номерин же аты-жөнүңүздү албайт.",
     download: "Жүктөп алуу",
-    claimAnonymousId: "Анонимдүү IDңизди алыңыз",
+    claimAnonymousId: "Rarimo колдонмосунда санарип ID түзүңүз",
     comeBackAndVerify: "Бул жакка кайтып келип, Текшерүүнү басыңыз",
     scanQrCode: "Инсандыгыңызды текшерүү үчүн Rarimo менен QR кодду скандаңыз",
     failedToGenerateLink: "Текшерүү шилтемесин түзүү ишке ашкан жок",
@@ -366,9 +366,9 @@ export const passportOnboardingTranslations: Record<
   ru: {
     pageTitle: "Защитите свою приватность",
     description:
-      "Rarimo — это кошелёк идентификации на основе ZK-доказательств, который преобразует ваш паспорт в анонимный цифровой ID, хранящийся на вашем устройстве, позволяя доказать свою уникальность без раскрытия персональных данных.",
+      "Сервис проверки Rarimo получает идентификатор устройства. Agora проверяет, достигли ли вы минимального возраста, и хранит уникальный идентификатор, гражданство и пол. Agora не получает изображение и номер паспорта или ваше имя.",
     download: "Скачать",
-    claimAnonymousId: "Получить анонимный ID",
+    claimAnonymousId: "Создайте цифровое удостоверение в Rarimo",
     comeBackAndVerify: "Вернитесь сюда и нажмите Подтвердить",
     scanQrCode: "Отсканируйте QR-код с помощью Rarimo для подтверждения личности",
     failedToGenerateLink: "Не удалось сгенерировать ссылку для верификации",

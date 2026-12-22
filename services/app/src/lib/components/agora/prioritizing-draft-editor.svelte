@@ -32,10 +32,7 @@
     LinkedStatementRow,
   } from "$logic/agora/linked-conversation.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { getDraftSettingsEdits } from "$state/agora/draft-settings.js";
   import {
     getPrioritizingDraftEdits,
@@ -47,24 +44,18 @@
   import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
 
   import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import {
     htmlToCountedText,
     normalizeRichTextInput,
   } from "../../../../../shared/src/richText.js";
-  import {
-    countPlainTextCharacters,
-    MAX_LENGTH_CONVERSATION_BODY,
-    MAX_LENGTH_CONVERSATION_TITLE,
-  } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import type { AuthoringContent } from "./conversation-authoring.js";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
@@ -297,26 +288,6 @@
       html: nextDescription,
       mode: "conversation",
     }),
-  );
-  const descriptionCountLabel = $derived(
-    !description.success && description.reason === "html_too_long"
-      ? ""
-      : formatCharacterCount({
-          count: description.success
-            ? countPlainTextCharacters(description.content.plainText)
-                .characterCount
-            : description.count,
-          limit: MAX_LENGTH_CONVERSATION_BODY,
-        }),
-  );
-  const descriptionError = $derived(
-    description.success
-      ? undefined
-      : description.reason === "html_too_long"
-        ? m.authoring_item_too_large()
-        : m.conversation_settings_description_too_long({
-            limit: formatExactAmount(MAX_LENGTH_CONVERSATION_BODY),
-          }),
   );
   const savedStatements = $derived(
     opening ? prioritizingDraftItems(opening) : [],
@@ -824,32 +795,12 @@
           done();
         }}
       >
-        <Field
-          label={m.conversation_settings_name()}
-          bind:value={nextTitle}
-          readonly={pending}
-          error={!nextTitle.trim()
-            ? m.conversation_settings_name_required()
-            : undefined}
-          inputProps={{
-            maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-            required: true,
-            dir: "auto",
-          }}
-        />
-        <RichTextEditor
-          label={m.conversation_settings_description()}
-          value={nextDescription}
-          onValueChange={(value: string) => {
-            nextDescription = value;
-          }}
-          onready={(field: HTMLElement) => {
-            if (details?.focusDescription) field.focus();
-          }}
+        <ConversationDetailFields
+          bind:title={nextTitle}
+          bind:descriptionHtml={nextDescription}
+          focusDescription={details.focusDescription}
+          status={description}
           disabled={pending}
-          placeholder={m.conversation_settings_add_description()}
-          invalidMessage={descriptionError}
-          countLabel={descriptionCountLabel}
         />
       </form>
       {#snippet footer(close: () => void)}

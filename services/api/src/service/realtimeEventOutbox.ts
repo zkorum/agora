@@ -1555,7 +1555,7 @@ export function createRealtimeEventOutboxBridge({
                     } else {
                         realtimeSSEManager.closeAllForResync();
                         log.warn(
-                            `[RealtimeOutbox] Ignoring unsupported event type ${row.eventType}`,
+                            "[RealtimeOutbox] Ignoring unsupported event type",
                         );
                     }
                 } catch (error: unknown) {

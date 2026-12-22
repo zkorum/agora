@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { guestReview } from "../src/service/guestReview.js";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { pushTestSchema } from "./pushTestSchema.js";
@@ -1484,6 +1485,19 @@ describe("QV explicit saved responses", () => {
                     },
                 })).resolves.toMatchObject({ success: true });
             }
+            const review = await db.transaction((tx) =>
+                guestReview({
+                    db: tx,
+                    guestUserId: f.actor.userId,
+                    userId: hard.userId,
+                    attemptId: randomUUID(),
+                }),
+            );
+            expect(review.counts).toContainEqual({
+                category: "qv",
+                transfer: destination === "withdrawn" ? 1 : 0,
+                conflict: destination === "withdrawn" ? 0 : 1,
+            });
             await mergeGuest({ guestUserId: f.actor.userId, verifiedUserId: hard.userId });
             const { response } = await f.load(hard);
             if (destination === "withdrawn") {

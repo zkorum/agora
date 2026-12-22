@@ -3,12 +3,11 @@ import { link, lstat, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { deletionRestoreJournalEntrySchema } from "@/shared-backend/deletionRestoreJournal.js";
 
-// This directory must be on durable storage outside PostgreSQL's restore
-// domain. Publish by hard link so a retry can never replace an earlier event.
 export async function ensureJournalEntry({
   directory,
   userId,
   journalEntryId,
+  reason,
   acceptedAt,
   publish,
   journalId,
@@ -18,15 +17,15 @@ export async function ensureJournalEntry({
   publish: boolean;
   userId: string;
   journalEntryId: string;
+  reason: "account_deletion" | "guest_merge";
   acceptedAt: Date;
 }) {
   const entry = deletionRestoreJournalEntrySchema.parse({
     id: journalEntryId,
     subject: { kind: "account", id: userId },
-    action: "hide",
+    action: reason === "guest_merge" ? "guest_merge" : "hide",
     occurredAt: acceptedAt,
     purgeEligibleAt: acceptedAt,
-    // Minimum only. Never expire before the last pre-erasure backup expires.
     retainUntil: new Date(acceptedAt.getTime() + 45 * 86400_000),
   });
   const contents = JSON.stringify(entry);

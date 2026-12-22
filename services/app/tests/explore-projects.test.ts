@@ -242,6 +242,31 @@ test("Explore SSR shows distinct shelves and retries locally after an outage", a
   await expect(result).toBeFocused();
 });
 
+test("mobile Explore keeps the server previews until the narrower shelves arrive", async ({
+  page,
+  exploreApi,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const release = Promise.withResolvers<undefined>();
+  const request = page.waitForRequest("**/api/v1/explore/projects/shelves");
+  await page.route("**/api/v1/explore/projects/shelves", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  const newest = page.getByRole("region", { name: messages.explore_new });
+  try {
+    await page.goto("/explore");
+    await request;
+    await expect(newest.getByRole("article")).toHaveCount(4);
+    await expect(newest.getByText("River project 4")).toBeVisible();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(newest.getByRole("article")).toHaveCount(2);
+  await expect(newest.getByText("River project 2")).toBeVisible();
+  expect(exploreApi.shelfRequests.map(({ size }) => size)).toEqual([4, 2]);
+});
+
 test("links in a project description keep Agora visits in the same tab", async ({
   page,
   baseURL,
@@ -346,6 +371,7 @@ test("the mobile New shelf preserves its cursor, Back focus and Forward history"
   await project.scrollIntoViewIfNeeded();
   const scroll = await main.evaluate((pane) => pane.scrollTop);
   expect(scroll).toBeGreaterThan(0);
+  const loadedPages = exploreApi.pageRequests.length;
   await project.press("Enter");
   await expect(page).toHaveURL("/project/river-project-9");
   const banner = page.getByRole("banner");
@@ -357,6 +383,7 @@ test("the mobile New shelf preserves its cursor, Back focus and Forward history"
   await expect(page).toHaveURL(shelfUrl);
   await expect(project).toBeFocused();
   await expect.poll(() => main.evaluate((pane) => pane.scrollTop)).toBe(scroll);
+  expect(exploreApi.pageRequests).toHaveLength(loadedPages);
   await banner
     .getByRole("link", {
       name: messages.participant_activity_back,

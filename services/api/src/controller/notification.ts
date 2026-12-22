@@ -4,7 +4,7 @@ import { Dto } from "@/shared/types/dto.js";
 import {
     getInbox,
     getNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
 } from "@/service/notification.js";
 import { readNotificationDecision } from "@/service/notificationDecision.js";
 import type { RequestAuthenticator } from "./requestAuthentication.js";
@@ -73,18 +73,23 @@ export const notificationRoutes: FastifyPluginCallbackZod<
         },
     );
 
-    api.post("/mark-all-read", { schema: {} }, async (request) => {
-        const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
-        await markAllNotificationsAsRead({
-            db,
-            userId: deviceStatus.userId,
-            scope: "legacy",
-        });
-    });
+    api.post(
+        "/mark-read",
+        { schema: { body: Dto.markNotificationsReadRequest } },
+        async (request) => {
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            await markNotificationsAsRead({
+                db,
+                userId: deviceStatus.userId,
+                scope: "legacy",
+                notificationSlugIds: request.body.notificationSlugIds,
+            });
+        },
+    );
 
     api.post("/inbox/mark-all-read", { schema: {} }, async (request) => {
         const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
-        await markAllNotificationsAsRead({
+        await markNotificationsAsRead({
             db,
             userId: deviceStatus.userId,
             scope: "inbox",

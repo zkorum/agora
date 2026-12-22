@@ -60,7 +60,10 @@
     accountAction?: AccountAction;
     fromEmailUpdates?: boolean;
     accountHref?: (action?: AccountAction) => string;
-    onbackToAccount?: (fromPhoneCode?: boolean) => void;
+    onbackToAccount?: (options: {
+      fromPhoneCode: boolean;
+      fromLocalDesktopSettings: boolean;
+    }) => void;
     oncloseAccountLocation?: () => void;
   } = $props();
 
@@ -85,7 +88,9 @@
         : "language",
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
-  let detail = $derived(!!accountPage);
+  let detail = $derived<"routed" | "local" | undefined>(
+    accountPage ? "routed" : undefined,
+  );
   const mobileIndex = $derived(!desktop.current && !detail);
   const formId = $props.id();
   const legalLinks = $derived([
@@ -130,7 +135,7 @@
   const accountListPage = $derived(isAccountListAction(activeAction));
   let detailsPanel = $state<{ enteringCode(): boolean }>();
   const enteringCode = $derived(detailsPanel?.enteringCode());
-  const hasBack = $derived(!!activeAction || (!desktop.current && detail));
+  const hasBack = $derived(!!activeAction || (!desktop.current && !!detail));
   const actionTitle = $derived.by(() => {
     if (enteringCode) return m.auth_code_title();
     if (activeAction === "sessions") return m.sessions_title();
@@ -158,8 +163,20 @@
   function scrollBody(panel: HTMLElement) {
     return panel.closest<HTMLElement>("[data-dialog-scroll-body]");
   }
-  beforeNavigate(({ to }) => {
-    // Desktop Settings can show Account details without a settings URL.
+  beforeNavigate(({ from, to }) => {
+    if (
+      to &&
+      getAccountAction(to.url) === "add-email" &&
+      from &&
+      getAccountAction(from.url) !== "add-email"
+    ) {
+      verifyingForUpdates =
+        section === "email-updates" &&
+        (openedFor === ownerToken || accountLocation) &&
+        to.url.href === accountHref?.("add-email")
+          ? ownerToken
+          : undefined;
+    }
     if (
       !to ||
       section !== "account" ||
@@ -172,30 +189,38 @@
       accountScroll =
         (desktop.current ? panel : scrollBody(panel))?.scrollTop ?? 0;
   });
+  function backToAccount(fromPhoneCode = false) {
+    onbackToAccount?.({
+      fromPhoneCode,
+      fromLocalDesktopSettings:
+        openedFor === ownerToken &&
+        desktop.current &&
+        (accountListPage ||
+          (activeAction === "add-email" && verifyingForUpdates === ownerToken)),
+    });
+  }
   function back() {
     if (activeAction && onbackToAccount) {
       if (enteringCode) history.back();
-      // A retired code entry still counts toward the return distance.
-      else onbackToAccount(!!page.state.accountPhoneCode);
+      else backToAccount(!!page.state.accountPhoneCode);
     } else if (accountLocation && openedFor === ownerToken) {
       oncloseAccountLocation?.();
     } else void backToIndex();
   }
   afterNavigate(({ from, to, shallow }) => {
     if (shallow) return;
-    if (
+    const returningToUpdates =
       from &&
       getAccountAction(from.url) === "add-email" &&
-      to &&
-      getAccountAction(to.url) !== "add-email"
-    ) {
+      verifyingForUpdates === ownerToken;
+    if (to && getAccountAction(to.url) !== "add-email") {
       if (
-        verifyingForUpdates === ownerToken &&
+        returningToUpdates &&
         isAccountSettingsUrl(to.url) &&
         !getAccountAction(to.url)
       ) {
         section = "email-updates";
-        detail = true;
+        detail = "routed";
       }
       verifyingForUpdates = undefined;
     }
@@ -209,8 +234,13 @@
       if (openedFor === ownerToken) {
         const previousAction = getAccountAction(from.url);
         section =
-          previousAction === "email-updates" ? "email-updates" : "account";
-        if (desktop.current && isAccountListAction(previousAction)) {
+          returningToUpdates || previousAction === "email-updates"
+            ? "email-updates"
+            : "account";
+        if (
+          desktop.current &&
+          (returningToUpdates || isAccountListAction(previousAction))
+        ) {
           returnAction = previousAction;
           void focusAfterNavigation();
         } else void backToIndex();
@@ -269,7 +299,7 @@
     return !!target;
   }
   async function backToIndex() {
-    detail = false;
+    detail = undefined;
     await tick();
     document
       .getElementById(`${formId}-${section}`)
@@ -278,7 +308,7 @@
 
   async function showSection(id: Section) {
     section = id;
-    detail = true;
+    detail = "local";
     if (!desktop.current) {
       await tick();
       document.getElementById(`${formId}-back`)?.focus();
@@ -288,7 +318,7 @@
   function show(trigger: HTMLElement) {
     opener = trigger;
     section = account ? "account" : "language";
-    detail = false;
+    detail = undefined;
     openedFor = ownerToken;
   }
 </script>
@@ -389,7 +419,7 @@
         : detailTitle}
     backAction={!hasBack
       ? undefined
-      : accountLocation
+      : detail !== "local" || activeAction
         ? backButton
         : {
             id: `${formId}-back`,
@@ -504,7 +534,7 @@
                 {account}
                 action={activeAction}
                 href={accountHref}
-                onback={onbackToAccount}
+                onback={backToAccount}
               />{/key}
             {#if !activeAction}
               <div class="grid gap-1">
@@ -577,9 +607,6 @@
                   userId={account.userId}
                   target={{ kind: "account" }}
                   verifyHref={accountHref?.("add-email")}
-                  onverify={() => {
-                    verifyingForUpdates = ownerToken;
-                  }}
                 />
               {/key}
             {:else}

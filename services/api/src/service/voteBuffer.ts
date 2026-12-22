@@ -54,7 +54,10 @@ import {
 } from "./voteBufferTypes.js";
 import { finalizeCurrentPolisConversation } from "./conversationFinalization.js";
 import { sealVoteBuffer } from "./voteBufferLifecycle.js";
-import { buildClosingVoteDrainQuery } from "./voteQueries.js";
+import {
+    buildClosingVoteDrainQuery,
+    closingVoteDrainLimit,
+} from "./voteQueries.js";
 
 // ============================================================================
 // Lua Scripts (inline for bundling - no separate files needed)
@@ -108,7 +111,14 @@ return 1
 `;
 
 export const READ_VOTES_SCRIPT = `
-local members = redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]) - 1)
+local start = 0
+if ARGV[2] then
+    if redis.call('HGET', KEYS[2], ARGV[2]) ~= ARGV[3] then return {} end
+    local rank = redis.call('ZRANK', KEYS[1], ARGV[2])
+    if not rank or rank + 1 ~= tonumber(ARGV[4]) then return {} end
+    start = rank + 1
+end
+local members = redis.call('ZRANGE', KEYS[1], start, start + tonumber(ARGV[1]) - 1)
 local votes = {}
 for _, member in ipairs(members) do
     local data = redis.call('HGET', KEYS[2], member)
@@ -295,11 +305,19 @@ export function createVoteBuffer({
 
     const getValkey = (): Valkey | undefined => valkeyRef.current;
 
+    let closingAfterId: number | undefined;
     const completeClosingDrains = async (
         failed: ReadonlyMap<number, unknown>,
     ): Promise<void> => {
         const writer = getPrimaryDatabase(db);
-        const closing = await buildClosingVoteDrainQuery(writer);
+        const closing = await buildClosingVoteDrainQuery({
+            db: writer,
+            afterId: closingAfterId,
+        });
+        closingAfterId =
+            closing.length === closingVoteDrainLimit
+                ? closing.at(-1)?.id
+                : undefined;
         for (const conversation of closing) {
             if (failed.has(conversation.id)) continue;
             const valkey = getValkey();
@@ -552,6 +570,15 @@ export function createVoteBuffer({
         );
     };
 
+    let blockedWindow:
+        | {
+              after: [string, string];
+              conversationIds: Set<number>;
+              offset: number;
+              size: number;
+          }
+        | undefined;
+
     const flushBatch = async ({
         progress,
         members,
@@ -562,6 +589,8 @@ export function createVoteBuffer({
         const failures = new Map<number, unknown>();
         const capturedPayloads = new Map<string, string>();
         const batch: BufferedVote[] = [];
+        let previous = members ? undefined : blockedWindow;
+        let lastEntry: [string, string] | undefined;
 
         const valkey = getValkey();
         if (valkey !== undefined) {
@@ -580,15 +609,27 @@ export function createVoteBuffer({
                             entries.push([member, String(payload)]);
                     }
                 } else {
-                    entries = z.array(z.tuple([z.string(), z.string()])).parse(
-                        await valkey.invokeScript(readVotesScript, {
-                            keys: [
-                                VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX,
-                                VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA,
-                            ],
-                            args: [String(valkeyBatchLimit)],
-                        }),
+                    blockedWindow = undefined;
+                    const read = async (after: string[]) =>
+                        z.array(z.tuple([z.string(), z.string()])).parse(
+                            await valkey.invokeScript(readVotesScript, {
+                                keys: [
+                                    VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX,
+                                    VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA,
+                                ],
+                                args: [String(valkeyBatchLimit), ...after],
+                            }),
+                        );
+                    entries = await read(
+                        previous
+                            ? [...previous.after, String(previous.offset)]
+                            : [],
                     );
+                    if (previous && !entries.length) {
+                        previous = undefined;
+                        entries = await read([]);
+                    }
+                    lastEntry = entries.at(-1);
                 }
                 progress.completeStage();
 
@@ -675,7 +716,10 @@ export function createVoteBuffer({
                 batchIndex,
                 { conversationId, votes: voteBatch },
             ] of batches.entries()) {
-                if (failures.has(conversationId)) {
+                if (
+                    failures.has(conversationId) ||
+                    previous?.conversationIds.has(conversationId)
+                ) {
                     for (const vote of voteBatch)
                         capturedPayloads.delete(getBufferedVoteKey(vote));
                     continue;
@@ -1259,7 +1303,29 @@ export function createVoteBuffer({
                 );
             }
 
-            if (failures.size === 0)
+            if (
+                valkey &&
+                lastEntry &&
+                batch.length === valkeyBatchLimit &&
+                capturedPayloads.size === 0
+            ) {
+                const size =
+                    previous?.size ??
+                    (await valkey.zcard(VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX));
+                const offset = (previous?.offset ?? 0) + batch.length;
+                if (offset < size) {
+                    const conversationIds =
+                        previous?.conversationIds ?? new Set<number>();
+                    for (const id of failures.keys()) conversationIds.add(id);
+                    blockedWindow = {
+                        after: lastEntry,
+                        conversationIds,
+                        offset,
+                        size,
+                    };
+                }
+            }
+            if (failures.size === 0 && capturedPayloads.size > 0)
                 log.info(
                     {
                         event: "vote_buffer",

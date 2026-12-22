@@ -19,7 +19,6 @@
     "license": "AGPL-3.0-only",
     "dependencies": {
         "@aws-sdk/client-secrets-manager": "^3.1024.0",
-        "@aws-sdk/client-translate": "^3.1024.0",
         "@google-cloud/translate": "^9.3.0",
         "@valkey/valkey-glide": "^2.3.1",
         "drizzle-orm": "1.0.0-rc.5",

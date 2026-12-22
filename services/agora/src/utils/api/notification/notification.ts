@@ -47,12 +47,19 @@ export function useNotificationApi() {
     return notificationResponseSchema.parse(response.data);
   }
 
-  async function markAllNotificationsAsRead(
-    isCurrent: () => boolean
-  ): Promise<boolean> {
+  async function markNotificationsAsRead({
+    notificationSlugIds,
+    isCurrent,
+  }: {
+    notificationSlugIds: string[];
+    isCurrent: () => boolean;
+  }): Promise<boolean> {
+    const params = { notificationSlugIds };
     try {
       const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1NotificationMarkAllReadPost();
+        await DefaultApiAxiosParamCreator().apiV1NotificationMarkReadPost(
+          params
+        );
       if (!isCurrent()) return false;
       const encodedUcan = await buildEncodedUcan(url, options);
       if (!isCurrent()) return false;
@@ -60,7 +67,7 @@ export function useNotificationApi() {
         undefined,
         undefined,
         api
-      ).apiV1NotificationMarkAllReadPost({
+      ).apiV1NotificationMarkReadPost(params, {
         headers: {
           ...buildAuthorizationHeader(encodedUcan),
         },
@@ -79,6 +86,6 @@ export function useNotificationApi() {
 
   return {
     fetchNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
   };
 }

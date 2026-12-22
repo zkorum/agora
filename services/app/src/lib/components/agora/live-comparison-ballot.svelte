@@ -180,15 +180,18 @@
     return { kind: "comparisons", displayed, latest: displayed };
   });
   const liveRefresh = getLiveRefresh();
-  function refreshCounts() {
-    // Analysis owns the report while the ballot stays mounted for personal rankings.
-    return report.isEnabled ? report.refetch() : undefined;
+  function refreshWithdrawal() {
+    if (!closed || !viewerId) return;
+    return cache.invalidateQueries({
+      queryKey: ["comparisons-withdrawal", conversationSlugId, viewerId],
+    });
   }
   function observe() {
     return subscribeToReport({
       liveRefresh,
       conversationSlugId,
       method: "comparisons",
+      onGap: () => void refreshWithdrawal(),
       onComparisonItems: () => {
         rememberTurn();
         void cache.resetQueries({
@@ -199,20 +202,9 @@
       refresh: async () => {
         await Promise.all([
           query.isEnabled && query.refetch(),
-          closed &&
-            viewerId &&
-            cache.invalidateQueries({
-              queryKey: [
-                "comparisons-withdrawal",
-                conversationSlugId,
-                viewerId,
-              ],
-            }),
-          refreshCounts(),
+          refreshWithdrawal(),
+          report.isEnabled && report.refetch(),
         ]);
-      },
-      onVisibilityChange: () => {
-        void refreshCounts();
       },
     });
   }

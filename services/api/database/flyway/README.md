@@ -60,7 +60,7 @@ to READ COMMITTED. Never run old and new writers together.
 1. Use Flyway `info` with the same configuration and SQL directory as
    `pnpm db:migrate`. Expect successful history through V0136 and only
    V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2 and V0142 pending. Run
+   V0141.1, V0141.2, V0142 and V0143 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -68,7 +68,8 @@ to READ COMMITTED. Never run old and new writers together.
    images. Rehearse on a copy; budget maintenance time and disk for the option
    and translation table rewrites, index builds, temporary files and WAL.
    Confirm `pg_trgm` is installed or the migration role can install it.
-3. Before downtime, stop scheduling exports, drain them, and verify expiry and
+3. Before downtime, ask users to save open drafts. Stop scheduling exports,
+   drain them, and verify expiry and
    cleanup of owner objects for projects with legacy surveys. Include moved
    activities, prior object versions and outstanding signed URLs. Downloads
    already saved cannot be recalled. V0140 stops for tracked objects still
@@ -79,7 +80,7 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through V0142. Old writers are incompatible.
+   Keep them offline through V0143. Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become
@@ -206,6 +207,10 @@ load on demand. Resume workers from the matching release before accepting import
 
 ## Verify the upgrade
 
+V0143 permits cleanup of newly merged guest accounts. Before reopening sign-in,
+verify the matching [deletion worker and restore procedure](../../../deletion-worker/README.md#account-journal-and-cleanup)
+are in place. Do not backfill cleanup requests for earlier merges.
+
 Run Flyway `validate` without the preflight exception. Repeat migration
 (expect no work), compare activity selections, frozen reports and translation
 queues with preflight counts, and run `ANALYZE`
@@ -214,8 +219,9 @@ prioritization backfill above. Follow [geography import](../../README.md#survey-
 before enabling geographic surveys.
 
 Start the matching import workers before the API, then start the matching
-clients. Reload old editors before publishing. Restart the other workers
-stopped in step 4, with math-updater last. Verify publication,
+clients. Reload open tabs: older clients may use retired section saves and
+notification acknowledgments. Restart the other workers stopped in step 4,
+with math-updater last. Verify publication,
 survey answers, notifications, Explore counts, worker claims and export access.
 Check [Mapping progress](../../../math-updater/scripts/mapping-progress.sql)
 on the writer with `psql -X -v conversation_id=123 -f scripts/mapping-progress.sql`

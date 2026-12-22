@@ -233,6 +233,23 @@ async function detachExports({ db, userId, limit }: Page) {
 
 export async function detachProvenance(page: Page) {
   const { db, userId, limit } = page;
+  const cursors = await db
+    .select({ id: delivery.id, status: delivery.status })
+    .from(delivery)
+    .where(eq(delivery.materializationCursorUserId, userId))
+    .orderBy(delivery.id)
+    .limit(limit)
+    .for("update");
+  if (cursors.some((row) => row.status === "preparing")) {
+    throw new Error("Email audience materialization in progress");
+  }
+  if (cursors.length) {
+    await db
+      .update(delivery)
+      .set({ materializationCursorUserId: null })
+      .where(inArray(delivery.id, cursors.map((row) => row.id)));
+    return true;
+  }
   if ((await detachDeliveries(page)) || (await detachExports(page))) return true;
   const sending = await db
     .select({ id: delivery.id })

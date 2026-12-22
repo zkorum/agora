@@ -191,6 +191,13 @@
       liveRefresh,
       conversationSlugId: slug,
       method: "gathering",
+      onGap() {
+        if (slug !== conversationSlugId || userId !== viewerId) return;
+        void refreshLiveReportQueries({
+          cache,
+          filters: { queryKey: [ownGatheringResponseKey, userId, slug] },
+        });
+      },
       async refresh() {
         if (slug === conversationSlugId && userId === viewerId) await refresh();
       },

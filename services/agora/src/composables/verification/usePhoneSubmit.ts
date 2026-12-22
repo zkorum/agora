@@ -169,7 +169,7 @@ export function usePhoneSubmit({
           }
         }
       } else {
-        console.error("Error while sending SMS code", response.message);
+        console.error("Error while sending SMS code", response.kind);
         showNotifyMessage(translations.somethingWrong);
       }
     } catch {

@@ -7,9 +7,32 @@ import { conversationPageQueryOptions } from "./conversation-page-query.js";
 import { createApiClient } from "./create-api-client.js";
 import { fetchFeedHead } from "./fetch-feed-head.js";
 import { postApiV1AuthLogout } from "./generated/sdk.gen.js";
-import { sendWrite } from "./write-recovery.js";
+import { boundedBallotRequest, sendWrite } from "./write-recovery.js";
 
 const apiOrigin = new URL("https://api.example");
+
+it.each([429, 503])(
+  "preserves HTTP %i and Retry-After even when a write response body stalls",
+  async (status) => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(new ReadableStream(), {
+        status,
+        headers: { "Retry-After": "30" },
+      }),
+    );
+    const client = createApiClient({ apiOrigin, fetch });
+    await expect(
+      boundedBallotRequest({
+        signal: new AbortController().signal,
+        request: (signal) =>
+          postApiV1AuthLogout({ client, signal, throwOnError: true }),
+      }),
+    ).rejects.toMatchObject({
+      failure: { kind: "http", status, retryAfter: "30" },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  },
+);
 
 describe("feed-head HTTP boundary", () => {
   it.each([

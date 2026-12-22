@@ -13,6 +13,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
 import { purgingAccount } from "./fixtures/purgingAccount.js";
 import { createTestPostgres } from "./testPostgres.js";
+import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { retireComparisonAccountInputs } from "../src/shared-backend/comparisonAccountLifecycle.js";
 import { findAccountParticipationSource } from "../src/shared-backend/accountParticipationSources.js";
 import { unlinkAccountRetainedContributions } from "../src/shared-backend/deletionIdentity.js";
@@ -610,6 +612,46 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             });
         },
     );
+
+    it("locks and invalidates destination-only comparisons when a guest project survey moves", async () => {
+        const { conversation, userId } = await seed({
+            method: "pairwise",
+            withParticipant: false,
+        });
+        const guestUserId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: guestUserId, username: "guest" });
+        const questionId = randomUUID();
+        const respond = await seedProjectSurvey({
+            db,
+            projectId: conversation.projectId,
+            questions: [{ id: questionId }],
+        });
+        await respond({ userId: guestUserId, questionId });
+        const config = schema.rankingConversationConfigTable;
+        const before = first(await db.select().from(config));
+        const locked = await db.transaction(async (tx) => {
+            const ids = await lockAccountConversations({
+                db: tx,
+                userId: guestUserId,
+                projectSurveyDestinationId: userId,
+            });
+            await mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId,
+                verifiedUserId: userId,
+                now: new Date(),
+            });
+            return ids;
+        });
+        expect(locked).toContain(conversation.id);
+        expect(first(await db.select().from(config))).toMatchObject({
+            scoringInputRevision: before.scoringInputRevision + 1,
+            scoringInvalidationRevision: before.scoringInputRevision + 1,
+            processedScoringInputRevision: before.processedScoringInputRevision,
+        });
+    });
 
     it("never reconstructs a historical comparison survey from current choices", async () => {
         const { conversation, content, slugs, userId, snapshot } = await seed({

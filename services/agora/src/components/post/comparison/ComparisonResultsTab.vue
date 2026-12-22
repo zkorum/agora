@@ -41,7 +41,11 @@
       >
         <AnalysisPlaybackButton
           :is-playing="selectedCheckpointId === undefined && !isLivePaused"
-          :disabled="selectedCheckpointId === undefined && !canPauseLiveFrame"
+          :disabled="
+            selectedCheckpointId === undefined &&
+            !isLivePaused &&
+            !canPauseLiveFrame
+          "
           :pause-label="tAnalysis('pauseAtLatestCheckpoint')"
           :play-label="tAnalysis('returnToLiveAnalysis')"
           @click="toggleAnalysisPlayback()"

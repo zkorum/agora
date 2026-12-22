@@ -34,7 +34,7 @@
     {#if newestFirst.length}
       <ol
         class="
-          pointer-events-none fixed right-0 bottom-0 z-110 m-0 flex max-h-1/2
+          pointer-events-none fixed inset-e-0 bottom-0 z-110 m-0 flex max-h-1/2
           w-full max-w-sm list-none flex-col-reverse gap-4 overflow-y-auto
           overscroll-contain p-4
           sm:p-6
