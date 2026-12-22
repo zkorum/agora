@@ -7,10 +7,11 @@
   const base =
     "flex min-w-0 flex-col rounded-xl border text-start text-ink-light motion-safe:transition-colors";
   const interactive =
-    "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-dark has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-primary-dark";
+    "cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-dark has-focus-visible:outline-2 has-focus-visible:outline-primary-dark";
   type Props = {
     compact?: boolean;
     disabled?: boolean;
+    illustration?: Snippet;
     heading: Snippet;
     children?: Snippet;
   } & (
@@ -31,10 +32,17 @@
       }
   );
   let props: Props = $props();
-  const spacing = $derived(
+  const contentSpacing = $derived(
     props.compact
       ? "gap-1 px-4 py-3 text-sm"
-      : "gap-4 p-6 text-base max-md:gap-2 max-md:p-3.5 max-md:text-sm",
+      : props.illustration
+        ? "gap-2 p-3.5 text-sm md:p-4"
+        : "gap-4 p-6 text-base max-md:gap-2 max-md:p-3.5 max-md:text-sm",
+  );
+  const spacing = $derived(
+    props.illustration
+      ? "group/card isolate overflow-hidden -outline-offset-4"
+      : `focus-visible:-outline-offset-4 has-focus-visible:-outline-offset-4 ${contentSpacing}`,
   );
   const id = $props.id();
   const headingId = `${id}-heading`;
@@ -42,6 +50,22 @@
 </script>
 
 {#snippet body(control?: Snippet)}
+  {#if props.illustration}
+    <span class="relative -z-10">
+      {@render props.illustration()}
+      {#if control}
+        <span class="absolute inset-e-3 top-3 flex">{@render control()}</span>
+      {/if}
+    </span>
+    <span class={["flex flex-col", contentSpacing]}>
+      {@render content()}
+    </span>
+  {:else}
+    {@render content(control)}
+  {/if}
+{/snippet}
+
+{#snippet content(control?: Snippet)}
   <span class="flex items-center gap-2">
     <span
       class={[

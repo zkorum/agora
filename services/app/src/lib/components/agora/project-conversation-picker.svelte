@@ -13,6 +13,7 @@
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import Button from "$ui/shared/button.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
@@ -281,11 +282,14 @@
             disabled={!allows(type)}
             onselect={selectType}
           >
+            {#snippet illustration()}
+              <ConversationIllustration kind={type} />
+            {/snippet}
             {#snippet heading()}
               <ConversationBadge kind={type} />
             {/snippet}
             {allows(type)
-              ? conversationKinds[type].description()
+              ? conversationKinds[type].shortDescription()
               : m.linked_conversation_project_incompatible()}
           </SelectionCard>
         {/each}

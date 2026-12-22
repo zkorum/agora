@@ -15,6 +15,23 @@
 @theme {
   --color-checkpoint-live: #24966d;
   --animate-checkpoint-beat: checkpoint-beat 2s ease-in-out infinite;
+  --animate-activity-arrive: activity-arrive 440ms ease-out backwards;
+  --animate-activity-pop: activity-pop 480ms cubic-bezier(0.2, 0.8, 0.3, 1.4)
+    backwards;
+
+  @keyframes activity-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes activity-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
 
   @keyframes checkpoint-beat {
     0%,

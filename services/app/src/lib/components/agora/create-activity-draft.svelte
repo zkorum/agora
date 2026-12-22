@@ -41,6 +41,7 @@
   } from "$logic/agora/linked-conversation.js";
   import { getPrioritizingDraftEdits } from "$state/agora/prioritizing-draft-edits.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import LinkedConversationNext from "$ui/agora/linked-conversation-next.svelte";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
@@ -415,6 +416,9 @@
           disabled={disabled || (creating !== type && (busy || !!pending))}
           onclick={() => void create(type)}
         >
+          {#snippet illustration()}
+            <ConversationIllustration kind={type} />
+          {/snippet}
           {#snippet heading()}<ConversationBadge kind={type} />{/snippet}
           {conversationKinds[type].shortDescription()}
         </SelectionCard>
